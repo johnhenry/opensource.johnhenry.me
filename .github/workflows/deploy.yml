@@ -1,16 +1,18 @@
 name: Deploy
 
-# Deploys the built site to Dokku on trycooy, which serves
-# https://opensource.johnhenry.me.
+# Deploys the built site to a Pages project on the Cellar instance "forsnaken"
+# (https://opensource.johnhenry.me). It used to `git push` to Dokku.
 #
-# Runs on a SELF-HOSTED runner because Dokku's git endpoint listens on
-# localhost:3022 and is not exposed publicly — a GitHub-hosted runner has
-# nothing to connect to. The runner dials out to GitHub, so no inbound port
-# is opened.
+# Runs on a SELF-HOSTED runner because the deploy goes to forsnaken's loopback
+# console (127.0.0.1) on the same machine, which is not exposed to a
+# GitHub-hosted runner. The runner dials out to GitHub, so no inbound port is
+# opened. `cellar-pages-deploy` (~/.local/bin on the runner) reads its endpoint
+# and a narrowly scoped Cellar API key (pages/deployments, read and write only)
+# from ~/.env/cellar-pages-deploy on the runner, NOT from a repository secret.
 #
 # SECURITY: `push` to main only, never `pull_request`. This job runs on a
-# machine with the owner's SSH key and Dokku access, so it must never be
-# triggerable by an untrusted fork. Keep it that way.
+# machine that holds that key, so it must never be triggerable by an untrusted
+# fork. Keep it that way.
 
 on:
   push:
@@ -25,14 +27,10 @@ jobs:
   deploy:
     runs-on: [self-hosted, trycooy]
     steps:
-      # Full history: Dokku's receiver rejects the shallow clone actions/checkout
-      # produces by default.
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
 
-      # Build here rather than trusting Dokku's Nixpacks build, so a broken
-      # build fails the job before anything is pushed to the live app.
+      # Build here, so a broken build fails the job before anything is
+      # uploaded to the live site.
       # No `cache: npm`. On a persistent self-hosted runner ~/.npm survives
       # between jobs, so actions/cache adds nothing — and restoring a saved
       # entry reliably hung this step (blocked in epoll with no open sockets,
@@ -49,8 +47,13 @@ jobs:
       - name: Check internal links
         run: npm run check:links
 
-      - name: Push to Dokku
-        run: git push --force dokku:opensource HEAD:refs/heads/main
+      # Uploads dist/ as a production deployment of the Pages project
+      # `opensource` on forsnaken. The whole tree is the deployment, so
+      # dist/404.html (Astro's not-found page) is what unknown paths get.
+      - name: Deploy to forsnaken
+        run: |
+          nice -n 10 cellar-pages-deploy opensource dist \
+            --commit "$GITHUB_SHA" --message "$(git log -1 --format=%s)"
 
       - name: Verify the site responds
         run: |
