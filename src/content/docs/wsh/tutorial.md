@@ -1,11 +1,13 @@
 ---
 title: "Tutorial: handshake to exec"
 description: "Authenticate with an Ed25519 challenge-response handshake and run one exec command over real wsh wire frames — the same bytes a real WebSocket/WebTransport connection would carry, with no network involved."
+sidebar:
+  order: 1
 ---
 
 wsh's real job is talking to a remote host over a network. But its protocol — Ed25519 challenge-response auth, then a channel open for a command, then streamed output — is entirely expressible as plain function calls exchanging bytes, which makes it possible to see the whole conversation end to end without standing up a server first. This tutorial does exactly that: authenticate, then run one command, using wsh's own wire-format encode/decode functions directly. Every byte that moves is the real length-prefixed CBOR frame format a live server or `wsh-cli` would produce and consume.
 
-Takes about 10 minutes. When you want a real host to talk to instead of an in-process stand-in, `@johnhenry/wsh/server` is one — see [Node server](/wsh/server/).
+Takes about 10 minutes. When you want a real host to talk to instead of a hand-written stand-in, `@johnhenry/wsh/server` is one — see [Node server](/wsh/server/) — and `@johnhenry/wsh/memory` is a full host in the same process with no sockets — see [In-memory host](/wsh/hosts/#in-memory-host).
 
 ## 1. Install
 
@@ -135,4 +137,5 @@ exit code: 0
 - [wsh overview](/wsh/) and [Guide](/wsh/guide/) — the higher-level `WshClient`/`WshSession` API (`client.connect()`, `client.openSession()`, `WshClient.exec()`) that wraps this protocol for a real WebSocket/WebTransport connection to an actual server, instead of hand-driving frames like this tutorial does.
 - [Node server](/wsh/server/) — the same conversation against a real listener: `createWshServer` with `exec` enabled, over WebSocket or WebTransport.
 - [API](/wsh/api/) — every export, grouped.
-- `wsh`'s own [`examples/`](https://github.com/johnhenry/wsh/tree/main/examples) — `01` shows frames surviving a fragmented transport, `02` shows a tampered challenge failing authentication, `04` shows session recording/replay, and `05` shows remote MCP tools called through the bridge.
+- [Hosts in a page, relays and remote objects](/wsh/hosts/) and [Gateway, forwarding and Wisp](/wsh/gateway/) — hosts that are not a Node listener, and reaching the network through a host.
+- `wsh`'s own [`examples/`](https://github.com/johnhenry/wsh/tree/main/examples) — eleven runnable files, each named for what it proves: `01` frames surviving a fragmented transport, `02` a tampered challenge failing authentication, `04` session recording and replay, `05` remote MCP tools through the bridge, `07` remote objects over a memory host, `09` a sealed session through a hostile pipe relay, `10` the gateway and the address guard, `11` a session over a duplex.

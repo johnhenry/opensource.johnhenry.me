@@ -1,9 +1,11 @@
 ---
 title: Pod & embed
-description: browsermesh-pod (the base class for any browser execution context) and browsermesh-embed (an agent-backed widget built on top of it).
+description: browsermesh-pod (the base class for anything that runs code and holds a key, its signed messaging, its transports and the pod host protocol) and browsermesh-embed (a pod-backed agent widget for a page).
+sidebar:
+  order: 3
 ---
 
-A **Pod** is any browser execution context — window, iframe, worker, service worker — that can execute code, receive messages, and be discovered and addressed. `@johnhenry/browsermesh-pod` is the standalone base class; `@johnhenry/browsermesh-embed` is a thin, opinionated widget built on top of it.
+A **pod** is any execution context that can run code, receive messages, and be discovered and addressed: a window, an iframe, a worker, a service worker, a Node process, a V8 isolate. `@johnhenry/browsermesh-pod` is the base class. `@johnhenry/browsermesh-embed` is a small widget built on it.
 
 ## Pod
 
@@ -11,7 +13,7 @@ A **Pod** is any browser execution context — window, iframe, worker, service w
 npm install @johnhenry/browsermesh-pod @johnhenry/browsermesh-primitives
 ```
 
-`browsermesh-primitives` is a **peer dependency**, not bundled — it provides the Ed25519 identity generation `Pod` relies on. Both must be installed; installing only `browsermesh-pod` leaves the peer dependency unresolved. As of `pod` 0.0.3 the declared range is `>=0.2.0 <1.0.0`: it needs `primitives` 0.2.0 or later (the release that changed [`PodIdentity.verify()`'s argument order](/browsermesh/primitives/#breaking-in-020-podidentityverify-takes-webcrypto-argument-order)) and excludes a 1.x install. `pod` ships TypeScript declarations and requires Node 26 or later.
+`pod` is at 0.6.0. `browsermesh-primitives` is a **peer dependency** (`>=0.2.0 <1.0.0`); it provides the Ed25519 identity. The package ships TypeScript declarations and needs Node 26 or later. Its root entry imports no Node built-ins and runs in a browser, in Node and in workerd.
 
 ```js
 import { Pod } from '@johnhenry/browsermesh-pod'
@@ -19,46 +21,106 @@ import { Pod } from '@johnhenry/browsermesh-pod'
 const pod = new Pod()
 await pod.boot()
 
-pod.podId   // base64url Ed25519 public key hash
-pod.kind    // 'window', 'worker', 'iframe', etc.
+pod.podId   // base64url SHA-256 of the Ed25519 public key
+pod.kind    // 'window', 'worker', 'iframe', 'server', ...
 pod.role    // 'autonomous', 'peer', or 'child'
 pod.peers.size
 
-pod.on('message', (msg) => console.log('Received:', msg.payload))
+pod.on('message', (msg) => console.log(msg.from, msg.payload, msg.authenticated))
 
-pod.send(otherPodId, { text: 'hello' })
-pod.broadcast({ text: 'hello everyone' })
+await pod.send(otherPodId, { text: 'hello' })
+await pod.broadcast({ text: 'hello everyone' })
 
 await pod.shutdown()
 ```
 
-### The boot sequence is not optional configuration — it's how peers find each other
+`send()` and `broadcast()` return a promise, because signing is asynchronous. Await it before relying on the message having reached the transport. Payloads must be JSON-compatible.
 
-Calling `pod.boot()` runs six phases automatically: generate identity → attach listeners → detect parent/opener relationships → parent handshake (`POD_HELLO`/`POD_HELLO_ACK`) → peer discovery over `BroadcastChannel` → role finalization. State moves `idle → booting → ready → shutdown`. If you need to tune timing — a fast-discovery client vs. a patient server — that's what `boot()`'s options are for:
+### Boot
+
+`pod.boot()` runs six phases: generate an identity, attach listeners, detect a parent or opener, hand-shake with it (`POD_HELLO` / `POD_HELLO_ACK`), discover peers, settle the role. State moves `idle`, `booting`, `ready`, `shutdown`.
 
 ```js
 await pod.boot({
-  identity,           // reuse an existing PodIdentity instead of generating one
-  discoveryChannel,   // BroadcastChannel name (default: 'pod-discovery')
-  handshakeTimeout,   // ms to wait for parent ACK (default: 1000)
-  discoveryTimeout,   // ms to wait for peer responses (default: 2000)
-  globalThis,         // override globalThis (for testing)
+  identity,           // reuse a PodIdentity instead of generating one
+  transport,          // a transport adapter (default: BroadcastChannel)
+  discoveryChannel,   // BroadcastChannel name (default 'pod-discovery')
+  handshakeTimeout,   // ms to wait for a parent's ack (default 1000)
+  discoveryTimeout,   // ms to wait for peers (default 2000)
+  sign,               // sign outgoing messages with the pod key (default true)
+  allowUnsigned,      // accept unsigned messages (default depends on the transport, below)
+  trust,              // 'same-origin' | 'untrusted': overrides the transport's own
+  window,             // which windows may post to this pod (default: none, below)
+  globalThis,         // override globalThis, for tests
 })
 ```
 
-Two convenience shapes cover the common client/server split: `createClient({ discoveryTimeout: 500 })` (fast, low-patience) and `createServer({ discoveryTimeout: 5000 })` (patient, expects to be found).
+`createClient({ discoveryTimeout: 500 })` and `createServer({ discoveryTimeout: 5000 })` are two ready-made shapes. `installPodRuntime()` (alias `createRuntime()`) creates and boots a pod in one call.
 
-### Peer discovery is same-origin only
+### Who sent a message
 
-`BroadcastChannel`-based discovery only reaches peers in the same browsing context group and origin. A Pod in one origin never auto-discovers a Pod in another — that's a security boundary, not a bug to work around with a wider channel name.
+A receiver never takes the sender from a field the sender or a relay wrote.
+
+- **Signed** (the default): a message carries the sender's public key, a session id, a counter and a signature. The receiver checks that `from` is the pod id of that key, that the signature verifies, and that it has not accepted this counter before. The delivered message has `authenticated: true`. A relay that rewrites or re-addresses it invalidates it.
+- **Unsigned** (older peers): delivered with `authenticated: false`, and only where `allowUnsigned` allows. By default that is a same-origin transport (`BroadcastChannelTransport`, `EventEmitterTransport`, `NullTransport`) and the window. It is **refused** from `WebSocketTransport` and from a custom adapter that does not declare `trust`. An unsigned RPC request is never accepted.
+- **Refused messages** are counted by reason in `pod.dropped` (`unsigned`, `unsigned-rpc`, `malformed`, `sender-mismatch`, `bad-signature`, `replay`) and announced as a `message:dropped` event.
+
+Discovery is signed the same way: a pod enters `pod.peers` only when the key that signed its hello is the pod id it names.
+
+What this gives and does not give:
+
+- Integrity and origin, which a forwarding peer cannot forge. **No confidentiality**: whoever forwards a message can read it. For a sealed link use a [wsh peer link](/browsermesh/services/#transport).
+- On a `BroadcastChannel` the trust is the origin. Any script of the origin can post under any pod id; signatures do not separate scripts that share an origin.
+- Replay protection is a window of recent counters held in memory. A copy sent to a receiver that restarted is not recognised.
+- Two pods across a relay need a current, signing version on both sides, or `allowUnsigned: true` on the newer one, in which case the sender is only a claim.
+
+### Who may post to the window
+
+By default a pod listens to **no** window. A page that expects `postMessage` from a parent, an opener or an iframe says which:
+
+```js
+await pod.boot({
+  window: {
+    parent: true,                       // the embedding parent, or the opener
+    sources: [iframe.contentWindow],    // exact Window objects
+    origins: ['https://app.example'],   // exact origins
+  },
+})
+```
+
+A message must match every constraint given. The option decides who is heard at all; it never makes an unsigned message trusted. A child without `window: { parent: true }` never becomes `role: 'child'`. Before this option any window could post to a pod and be heard.
+
+### Discovery over `BroadcastChannel` is same-origin only
+
+The default transport reaches peers in the same origin and nowhere else. That is a security boundary, not something to work around with a wider channel name. To reach further, give `boot()` another transport.
+
+### Other transports
+
+- **`WebSocketTransport`** speaks the relay and signalling protocol of [browsermesh-servers](https://github.com/johnhenry/browsermesh-servers), so a pod can run anywhere a WebSocket client exists. It is point to point: a broadcast is fanned out to the pods whose signed hello verified. Its `trust` is `'untrusted'`. Give it an `identity` and it answers an authenticated server's challenge; `authentication: 'required'` refuses to fall back to an open server.
+- **`EventEmitterTransport`** with **`NullDiscovery`** runs pods in one Node process with no network. The [tutorial](/browsermesh/tutorial/) uses it.
+- **`WshPodTransport`**, in [`browsermesh-transport/wsh`](/browsermesh/services/#transport), is the sealed, key-authenticated adapter.
+
+A custom adapter implements `send`, `onMessage` and `close`, and should declare `trust`.
+
+### Hosted pods: the pod host protocol
+
+A hosted pod runs on a machine someone else operates. The package carries the plain-data half of the control surface, with no dependencies, so a Worker or a host agent can import it without the application layer: eight verbs (`spawn`, `status`, `send`, `exec`, `snapshot`, `restore`, `drain`, `list`), a podspec validator, and the driver interface.
+
+Which lane supports which verb is static (`POD_LANE_VERBS`, `laneSupports(lane, verb)`): an `isolate` has no `exec`, `snapshot` or `restore` and answers `ELANE`; `microvm` and `node` have all eight; `browser` has `exec` (it evaluates script in the page, not a shell) and no snapshots.
+
+Drivers in the package: `InMemoryPodHostDriver` (a reference and test driver), `createHibernatingDriver()` (0.6.0: pods that sleep and wake on a message), `createRuntimeLaneDriver({ runtime, modules })`, and browser lane drivers. `@johnhenry/browsermesh-pod/node-runtimes` is a **Node-only** subpath (it imports `node:worker_threads`, `node:child_process` and others) with `createIsolatedVmRuntime()`, which needs the optional `isolated-vm` package.
+
+Since 0.3.0 a hosted pod has an owner, and a verb from another pod is refused. The service that serves these verbs to the mesh is in [`browsermesh-apps`](/browsermesh/apps/#hosted-pods); the command line for them is [meshctl](/browsermesh/meshctl/).
 
 ### Subclassing
 
-Three hooks exist for a subclass to extend behavior without re-implementing the boot sequence: `_onInstallListeners(g)` (phase 1), `_onReady()` (phase 5, boot complete), `_onMessage(msg)` (targeted incoming message). `InjectedPod` (also exported from this package) is the reference subclass — built for Chrome extension injection or bookmarklet use, adding page text extraction and a visual overlay indicator.
+Three hooks extend a pod without re-implementing boot: `_onInstallListeners(g)` (phase 1), `_onReady()` (boot complete), `_onMessage(msg)` (a targeted incoming message). `InjectedPod`, exported from this package, is the reference subclass: built for a browser extension or a bookmarklet, it adds page text extraction and a visual overlay.
 
 ### Provenance
 
-Previously published, unscoped, as `browsermesh-pod@0.2.1` — a real standalone repo. Version restarts at `0.0.0` under the `@johnhenry` scope.
+Previously published unscoped as `browsermesh-pod@0.2.1` from its own repository. The version restarted at `0.0.0` under the `@johnhenry` scope.
+
+Full reference: [packages/browsermesh-pod](https://github.com/johnhenry/browsermesh/tree/main/packages/browsermesh-pod).
 
 ## Embed
 
@@ -66,23 +128,35 @@ Previously published, unscoped, as `browsermesh-pod@0.2.1` — a real standalone
 npm install @johnhenry/browsermesh-embed @johnhenry/browsermesh-pod
 ```
 
-`embed` (0.1.0) declares `pod` as a peer dependency with range `>=0.0.0 <1.0.0` and `"engines": { "node": ">=24.0.0" }`; it was not part of the 2026-10-07 releases.
+`embed` is at 0.1.2, declares `pod` as a peer dependency (`>=0.0.0 <1.0.0`), and needs Node 26 or later to install; it is meant for a browser.
 
-`EmbeddedPod` extends `Pod` with a minimal messaging API (`sendMessage`, `on`/`off`/`emit`) and a lazy-attached **agent slot** — the package has no dependency on any specific agent implementation. An agent just needs to be duck-typed with `sendMessage(text, opts)`, `getEventLog().query({ type })`, and `run()`.
+`EmbeddedPod` extends `Pod` with a small chat widget and a lazily attached **agent slot**. The widget is built in a shadow root inside the container element. The package depends on no particular agent: an agent is any object with `sendMessage(text, opts)`, `getEventLog().query({ type })` and `run()`.
+
+```html
+<div id="my-agent"></div>
+```
 
 ```js
 import { EmbeddedPod } from '@johnhenry/browsermesh-embed'
 
-const pod = new EmbeddedPod({ containerId: 'my-agent', agent: myAgent })
+const pod = new EmbeddedPod({
+  containerId: 'my-agent',
+  agent: myAgent,
+  theme: { accent: '#7c3aed' },   // --bm-accent, --bm-bg, --bm-fg
+})
+
 pod.on('response', (msg) => console.log(msg))
 
 const { content, toolCalls } = await pod.sendMessage('Summarize this page')
 ```
 
-### Why the package name and the code don't match — on purpose
-
-`browsermesh-embed` exports `ClawserEmbed` as a backward-compatible alias of `EmbeddedPod`. That's not stray debug code: this package **was** `clawser-embed`, published unscoped from inside the private `clawser` monorepo. It was renamed during extraction into this public monorepo specifically so a public package wouldn't carry the name of a private product — but the alias stays so anything already importing `ClawserEmbed` keeps working across the rename.
+- If the container exists when the pod is constructed, the widget mounts by itself. Otherwise call `pod.mount()` once it does.
+- With no `containerId` the widget renders into `#browsermesh`.
+- `sendMessage()` throws if no agent is attached. Pass `agent`, or call `pod.setAgent(agent)`.
+- `BrowsermeshEmbed` is exported as an alias of `EmbeddedPod`. An alias under the package's earlier name is still exported and is deprecated.
 
 ### Provenance
 
-Previously published, unscoped, as `clawser-embed@0.1.1`, from inside the private `clawser` monorepo, with no CI ever automating that publish. This is its first release as `@johnhenry/browsermesh-embed`; version restarts at `0.0.0`.
+Extracted from a private monorepo, where it had been published by hand under another, unscoped name. The version restarted at `0.0.0` as `@johnhenry/browsermesh-embed`.
+
+Full reference: [packages/browsermesh-embed](https://github.com/johnhenry/browsermesh/tree/main/packages/browsermesh-embed).

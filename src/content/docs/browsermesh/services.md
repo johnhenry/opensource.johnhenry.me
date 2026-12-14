@@ -1,13 +1,20 @@
 ---
 title: Core services
-description: browsermesh-core (identity/keyring/trust), browsermesh-transport (adapters), browsermesh-sync (CRDT/delta sync), and browsermesh-discovery (DHT/naming/swarm) — the four packages browsermesh-apps builds on.
+description: browsermesh-core (identity, keyring, trust, signalling), browsermesh-transport (WebRTC, WebSocket and sealed wsh links), browsermesh-sync (CRDT and delta sync, files) and browsermesh-discovery (DHT, naming, membership), the four packages browsermesh-apps builds on.
+sidebar:
+  order: 4
 ---
 
-`core`, `transport`, `sync`, and `discovery` are the four services layer packages: identity and trust management, transport adapters, state synchronization, and peer discovery. All four depend only on `@johnhenry/browsermesh-primitives` (peer range `>=0.2.0 <1.0.0`) — none requires another — and all four were extracted from the private `clawser` monorepo, manually published once with no CI, and never touched by automation until this consolidation. Current versions: `core` 0.6.0, `transport` 0.3.3, `sync` 0.2.1, `discovery` 0.0.6. Each declares `"engines": { "node": ">=26.0.0" }`.
+`core`, `transport`, `sync` and `discovery` are the services layer: identity and trust management, transport adapters, state synchronisation, and peer discovery. Each needs only `@johnhenry/browsermesh-primitives` from this family, and none requires another. Current versions: `core` 0.14.1, `transport` 0.13.3, `sync` 0.4.2, `discovery` 0.8.0. All four need Node 26 or later, and none of their entry points imports a Node built-in at load, so they bundle for a browser.
 
-The API tables below mirror each package's own module table. The one cross-reference between them is optional: `core` lists `@johnhenry/browsermesh-apps` as an optional peer, and `apps` lists `core` as an optional peer, so each lazily `import()`s the other for one narrow purpose and neither is needed to load the other.
+| Package | `primitives` peer range | Also |
+| --- | --- | --- |
+| `core` | `>=0.3.0 <1.0.0` | depends on [`@johnhenry/keyvault`](https://github.com/johnhenry/keyvault); `apps` is an optional peer |
+| `transport` | `>=0.6.0 <1.0.0` | `@johnhenry/wsh` is an optional peer, needed only for wsh links |
+| `sync` | `>=0.2.0 <1.0.0` | |
+| `discovery` | `>=0.3.1 <1.0.0` | depends on `shamir-secret-sharing`, loaded when threshold sharing is used |
 
-**Breaking in this round of releases:** `PodIdentity.verify()` in `primitives` 0.2.0 now takes `(publicKey, signature, data)` — [WebCrypto order](/browsermesh/primitives/#breaking-in-020-podidentityverify-takes-webcrypto-argument-order). All four now declare `primitives` `>=0.2.0 <1.0.0` as their peer range.
+The module tables below follow each package's own. `core` and `apps` each list the other as an optional peer and load it lazily for one narrow purpose; neither is needed to load the other.
 
 ## Core
 
@@ -23,7 +30,7 @@ import { MeshIdentityManager, MeshKeyring, TrustGraph } from '@johnhenry/browser
 | --- | --- |
 | identity | `MeshIdentityManager`, `AutoIdentityManager`, `IdentitySelector`, `PodIdentity`, `derivePodId` |
 | identity-tools | `IdentityCreateTool`, `IdentityListTool`, `IdentitySwitchTool`, `registerIdentityTools` |
-| keyring | `MeshKeyring`, `KeyLink`, `SignedKeyLink`, `SuccessionPolicy` |
+| keyring | `MeshKeyring`, `KeyLink`, `SignedKeyLink`, `SignedKeyUnlink`, `SuccessionPolicy` |
 | group-keys | `GroupKeyManager`, `GroupState` |
 | peer | `PeerState`, `MeshPeerManager` |
 | peer-tools | `MeshPeerToolsContext`, `registerMeshPeerTools` + 30 `BrowserTool` subclasses |
@@ -35,14 +42,35 @@ import { MeshIdentityManager, MeshKeyring, TrustGraph } from '@johnhenry/browser
 | identity-base | `IdentityManager`, `compileSystemPrompt`, `detectIdentityFormat` |
 | identity-wallet | `IdentityWallet` |
 
-`MeshIdentityManager#verify(publicKeyBytes, signature, data)` and `IdentityWallet#verify(...)` take the same `(key, signature, data)` order — **breaking in `core` 0.5.0**, where both previously took `(publicKey, data, signature)`. The old order throws a `TypeError` rather than returning `false`.
+`MeshIdentityManager#verify(publicKeyBytes, signature, data)` and `IdentityWallet#verify(...)` take the `(key, signature, data)` order, as [`PodIdentity.verify()`](/browsermesh/primitives/#breaking-in-020-podidentityverify-takes-webcrypto-argument-order) does. The old order throws a `TypeError` instead of returning `false` (breaking in `core` 0.5.0).
 
-`GroupKeyManager` has a `wireTransport(broadcastFn, subscribeFn)` method; `apps`' [`createPeerNodeTransport(peerNode)`](/browsermesh/apps/#sending-to-peers-wire-format-the-bulk-lane-and-broadcast) builds that pair from a `PeerNode`.
+`GroupKeyManager` has a `wireTransport(broadcastFn, subscribeFn)` method; `apps`' [`createPeerNodeTransport(peerNode)`](/browsermesh/apps/#sending-to-peers-wire-format-the-bulk-lane-and-broadcast) builds that pair from a `PeerNode`. `keys.encrypt(bytes, { padding: true })` rounds the plaintext up to a size bucket before sealing; sender and receiver must agree on the setting.
 
-Two names overlap with `primitives` in ways that are **not** symmetric — verified against source, not assumed from the README table alone:
+### Two names shared with `primitives`
 
-- `PodIdentity` and `derivePodId` from `core` are the literal same classes/functions re-exported from `@johnhenry/browsermesh-primitives` (`export { PodIdentity, derivePodId, ... }` after importing them). Importing either from `core` or `primitives` gets you the identical class — interchangeable by design.
-- `CapabilityToken` is **not** re-exported the same way — `core`'s `capabilities.mjs` defines its own, separate `CapabilityToken` class (attenuable, chainable) that has nothing to do with `primitives`' `CapabilityToken` beyond the shared name. `import { CapabilityToken } from '@johnhenry/browsermesh-core'` and `import { CapabilityToken } from '@johnhenry/browsermesh-primitives'` resolve to two different classes with incompatible shapes. Pick the import source deliberately; don't assume the two are the same type just because a codebase installs both packages.
+- `PodIdentity` and `derivePodId` from `core` are the same class and function, re-exported from `primitives`. Import them from either.
+- `CapabilityToken` is **not** the same. `core` defines its own class (attenuable, chainable) that shares only the name with `primitives`' `CapabilityToken`. The two have incompatible shapes; choose the import source deliberately.
+
+### Key links from peers are refused unless signed
+
+Breaking across `core` 0.10 and 0.11, for anything that verifies a keyring received from somewhere else:
+
+- `MeshKeyring#verifyCryptoChain(from, to, getPublicKey)` requires every link on the path to be a `SignedKeyLink` signed by both ends, unexpired, in the keyring's `namespace` and not revoked. Unsigned `KeyLink`s are refused unless you pass `{ requireSigned: false }`.
+- Links signed before 0.10 no longer verify by default. Load them with `{ acceptLegacyV2: true }` (verification only) and re-sign each with `link.resign(...)`. The oldest signature format is not accepted at all.
+- Revoke an edge with `SignedKeyUnlink`. It **requires** an expiry: `SignedKeyUnlink.create(parent, childId, { expires })` throws without one, and `SignedKeyUnlink.forLink(parentIdentity, link)` copies the link's. An unlink should expire no earlier than the link it revokes; if it lapses first, a stale copy of the link is accepted again for as long as the link itself is unexpired.
+- Before a capability chain crosses peers, sign it (`CapabilityToken.issue`, `token.attenuateSigned`) and check it on arrival with `chain.verifySignatures(getPublicKey, { rootIssuer })`.
+
+### Signalling
+
+`SignalingClient` speaks the open protocol and the authenticated one of [browsermesh-servers](https://github.com/johnhenry/browsermesh-servers). Give it an `identity` and it answers the server's challenge; `authentication: 'required'` never falls back to an open server. On a plain `ws://` link something in the path can strip the challenge and push a client in the default mode into the open flow, so use `wss://` and `'required'` where that matters. `signaler.isSourceVerified(message)` is the server's statement about a link, not proof about the payload.
+
+`fetchIceServers({ url, token })` fetches time-limited TURN credentials from the server's `/ice-servers`.
+
+### One seed, one identity per realm
+
+`MeshIdentityManager` and `IdentityWallet` can derive an identity per realm from one random 32-byte seed (`createSeed()`, `deriveRealmIdentity(realmId)`, `exportSeed(passphrase)`, `importSeed(record, passphrase)`), so one backup recovers all of them and realms cannot correlate you by key. The seed is extractable: any script in the page can read it while it is loaded. The derived keys are not. This unlinks keys, not IP addresses.
+
+Full reference: [packages/browsermesh-core](https://github.com/johnhenry/browsermesh/tree/main/packages/browsermesh-core).
 
 ## Transport
 
@@ -66,18 +94,62 @@ import { MeshTransport, WebSocketTransport, StreamMultiplexer } from '@johnhenry
 | streams | `MeshStream`, `StreamMultiplexer` |
 | cross-origin | `CrossOriginBridge`, `CrossOriginHandshake`, `RateLimiter` |
 | wsh-bridge | `MeshWshBridge` |
+| wsh (subpath `./wsh`) | `WshPeerLinks`, `WshLink`, `WshPodTransport`, `createWshTransportFactory`, `WshServices`, `WshRelay` |
 | wisp | `WispTransport` |
 | channel-relay | `ChannelRelay` |
 
 ### What `send()` puts on the wire
 
-`RTCDataChannel.send()` and `WebSocket.send()` accept only a string or binary data, and quietly turn anything else into the text `"[object Object]"`. Every transport here therefore sends strings and binary (`ArrayBuffer`, typed arrays, `Blob`) unchanged and any other value as its JSON text, via `encodeWireData()` (`isWireNative()` reports whether a value passes through verbatim). `encodeWireData()` throws a `TypeError` for `undefined` or a function rather than send the text `"undefined"`. The receiving side gets a string; a consumer that wants objects parses it — `apps`' `ctx.onIncomingData()` does. A custom `MeshTransport` should follow the same rule.
+`RTCDataChannel.send()` and `WebSocket.send()` accept only a string or binary data, and quietly turn anything else into the text `"[object Object]"`. Every transport here therefore sends strings and binary (`ArrayBuffer`, typed arrays, `Blob`) unchanged and any other value as its JSON text, via `encodeWireData()` (`isWireNative()` reports whether a value passes through verbatim). `encodeWireData()` throws a `TypeError` for `undefined` or a function rather than send the text `"undefined"`. The receiving side gets a string; a consumer that wants objects parses it (`apps`' `ctx.onIncomingData()` does). A custom `MeshTransport` should follow the same rule.
 
-`WebRTCTransport.send(data, { channel })` takes `'control'` (the default) or `'bulk'`, and falls back to the control channel when the unordered `mesh-bulk` channel is not open. `PeerNode` — the object that calls it, with `sendTo(pubKey, data, { channel })` and `broadcast()` — lives in `browsermesh-apps`; see [Sending to peers](/browsermesh/apps/#sending-to-peers-wire-format-the-bulk-lane-and-broadcast).
+`WebRTCTransport.send(data, { channel })` takes `'control'` (the default) or `'bulk'`, and falls back to the control channel when the unordered `mesh-bulk` channel is not open. `PeerNode`, the object that calls it, with `sendTo(pubKey, data, { channel })` and `broadcast()`, lives in `browsermesh-apps`; see [Sending to peers](/browsermesh/apps/#sending-to-peers-wire-format-the-bulk-lane-and-broadcast).
 
-`MeshWshBridge` (`wsh-bridge`) converts between `WshKeyStore`'s hex SHA-256 fingerprints and `MeshIdentityManager`'s base64url pod IDs for the same Ed25519 key. It is duck-typed, so the package depends on neither `@johnhenry/wsh` nor `core`, and nothing else in the package constructs it — it is there for consumers who keep both a `WshKeyStore` and a `MeshIdentityManager` in sync.
+### ICE servers: none by default
 
-`MockMeshTransport` (from `transport.mjs`) and `MockRelayServer` (from `relay.mjs`) reach the public API through the package's wildcard re-exports (`export * from './transport.mjs'`, etc.) — there's no separate `/testing` subpath. Reach for them directly when writing tests against code that takes a transport; no extra install needed.
+`DEFAULT_ICE_SERVERS` is empty. With no STUN or TURN server a peer gathers host candidates only, which is enough for two devices on one network and contacts nobody. Peers behind NAT usually need STUN, and restrictive NATs need TURN: pass `iceServers`. `PUBLIC_STUN_SERVERS` is a ready-made public list if you accept that a public STUN server learns the peer's address on every attempt.
+
+### WebRTC identity binding
+
+A WebRTC connection can be bound to the two pod keys: each side proves its key over the DTLS fingerprints of the session descriptions it applied, so a signalling server that swapped them is detected. It is opt-in at this layer and **on by default in [`createMeshNode()`](/browsermesh/apps/#createmeshnode)**.
+
+### Sealed peer links over wsh
+
+A mesh link can be a [wsh](/wsh/) session: key login in both directions, a host key the dialler pins to the pod id it meant to reach, and a session sealed end to end, so a relay can neither read nor alter it. The sender of every message on a link is the key wsh authenticated. **Off by default.**
+
+The link code is on its own subpath and needs the optional peer `@johnhenry/wsh` (0.45 or later for links, 0.50 or later for `WshServices` and `WshRelay`). Importing the subpath does not load wsh; it is loaded on the first `listen()` or `connect()`.
+
+```js
+import { PodIdentity } from '@johnhenry/browsermesh-primitives'
+import { WshPeerLinks } from '@johnhenry/browsermesh-transport/wsh'
+
+const identity = await PodIdentity.generate()
+const links = new WshPeerLinks({
+  identity,
+  relays: ['wss://relay.example/'],              // wsh pipe relay base URL(s)
+  authorize: ({ podId }) => allowed.has(podId),  // who may link to this pod. Default: nobody
+})
+await links.listen()                             // be reachable
+await links.connect(otherPodId)                  // reach a peer; redialled if the link is lost
+links.on('message', ({ from, data }) => { /* from is the authenticated pod id */ })
+await links.send(otherPodId, { hello: 'sealed' })
+```
+
+Two browsers cannot listen, so a pod waits at its own rendezvous id on a wsh **pipe relay**, which copies bytes and vouches for nothing. For a `Pod`, `WshPodTransport` (same subpath) is a transport adapter. For the application layer, use [`createMeshNode({ wsh: { relays } })`](/browsermesh/apps/#createmeshnode).
+
+Traps:
+
+- **`authorize` defaults to nobody.** A pod that listens and authorises no one accepts no link.
+- **The wsh names are not on the main entry in a browser.** Up to 0.10 the main entry exported `WshPeerLinks`, `WshPodTransport` and the rest. They now resolve from the package root only under the `node` export condition; a browser bundle or an import map must import them from `@johnhenry/browsermesh-transport/wsh`. Import from the subpath everywhere.
+- `@johnhenry/browsermesh-transport/wsh-in-process` (`createInProcessPipeRelay`, for tests) has only a `node` condition and cannot be bundled for a browser.
+- A wsh that is missing or too old fails at first use with a `WshLinkError` whose code is `WSH_UNAVAILABLE`.
+
+### Smaller things
+
+- `StreamMultiplexer` can close a peer that breaks the stream rules repeatedly (`maxViolations`, opt-in).
+- `MeshWshBridge` converts between wsh's hex fingerprints and pod ids for one Ed25519 key. It is duck-typed and nothing in the package constructs it.
+- `MockMeshTransport` and `MockRelayServer` are on the main entry; there is no separate testing subpath.
+
+Full reference: [packages/browsermesh-transport](https://github.com/johnhenry/browsermesh/tree/main/packages/browsermesh-transport).
 
 ## Sync
 
@@ -92,18 +164,23 @@ import { MeshSyncEngine, MeshFileTransfer, CollabSession } from '@johnhenry/brow
 | Module | Key exports |
 | --- | --- |
 | sync | `SyncDocument`, `MeshSyncEngine`, `InMemorySyncStorage` |
-| storage-indexeddb | `IndexedDBSyncStorage` — durable, drop-in `save`/`load`/`clear` for `MeshSyncEngine` |
+| storage-indexeddb | `IndexedDBSyncStorage`: durable `save` / `load` / `clear` for `MeshSyncEngine` |
 | delta-sync | `SyncCoordinator`, `DeltaLog`, `DeltaEncoder`, `DeltaDecoder`, `DeltaBranch` |
 | migration | `MigrationEngine`, `MigrationPlan`, `DualActiveWindow` |
 | files | `MeshFileTransfer`, `ChunkStore`, `FileDescriptor`, `TransferOffer` |
-| storage-indexeddb-chunks | `IndexedDBChunkStore` — durable counterpart to `ChunkStore`, same `save`/`get`/`has`/`verify`/`remove`/`computeCid` interface, byte-identical CIDs; backs `browsermesh-apps`'s `CloudStorage` and can be passed as the `chunkStore` of its [torrent service](/browsermesh/apps/#torrent-service-durable-stores-authorization-and-serve-limits) |
+| cidv1 | `computeCidV1`, `buildUnixfsFile`, `buildUnixfsDirectory`, `verifyBlock` |
+| storage-indexeddb-chunks | `IndexedDBChunkStore`: the durable counterpart to `ChunkStore`, same interface and the same CIDs; backs `apps`' `CloudStorage` and can be the `chunkStore` of its [torrent service](/browsermesh/apps/#torrent-service-durable-stores-authorization-and-serve-limits) |
 | collab | `CollabSession`, `YjsAdapter`, `AwarenessState` |
 | collab-bridge | `CollabBridge`, `CollabManager` |
 | memory-sync | `AgentMemorySync`, `MemoryEntry`, `ConflictEntry` |
 
 `MigrationEngine` also has `wireTransport(broadcastFn, subscribeFn)`, fed by `apps`' `createPeerNodeTransport()`.
 
-`YjsAdapter` doesn't bundle or fetch Yjs itself — its constructor takes an **injected** `Y` module (`new YjsAdapter(docId, { Y })`), meant to be loaded by the caller (its source comment documents the expected pattern: `import('https://cdn.jsdelivr.net/npm/yjs@13.6.30/+esm')` in a browser). **If you construct it without passing `Y`, it does not throw — it silently falls back to an internal stub doc** that mimics the shape of a Yjs document but has none of Yjs's actual CRDT merge guarantees. There's no dependency on `yjs` anywhere in `package.json` to tip you off; the only way to know you're on the stub path is that `#Y` was falsy at construction time. Always pass a real `Y` explicitly if you need real collaborative-merge semantics, and treat a missing one as a bug, not a graceful degradation. Separately, `collab.mjs`'s own header comment marks it `STATUS: EXPERIMENTAL — complete implementation, not yet integrated into main application` — worth knowing before depending on `CollabSession` for anything production-critical.
+`ChunkStore.computeCid(data)` returns a SHA-256 hex digest by default. `computeCid(bytes, { format: 'cidv1' })` and `buildUnixfsDirectory({ 'index.html': bytes })` produce real IPFS addresses that match `ipfs add -r --cid-version=1 --raw-leaves`. A directory large enough to need HAMT sharding is rejected.
+
+**`YjsAdapter` falls back to a stub without telling you.** It does not bundle or fetch Yjs: its constructor takes an injected module, `new YjsAdapter(docId, { Y })`. Constructed without `Y`, it does not throw. It uses an internal stand-in that has the shape of a Yjs document and none of its merge guarantees. Always pass a real `Y`. Separately, `collab.mjs` marks itself experimental and not yet integrated; know that before depending on `CollabSession`.
+
+Full reference: [packages/browsermesh-sync](https://github.com/johnhenry/browsermesh/tree/main/packages/browsermesh-sync).
 
 ## Discovery
 
@@ -124,10 +201,14 @@ import { DhtNode, DiscoveryManager, SwarmCoordinator } from '@johnhenry/browserm
 | sw-routing | `MeshFetchRouter`, `parseMeshRequest` |
 | stealth | `StealthAgent`, `ShardDistributor`, `ShardCollector` |
 
-`BroadcastChannelStrategy` here and `browsermesh-pod`'s own built-in `BroadcastChannel` discovery (`browsermesh-pod`'s `discovery.mjs`/`transport.mjs`) are **separate implementations of the same idea, not shared code** — despite both packages depending on `primitives` and both talking to the same browser API, `discovery` doesn't import from `pod` or vice versa. Don't assume wiring up `DiscoveryManager` alongside a `Pod` dedupes discovery traffic or shares state; they're two independent same-origin announce/listen loops running side by side unless you explicitly bridge them. Reach for `discovery` when you need the DHT/naming/swarm layer beyond same-origin `BroadcastChannel` — that's genuinely new capability `Pod` doesn't have on its own.
+- **`BroadcastChannelStrategy` and `pod`'s own discovery are separate implementations.** Running a `DiscoveryManager` beside a `Pod` does not share state or dedupe traffic: they are two independent same-origin announce-and-listen loops unless you bridge them. Reach for `discovery` when you need the DHT, naming or membership layer, which `Pod` does not have.
+- **`SwarmCoordinator` has no wire of its own.** Membership comes from `SwimMembership`, which you run over your own transport (`sendFn` out, `handleMessage(fromId, msg)` in) and hand to the coordinator: `new SwarmCoordinator(localId, { swim })`. You start and stop SWIM; `swarm.stop()` only unhooks the coordinator. Membership and leader election are unauthenticated.
+- **`StealthAgent` is sharding, not secrecy.** By itself it splits a record across holders, who can read their shards. For secrecy derive a key and use the encrypted path: `deriveStealthKey(groupSecret, label)`, `new StealthAgent({ agentId, dhtNode, key })`, `agent.hideEncrypted(state)`. `StealthKeyring` adds rotation; `dealStealthShares` splits a key by threshold.
+- **DHT stores can be signed** (`signDhtStore`, a `storePolicy` on the node), so a holder can refuse records it cannot attribute.
+- `MeshFetchRouter` passes binary response bodies through unchanged since `discovery` 0.0.5; before that it ran them through `JSON.stringify()`.
 
-`sw-routing`'s `MeshFetchRouter` sat with no real caller for a long time — its own module doc comment said so explicitly. `@johnhenry/browsermesh-apps`'s browsermesh serverless work finally gave it one (`createServerlessFetchRouter()`), and that first real use surfaced a genuine, previously-latent bug: `route()` always ran a non-string response body through `JSON.stringify()` before building the `Response`, silently mangling binary content (`Uint8Array`/`ArrayBuffer`) into a `{"0":..,"1":..}` object dump instead of real bytes. Fixed in `browsermesh-discovery@0.0.5` (and kept in 0.0.6, the current release) — binary bodies now pass straight to `new Response()`, which accepts `BufferSource` natively.
+Full reference: [packages/browsermesh-discovery](https://github.com/johnhenry/browsermesh/tree/main/packages/browsermesh-discovery).
 
 ## Provenance
 
-All four packages were extracted from the private `clawser` monorepo (previously `packages/browsermesh-<name>`), where each was manually `npm publish`ed once, unscoped, as `browsermesh-<name>@0.1.0` (2026-07-17), with no CI ever automating that publish. This is each package's first release as part of the `@johnhenry/browsermesh` monorepo; all four restart at version `0.0.0`.
+All four packages were extracted from a private monorepo, where each had been published by hand once, unscoped, as `browsermesh-<name>@0.1.0`. They restarted at version `0.0.0` in the `@johnhenry/browsermesh` monorepo.
