@@ -1,17 +1,17 @@
 name: Deploy
 
-# Deploys the built site to a Pages project on the Cellar instance "forsnaken"
-# (https://opensource.johnhenry.me). It used to `git push` to Dokku.
+# Deploys the built site to the `opensource` Cellar Pages project
+# (https://opensource.johnhenry.me).
 #
-# Runs on a SELF-HOSTED runner because the deploy goes to forsnaken's loopback
-# console (127.0.0.1) on the same machine, which is not exposed to a
-# GitHub-hosted runner. The runner dials out to GitHub, so no inbound port is
-# opened. `cellar-pages-deploy` (~/.local/bin on the runner) reads its endpoint
-# and a narrowly scoped Cellar API key (pages/deployments, read and write only)
-# from ~/.env/cellar-pages-deploy on the runner, NOT from a repository secret.
+# Runs on a SELF-HOSTED runner (label `opensource-deploy`) because the deploy
+# goes to a Cellar console on the runner's own loopback, which a GitHub-hosted
+# runner cannot reach. The runner dials out to GitHub, so no inbound port is
+# opened. `cellar-pages-deploy` is installed on the runner and takes its
+# endpoint and a narrowly scoped API key from the runner's environment, NOT
+# from a repository secret and NOT from this file.
 #
 # SECURITY: `push` to main only, never `pull_request`. This job runs on a
-# machine that holds that key, so it must never be triggerable by an untrusted
+# machine that holds the deploy key, so it must never be triggerable by an untrusted
 # fork. Keep it that way.
 
 on:
@@ -25,7 +25,7 @@ concurrency:
 
 jobs:
   deploy:
-    runs-on: [self-hosted, trycooy]
+    runs-on: [self-hosted, opensource-deploy]
     steps:
       - uses: actions/checkout@v4
 
@@ -48,9 +48,9 @@ jobs:
         run: npm run check:links
 
       # Uploads dist/ as a production deployment of the Pages project
-      # `opensource` on forsnaken. The whole tree is the deployment, so
+      # `opensource`. The whole tree is the deployment, so
       # dist/404.html (Astro's not-found page) is what unknown paths get.
-      - name: Deploy to forsnaken
+      - name: Deploy to Cellar Pages
         run: |
           nice -n 10 cellar-pages-deploy opensource dist \
             --commit "$GITHUB_SHA" --message "$(git log -1 --format=%s)"

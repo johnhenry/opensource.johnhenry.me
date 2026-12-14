@@ -35,7 +35,7 @@ The math packages are early. The math-plus tensor track has reached `0.1.x`–`0
 
 `@johnhenry/iteration` is the mature one: it has shipped under three names across several years (see its page for the provenance).
 
-`@johnhenry/math` itself has similar history, several years deeper: it began as a TypeScript port of an ActionScript 3 library called Mallory. See [About the port](/math/about-the-port/) for the ~40 real bugs that port found and fixed along the way.
+`@johnhenry/math` itself has similar history, several years deeper: it began as a TypeScript port of an ActionScript 3 library. See [About the port](/math/about-the-port/) for the ~40 real bugs that port found and fixed along the way.
 
 ## Source
 

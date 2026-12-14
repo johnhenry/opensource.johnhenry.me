@@ -3,7 +3,7 @@ title: "About the port"
 description: "How the AS3-to-TypeScript port that became @johnhenry/math was done, the ~40 real bugs it found and fixed along the way, and the one place it deliberately preserved unverifiable original behavior instead of guessing."
 ---
 
-`@johnhenry/math` began as a faithful port of the original Mallory
+`@johnhenry/math` began as a faithful port of the original
 ActionScript 3 library, but it **fixed bugs rather than carrying them over**,
 and it took advantage of modern JavaScript/TypeScript: ES classes, generics,
 iterators, `Array` subclassing, tagged unions, and `.ts`-native execution.

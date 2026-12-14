@@ -8,7 +8,7 @@
 // Both were previously hand-copied or copied from a sibling checkout — the
 // circuit mirror drifted from its source at least once, and ecmanim's copied
 // from `../dist`, which only resolves inside that repo. Taking both from
-// node_modules keeps this site self-contained (it builds on Dokku with no
+// node_modules keeps this site self-contained (it builds with no
 // sibling repos present) and pinned to the versions in package.json.
 
 import fs from 'node:fs';

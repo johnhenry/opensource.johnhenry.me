@@ -16,9 +16,10 @@ import { fileURLToPath } from 'node:url';
 
 const SITE_ROOT = path.resolve(import.meta.dirname, '..');
 const DOCS_ROOT = path.join(SITE_ROOT, 'src/content/docs');
-const PROJECTS = path.join(process.env.HOME, 'Projects');
-// All library repos live under ~/Projects/<org>/<repo> on this machine. A
-// SOURCES entry must point wherever its repo actually lives.
+const PROJECTS = process.env.PROJECTS ?? path.join(process.env.HOME, 'Projects');
+// Library repos are read from a local checkout under $PROJECTS (default
+// ~/Projects), laid out as <org>/<repo>. A SOURCES entry must point wherever
+// its repo actually lives.
 
 /**
  * `git` source: read from a ref so a busy working tree is never touched.
