@@ -23,7 +23,7 @@ palette.open({ query: "close" });
 3. **Prompts** for the payload fields of the chosen command, one at a time: windows, workspaces, outputs, enums, booleans and layouts as a filterable list, the rest as validated text.
 4. **Dispatches** `wm.dispatch(command)`. A rejected command keeps the palette open on its last field with the reason, so it can be corrected.
 
-The catalog has one entry for each of the 66 built-in commands, and a test keeps it equal to `COMMANDS`. Add your own with the `catalog` option together with `extensions` on the manager.
+The catalog has one entry for each of the 69 built-in commands, and a test keeps it equal to `COMMANDS`. Add your own with the `catalog` option together with `extensions` on the manager.
 
 ## Accessibility
 

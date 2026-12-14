@@ -1,13 +1,9 @@
 ---
 title: "Record and replay edits"
-description: "@johnhenry/constrain/recording: record a session as a portable command log, replay it on the pure core, bug reports and redaction. Available from 0.2.0 (unreleased)."
+description: "@johnhenry/constrain/recording: record a session as a portable command log, replay it on the pure core, bug reports and redaction."
 sidebar:
   order: 8
 ---
-
-:::caution[Available from 0.2.0 (unreleased)]
-This page documents the `main` branch of Constrain. The npm package is still `0.1.0`: `@johnhenry/constrain/recording` does not exist in the published package yet, and 0.2.0 has not been released. Treat the API below as subject to change until it ships.
-:::
 
 `@johnhenry/constrain/recording` turns a session on a live model into a portable log, and replays that log on the [pure core](/constrain/core/). A snapshot shows the final state; a recording shows which edits produced it. It is opt-in: a model with no recorder keeps and computes nothing for one.
 
@@ -125,4 +121,4 @@ A recording holds the **values, object and path names, rule names, transaction n
 - Replay is exact for the state and history of a recording, not for timing, listeners or anything outside the model.
 - A recording can be as large as its entries: 100000 at most, and each command is validated when applied.
 - Recording a nonlinear model needs its solver (`recordEdits(model, { solver })`).
-- `reduce` restores a model per command, so replaying thousands of entries takes seconds, not milliseconds ([benchmarks](https://github.com/johnhenry/constrain/blob/main/docs/benchmarks.md#pure-core-against-the-live-model)).
+- `reduce` restores a model per command, so replaying thousands of entries takes seconds, not milliseconds ([benchmarks](/constrain/benchmarks/#pure-core-against-the-live-model)).

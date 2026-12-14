@@ -1,13 +1,9 @@
 ---
 title: "Measured 2D compositions (ecmanim adapter)"
-description: "@johnhenry/constrain/ecmanim: turn measured rectangles into accepted geometry, structurally, with no import of ecmanim. Available from 0.2.0 (unreleased)."
+description: "@johnhenry/constrain/ecmanim: turn measured rectangles into accepted geometry, structurally, with no import of ecmanim."
 sidebar:
   order: 11
 ---
-
-:::caution[Available from 0.2.0 (unreleased)]
-This page documents the `main` branch of Constrain. The npm package is still `0.1.0`: `@johnhenry/constrain/ecmanim` does not exist in the published package yet, and 0.2.0 has not been released. Treat the API below as subject to change until it ships.
-:::
 
 `@johnhenry/constrain/ecmanim` turns measured rectangles into accepted geometry before anything is applied. It reads measurements structurally, so it does not import [ecmanim](https://github.com/johnhenry/ecmanim) and ecmanim does not import it. Install neither as a dependency of the other; the entry is not a peer dependency. The core never imports this entry.
 
@@ -404,7 +400,7 @@ A rejection never changes the accepted placement: `retained` is true and `placem
 
 `movement` is the distance from the anchor-based preferred position, `previous` the distance from the last accepted placement. Each result carries the best five candidates with their scores so the tradeoff is visible. `order: 'flexible'` drops the order rule and lets the search order the labels, with the cost limits above. The optional `stability` option adds a soft pull toward the previous placement. `optimal` is false when `maxCandidates` truncated the side assignments (`truncated: true`), because an untried assignment may be better. A label may carry its own `offset` (distance from its anchor, negative when its near edge is past the anchor), and `pins` can be given up front as an option.
 
-**Leaders.** After solving, each leader attaches at the label point (the closest boundary point or an edge midpoint) that minimizes length plus penalties for passing through another label, an obstacle or an earlier leader. `hideLeader`, `showLeader` and `removeLeader` change what is drawn; a hidden leader stays in the list, a removed one is absent, and `leaders: { minLength }` hides short ones. A leader that passes through an obstacle is reported as `leader-obstacle`, next to `leader-leader` and `leader-label`. Crossings that routing cannot avoid are listed under `crossings` and `unavoidable` with a note. They are measured, not guaranteed away: leader routing is a small greedy step, not an affine result, and not a diagram router (see the [diagram runner](/constrain/solvers/) for that).
+**Leaders.** After solving, each leader attaches at the label point (the closest boundary point or an edge midpoint) that minimizes length plus penalties for passing through another label, an obstacle or an earlier leader. `hideLeader`, `showLeader` and `removeLeader` change what is drawn; a hidden leader stays in the list, a removed one is absent, and `leaders: { minLength }` hides short ones. A leader that passes through an obstacle is reported as `leader-obstacle`, next to `leader-leader` and `leader-label`. Crossings that routing cannot avoid are listed under `crossings` and `unavoidable` with a note. They are measured, not guaranteed away: leader routing is a small greedy step, not an affine result, and not a diagram router (see the [diagram runner](https://github.com/johnhenry/constrain/blob/main/docs/specialized-solvers.md#diagram-routing) for that).
 
 **Against native and greedy.** `strategy: 'native'` keeps the measured positions and `'greedy'` pushes each label down just far enough. On the fixture native leaves 3 overlapping pairs, greedy leaves 0 but moves the labels farther (total movement 1.11 against 0.74 for the optimum); the test asserts both.
 

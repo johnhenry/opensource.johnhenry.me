@@ -1,13 +1,9 @@
 ---
 title: "Migrating from 0.1.0 to 0.2.0"
-description: "How failures change shape between the published 0.1.0 and the unreleased 0.2.0 on main: reason, category, detail, snapshot failures and tightened behavior."
+description: "How failures change shape between 0.1.0 and 0.2.0: reason, category, detail, snapshot failures and tightened behavior."
 sidebar:
   order: 1.5
 ---
-
-:::caution[Available from 0.2.0 (unreleased)]
-0.2.0 is **not published**. The npm package is `0.1.0`; this page describes `main`, which will become 0.2.0, so it can still change. Code written against the published 0.1.0 package is correct as it stands.
-:::
 
 The 0.2.0 release changes the shape of failures. The change is deliberate and breaking: Constrain, Window Algebra and ecmanim now describe a failure with the same three fields ([ecmanim#200](https://github.com/johnhenry/ecmanim/issues/200)).
 

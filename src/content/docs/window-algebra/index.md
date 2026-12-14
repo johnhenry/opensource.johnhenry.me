@@ -54,8 +54,11 @@ const html = toHTML(compile(tree, presentationContext(state))); // flex: 0.6 1 0
 - [Migrating to 0.2.0](/window-algebra/migrating-to-0-2-0/): the object-patch `move`/`resize`
   change, results (`ok`, `outcome`), transactions, rules, observation, geometry policies,
   edit sessions and `explain`.
+- [Migrating to 0.3.0](/window-algebra/migrating-to-0-3-0/): the extension-data slot,
+  `window/set-data`, the joint policy proposal (`ctx.proposal`, `checkAll`), and
+  `STATE_VERSION` 4.
 - [State, commands and events](/window-algebra/state-commands-events/): the
-  `{ state, events, effects }` protocol and the 66 built-in commands.
+  `{ state, events, effects }` protocol and the 69 built-in commands.
 - [Layouts, modifiers and drag-and-drop](/window-algebra/layouts-and-drag-and-drop/):
   layout specs, resizable splits, modifiers, and structural drops.
 - [Policy at a glance](/window-algebra/policy/): the window-manager policy borrowed from
@@ -99,6 +102,7 @@ source and tests: [state](/window-algebra/api/state/),
 [the command palette](/window-algebra/api/palette/),
 [cross-tab sync](/window-algebra/api/sync/),
 [framework bindings](/window-algebra/api/bindings/),
+[extension data](/window-algebra/api/extensions/),
 [versioning and migration](/window-algebra/api/versioning/),
 [TypeScript types](/window-algebra/api/types/) and
 [errors](/window-algebra/api/errors/).
