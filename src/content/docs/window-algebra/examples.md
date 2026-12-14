@@ -1,6 +1,6 @@
 ---
 title: "Examples"
-description: "Six self-verifying Node scripts over the pure core, the interactive browser demos with their capability checklist, and the tests and benchmark that back them."
+description: "Seven self-verifying Node scripts over the pure core, the interactive browser demos with their capability checklist, and the tests and benchmark that back them."
 sidebar:
   order: 7
 ---
@@ -18,6 +18,7 @@ Two kinds of example live in the window-algebra repository.
 | `04-saved-state-migrates-and-newer-state-is-refused.mjs` | `serialize()`/`load()` round-trips exactly. An unversioned (version 0) state migrates through `0 → 1 → 2`: drag settings, the urgent list and a single default output are backfilled, and the result works with `update`. A state from a newer build is refused (`future-version`), as is invalid JSON; `wm.load()` then fires `state/load-rejected` and keeps its current state. A successful `load()` reports the focus change too: `state/loaded`, then `window/focused`. |
 | `05-rules-scratchpad-urgency-and-outputs-are-pure-policy.mjs` | Policy is decided in the pure core. Window rules fill in fields at `window/create`, and the caller's explicit fields win. Malformed rules are rejected. The scratchpad hides a window and brings it back floating and centered. `focus/urgent` crosses workspaces and clears the hint. Focusing a window behind a modal is redirected to the modal. Two outputs each derive their own workspace, and an output cannot give away its last workspace. |
 | `06-popup-snap-and-size-hint-math-needs-no-dom.mjs` | `positionPopup` flips a menu above an anchor near the bottom edge only when `flip` allows that axis; `slide` and `resize` move it back into the stage or shrink it to fit. Snap zones resolve to halves and quarters, magnetism pulls an edge within 8 px onto a neighbour, and terminal-style size increments round 650×390 to 81×24 cells. Resizing a 16:9 window from its east edge adjusts the height. |
+| `07-grid-snapping-and-stage-bounds-compose-deterministically.mjs` | Geometry policies compose: a grid-snapping preference, a stage-bounds requirement and a linked window (a companion) run as one ordered pipeline instead of competing move/resize handlers. Preferences are weighed, requirements cannot be undone by a later policy, multi-window results are atomic, a dry run changes nothing and `replay(wm.origin, wm.log, wm.extensions)` lands exactly. |
 
 ## Running
 
@@ -56,6 +57,7 @@ Serve the repository root with any static server (for example `python3 -m http.s
 | `demo/ide.html` | A realistic IDE built from the pieces: a custom grid-areas layout, tab stacks, a command palette, context menus, toasts, three workspaces and session persistence. |
 | `demo/outputs.html` | Multiple outputs (sway-style displays): two stages side by side, each with its own workspaces, renderer and input adapter (`output` option), driven by one manager. Move workspaces between outputs and watch `focus/next` cross both. |
 | `demo/canvas.html` | Floating panes on a world you pan (drag empty space) and zoom (wheel around the cursor), at negative coordinates too, through the `coordinates` hook and `config.bounds: "none"`, with a switch back to a bounded stage. `e2e/canvas.spec.mjs` drives it with real pointer input at zoom 0.5 and 2. |
+| `demo/overlay.html` | `createOverlay`: guides, distances, group outlines, preview and invalid rectangles and interactive handles on a pointer-transparent layer inside the stage root, kept aligned through zoom, right-to-left and resizing; `overlay.gesturePreview` follows the gesture intent phases. |
 | `demo/element.html` | The `<wa-stage>` custom element: no framework, no build step, fully offline. |
 | `demo/react.html` | The React bindings: `useWindowManager`, `useWindowState`, and `WindowManagerStage` with window content as React portals (and `stageRef` for its handles). **Loads React from esm.sh, so it needs network access.** |
 

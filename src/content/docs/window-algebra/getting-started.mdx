@@ -11,7 +11,7 @@ import Install from '../../../components/Install.astro';
 
 <Install pkg="@johnhenry/window-algebra" />
 
-**Provenance:** a new package, never published under another name. `0.0.0` was its first version under any name, not a sign of immaturity. Since 0.1.0 a `^0.1.0` range follows the `0.1.x` releases (under npm's caret rules `^0.0.0` matched only `0.0.0`); breaking changes land only in a minor release, listed in the [changelog](https://github.com/johnhenry/window-algebra/blob/main/CHANGELOG.md).
+**Provenance:** a new package, never published under another name. `0.0.0` was its first version under any name, not a sign of immaturity. Since 0.1.0 a `^0.1.0` range follows the `0.1.x` releases (under npm's caret rules `^0.0.0` matched only `0.0.0`). Breaking changes land only in a minor release: 0.2.0 is one, so `^0.1.x` does not reach it. See [Migrating to 0.2.0](/window-algebra/migrating-to-0-2-0/), listed in the [changelog](https://github.com/johnhenry/window-algebra/blob/main/CHANGELOG.md).
 
 Node ≥ 26 (`engines.node`) for the pure core in Node. In the browser, use it through a bundler, or with no build step through an import map. Import maps don't read `package.json` `exports`, so map each entry point you use to its file:
 
@@ -26,9 +26,11 @@ Node ≥ 26 (`engines.node`) for the pure core in Node. In the browser, use it t
 </script>
 ```
 
-Entry points: `@johnhenry/window-algebra` (everything pure, plus the manager), `/browser` (renderer, input, surfaces, schedulers, pop-outs, cross-tab sync, the command palette), `/react`, `/element`, and the narrower `/algebra`, `/transforms`, `/layouts` and `/css`. See [the entry-point table](/window-algebra/api/#entry-points).
+Entry points: `@johnhenry/window-algebra` (everything pure, plus the manager), `/browser` (renderer, input, surfaces, schedulers, pop-outs, cross-tab sync, the command palette), `/react`, `/element`, `/explain` (inspect and explain, opt-in: `createWindowManager({ explain })`), and the narrower `/algebra`, `/transforms`, `/layouts` and `/css`. See [the entry-point table](/window-algebra/api/#entry-points).
 
-**TypeScript:** every entry point ships declarations (a `types` condition on each export), with `Command` and `Event` as discriminated unions keyed by `type` and exact payloads for all 58 commands. No build step and no `@types` package. See [TypeScript types](/window-algebra/api/types/).
+**Upgrading from 0.1.x:** `wm.move` and `wm.resize` take an object patch now (a breaking change; the commands are unchanged), window rules carry stable ids (`STATE_VERSION` 3), and `subscribe` is a little stricter. Everything else is additive: disposal (`dispose()`, `using`), `observe`/`observeWindow`/`observeSelector`, `snapshot`/`restoreState`/`clone`/`reset`, individual rule handles. See [Migrating to 0.2.0](/window-algebra/migrating-to-0-2-0/).
+
+**TypeScript:** every entry point ships declarations (a `types` condition on each export), with `Command` and `Event` as discriminated unions keyed by `type` and exact payloads for all 66 commands. No build step and no `@types` package. See [TypeScript types](/window-algebra/api/types/).
 
 ## Quick start
 

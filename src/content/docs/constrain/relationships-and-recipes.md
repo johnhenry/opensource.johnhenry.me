@@ -47,8 +47,9 @@ console.log(track.values); // { start: 0, cue: 30, end: 60 }
 ```
 
 `prefer(a)` returns one rule; an array or several rules return a flat array. A required
-contradiction makes `add` return `{ ok: false, reason: 'conflict' }`, and the application
-decides how to recover.
+contradiction makes `add` return `{ ok: false, reason: 'conflict' }` in the published `0.1.0`
+(`{ ok: false, reason: 'infeasible', category: 'conflict' }` on `main`, available from 0.2.0,
+unreleased), and the application decides how to recover.
 
 ## Recipes
 

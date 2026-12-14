@@ -94,7 +94,7 @@ if (result.ok) console.log(palette.css(accent)); // OKLCH with a 250 degree hue
 
 Hue stays an unwrapped number until CSS serialization, where it wraps into [0, 360).
 The default `gamut: 'srgb'` validates the candidate after solving: an out-of-gamut edit
-returns `{ ok: false, reason: 'domain' }` and changes nothing, but the solver does not
+returns `{ ok: false, reason: 'domain' }` and changes nothing (`reason` is `'domain'` in both `0.1.0` and `main`; `main` adds `category: 'conflict'`), but the solver does not
 search for another in-gamut solution. There is no contrast solver. `gamut: 'css'` allows
 out-of-sRGB output and leaves display mapping to the browser.
 

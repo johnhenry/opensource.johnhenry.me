@@ -9,11 +9,11 @@ Logical (intent) state is one plain, JSON-serializable object. It describes what
 
 ## State shape
 
-`createState()` returns (with `STATE_VERSION` 2):
+`createState()` returns (with `STATE_VERSION` 3):
 
 ```js
 {
-  version: 2,                       // STATE_VERSION; see versioning.md
+  version: 3,                       // STATE_VERSION; see versioning.md
   config: { ...DEFAULT_CONFIG },    // see "Configuration" below
   windows: { [id]: WindowRecord },
   workspaces: { [id]: WorkspaceRecord },
@@ -26,6 +26,7 @@ Logical (intent) state is one plain, JSON-serializable object. It describes what
   stack: { background: [], normal: [], top: [], modal: [], popover: [], notification: [], system: [] },
   lastScratchpad: null,             // default target of `scratchpad/toggle {}`
   urgent: [],                       // urgent window ids, oldest first
+  ruleSeq: 0,                       // counter behind generated rule ids (rule-<n>); only goes up (the manager adds a high-water mark across undo/reset/load)
 }
 ```
 
@@ -45,6 +46,7 @@ Logical (intent) state is one plain, JSON-serializable object. It describes what
 | `stack` | Stacking order **within each layer**, bottom to top. Every window appears in exactly one layer's list (its `layer`). A tiled window's position here does not affect painting (see `paintOrder` in [Queries](/window-algebra/api/queries/)). |
 | `lastScratchpad` | The most recently hidden or shown scratchpad window, used when `scratchpad/toggle` has no `id`. |
 | `urgent` | Ids with an urgency hint, oldest first. |
+| `ruleSeq` | The counter behind generated rule ids (`rule-1`, `rule-2`, ...). It only goes up, and a `rule-<n>` id you choose moves it too, so a removed rule's id is not generated again; the manager's high-water mark (see [Queries › Rules](/window-algebra/api/queries/#rules)) covers undo, `reset` and `load`. |
 
 ## Window record
 
@@ -58,7 +60,7 @@ Logical (intent) state is one plain, JSON-serializable object. It describes what
 | `parent` | id \| `null` | `null` | Parent window. Children close, move and raise with their parent. |
 | `modal` | boolean | `false` | An open (not minimized, not popped-out) modal child blocks its parent. |
 | `mode` | `"tiled"` \| `"floating"` | `"tiled"` for role `window`, else `"floating"` | Only `role: "window"` can take part in a tiled layout. |
-| `placement` | `{ x, y, width, height }` | `config.defaultPlacement` merged with the given placement | **Requested** geometry. `derive` honours it only for floating windows. `x`/`y` may be numbers (px) or CSS strings; `"center"` centres (used by the scratchpad). |
+| `placement` | `{ x, y, width, height }` | `config.defaultPlacement` merged with the given placement | **Requested** geometry. `derive` honours it only for floating windows. `x`/`y` may be numbers (px) or CSS strings; `"center"` centres (used by the scratchpad). A request, not a measurement: see [Requested placement and resolved rectangle](/window-algebra/api/geometry/#requested-placement-and-resolved-rectangle). |
 | `constraints` | object | `{}` | `minWidth`, `minHeight`, `maxWidth`, `maxHeight`, `aspectRatio` (number, or `{ min, max }`, as width / height), `widthIncrement`, `heightIncrement`, `baseWidth`, `baseHeight`. See `constrainSize` in [Geometry](/window-algebra/api/geometry/). |
 | `status` | one of `STATUSES` | `"normal"` | Set by the status commands. |
 | `layer` | one of `LAYERS` | by role (see below) | Stacking layer. |
@@ -69,6 +71,7 @@ Logical (intent) state is one plain, JSON-serializable object. It describes what
 | `app` | string | absent | Stored only when given. An application or window-class id (like `WM_CLASS`), matched by rules. |
 | `sticky` | `true` | absent | Set by `window/set-sticky`. The window is visible on every workspace of its output. |
 | `scratchpad` | `true` | absent | Set by `window/to-scratchpad`. Cleared when the window is moved to a workspace directly. |
+| `policy` | `{ [ContinuousField]?: lease }` | absent | Present only while a continuous [rule](/window-algebra/api/queries/#rules) governs a field: `{ rule, base, applied, requested?, size?, claimed? }` (`applied` is what the field stored; `requested` only when that differs; `claimed` the `placement` keys a create command set itself), `{ overridden: true }` once the user changed it or a create command set it (kept as long as the window exists; `window/release-override` lifts it), or `{ claimed: [keys] }` (`placement` only, before a rule has taken the rest). Read it with `governedFields(win)` / `rulesFor`. |
 
 Default layer by role: `notification` → `"notification"`; `popover`, `menu`, `tooltip` → `"popover"`; any other role with `modal: true` → `"modal"`; `panel` → `"top"`; everything else → `"normal"`.
 
@@ -137,7 +140,7 @@ Any window with `status: "maximized"` fills the stage (`place({ top: 0, right: 0
 | `drag.toTiled` | `"modifier"` | When a dragged floating window may drop into the layout: `"modifier"`, `"always"` or `"off"`. The pure `window/drop` accepts a floating window unless this is `"off"`. | one of the three |
 | `drag.crossWorkspace` | `true` | Dropping on a `[data-wm-workspace-target]` element moves the window to that workspace. | no |
 | `drag.follow` | `false` | A cross-workspace drop also activates the target workspace (`follow: true`). | no |
-| `rules` | `[]` | Declarative window rules, applied at `window/create`. See [`rules/set`](/window-algebra/api/commands/#rulesset) and [Queries › Rules](/window-algebra/api/queries/#rules). | `validRules` |
+| `rules` | `[]` | Declarative window rules (creation defaults and continuous policies, each with a stable `id`). See [`rules/set`](/window-algebra/api/commands/#rulesset) and [Queries › Rules](/window-algebra/api/queries/#rules). | `validRules` |
 | `urgency.clearOnFocus` | `true` | Focusing an urgent window clears its hint. | boolean |
 | `snap.edges` | `true` | While dragging a floating window, approaching a stage edge or corner previews a half, quarter or maximize placement and applies it on release. | boolean |
 | `snap.threshold` | `16` | How close in px the pointer must be to a stage edge or corner. Screen pixels: on a zoomed stage (`attachInput`'s `coordinates`) it is divided by the zoom. | `≥ 0` |
