@@ -253,10 +253,50 @@
     },
     "@johnhenry/constrain": {
       "section": "constrain",
-      "status": "ready",
-      "summary": "Plain ESM; the core runs in a browser. The optional worker solvers under ./extensions need a worker-aware bundler.",
-      "npm": "0.1.0",
-      "jsr": null
+      "status": "partial",
+      "summary": "Plain ESM; the core and the pure entries (./core, ./recording, ./commands, ./sync, ./recipes) and the structural adapters (./ecmanim, ./window-algebra) run in a browser. The optional worker solvers under ./extensions need a worker-aware bundler.",
+      "npm": "0.2.0",
+      "jsr": null,
+      "entries": [
+        ".",
+        "./core",
+        "./recording",
+        "./commands",
+        "./sync",
+        "./recipes",
+        "./ecmanim",
+        "./window-algebra"
+      ],
+      "nodeEntries": [
+        "./extensions",
+        "./extensions/geometry",
+        "./extensions/diagram",
+        "./extensions/physics",
+        "./nonlinear"
+      ],
+      "importMap": {
+        "imports": {
+          "@johnhenry/constrain": "https://cdn.jsdelivr.net/npm/@johnhenry/constrain@0.2.0/model/index.mjs",
+          "@johnhenry/constrain/commands": "https://cdn.jsdelivr.net/npm/@johnhenry/constrain@0.2.0/model/commands.mjs",
+          "@johnhenry/constrain/core": "https://cdn.jsdelivr.net/npm/@johnhenry/constrain@0.2.0/model/core.mjs",
+          "@johnhenry/constrain/ecmanim": "https://cdn.jsdelivr.net/npm/@johnhenry/constrain@0.2.0/extensions/ecmanim.mjs",
+          "@johnhenry/constrain/recipes": "https://cdn.jsdelivr.net/npm/@johnhenry/constrain@0.2.0/model/recipes.mjs",
+          "@johnhenry/constrain/recording": "https://cdn.jsdelivr.net/npm/@johnhenry/constrain@0.2.0/model/recording.mjs",
+          "@johnhenry/constrain/sync": "https://cdn.jsdelivr.net/npm/@johnhenry/constrain@0.2.0/model/sync.mjs",
+          "@johnhenry/constrain/window-algebra": "https://cdn.jsdelivr.net/npm/@johnhenry/constrain@0.2.0/extensions/window-algebra.mjs",
+          "@lume/kiwi": "https://cdn.jsdelivr.net/npm/@lume/kiwi@0.4.4/dist/kiwi.js"
+        }
+      },
+      "esmSh": {
+        ".": "https://esm.sh/@johnhenry/constrain@0.2.0",
+        "./core": "https://esm.sh/@johnhenry/constrain@0.2.0/core",
+        "./recording": "https://esm.sh/@johnhenry/constrain@0.2.0/recording",
+        "./commands": "https://esm.sh/@johnhenry/constrain@0.2.0/commands",
+        "./sync": "https://esm.sh/@johnhenry/constrain@0.2.0/sync",
+        "./recipes": "https://esm.sh/@johnhenry/constrain@0.2.0/recipes",
+        "./ecmanim": "https://esm.sh/@johnhenry/constrain@0.2.0/ecmanim",
+        "./window-algebra": "https://esm.sh/@johnhenry/constrain@0.2.0/window-algebra"
+      }
     },
     "@johnhenry/css-signals": {
       "section": "css-signals",
@@ -1500,6 +1540,14 @@
       "jsdelivr": true,
       "esmsh": true
     },
+    "@johnhenry/constrain@0.2.0": {
+      "date": "2026-12-14",
+      "browsers": [
+        "chromium"
+      ],
+      "jsdelivr": true,
+      "esmsh": true
+    },
     "@johnhenry/css-signals@0.0.0": {
       "date": "2026-11-27",
       "browsers": [
@@ -1893,7 +1941,7 @@
       "jsdelivr": true,
       "esmsh": true
     },
-    "@johnhenry/window-algebra@0.2.0": {
+    "@johnhenry/window-algebra@0.3.0": {
       "date": "2026-12-14",
       "browsers": [
         "chromium"
