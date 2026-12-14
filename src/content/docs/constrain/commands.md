@@ -1,13 +1,9 @@
 ---
 title: "Command descriptions and presets"
-description: "@johnhenry/constrain/commands: describe the commands a state supports and compose recipes into named presets. Available from 0.2.0 (unreleased)."
+description: "@johnhenry/constrain/commands: describe the commands a state supports and compose recipes into named presets."
 sidebar:
   order: 9
 ---
-
-:::caution[Available from 0.2.0 (unreleased)]
-This page documents the `main` branch of Constrain. The npm package is still `0.1.0`: `@johnhenry/constrain/commands` does not exist in the published package yet, and 0.2.0 has not been released. Treat the API below as subject to change until it ships.
-:::
 
 `@johnhenry/constrain/commands` lets a host discover which edits a state supports without repeating the model's validation, and compose recipes into named, parameterized presets. It is plain data in and out: no markup, no framework, no DOM, no search. A host (a form, a command palette, documentation) generates its own controls.
 

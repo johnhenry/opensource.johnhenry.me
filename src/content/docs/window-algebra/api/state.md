@@ -9,11 +9,11 @@ Logical (intent) state is one plain, JSON-serializable object. It describes what
 
 ## State shape
 
-`createState()` returns (with `STATE_VERSION` 3):
+`createState()` returns (with `STATE_VERSION` 4):
 
 ```js
 {
-  version: 3,                       // STATE_VERSION; see versioning.md
+  version: 4,                       // STATE_VERSION; see the Versioning page
   config: { ...DEFAULT_CONFIG },    // see "Configuration" below
   windows: { [id]: WindowRecord },
   workspaces: { [id]: WorkspaceRecord },
@@ -27,6 +27,7 @@ Logical (intent) state is one plain, JSON-serializable object. It describes what
   lastScratchpad: null,             // default target of `scratchpad/toggle {}`
   urgent: [],                       // urgent window ids, oldest first
   ruleSeq: 0,                       // counter behind generated rule ids (rule-<n>); only goes up (the manager adds a high-water mark across undo/reset/load)
+  extensions: {},                   // extension data: { [namespace]: { version, value } } (see [Extension data](/window-algebra/api/extensions/))
 }
 ```
 
@@ -46,6 +47,7 @@ Logical (intent) state is one plain, JSON-serializable object. It describes what
 | `stack` | Stacking order **within each layer**, bottom to top. Every window appears in exactly one layer's list (its `layer`). A tiled window's position here does not affect painting (see `paintOrder` in [Queries](/window-algebra/api/queries/)). |
 | `lastScratchpad` | The most recently hidden or shown scratchpad window, used when `scratchpad/toggle` has no `id`. |
 | `urgent` | Ids with an urgency hint, oldest first. |
+| `extensions` | The [extension-data slot](/window-algebra/api/extensions/): plain JSON a package keeps under its own namespace (`"@johnhenry/constrain/window-algebra"`), one `{ version, value }` envelope per namespace (the schema version it was written at travels with the data), with history, log, replay, snapshots and `diffStates` like the rest of the state. Policies see it read-only as `ctx.state.extensions`. Nothing in the library reads it, and rules, `config/set` and window commands never touch it. |
 | `ruleSeq` | The counter behind generated rule ids (`rule-1`, `rule-2`, ...). It only goes up, and a `rule-<n>` id you choose moves it too, so a removed rule's id is not generated again; the manager's high-water mark (see [Queries › Rules](/window-algebra/api/queries/#rules)) covers undo, `reset` and `load`. |
 
 ## Window record
@@ -104,7 +106,7 @@ A window is visible when its workspace is the active workspace **of its own outp
 | `LAYERS` | `["background", "normal", "top", "modal", "popover", "notification", "system"]`, bottom to top. Frozen. |
 | `ROLES` | `["window", "dialog", "sheet", "popover", "menu", "tooltip", "panel", "notification"]`. Frozen. |
 | `STATUSES` | `["normal", "minimized", "maximized", "fullscreen", "popped-out"]`. Frozen. |
-| `STATE_VERSION` | `2` |
+| `STATE_VERSION` | `4` |
 | `DEFAULT_OUTPUT` | `"primary"`, the id of the output every fresh state starts with. |
 | `DEFAULT_CONFIG` | The frozen default configuration below. |
 

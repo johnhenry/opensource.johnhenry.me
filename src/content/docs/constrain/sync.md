@@ -1,13 +1,9 @@
 ---
 title: "Sync between tabs and workers"
-description: "@johnhenry/constrain/sync: one authoritative model, read-only followers over a MessagePort, BroadcastChannel or Worker. Available from 0.2.0 (unreleased)."
+description: "@johnhenry/constrain/sync: one authoritative model, read-only followers over a MessagePort, BroadcastChannel or Worker."
 sidebar:
   order: 10
 ---
-
-:::caution[Available from 0.2.0 (unreleased)]
-This page documents the `main` branch of Constrain. The npm package is still `0.1.0`: `@johnhenry/constrain/sync` does not exist in the published package yet, and 0.2.0 has not been released. Treat the API below as subject to change until it ships.
-:::
 
 `@johnhenry/constrain/sync` is an **optional** way to show one authoritative model in more than one place: an editor in one tab and a detached inspector in another, or a model on the main thread and a read-only view in a worker. It starts with **one writer**. Ownership is specified before anything resembling concurrent editing.
 

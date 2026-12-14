@@ -28,8 +28,8 @@ decides how to render the result; the library never touches the DOM.
 
 <Install pkg="@johnhenry/constrain" />
 
-The latest published version is `0.1.0`. Pages and sections marked "available from 0.2.0 (unreleased)"
-describe `main` and are not in the npm package yet.
+The latest published version is `0.2.0`. Upgrading from 0.1.0? Failures changed shape
+(`reason`, `category`, `detail`); see [Migrating to 0.2.0](/constrain/migrating-to-0-2-0/).
 
 Requires Node.js 26 or later (`engines.node` is `>=26.0.0`). Every public import ships
 TypeScript declarations; no `@types` package is needed.
@@ -48,22 +48,33 @@ TypeScript declarations; no `@types` package is needed.
   the worker runners for packing, diagram routing, quadratic fitting, nonlinear geometry
   and physics.
 - [TypeScript](/constrain/typescript/): inferred paths, rules, handles and runner outcomes.
-
-**On `main`, available from 0.2.0 (not yet published; the npm package is `0.1.0`)**
-
-- [Migrating from 0.1.0 to 0.2.0](/constrain/migrating-to-0-2-0/): failures are now `reason`,
-  `category`, `detail` and `message`; tightened behavior.
 - [Pure core](/constrain/core/): `@johnhenry/constrain/core`, plain-JSON state and a pure reducer.
 - [Record and replay edits](/constrain/recording/): `@johnhenry/constrain/recording`.
 - [Command descriptions and presets](/constrain/commands/): `@johnhenry/constrain/commands`.
 - [Sync between tabs and workers](/constrain/sync/): `@johnhenry/constrain/sync`.
-- [Measured 2D compositions](/constrain/ecmanim/): `@johnhenry/constrain/ecmanim`, a structural adapter for ecmanim.
+- [Measured 2D compositions](/constrain/ecmanim/): `@johnhenry/constrain/ecmanim`, a structural
+  adapter for ecmanim: repairs, variants across aspect ratios, bindings for animation, time tracks,
+  stable label motion, and bake.
+- [Linked floating windows](/constrain/window-algebra/): `@johnhenry/constrain/window-algebra`, links,
+  groups, conditions, snapping, the overlay and inspector, reflow and persistence for Window Algebra
+  windows.
+- [Benchmarks](/constrain/benchmarks/): what an edit costs, from the pure core to linked gestures
+  in the browser.
+- [Compatibility with Window Algebra](/constrain/compatibility/): the matrix that checks the two
+  packages against each other.
+- [Migrating from 0.1.0 to 0.2.0](/constrain/migrating-to-0-2-0/): failures are now `reason`,
+  `category`, `detail` and `message`; tightened behavior.
 
 ## Links
 
 - Source: [github.com/johnhenry/constrain](https://github.com/johnhenry/constrain). MIT licensed.
 - Live demo, workspace, solver lab and API reference:
   [johnhenry.github.io/constrain](https://johnhenry.github.io/constrain/).
+- [Compare](https://johnhenry.github.io/constrain/compare.html): an editor, a live preview and a console
+  on a desktop, with Window Algebra alone and with persistent relationships (snapping, the link
+  inspector, groups and conditions).
+- [Windows](https://johnhenry.github.io/constrain/windows.html): drag and resize linked floating windows,
+  undo, hold Alt to bypass the links for one gesture, and change the desktop width.
 
 ## Related
 
@@ -71,4 +82,6 @@ Constrain pairs optionally with [window-algebra](/window-algebra/) and
 [ecmanim](/ecmanim/): the geometry types match window-algebra's `Point`, `Size` and
 `Rect`, so numeric rectangles can pass between them, and a model's accepted numbers can
 drive anything that renders, ecmanim scenes included. Neither package depends on the
-other, in either direction.
+other, in either direction. The two adapters (`/window-algebra` and `/ecmanim`) read
+and write plain data structurally, so they import neither package. Window Algebra 0.3 or
+later (an optional peer dependency, `^0.3.0`) is needed for the window adapter's links.

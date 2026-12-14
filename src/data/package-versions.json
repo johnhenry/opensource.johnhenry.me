@@ -1345,19 +1345,19 @@
         "./browser",
         "./explain"
       ],
-      "npm": "0.2.0",
+      "npm": "0.3.0",
       "jsr": null,
       "importMap": {
         "imports": {
-          "@johnhenry/window-algebra": "https://cdn.jsdelivr.net/npm/@johnhenry/window-algebra@0.2.0/src/index.mjs",
-          "@johnhenry/window-algebra/browser": "https://cdn.jsdelivr.net/npm/@johnhenry/window-algebra@0.2.0/src/browser/index.mjs",
-          "@johnhenry/window-algebra/explain": "https://cdn.jsdelivr.net/npm/@johnhenry/window-algebra@0.2.0/src/explain.mjs"
+          "@johnhenry/window-algebra": "https://cdn.jsdelivr.net/npm/@johnhenry/window-algebra@0.3.0/src/index.mjs",
+          "@johnhenry/window-algebra/browser": "https://cdn.jsdelivr.net/npm/@johnhenry/window-algebra@0.3.0/src/browser/index.mjs",
+          "@johnhenry/window-algebra/explain": "https://cdn.jsdelivr.net/npm/@johnhenry/window-algebra@0.3.0/src/explain.mjs"
         }
       },
       "esmSh": {
-        ".": "https://esm.sh/@johnhenry/window-algebra@0.2.0",
-        "./browser": "https://esm.sh/@johnhenry/window-algebra@0.2.0/browser",
-        "./explain": "https://esm.sh/@johnhenry/window-algebra@0.2.0/explain"
+        ".": "https://esm.sh/@johnhenry/window-algebra@0.3.0",
+        "./browser": "https://esm.sh/@johnhenry/window-algebra@0.3.0/browser",
+        "./explain": "https://esm.sh/@johnhenry/window-algebra@0.3.0/explain"
       }
     },
     "@johnhenry/wsh": {

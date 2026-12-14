@@ -81,7 +81,7 @@ const result = model.edit(celsius, 120);
 if (!result.ok) console.warn(result.reason, result.message);
 ```
 
-**Version note.** In the published `0.1.0`, `reason` is one of `'invalid'`, `'conflict'`, and for scalar models `'domain'` or `'unresolved'`. On `main` (available from 0.2.0, unreleased) `reason` is the fine-grained code (`invalid-input`, `unknown-target`, `infeasible`, `domain`, ...), a coarse `category` (`invalid`, `missing`, `conflict`, `failed`) is added, and every result carries `outcome` and `edits`. See [Migrating from 0.1.0 to 0.2.0](/constrain/migrating-to-0-2-0/).
+**Reading failures.** `reason` is the fine-grained code (`invalid-input`, `unknown-target`, `infeasible`, `domain`, ...), a coarse `category` (`invalid`, `missing`, `conflict`, `failed`) accompanies it, and every result carries `outcome` and `edits`. In 0.1.0, `reason` was one of `'invalid'`, `'conflict'`, `'domain'` or `'unresolved'`. See [Migrating from 0.1.0 to 0.2.0](/constrain/migrating-to-0-2-0/).
 
 Malformed constructors and rule descriptors throw instead; see
 [Models and lifecycle](/constrain/models-and-lifecycle/) for undo, transactions and

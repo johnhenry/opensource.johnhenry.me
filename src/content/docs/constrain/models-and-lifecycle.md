@@ -102,11 +102,7 @@ const Duration = ({ model }) => {
 Select a primitive for React: `model.values` is a new object on every read, which would
 break `useSyncExternalStore`'s snapshot stability.
 
-## Results, history and delivery on main (0.2.0, unreleased)
-
-:::caution[Available from 0.2.0 (unreleased)]
-Everything in this section is on the `main` branch of Constrain. The published package is `0.1.0`, where a failed mutation returns `reason: 'invalid' | 'conflict' | 'domain' | 'unresolved'` and there is no `outcome`, `edits` or `category`. See [Migrating from 0.1.0 to 0.2.0](/constrain/migrating-to-0-2-0/).
-:::
+## Results, history and delivery
 
 ### Read the result
 

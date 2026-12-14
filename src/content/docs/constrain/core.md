@@ -1,13 +1,9 @@
 ---
 title: "Pure core"
-description: "The optional @johnhenry/constrain/core entry: plain-JSON state, plain-data commands and a pure reducer. Available from 0.2.0 (unreleased)."
+description: "The optional @johnhenry/constrain/core entry: plain-JSON state, plain-data commands and a pure reducer."
 sidebar:
   order: 7
 ---
-
-:::caution[Available from 0.2.0 (unreleased)]
-This page documents the `main` branch of Constrain. The npm package is still `0.1.0`: `@johnhenry/constrain/core` does not exist in the published package yet, and 0.2.0 has not been released. Treat the API below as subject to change until it ships.
-:::
 
 `@johnhenry/constrain/core` is an optional entry for reducers, workers and reproducible edits. The live models (`createLayout`, `createModel`, `createPalette`) keep a mutable instance with history and listeners. The core keeps **nothing**: a state is plain JSON, a command is plain JSON, and `reduce(state, command)` returns the update result and the next state. The interactive implementation is unchanged.
 
@@ -118,4 +114,4 @@ The same library version, state, command and options give identical results: the
 
 ## Cost
 
-Every `reduce` restores the model (validate, build, one lock-in solve) before it applies the command. [Benchmarks](https://github.com/johnhenry/constrain/blob/main/docs/benchmarks.md#pure-core-against-the-live-model) compare it with the live model on this repository's chain: one `reduce` per edit costs roughly 1.5 to 2.5 times a live `edit`, a `batch` of ten edits costs about what ten live gesture updates do, and building a state and its rules is a one-time cost. Use the live model for pointer-rate editing; use the core where a value is data: a reducer, a worker, a saved edit sequence or a test. It is the foundation for [replayable edits](/constrain/recording/), [generated controls](/constrain/commands/) and [synchronization](/constrain/sync/).
+Every `reduce` restores the model (validate, build, one lock-in solve) before it applies the command. [Benchmarks](/constrain/benchmarks/#pure-core-against-the-live-model) compare it with the live model on this repository's chain: one `reduce` per edit costs roughly 1.5 to 2.5 times a live `edit`, a `batch` of ten edits costs about what ten live gesture updates do, and building a state and its rules is a one-time cost. Use the live model for pointer-rate editing; use the core where a value is data: a reducer, a worker, a saved edit sequence or a test. It is the foundation for [replayable edits](/constrain/recording/), [generated controls](/constrain/commands/) and [synchronization](/constrain/sync/).
