@@ -663,8 +663,8 @@ async function runOnCanvasGL(opts: {
 /* the real `/authoring` subpath ships the real toPlanIR/                */
 /* runQualityGates/explainerFormat/chartRevealFormat/quoteCardFormat,    */
 /* but its barrel (dist/authoring.js) unconditionally re-exports         */
-/* authoring/showrunner.js too (titleCardFormat + the Node-only          */
-/* manimRenderProvider live there together). showrunner.js's             */
+/* authoring/title-card.js too (titleCardFormat + the Node-only          */
+/* manimRenderProvider live there together). title-card.js's             */
 /* manimRenderProvider.invoke() dynamically imports "../node.js" —       */
 /* fine at runtime (never called here), but Rollup must still fully      */
 /* BUNDLE that lazy chunk at build time, and node.js statically re-      */
@@ -683,7 +683,7 @@ async function runOnCanvasGL(opts: {
 /* schemaToControls; the quality-gate math and the four formats'         */
 /* plan()/compose() logic are ported VERBATIM from the installed         */
 /* package's real authoring/quality.ts, authoring/plan.ts and            */
-/* authoring/formats_builtin.ts / authoring/showrunner.ts sources (read  */
+/* authoring/formats_builtin.ts / authoring/title-card.ts sources (read  */
 /* in full via the installed .js) — same algorithm, same output shape —  */
 /* just reachable without the broken barrel. narration/diagram fields    */
 /* are dropped (voiceover.ts pulls in Node TTS providers, and they were  */
@@ -699,7 +699,7 @@ const ASPECT_NAMES = ['16:9', '9:16', '1:1', '4:3', '21:9'];
 
 interface FormatSpec {
   id: string;
-  /** The real Format's `.name`, as registered by formats_builtin.ts / showrunner.ts. */
+  /** The real Format's `.name`, as registered by formats_builtin.ts / title-card.ts. */
   formatName: string;
   label: string;
   note: string;
@@ -758,7 +758,7 @@ const FORMAT_SPECS: FormatSpec[] = [
   },
   {
     id: 'title-card', formatName: 'title-card', label: 'Title Card',
-    note: "titleCardFormat lives in authoring/showrunner.ts — the same module that defines the Node-only manimRenderProvider — as a minimal plan → compose → revise example format.",
+    note: "titleCardFormat lives in authoring/title-card.ts — the same module that defines the Node-only manimRenderProvider — as a minimal plan → compose → revise example format.",
     schemaSpec: {
       topic: { type: 'string', default: 'Ecmanim Studio' },
       title: { type: 'string', default: '' },
@@ -982,7 +982,7 @@ const quoteCardFormatLocal: LocalFormat = {
   },
 };
 
-/** Ported from authoring/showrunner.ts's `titleCardFormat`. */
+/** Ported from authoring/title-card.ts's `titleCardFormat`. */
 const titleCardFormatLocal: LocalFormat = {
   name: 'title-card',
   plan(ctx) {
