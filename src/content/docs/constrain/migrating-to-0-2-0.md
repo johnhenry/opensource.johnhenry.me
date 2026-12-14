@@ -1,0 +1,79 @@
+---
+title: "Migrating from 0.1.0 to 0.2.0"
+description: "How failures change shape between the published 0.1.0 and the unreleased 0.2.0 on main: reason, category, detail, snapshot failures and tightened behavior."
+sidebar:
+  order: 1.5
+---
+
+:::caution[Available from 0.2.0 (unreleased)]
+0.2.0 is **not published**. The npm package is `0.1.0`; this page describes `main`, which will become 0.2.0, so it can still change. Code written against the published 0.1.0 package is correct as it stands.
+:::
+
+The 0.2.0 release changes the shape of failures. The change is deliberate and breaking: Constrain, Window Algebra and ecmanim now describe a failure with the same three fields ([ecmanim#200](https://github.com/johnhenry/ecmanim/issues/200)).
+
+| Field | Meaning |
+| --- | --- |
+| `reason` | The stable, fine-grained machine code. Branch on it. |
+| `detail` | Optional structured data. Absent unless a failure has some. |
+| `message` | Human text. It can change between releases. |
+
+There is no `code` field.
+
+## Mutation results
+
+| 0.1.0 | 0.2.0 |
+| --- | --- |
+| `result.reason` was `'invalid'`, `'conflict'`, `'domain'` or `'unresolved'` | `result.category` is `'invalid'`, `'missing'`, `'conflict'` or `'failed'` (below) |
+| `result.code` (only in unreleased builds) was `'invalid-input'`, `'infeasible'`, ... | `result.reason` has those values |
+
+```js
+// 0.1.0
+if (!result.ok && result.reason === 'conflict') showConflict(result.draft);
+// 0.2.0
+if (!result.ok && result.reason === 'infeasible') showConflict(result.draft);
+// or keep the coarse test
+if (!result.ok && result.category === 'conflict') showConflict(result.draft);
+```
+
+`reason` is one of `invalid-input`, `unknown-target`, `foreign-reference`, `unknown-rule`, `limit-exceeded`, `infeasible`, `domain` and `unresolved`. `category` is the closed set shared with Window Algebra and ecmanim: `invalid` (`invalid-input`), `missing` (`unknown-target`, `foreign-reference`, `unknown-rule`), `conflict` (`limit-exceeded`, `infeasible`, `domain`) and `failed` (`unresolved`). A former `'domain'` test becomes `reason === 'domain'`. Snapshot failures carry the same `category`: `missing-solver` is `missing`, `restore-failed` is `failed`, the rest are `invalid`. The `FailureCode` type is unchanged.
+
+## Snapshot failures
+
+`checkSnapshot`, `migrateSnapshot`, `restoreSnapshot` and `diffSnapshots` return `reason` instead of `code`:
+
+```js
+// before
+if (!report.ok) console.warn(report.code, report.path);
+// after
+if (!report.ok) console.warn(report.reason, report.path);
+```
+
+`path`, `kind`, `version` and `requires` keep their places. The exported type `SnapshotErrorCode` is replaced by `SnapshotFailureReason` and one narrower union per function (`MigrateFailureReason`, `CheckFailureReason`, `RestoreFailureReason`, `DiffFailureReason`), and `SnapshotFailure` takes the reason union as a parameter.
+
+## Other behavior that tightened
+
+- `transaction` and `simulate` throw `TypeError` for an options argument that is not a plain object or has a key other than `name`, `context` and `diagnose`.
+- `layout.edit` rejects a third argument that is not a valid edit intent with `invalid-input`. Scalar models and palettes take no intent: a third argument to `edit`, or an argument to `beginEdit` or `gesture.update`, is rejected.
+- With `axis`, patch keys on the other axis are no longer applied. They are dropped and listed in the result's `ignored`.
+- A request that changes nothing within solver tolerance no longer adds an undo step or sends a notification.
+- A palette color may be named `container`. Layout snapshots gain `kind: 'layout'`; snapshots without it still load.
+
+## Additions that touch existing calls
+
+None of these breaks working 0.1.0 code, but they change what some calls return or accept:
+
+- **`observe` returns a watcher, not a bare disposable.** `using watch = model.observe(render)` still works. The value now also has `dispose()`, `flush()`, `cancel()`, `pending` and `closed`. Listeners also receive the previously delivered value as a second argument.
+- **`subscribe` and `observe` take a trailing `{ schedule }`.** Any other key throws `TypeError`. Without it delivery is synchronous, exactly as before. See [Deliver once per frame](/constrain/models-and-lifecycle/#deliver-once-per-frame).
+- **`undo` and `redo` take an optional `{ where }`.** Plain `undo()` and `redo()` are unchanged. A `where` that is not a function or a matcher throws `TypeError`.
+- **A history setting.** `history: false` (no undo or redo) or `{ limit }` (1 to 1000, default 100) on the constructors; `from` factories and `restoreSnapshot` accept `{ history }`. The default is the 0.1.0 behavior.
+- **Accepted values never sit outside their bounds.** A solved value that exceeded a bound by solver noise (at most 1e-6) is snapped to the bound. Snapshots of accepted state therefore always restore, which the pure core relies on.
+- **New entry point `@johnhenry/constrain/core`** and new recipes (`align`, `matchSize`, `adjacent`, `inside`, `centerIn`, `aspectRatio`, `span`) with `Insets<T>`. See [the pure core](/constrain/core/) and [recipes](/constrain/relationships-and-recipes/).
+- **`span` with `order: 'fixed'` needs an axis.** Use `axis: 'x'` or `axis: 'y'`; `'both'` and a missing axis throw. For two axes add two spans. Members must already be in the listed order or the `add` is refused (`infeasible`).
+- **`inside` does not shrink the item.** A required `inside` is refused when the container leaves less room than the item has now; pass `{ shrink: true }` for the old squeeze-to-fit behavior.
+- **Core failures have one shape.** `createState`, `portableRules` and `reduce` failures are `{ ok: false, outcome: 'rejected', reason, category, message, detail? }`; `path`, `kind`, `version` and `requires` that used to sit at the top level are in `detail`.
+- **`cancel()` on a scheduled watcher** no longer counts the dropped value as seen: the next `previous` is the last value the listener received.
+- **A plain rejected `add` or `replace` burns no rule ID** on a layout, scalar model or palette, as in the pure core.
+- **Recorded and replayed edits need no migration, but the core accepts two new things.** `add` and `replace` commands take an optional `assign` (the rule IDs to give the new rules), and a portable rule may carry `checks`. Commands and states from 0.1.0 tooling are unchanged.
+- **The core now runs the add-time checks of `inside` and fixed-order `span`.** `reduce` rejects, as `infeasible` with the same message, an `add` or `replace` of rules built by `portableRules` that the instance would refuse. Before, a rule that the live model refused could be accepted by the core, which then moved or shrank things. The check data is on the portable rule (`checks`); it is never in a snapshot. Rules written by hand have none.
+- **`message` of a refused `inside` or `span` is built from a template.** Recipes pass `checked(rule, [{ low, high, message: 'text with {low} and {high}' }])` to the internal helper; the text a caller reads is unchanged.
+- **Three new optional entry points:** `@johnhenry/constrain/recording` (`recordEdits`, `replay`, `checkRecording`, `createBugReport`, `verifyBugReport`, `redactRecording`), `@johnhenry/constrain/commands` (`describeCommands`, `definePreset`, `presetCommand`, `listPresets`) and `@johnhenry/constrain/sync` (`hostSync`, `joinSync`, `fromPort`), and `checkCommand` in `@johnhenry/constrain/core`. Nothing in `@johnhenry/constrain` or `/core` imports them.

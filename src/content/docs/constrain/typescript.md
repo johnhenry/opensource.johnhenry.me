@@ -37,7 +37,7 @@ gestures and `variables([...])`.
 | `Handle` | A successful `add` or `replace` | Enable, disable, replace or remove the group |
 | `StoredRule` | `model.rules`, `model.snapshot.rules` | Read the stored id, operands and strength |
 | `InspectedRule` | `model.inspect(target).constraints` | Check activity and residual |
-| `Result` / `ScalarResult` | Any mutation | Discriminated on `ok`; `reason` is `'invalid'`, `'conflict'`, and for scalars `'domain'` or `'unresolved'` |
+| `Result` / `ScalarResult` | Any mutation | Discriminated on `ok`. In the published `0.1.0`, `reason` is `'invalid'`, `'conflict'`, and for scalars `'domain'` or `'unresolved'`. On `main` (0.2.0, unreleased) `reason` is the fine-grained code, `category` is `'invalid' \| 'missing' \| 'conflict' \| 'failed'`, and results carry `outcome` and `edits` |
 
 `Rule` and `NonlinearSolver` carry private brands, so a copied or serialized rule is not a
 `Rule`: serialize the model's snapshot instead. Use `satisfies Record<string, Rect>` to

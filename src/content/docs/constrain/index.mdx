@@ -28,6 +28,9 @@ decides how to render the result; the library never touches the DOM.
 
 <Install pkg="@johnhenry/constrain" />
 
+The latest published version is `0.1.0`. Pages and sections marked "available from 0.2.0 (unreleased)"
+describe `main` and are not in the npm package yet.
+
 Requires Node.js 26 or later (`engines.node` is `>=26.0.0`). Every public import ships
 TypeScript declarations; no `@types` package is needed.
 
@@ -45,6 +48,16 @@ TypeScript declarations; no `@types` package is needed.
   the worker runners for packing, diagram routing, quadratic fitting, nonlinear geometry
   and physics.
 - [TypeScript](/constrain/typescript/): inferred paths, rules, handles and runner outcomes.
+
+**On `main`, available from 0.2.0 (not yet published; the npm package is `0.1.0`)**
+
+- [Migrating from 0.1.0 to 0.2.0](/constrain/migrating-to-0-2-0/): failures are now `reason`,
+  `category`, `detail` and `message`; tightened behavior.
+- [Pure core](/constrain/core/): `@johnhenry/constrain/core`, plain-JSON state and a pure reducer.
+- [Record and replay edits](/constrain/recording/): `@johnhenry/constrain/recording`.
+- [Command descriptions and presets](/constrain/commands/): `@johnhenry/constrain/commands`.
+- [Sync between tabs and workers](/constrain/sync/): `@johnhenry/constrain/sync`.
+- [Measured 2D compositions](/constrain/ecmanim/): `@johnhenry/constrain/ecmanim`, a structural adapter for ecmanim.
 
 ## Links
 

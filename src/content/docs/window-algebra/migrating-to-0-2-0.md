@@ -1,0 +1,174 @@
+---
+title: "Migrating to 0.2.0"
+description: "The breaking change in @johnhenry/window-algebra 0.2.0 (move and resize take object patches), plus results, transactions, rules, observation, policies, edit sessions and explain."
+sidebar:
+  order: 1.5
+---
+
+0.2.0 is a **breaking** release for one reason: the manager's `move` and `resize` take an object patch instead of positional numbers. Everything else is additive or type-level. Read [What did not change](#what-did-not-change) first if you only dispatch commands.
+
+## `move` and `resize`: positional to object
+
+| Before (0.1.x) | After (0.2.0) |
+| --- | --- |
+| `wm.move("a", 40, 60)` | `wm.move("a", { x: 40, y: 60 })` |
+| `wm.move("a", 40, undefined)` | `wm.move("a", { x: 40 })` (`y` is preserved) |
+| `wm.move("a", "center", "center")` | `wm.move("a", { x: "center", y: "center" })` |
+| `wm.resize("a", 300, 200)` | `wm.resize("a", { width: 300, height: 200 })` |
+| `wm.resize("a", 300, undefined)` | `wm.resize("a", { width: 300 })` (`height` is preserved) |
+| (two calls, two undo steps, two notifications) | `wm.edit("a", { x: 40, width: 300 })` (one command) |
+
+The old call shape does not silently do something else. A number where the patch goes throws a `TypeError` that names this page:
+
+```js
+wm.move("a", 10, 10);
+// TypeError: wm.move(id, patch) takes an object patch since 0.2.0, not positional arguments
+//            (see docs/migration/0.2.0.md); e.g. { x, y }.
+```
+
+The two ways to move a window that were already native are unchanged and are what the new methods dispatch:
+
+```js
+wm.dispatch({ type: "window/move", id: "a", x: 40 });                       // same as wm.move("a", { x: 40 })
+wm.dispatch({ type: "window/resize", id: "a", x: 40, width: 300 });         // same as wm.edit("a", { x: 40, width: 300 })
+wm.simulate({ type: "window/resize", id: "a", width: 300 });                // a dry run, as before
+```
+
+### The new behavior, exactly
+
+- **Omitted means preserved.** `{ x }` leaves `y`, `width` and `height` alone; so does `{ x: undefined }`. A field is never reset by leaving it out.
+- **`move` takes `x` and `y`; `resize` takes `width` and `height`; `edit` takes all four.** Any other key, or a key that belongs to the other method, throws `TypeError` (a mistyped field is a programmer error, not a rejection).
+- **An empty patch is a no-op.** `wm.edit("a", {})` dispatches nothing: no command, no log entry, no undo step, no notification, no event; it returns `{ state, events: [], effects: [] }`. An unknown id is still reported (`unknown-window`).
+- **Invalid values are rejections, never throws.** `{ x: NaN }`, `{ width: -1 }`, `{ y: null }` come back as `command/rejected` with reason `invalid-geometry`, exactly as for a hand-written command. A rejected edit changes nothing, not even its valid fields.
+- **Centering.** `"center"` is accepted for `x` and `y` and is stored as a request, not as a number: a window with `x: "center"` stays centred when you later `resize` it. Moving it with a number replaces the request. CSS lengths are not accepted by `move` or `edit` (use the `placement` of `window/create`, which keeps them).
+- **One atomic command.** A position-only patch is one `window/move`; any `width`/`height` makes it one `window/resize` (which also carries `x` and `y`). Native size limits (`constraints`, aspect ratio, increments) apply to the size half, exactly as for `window/resize`. One event, one log entry, one undo step, one notification.
+- **Metadata.** The optional third argument is `{ gesture, immediate, history }` (the `CommandMeta` fields), so a drag can still coalesce: `wm.move("a", { x, y }, { gesture })`.
+- **Right-to-left.** `x` is still measured from the inline-start edge (the right edge under `rtl`); the methods do not flip it. See [Geometry](/window-algebra/api/geometry/#physical-and-logical-edges).
+
+### Types
+
+```ts
+wm.move("a", 10, 10);                    // error: positional arguments were removed
+wm.move("a", { width: 10 });             // error: a move patch has no size
+wm.resize("a", { x: 10 });               // error: a resize patch has no position
+wm.edit("a", { x: 5, width: 300 });      // ok
+```
+
+`MovePatch`, `ResizePatch` and `EditPatch` are exported; they are `Partial<Point<number | "center">>`, `Partial<Size>` and their intersection.
+
+## One geometry contract (shared with Constrain and ecmanim)
+
+The resolved-geometry API is new in 0.2.0 and was aligned before release with Constrain and ecmanim (no library imports another). Nothing in 0.1.x had these names, so this only matters if you adopted a pre-release build:
+
+| Pre-release | 0.2.0 |
+| --- | --- |
+| `{ available: true, rect, source }` / `{ available: false, reason }` (`wm.rect`, `windowGeometry`, `resolvePlacement`) | `{ ok: true, rect, source, space }` / `{ ok: false, reason, detail? }`: test `result.ok` instead of `result.available` |
+| the `world` coordinate space, `outputs: { id: { world } }` | `desktop` (`createCoordinateSpaces({ outputs: { id: { desktop } } })`, `convert(p, "stage", "desktop")`, `COORDINATE_SPACES`) |
+| type `CoordinateSpace = "stage" \| ...` (the name union) | `CoordinateSpaceName`; `CoordinateSpace` is now the structural label `{ name, units, origin, yAxis }` |
+| (none) | `STAGE_SPACE`, the label every resolved rect carries as `space` |
+
+The `Rect` rule is stated, not changed: `(x, y)` is the minimum-coordinate corner in the rect's own space (the top-left in window-algebra's Y-down spaces), `width, height >= 0`.
+
+## Results: `ok` and `outcome`
+
+Every command result is now discriminated. Existing keys keep their meaning, so most code needs no change.
+
+| Before | After |
+| --- | --- |
+| `{ state, events, effects }` | `{ ok: true, outcome, state, events, effects, edits }` |
+| a rejection: `events` holds `command/rejected`, `state` unchanged | `{ ok: false, outcome: "rejected", state, events, effects: [], reason, category }` |
+| `out.events.some(e => e.type === "command/rejected")` | `!out.ok` (the event is still there, and `onRejected` is unchanged) |
+| `out.events[0].reason` | `out.reason` (same string) |
+
+- `outcome` is `applied`, `adjusted` (a requested value was changed; see `edits`), `unchanged` or `rejected`.
+- **Handlers returning the old shape** (`{ state, events?, effects? }`) need no change: `update` wraps them. A handler may add `edits: [{ path, requested, accepted }]` to report an adjusted value. A handler that emits a `command/rejected` event is a rejection: its `state` is discarded and its effects dropped. A result whose `state` is not an object is a `handler-threw` rejection.
+- **No-ops are `unchanged`.** When the next state is deep-equal to the input, `update` returns the input reference. In the manager an `unchanged` result no longer makes an undo step, log entry or notification (`wm.move("a", { x })` to where it already is used to be one step). Effects still run.
+- **Do not compare whole results.** Code that did `assert.deepEqual(wm.dispatch(c), { state, events, effects })` now also sees `ok`, `outcome` and `edits`.
+- **Rejections.** `reason` is the stable machine code (unchanged). `category` is new and coarse, a closed set: `invalid`, `missing`, `conflict`, `failed` (table in [errors](/window-algebra/api/errors/#every-rejection-reason)). There is no `code` field.
+- **Subscribers.** A transaction or `batch` notifies once with `command` = `{ type: "transaction", name?, commands }` (not a command that `update` understands). Listeners that read `command.type`, `command.id` or `command.gesture` should handle it; `wm.log` and history still hold the individual commands.
+- **TypeScript.** `UpdateResult` is now the union `Succeeded | Rejected`; narrow on `ok`. Reading `.state`, `.events` and `.effects` still compiles.
+
+### Transactions
+
+```js
+wm.transaction((m) => { m.move("a", { x: 10 }); m.edit("b", { width: 300 }); }, { name: "Tidy" }); // one step
+wm.simulate((m) => { /* the same callback */ });                                                   // never commits
+batch(state, [cmdA, cmdB]);                                                                        // pure, all or nothing
+```
+
+`simulate(command, state?)` is unchanged. A transaction is one undo step, one render and one notification; a rejected step discards everything and the result names it (`failed`). `wm.undoLabel` and `wm.redoLabel` return the step's name. Rules and edge cases: [Transactions and simulation](/window-algebra/api/manager/#transactions-and-simulation).
+
+## Lifecycle, observation and rules (#26, #29, #27)
+
+These are mostly additive, with the few breaking edges listed first.
+
+**Breaking**
+
+- **`STATE_VERSION` is 3.** `config.rules` entries now carry an `id` (every rule has one; a rule you give without it gets `rule-<n>`), and the state has a `ruleSeq` counter. Saved states and logs migrate on load (`2 → 3` gives each rule `rule-<position>`), so nothing you saved breaks; code that compares `state.config.rules` with the list you passed (`deepEqual(wm.state.config.rules, rules)`) now sees the added ids. `rules/changed.rules` is the stored list (also from `config/set { rules }`), and `window/created` gains `ruleIds` next to `rules`. `createState({ config: { rules } })` now validates and canonicalizes the list like `rules/set` does (a malformed rule, an unknown key or a continuous rule that sets a field outside `CONTINUOUS_FIELDS` throws `TypeError`). Generated ids are not reused: the manager carries a high-water mark in the `rule/add`, `rules/set` and `config/set` commands it dispatches (`ruleSeq`), so a handle to a removed rule stays stale after undo, `reset` and `load`.
+- **Rule order is by priority, then list order.** With no `priority` (default `0`) nothing changes. `window/created.rules` lists the rules that were *applied* as creation defaults: enabled, matching, in application order. `matchRules` still returns every matching rule (disabled ones too); `effectiveRules` is the applying subset.
+- **`subscribe` is stricter and a little different.** It throws `TypeError` for a non-function. The same function subscribed twice is two subscriptions (it used to be one, because listeners lived in a `Set`), and a listener added during a notification first hears the next one (it used to be called for the notification that was already running).
+- **Type declarations need `Disposable`.** `Symbol.dispose` comes from TypeScript's `esnext.disposable` lib (on with `lib: ["esnext"]`; otherwise add `"esnext.disposable"`, or set `skipLibCheck`). JSR does not allow a `/// <reference lib>` in a published declaration file, so the library cannot add it for you.
+
+**Callable detachers and `destroy()`: nothing to change, one thing to prefer**
+
+| Before | Still works | Prefer |
+| --- | --- | --- |
+| `const off = wm.subscribe(fn); off()` | yes, and `off()` is idempotent now | `using sub = wm.observe(fn)` / `sub.dispose()` |
+| `const detach = attachInput(...); detach()` | yes (it is a function that is also a disposable) | `detach.dispose()` / `using` |
+| `renderer.destroy()` | yes, an alias | `renderer.dispose()` |
+| `stage.detach()`, `sync.detach()`, `palette.detach()`, `popouts.detach()`, `direction.detach()` | yes, aliases | `.dispose()` |
+| `createFrameScheduler()` (no way to drop a queued frame) | yes | `schedule.cancel()`, `schedule.flush()`; `schedule(task)` returns a cancel token for that task (a custom `requestFrame` without `cancelFrame` no longer gets a foreign cancel) |
+
+Releasing twice is now always safe, and a stage's `dispose()` also cancels the commit queued for the next frame. The manager has its own `dispose()` (idempotent, rejects later commands as `disposed`) and `own(resource)`.
+
+**New, additive**
+
+- `wm.observe(listener, { initial, schedule })`, `wm.observeWindow(idOrRef, listener, options)`, `wm.observeSelector(selector, listener, options)` and the `subscribeWindow`/`subscribeSelector` forms that return an unsubscribe function. [Details](/window-algebra/api/manager/#observing-one-window-or-a-selection).
+- `wm.snapshot()`, `wm.restoreState(x)` (a result, where `load` returns `null` on failure), `wm.clone()`, `wm.reset({ history })`. [Details](/window-algebra/api/manager/#snapshot-restore-clone-and-reset). (`wm.restore(id)` is still the window command.)
+- Rule commands and handles: `rule/add`, `rule/replace`, `rule/remove`, `rule/enable`, `rule/disable`, `rule/toggle`, `rule/move`; `wm.addRule`, `wm.rule(id)`, `wm.rules`, `wm.rulesFor(window)`; rule fields `id`, `enabled`, `priority`, `lifetime` (`"creation"` default, or `"continuous"`). `setRules` is unchanged, and a bulk replacement keeps the handles of rules whose `id` you pass. [Details](/window-algebra/api/manager/#rules-individual-handles).
+- Rejection reasons `unknown-rule`, `invalid-rule`, `duplicate-rule-id`, `disposed`.
+
+## Gesture intent and geometry policies
+
+Both are additive; nothing changes unless you use them.
+
+- **Intent.** The input adapter now puts `intent` on its `window/move` and `window/resize` commands (phase, grabbed edge, original placement, stable gesture id, source) and sends a final `commit` command on release (and a `cancel` one, for resizes too, on Escape or `pointercancel`; a cancelled resize used to be left where it was). A no-op move or resize is now truly `unchanged` (no event, no render). If you `deepEqual` the commands an `attachInput` dispatches, they now carry `intent` (and one more command per gesture); the manager still logs one entry per gesture. A custom `window/move` handler sees `command.intent`. Pinch resize now sends an intent too (`edge: "pinch"`, `source: "touch"`). A cancel (and a put-back after a refused commit, or before a drop on another workspace, phase `restore`) is one command that also carries `restore` for the windows a policy moved along with the dragged one. `GESTURE_PHASES` gained `"restore"` and `RESIZE_EDGES` gained `"pinch"`: a loop over `RESIZE_EDGES` that builds a `resize-<edge>` handle name must skip it. See [Gesture intent](/window-algebra/api/manager/#gesture-intent).
+- **Policies.** `createWindowManager({ policies })` composes grid snapping, bounds, linked windows and the like into one pipeline instead of one overriding handler: weighted preferences, required restrictions that a later policy cannot undo, atomic multi-window results, `bypass`, and `result.policies` listing effective and suppressed policies. If you override `window/move` or `window/resize` today, register a policy instead, or keep your handler (the pipeline wraps it). Replay a log with `wm.extensions`. Preferences are weighed as whole answers (not per field), and one that wants the requested value votes too. A failed `check` is rejected as `policy-violation` with your reason in `detail.reason`. `policies` must be an array (`TypeError` otherwise). **The edge magnet moved into the pipeline** as a built-in `magnet` preference: the adapter sends the raw proposal plus `magnet: { distance, targets }` on the command, and the manager (which now always installs the pipeline, with no opinion unless it has something to weigh) snaps it. If you call `attachInput` with your own `dispatch` that runs the pure `update` without `wm.extensions` (or `createGeometryPipeline([]).extensions`), magnetism no longer applies; pass the manager's extensions. See [Geometry policies](/window-algebra/api/manager/#geometry-policies).
+
+## Overlay layer and structural policies (#20, #33)
+
+- `createOverlay` is new and additive: see [the browser reference](/window-algebra/api/browser/#createoverlayoptions). It includes `overlay.gesturePreview` (previews that follow the gesture intent phases, built on the new `wm.subscribeGestures`), keyboard-draggable handles that are inert under a modal, and point handles sized in screen pixels.
+- A continuous rule may now set `mode`, `workspace`, `layer`, `status`, `placement` and `anchor` (before, only `draggable` and `constraints`; the rest was `invalid-rule`). They run through the same handlers as the commands, a refusing handler skips the policy, and a user's edit still wins. A create command that sets a continuous field itself now claims it as the user's, whichever rules exist now or later (`placement` key by key, `undefined` claims nothing), so a window created with `mode: "tiled"` is never moved by a later `mode` rule; `window/release-override` accepts the new fields and lifts a claim. Only a user's own change on that window overrides a policy (a workspace-removal fallback or another window taking the screen does not), a lease's `applied` is what the field stored (`window/policy-changed` gains `change: "adjusted"`), hidden scratchpad windows take no structural policy, `window/fullscreen` on one is now refused (`not-on-workspace`), and a structural policy goes through your `extensions` and the geometry pipeline like a user's command. Nothing breaks unless you relied on `invalid-rule` for these fields. See [Rules](/window-algebra/api/queries/#rules).
+
+## Edit sessions, explain and companion chains (#30, #28, #37)
+
+All three are additive; nothing changes unless you use them.
+
+- **`wm.beginEdit(target, options)`** gives a custom control, keyboard resizing or a script what a pointer drag gets: updates (pointer-style `{ dx, dy }` totals or partial absolute fields) that carry a gesture token and intent through the geometry policies, axis lock, aspect ratio, centered resize, opposite-edge anchoring and snap bypass with a fixed precedence, then `commit()` (one labeled history step, `undoLabel` reads it, however many unrelated changes happened in between) or `cancel()` (the window and the windows a policy moved with it go back, unrelated changes stay, and no history step is left); disposal (`using`) cancels. One session at a time; updates after a close are rejected `edit-closed`; a geometry command of anyone else on the session's window supersedes it. If you wrote your own drag-and-cancel code on `wm.move` and the `gesture` token, this replaces it. The adapter's keyboard moves send the same commands (now computed by the session's maths). See [Edit sessions](/window-algebra/api/manager/#edit-sessions-beginedit). New rejection reasons: `edit-in-progress`, `edit-closed`, `not-floating`.
+- **`wm.inspect(target)`, `wm.explain(target, { topic? })`, `wm.explainCommand(command)`** (and the pure `inspectWindow`, `explainWindow`, `explainCommand`, `explainResult`, `describeReason`) say requested vs accepted vs measured geometry (stale and missing measurements named), why a window is shown, focusable or positioned as it is, which size limits, rules and policies took part (stable reasons, `REASON_CODES`), and whether a command would be accepted before you dispatch it. **They are opt-in and live in their own entry:** `import * as explain from "@johnhenry/window-algebra/explain"` and `createWindowManager({ explain })`; without the option the three methods throw a `TypeError` that says so (the main entry carries none of it, so a page that never asks "why?" stays smaller). A reason is data only, `{ reason, effect, ...detail }` (no `code`, no `message`); `describeReason(reason, messages?)` gives English or your own language table. `explainCommand` returns `{ ok: true, dryRun: true, available, wouldBe, because, context }`: its `ok` says the explanation exists, and what dispatch would return is `wouldBe` (`{ ok, outcome, reason?, category?, detail?, ... }`). The manager now remembers the last geometry request per window for this (one small map, cleared on undo, redo, `load`, `reset`); `wm.rulesFor` is unchanged. See [Inspect and explain](/window-algebra/api/queries/#inspect-and-explain).
+- **`companionDepth`** (`createWindowManager`, `createGeometryPipeline`) follows a policy's `companions` through the companions' own hooks (a chain a to b to c), bounded, cycle-checked, atomic and re-verified on every window; the default, `1`, is exactly today's behaviour. `ctx.companion` gained `depth` and `path`, and the report gained `hops` (and `depthLimitReached`) when the depth is above 1, and the manager logs each geometry command with the depth it ran at when a policy has `companions`; a cycle that asks for different values is rejected `companion-cycle`. See [Companions of companions](/window-algebra/api/manager/#companions-of-companions).
+- `src/browser/gesture-restore.mjs` now re-exports `src/state/gesture-restore.mjs` (edit sessions use it too); import either.
+
+## What did not change
+
+- **Commands.** `window/move` and `window/resize` have the same payloads, events, effects and rejections. Saved logs and serialized states replay unchanged; states migrate to `STATE_VERSION` 3 on load (see above).
+- **`simulate(command, state?)`** keeps its signature; its result gains `ok`, `outcome` and `edits` (see above).
+- **Every other manager method** still takes a plain string id. They now also take a [reference](/window-algebra/api/manager/#window-references) (`wm.ref("a")`), which is optional.
+
+## Other changes you may notice
+
+These are not breaking for JavaScript. For TypeScript they can surface new errors, all of them real:
+
+- **`Point`, `Size`, `Rect` are generic** (`Point<T = number>`, ...) to match Constrain. Existing uses are the numeric default and compile unchanged. New: `Insets<T>`.
+- **Handler maps are typed by command type.** `createWindowManager({ extensions })`, `update`, `reduce` and `replay` check each handler against the command it handles, and a custom command passed with a map that does not handle it is now an error (before, any string `type` was accepted with any `extensions`). A loosely typed registry (`Record<string, CommandHandler>`) is still accepted. See [TypeScript types](/window-algebra/api/types/#handler-maps).
+- **`WindowManager` method parameters named `id`** are `WindowTarget` (`string | WindowRef`), a widening.
+- **`command/rejected.reason`** gains `"foreign-reference"` (a reference that belongs to another manager).
+
+## Auditing a codebase
+
+```sh
+# every positional call site (the receiver is usually `wm`, `manager` or `this.wm`)
+grep -rnE "\.(move|resize)\([^,()]+, *[^{ ]" src
+```
+
+TypeScript will also find them (`tsc` reports each as an argument error). In plain JavaScript they fail at run time with the `TypeError` above, so a test run finds the rest.

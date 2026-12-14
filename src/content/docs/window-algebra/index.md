@@ -51,8 +51,11 @@ const html = toHTML(compile(tree, presentationContext(state))); // flex: 0.6 1 0
   no-build page, the pure core, and a browser window manager.
 - [The layout algebra](/window-algebra/layout-algebra/): the eleven primitives, derived
   layouts and tree transforms.
+- [Migrating to 0.2.0](/window-algebra/migrating-to-0-2-0/): the object-patch `move`/`resize`
+  change, results (`ok`, `outcome`), transactions, rules, observation, geometry policies,
+  edit sessions and `explain`.
 - [State, commands and events](/window-algebra/state-commands-events/): the
-  `{ state, events, effects }` protocol and the 58 built-in commands.
+  `{ state, events, effects }` protocol and the 66 built-in commands.
 - [Layouts, modifiers and drag-and-drop](/window-algebra/layouts-and-drag-and-drop/):
   layout specs, resizable splits, modifiers, and structural drops.
 - [Policy at a glance](/window-algebra/policy/): the window-manager policy borrowed from
@@ -78,7 +81,7 @@ const html = toHTML(compile(tree, presentationContext(state))); // flex: 0.6 1 0
 - [Keeping commands out of undo](/window-algebra/api/manager/#keeping-commands-out-of-undo):
   `history: { limit, ignore }` and a per-command `history: false`, so selecting a window
   is not what Cmd+Z undoes (0.1.3).
-- [Examples](/window-algebra/examples/): six self-verifying Node scripts, eighteen
+- [Examples](/window-algebra/examples/): seven self-verifying Node scripts, nineteen
   browser demo pages, the browser test suite and the benchmark.
 - [Limitations and traps](/window-algebra/limitations/): read this before shipping.
 - [Adding a new layout](/window-algebra/adding-a-layout/).
