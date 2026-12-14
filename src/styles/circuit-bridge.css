@@ -250,6 +250,14 @@
    moved out, with their history, to become data-plot. */
 :root[data-tool='data-plot']        { --hue: 13; }
 
+/* constrain (2026-12): the same fallback as the 2026-09 trio. No package.json
+   dependency on, or from, any family section (its one runtime dependency is
+   the third-party JavaScript affine engine; it names window-algebra and
+   ecmanim only as optional companions, with no import either way). Splits
+   the ordinary 20 degree 300(raijin)-320(math/laya-js) gap ~10/10, >=20
+   degrees from the nearest existing stops. */
+:root[data-tool='constrain']        { --hue: 310; } /* splits the 300(raijin)-320(math/laya-js) gap */
+
 :root[data-theme='light'] {
   --sl-color-text-accent: var(--accent);
   --sl-color-bg-nav: var(--bg-panel);
