@@ -56,6 +56,7 @@ hue (see `src/styles/circuit-bridge.css`).
 | obfo | `obfo/` | 185° — same fallback (no `package.json` dependency on or from any section); splits the 175°(semantic-chunker)–195°(spintax) gap ≈10°/10° |
 | sitefile | `sitefile/` | 35° — same fallback (no `package.json` dependency on or from any section; packfile is a devDependency for an interop test); splits the 25°(ai-matey)–45°(circuit) gap ≈10°/10° |
 | sigil | `sigil/` | 270° — same fallback (no dependencies of any kind; nothing depends on it); splits the 260°(jth)–280°(ecmanim) gap ≈10°/10° |
+| constrain | `constrain/` | 310° — same fallback (no `package.json` dependency on or from any family section; window-algebra and ecmanim are named only as optional companions, with no import either way); splits the 300°(raijin)–320°(math/laya-js) gap ≈10°/10° |
 
 This table must match `src/styles/circuit-bridge.css` exactly — that file is
 the source of truth for what actually renders (see `Head.astro`, which sets
@@ -110,7 +111,7 @@ Two ways content gets into `src/content/docs/<name>/`:
 - **Hand-author it directly**, like most sections here (browsermesh,
   css-signals, fileable, objectify, andbox, leserve, packfile,
   letterpress, domable, hashish, http-converter, signalle, mport,
-  window-algebra, html-modules, and most of the rest). This is the default.
+  window-algebra, html-modules, constrain, and most of the rest). This is the default.
 - **Run `scripts/port-docs.mjs`**, but only if the library has its own
   *actively-maintained* external Starlight docs source you intend to keep
   re-importing from — a `SOURCES` entry names a `repo`/`ref`/`subdir` to pull
@@ -226,6 +227,10 @@ sigil (adopted 2026-11-07 from the unscoped `liedenticon`) took the
 same fallback: it has no dependencies, nothing depends on it, and its
 `## Family` section says it is a leaf. It splits the 260°–280° gap at 270°.
 Two ordinary 20° gaps remain (300°–320°, 320°–340°).
+
+constrain (2026-12, `@johnhenry/constrain` 0.1.0) took the same fallback: no
+dependency on or from any family section. It splits the 300°–320° gap at 310°.
+One ordinary 20° gap remains (320°–340°).
 
 ### Install blocks and package versions
 

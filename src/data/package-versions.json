@@ -251,6 +251,13 @@
         "./global.mjs": "https://esm.sh/@johnhenry/canvas-fx@0.0.1/global.mjs"
       }
     },
+    "@johnhenry/constrain": {
+      "section": "constrain",
+      "status": "ready",
+      "summary": "Plain ESM; the core runs in a browser. The optional worker solvers under ./extensions need a worker-aware bundler.",
+      "npm": "0.1.0",
+      "jsr": null
+    },
     "@johnhenry/css-signals": {
       "section": "css-signals",
       "status": "ready",

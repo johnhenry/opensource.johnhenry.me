@@ -90,6 +90,7 @@ export default defineConfig({
           { label: 'signalle', directory: 'signalle' },
           { label: 'mport', directory: 'mport' },
           { label: 'window-algebra', directory: 'window-algebra' },
+          { label: 'constrain', directory: 'constrain' },
           { label: 'html-modules', directory: 'html-modules' },
           { label: 'safe-fragment', directory: 'safe-fragment' },
           { label: 'domkit', directory: 'domkit' },

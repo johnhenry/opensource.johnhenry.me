@@ -1,0 +1,61 @@
+---
+title: "constrain"
+description: "Declare relationships once and edit from either direction: bidirectional numeric models, rectangle layouts and OKLCH palettes with atomic edits, undo, and optional worker solvers."
+---
+
+import Install from '../../../components/Install.astro';
+
+**`@johnhenry/constrain`** manages bidirectional numeric state in JavaScript. When someone
+trims a clip, changes its duration or moves the end time, one equation keeps the three
+fields consistent, with no paired change handlers. It runs in Node and in the browser.
+
+```js
+import { constrain, equal } from '@johnhenry/constrain';
+
+const model = constrain({ width: 100, height: 50 });
+const { width, height } = model.refs;
+model.add(equal(width, height.times(2)));
+model.edit(height, 80);
+console.log(model.values); // { width: 160, height: 80 }
+```
+
+Use CSS for ordinary flow, responsive sizing and one-way color derivation. Constrain is
+useful when someone can edit either end of a relationship: resizing a caption resizes its
+photo, moves the caption to keep a gap, and keeps both inside the canvas. The application
+decides how to render the result; the library never touches the DOM.
+
+## Install
+
+<Install pkg="@johnhenry/constrain" />
+
+Requires Node.js 26 or later (`engines.node` is `>=26.0.0`). Every public import ships
+TypeScript declarations; no `@types` package is needed.
+
+## What's here
+
+- [Getting started](/constrain/getting-started/): scalar models, `equal`, `edit`, refs
+  and the arithmetic methods.
+- [Models and lifecycle](/constrain/models-and-lifecycle/): `simulate`, `transaction`,
+  gestures, undo, snapshots, `explain` and framework wiring.
+- [Relationships and recipes](/constrain/relationships-and-recipes/): the rule vocabulary,
+  strengths, `prefer`, and the optional `/recipes` conveniences.
+- [Geometry and palettes](/constrain/geometry/): `createLayout`, `Point`, `Size`, `Rect`,
+  the coordinate convention, and OKLCH `createPalette`.
+- [Solvers and extensions](/constrain/solvers/): the optional local nonlinear adapter and
+  the worker runners for packing, diagram routing, quadratic fitting, nonlinear geometry
+  and physics.
+- [TypeScript](/constrain/typescript/): inferred paths, rules, handles and runner outcomes.
+
+## Links
+
+- Source: [github.com/johnhenry/constrain](https://github.com/johnhenry/constrain). MIT licensed.
+- Live demo, workspace, solver lab and API reference:
+  [johnhenry.github.io/constrain](https://johnhenry.github.io/constrain/).
+
+## Related
+
+Constrain pairs optionally with [window-algebra](/window-algebra/) and
+[ecmanim](/ecmanim/): the geometry types match window-algebra's `Point`, `Size` and
+`Rect`, so numeric rectangles can pass between them, and a model's accepted numbers can
+drive anything that renders, ecmanim scenes included. Neither package depends on the
+other, in either direction.
