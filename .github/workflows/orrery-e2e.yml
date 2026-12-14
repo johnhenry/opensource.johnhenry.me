@@ -5,7 +5,7 @@ name: Orrery e2e
 #
 # A separate workflow from Deploy on purpose:
 #   - it runs on push AND pull_request, on GitHub-hosted runners, so a failure is visible on a PR without a deploy, and a
-#     fork's PR never reaches the self-hosted runner that holds the Dokku key (see deploy.yml);
+#     fork's PR never reaches the self-hosted deploy runner (see deploy.yml);
 #   - it only runs when orrery/ changes, so a docs-only push neither waits for it nor is blocked by it;
 #   - Deploy stays a fast build-and-push. Make this a required check in branch protection if a red run should block merging.
 #

@@ -63,9 +63,8 @@ the source of truth for what actually renders (see `Head.astro`, which sets
 `data-tool` from the first URL path segment); this table exists so the
 registry can be read without digging through CSS.
 
-The registry is a 20°-spaced grid (the nominos arc `[122°, 219°]`, once
-reserved, is open — nominos is a private erisera product and will never appear
-here). There are 17 grid stops with ≥20° spacing between them, and the wheel
+The registry is a 20°-spaced grid (the arc `[122°, 219°]`, once reserved
+for a closed product, is open). There are 17 grid stops with ≥20° spacing between them, and the wheel
 was genuinely full at that count — no further stop was ≥20° from every
 existing neighbor. Three sections added after the wheel filled (browsermesh,
 fileable, css-signals) each hue-shared an existing stop instead of repacking
@@ -200,7 +199,7 @@ addition has only 20° gaps left to split: nine of them (25°–45°, 95°–115
 340°–360°), after which a real repack, or a policy change, is needed.
 
 dataflow, inspectable, and patchbay were added together (2026-10-09, built
-for the miso spatial notebook) and took the same fallback. safe-fragment
+for a spatial-notebook application) and took the same fallback. safe-fragment
 had meanwhile taken 105° (95°–115°), leaving eight ordinary 20° gaps. None
 of the three carries a `package.json` dependency of any kind on an existing
 section, none is depended on, and they don't depend on each other: their
@@ -211,7 +210,7 @@ run, patchbay draws the canvas), not a dependency. Each splits an ordinary
 dataflow 250°, patchbay 350°. Five ordinary 20° gaps remain (25°–45°,
 175°–195°, 260°–280°, 300°–320°, 320°–340°).
 
-obfo (adopted 2026-10-10 from the unscoped `obfo`, for miso's form panes)
+obfo (adopted 2026-10-10 from the unscoped `obfo`, for an application's form panes)
 took the same fallback: it has no dependencies, nothing depends on it, and
 its `## Family` section (signalle, dataflow) describes composition in an
 app. It splits the 175°–195° gap at 185°. Four ordinary 20° gaps remain
@@ -266,23 +265,21 @@ npm run build    # static build to dist/
 
 ## Deploy
 
-Deployed to `opensource.johnhenry.me` via Dokku:
+Merges to `main` are built and deployed by `.github/workflows/deploy.yml`, which
+runs on a self-hosted runner carrying the `opensource-deploy` label. The job runs
+`npm ci`, `npm run build` and `npm run check:links`, then uploads `dist/` as a
+production deployment of the `opensource` Cellar Pages project, and finally
+checks that https://opensource.johnhenry.me/ returns 200. It runs on `push` to
+`main` only (never `pull_request`), because the runner holds the deploy
+credential; it can also be started by hand with `workflow_dispatch`.
 
-```sh
-git push dokku main
-```
+The deploy endpoint and its scoped API key live in the runner's environment, not
+in the repository or the workflow file. A broken build fails the job before
+anything is uploaded, so the live site keeps serving the previous deployment.
 
-Nixpacks builds it and runs the `Procfile`, which serves `dist/` on `$PORT`.
-The Node version is pinned in `.node-version`, `.nvmrc`, and `engines.node` —
-keep all three in sync, since Nixpacks does not consistently prefer one.
-
-These stay at **24** on purpose, even though the Orrery (`orrery/package.json`)
-and the docs require Node 26: the Dokku host's Nixpacks (1.41.0) only knows
-Node up to 24, and an `engines.node` of `>=26` at the root silently falls back
-to Node 18 (this broke the site on 2026-09-21). The site is static, so the
-Dokku build only needs to run `astro build` on 24; CI (`deploy.yml`) builds on
-26. Raise all three together once the host's Nixpacks supports Node 26.
-
+The site is static. CI builds it on Node 26 (see `deploy.yml`); `.node-version`,
+`.nvmrc` and `engines.node` still say 24, a leftover from the previous host, and
+should be raised together with the Orrery's Node 26 requirement.
 
 ## Orrery (live playground) at /orrery
 
