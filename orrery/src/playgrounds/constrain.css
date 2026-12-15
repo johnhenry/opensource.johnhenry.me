@@ -1,0 +1,81 @@
+.pg-constrain { display: flex; flex-direction: column; gap: 16px; }
+.pg-constrain .cl-intro p { margin: 0; font-size: 13px; color: var(--ink-2); line-height: 1.6; max-width: 90ch; }
+.pg-constrain kbd { font-size: 11px; border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; background: var(--bg-inset); }
+.pg-constrain .hint { color: var(--ink-3); font-size: 12px; }
+.pg-constrain .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+
+.pg-constrain .cl-main { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(280px, 1fr); gap: 16px; align-items: start; }
+@media (max-width: 960px) { .pg-constrain .cl-main { grid-template-columns: 1fr; } }
+.pg-constrain .cl-side { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+
+.pg-constrain .cl-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.pg-constrain .cl-bar .btn { padding: 5px 12px; font-size: 13px; }
+.pg-constrain .cl-bar .btn:disabled { opacity: .4; cursor: default; }
+.pg-constrain .cl-sp { flex: 1; }
+
+.pg-constrain .cl-stage { width: 100%; height: auto; display: block; touch-action: none; user-select: none; background: var(--bg-inset); border-radius: 10px; }
+.pg-constrain .cl-bounds { fill: none; stroke: var(--line); stroke-width: 1.5; }
+.pg-constrain .cl-obj { cursor: grab; outline: none; --oh: 200; }
+.pg-constrain .cl-obj.drag { cursor: grabbing; }
+.pg-constrain .cl-box { fill: hsl(var(--oh) 70% 55% / .22); stroke: hsl(var(--oh) 80% 62%); stroke-width: 1.6; rx: 6; }
+.pg-constrain .cl-obj:focus-visible .cl-box, .pg-constrain .cl-obj:hover .cl-box { fill: hsl(var(--oh) 70% 55% / .34); stroke-width: 2.4; }
+.pg-constrain .cl-name { fill: var(--ink); font-family: var(--f-display); font-size: 14px; font-weight: 700; pointer-events: none; }
+.pg-constrain .cl-dims { fill: var(--ink-2); font-family: var(--f-mono); font-size: 10.5px; pointer-events: none; }
+.pg-constrain .cl-handle { fill: hsl(var(--oh) 80% 62%); cursor: nwse-resize; opacity: .8; }
+.pg-constrain .cl-ghost rect { fill: none; stroke: hsl(var(--oh) 80% 70%); stroke-width: 1.5; stroke-dasharray: 5 4; }
+
+.pg-constrain .g { pointer-events: none; stroke: var(--accent); fill: none; stroke-width: 1.4; opacity: .85; }
+.pg-constrain .g text { fill: var(--accent); stroke: none; font-family: var(--f-mono); font-size: 11px; }
+.pg-constrain .g.align line, .pg-constrain .g.center line, .pg-constrain .g.inside rect { stroke-dasharray: 6 4; }
+.pg-constrain .g.center circle { fill: var(--accent); }
+.pg-constrain .g.inside { opacity: .5; }
+.pg-constrain .g.span rect { stroke-dasharray: 3 3; }
+.pg-constrain .g.hot { opacity: 1; stroke-width: 2.6; filter: drop-shadow(0 0 4px var(--accent)); }
+
+.pg-constrain .cl-live { min-height: 26px; margin-top: 10px; display: flex; align-items: center; gap: 8px; }
+.pg-constrain .cl-values { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 6px; }
+.pg-constrain .cl-badge { font-family: var(--f-mono); font-size: 12px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); }
+.pg-constrain .o-applied { color: var(--success); border-color: var(--success); }
+.pg-constrain .o-adjusted { color: var(--warning, #e0a030); border-color: var(--warning, #e0a030); }
+.pg-constrain .o-unchanged { color: var(--ink-2); }
+.pg-constrain .o-rejected { color: var(--error); border-color: var(--error); }
+
+.pg-constrain .cl-form { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 10px; margin: 10px 0; }
+.pg-constrain .cl-form [hidden] { display: none; }
+.pg-constrain .cl-form .field { margin: 0; min-width: 0; }
+.pg-constrain .cl-form .cl-members { grid-column: 1 / -1; border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.pg-constrain .cl-form .cl-members[hidden] { display: none; }
+.pg-constrain .cl-form .cl-members label { display: flex; gap: 5px; align-items: center; }
+.pg-constrain .cl-form input, .pg-constrain .cl-form select { width: 100%; box-sizing: border-box; color: var(--ink); }
+.pg-constrain .cl-form .cl-members input { width: auto; }
+.pg-constrain .cl-preview { min-height: 24px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.pg-constrain .cl-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+
+.pg-constrain .cl-rulelist, .pg-constrain .cl-steps, .pg-constrain .cl-confl, .pg-constrain .cl-repairs { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.pg-constrain .cl-steps { list-style: decimal inside; font-size: 13px; }
+.pg-constrain .cl-rulelist li { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg-inset); font-size: 13px; }
+.pg-constrain .cl-rulelist li:hover { border-color: var(--accent); }
+.pg-constrain .cl-rulelist li.off .cl-rl { opacity: .45; text-decoration: line-through; }
+.pg-constrain .cl-rl code { color: var(--accent); }
+.pg-constrain .cl-x { background: none; border: 1px solid var(--line); color: var(--ink-2); border-radius: 6px; width: 24px; height: 24px; cursor: pointer; }
+.pg-constrain .cl-x:hover { border-color: var(--error); color: var(--error); }
+
+.pg-constrain .cl-lower { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: start; }
+@media (max-width: 1100px) { .pg-constrain .cl-lower { grid-template-columns: 1fr; } }
+.pg-constrain .cl-res { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.pg-constrain .cl-res-head { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 13px; }
+.pg-constrain .cl-dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin: 6px 0; font-family: var(--f-mono); font-size: 12.5px; }
+.pg-constrain .cl-dl dt { color: var(--ink-3); }
+.pg-constrain .cl-dl dd { margin: 0; overflow-wrap: anywhere; }
+.pg-constrain .good { color: var(--success); }
+.pg-constrain .bad, .pg-constrain .cat-conflict, .pg-constrain .cat-invalid, .pg-constrain .cat-failed, .pg-constrain .cat-missing { color: var(--error); }
+.pg-constrain .cl-edits { width: 100%; font-family: var(--f-mono); font-size: 12px; border-collapse: collapse; }
+.pg-constrain .cl-edits th { text-align: left; color: var(--ink-3); font-weight: 400; }
+.pg-constrain .cl-edits td.moved { color: var(--warning, #e0a030); }
+.pg-constrain .cl-bad { margin: 8px 0; padding: 8px 10px; border: 1px solid var(--error); border-radius: 8px; font-size: 13px; }
+.pg-constrain .cl-confl li { padding: 5px 8px; border: 1px dashed var(--line); border-radius: 6px; font-size: 13px; }
+.pg-constrain .cl-sub { display: block; margin: 12px 0 0; }
+.pg-constrain .cl-repairs li { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.pg-constrain .cl-repairs .btn { padding: 4px 10px; font-size: 13px; text-align: left; }
+.pg-constrain .cl-repairs .btn:disabled { opacity: .45; }
+.pg-constrain .cl-conflict > .btn { margin-top: 10px; }
