@@ -2,7 +2,8 @@ name: Orrery e2e
 
 # End-to-end tests for the Orrery's Untrusted Desk planet (orrery/e2e/workbench.spec.ts and workbench-links.spec.ts, route #/workbench; notebook.spec.ts covers the Patchbay Notebook), Import Router planet
 # (orrery/e2e/mport.spec.ts, route #/mport), Ecmanim Stage planet (orrery/e2e/ecmanim.spec.ts, route #/ecmanim) and Constraint Loom
-# planet (orrery/e2e/constrain.spec.ts, route #/constrain), on Chromium,
+# planet (orrery/e2e/constrain.spec.ts, route #/constrain) and Trio Desk planet (orrery/e2e/trio.spec.ts, route #/trio: window-algebra
+# windows hosting live ecmanim scenes, linked and label-placed by Constrain), on Chromium,
 # Firefox and WebKit.
 #
 # A separate workflow from Deploy on purpose:
