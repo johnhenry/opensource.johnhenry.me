@@ -5,7 +5,9 @@ import { XSS_PAYLOAD, XSS_TITLE } from './workbench-modules';
 
 // window-algebra: the shell (state, layouts, <wa-stage>, window chrome, palette, keyboard input).
 import { createState, createWindowManager, THEME_CSS, RULES_CSS, type WindowManager } from '@johnhenry/window-algebra';
-import { lazySurface, PALETTE_CSS } from '@johnhenry/window-algebra/browser';
+import { lazySurface, PALETTE_CSS, createOverlay } from '@johnhenry/window-algebra/browser';
+// constrain's adapter for window-algebra 0.3+: links between floating windows, kept in the manager's extension-data slot.
+import { floatingWindows, createSnap, linkRules, createLinkOverlay, createGroups } from '@johnhenry/constrain/window-algebra';
 import { defineWindowAlgebraElement, type WindowAlgebraElement } from '@johnhenry/window-algebra/element';
 // html-modules: how the components inside the windows are written: real .html files, defined by the loader.
 import { createHTMLModules } from '@johnhenry/html-modules';
@@ -204,7 +206,7 @@ const TITLES: Record<ToolId, string> = { notes: 'Notes', clips: 'Clips (untruste
 /** The profile switcher: "auto" is the per-note choice (markup -> article-v1, none -> plain-text-v1); the rest force one profile on every note. */
 const PROFILES = ['article-v1', 'ui-v1', 'email-v1', 'plain-text-v1'] as const;
 type ProfileChoice = 'auto' | (typeof PROFILES)[number];
-const DEFAULTS = { l: 'master-stack', w: 'notes,clips', p: '', pf: 'auto', fr: false };
+const DEFAULTS = { l: 'master-stack', w: 'notes,clips', p: '', pf: 'auto', fr: false, lk: true };
 
 /** window-algebra 0.1.3: command types the manager applies and logs but never makes an undo step (`history.ignore`). */
 const IGNORED = ['window/focus', 'window/raise'] as const;
@@ -543,6 +545,18 @@ function mountDesk(host: HTMLElement, boot: Boot): () => void {
         <span class="stat" data-floatbox aria-live="polite">no window focused</span>
         <span class="wb-why">Focus a floating window, then <kbd>Alt+Shift+Arrows</kbd> move it 10px and <kbd>Ctrl+Alt+Shift+Arrows</kbd> resize it. Pop out moves it into its own browser window.</span>
       </div>
+      <div class="wb-row wb-feature" role="group" aria-label="Link windows">
+        <span class="wb-label">Link windows</span>
+        <label class="wb-toggle" title="Off: the links are bypassed (connection.bypass.hold()), so windows move alone. On: they hold."><input type="checkbox" data-links> links on</label>
+        <button class="btn" data-act="linkdemo" title="Float Notes and Clips side by side, then link them the way a Shift-release would (createSnap's link())">Float and link</button>
+        <button class="btn" data-act="armsnap" aria-pressed="false" title="The touch alternative to holding Shift: the next release becomes a link (snap.arm())">Link next drop</button>
+        <button class="btn" data-act="bypassnext" aria-pressed="false" title="connection.bypass.next(): the next gesture ignores the links (hold Alt as you start a drag for the same thing)">Ignore links once</button>
+        <label class="wb-toggle" title="A group rule (createGroups): every floating window joins one link, stacked, with equal widths"><input type="checkbox" data-eqw> stack floating windows at equal width</label>
+        <span class="stat" data-linkcount>0 links</span>
+        <span class="wb-why">Float two windows (<b>Float focused</b>), drag one beside the other and release holding <kbd>Shift</kbd>: the drop becomes a link, one undo step. A linked drag or resize moves its partners; an impossible one is refused with the reason. Hold <kbd>Alt</kbd> as you start a drag to ignore the links for that gesture.</span>
+        <ul class="wb-links" data-links-list aria-label="Links"></ul>
+        <div class="wb-link-msg" data-link-msg role="status" aria-live="polite"></div>
+      </div>
       <div class="wb-row wb-feature" role="group" aria-label="safe-fragment profile">
         <span class="wb-label">Profile</span>${(['auto', ...PROFILES] as const).map((p) => `<button class="wb-chip" data-profile="${p}" aria-pressed="false">${p}</button>`).join('')}
         <span class="wb-why">safe-fragment renders every note under the profile you pick: the badge, the removed list and the rendered HTML change. Auto keeps notes with no markup as plain text.</span>
@@ -574,7 +588,10 @@ function mountDesk(host: HTMLElement, boot: Boot): () => void {
   type Wins = Record<string, any>;
   // --- the desk's initial state: restored or seeded on a throwaway manager, so the real manager's history starts clean at this state
   // (a load() or the first create()s would otherwise be steps that Undo could walk back through to an empty desk) ---
-  const seed = createWindowManager({ state: createState({ layout: startLayout.spec as any, config: { gap: 8, inset: 8 } }) });
+  // constrain's links: two policies (a preference that solves the group, a requirement that refuses a placement no link can live with)
+  // and the registration of the slot the links are saved in. The seed manager gets them too, so a saved desk's links load.
+  const floating = floatingWindows({ stage: null });
+  const seed = createWindowManager({ state: createState({ layout: startLayout.spec as any, config: { gap: 8, inset: 8 } }), policies: floating.policies, extensionData: floating.extensionData } as any);
   // Focus/raise in undo history (the toggle): off = the manager's `history.ignore`; on = mark them `history: true`.
   let focusInHistory = init.fr === true;
   const mark = <C extends { type: string }>(command: C): C => (focusInHistory && isIgnoredType(command.type) ? { ...command, history: true } : command);
@@ -606,7 +623,9 @@ function mountDesk(host: HTMLElement, boot: Boot): () => void {
     }
   }
   // --- the window manager: state is data; the stage renders it ---
-  const wm: WindowManager = createWindowManager({ state: seed.getState(), history: { limit: 100, ignore: [...IGNORED] } });
+  const wm: WindowManager = createWindowManager({ state: seed.getState(), history: { limit: 100, ignore: [...IGNORED] }, policies: floating.policies, extensionData: floating.extensionData } as any);
+  const connection = floating.connect(wm as any);
+  floating.stage.observe(stage);
   const layoutNow = () => layoutOn(wm);
   const openTool = (id: ToolId) => openOn(wm, id);
   const closeTool = (id: ToolId) => { if ((wm.getState().windows as Wins)[id]) wm.close(id); };
@@ -634,12 +653,12 @@ function mountDesk(host: HTMLElement, boot: Boot): () => void {
     sync: { channel: CHANNEL, onSync: () => showTabs(), onError: (e: Error) => console.warn('[workbench] sync', e) },
     // keyboard: Alt+Shift+Arrows move and Ctrl+Alt+Shift+Arrows resize the focused floating window; F6 cycles focus.
     // dispatch: the adapter's commands go through `mark`, so the toggle decides whether a click's focus/raise is an undo step.
-    input: { keyboard: true, announce: true, touch: { pinch: true, swipe: { tabs: true } }, dispatch: (command: any) => wm.dispatch(mark(command)) },
+    input: { keyboard: true, announce: true, touch: { pinch: true, swipe: { tabs: true } }, dispatch: (command: any) => connection.dispatch(mark(command)) },
   } as any);
 
   // --- UI state ---
   let preset = String(init.p ?? '');
-  const syncUrl = () => writeState({ l: layoutNow(), w: openNow().join(','), p: preset, pf: ctx.profile, fr: focusInHistory }, defaults);
+  const syncUrl = () => writeState({ l: layoutNow(), w: openNow().join(','), p: preset, pf: ctx.profile, fr: focusInHistory, lk: linksOn }, defaults);
   const frBox = $<HTMLInputElement>('[data-fr]');
   frBox.checked = focusInHistory;
   const stackEl = $('[data-undo-stack]');
@@ -649,7 +668,7 @@ function mountDesk(host: HTMLElement, boot: Boot): () => void {
   const past: string[] = [];
   let future: string[] = [];
   let lastGesture: unknown = null;
-  const stepLabel = (c: any) => `${String(c.type).replace(/^window\//, '')}${c.id ? ` ${c.id}` : ''}${c.type === 'layout/set' ? ` ${c.layout?.type ?? ''}` : ''}`;
+  const stepLabel = (c: any) => c.type === 'transaction' ? String(c.name ?? 'transaction') : `${String(c.type).replace(/^window\//, '')}${c.id ? ` ${c.id}` : ''}${c.type === 'layout/set' ? ` ${c.layout?.type ?? ''}` : ''}`;
   let prevState = wm.getState();
   const trackHistory = (state: unknown, events: any[], command: any) => {
     const changed = state !== prevState;
@@ -701,7 +720,107 @@ function mountDesk(host: HTMLElement, boot: Boot): () => void {
     }
     popBtn.textContent = pops.length ? 'Pop back in' : 'Pop out';
     popBtn.dataset.popped = String(pops.length);
+    renderLinks();
   }
+  /* ---- Link windows: @johnhenry/constrain/window-algebra ----
+   * The links are state in the manager's extension-data slot (so they are saved, synced across tabs, undone and replayed with the
+   * windows). `connection` edits them; `snap` turns a Shift-release into one; `view` draws and explains them on a window-algebra overlay;
+   * `groups` keeps a rule's links in step with the windows that match it. "links on" is `connection.bypass.hold()` released or held. */
+  let linksOn = init.lk !== false;
+  const linksBox = $<HTMLInputElement>('[data-links]');
+  const eqBox = $<HTMLInputElement>('[data-eqw]');
+  const linkList = $('[data-links-list]');
+  const linkMsg = $('[data-link-msg]');
+  const linkCount = $('[data-linkcount]');
+  const armBtn = $<HTMLButtonElement>('[data-act="armsnap"]');
+  const bypassBtn = $<HTMLButtonElement>('[data-act="bypassnext"]');
+  let selectedLink: string | null = null;
+  const overlay = createOverlay({ root: stage, wm: wm as any });
+  const snap = createSnap(wm as any, connection, { threshold: 28, modifier: 'Shift', gap: 'measured', size: 'none' });
+  const view = createLinkOverlay(overlay as any, { wm: wm as any, connection, snap, onSelect: (id) => { selectedLink = id; renderLinks(); } });
+  const groups = createGroups(wm as any, connection);
+  let releaseHold: (() => void) | null = null;
+  const linkNote = (t: string) => { linkMsg.textContent = t; };
+  const releases: Array<() => void> = [
+    snap.attach(document),
+    connection.onRejected((r) => linkNote(r.message)),
+    snap.onResult((r: any) => linkNote(r.ok ? `linked ${r.window} to ${r.candidate?.target} (one undo step: the drop and the link)` : `no link: ${r.message}`)),
+    connection.bypass.subscribe(() => renderLinks()),
+    snap.subscribe(() => renderLinks()),
+  ];
+  // Alt held at the START of a pointer gesture bypasses the links for that gesture (connection.bypass.hold(), released on pointerup). This is
+  // not bypass.attach(document, { key: 'Alt' }): the desk's keyboard moves and resizes are Alt+Shift+Arrows, and a held Alt would bypass them.
+  const onStagePointerDown = (e: PointerEvent) => {
+    if (!e.altKey || !e.isPrimary) return;
+    const release = connection.bypass.hold();
+    const done = () => { release(); removeEventListener('pointerup', done, true); removeEventListener('pointercancel', done, true); };
+    addEventListener('pointerup', done, true); addEventListener('pointercancel', done, true);
+  };
+  stage.addEventListener('pointerdown', onStagePointerDown, true);
+  function setLinksOn(on: boolean) {
+    linksOn = on;
+    linksBox.checked = on;
+    if (on) { releaseHold?.(); releaseHold = null; } else if (!releaseHold) releaseHold = connection.bypass.hold();
+    linkNote(on ? 'links on: linked windows move and resize together' : 'links off: bypassed, every window moves on its own (the links are kept)');
+  }
+  const wasRules = (l: any) => (l.status.state === 'suspended' ? `suspended: ${[...new Set(l.status.reasons.map((r: any) => r.reason))].join(', ')}` : l.status.state);
+  function renderLinks() {
+    if (disposed) return;
+    const links = connection.links;
+    linkCount.textContent = `${links.length} link${links.length === 1 ? '' : 's'}`;
+    linkCount.dataset.count = String(links.length);
+    armBtn.setAttribute('aria-pressed', String(snap.armed));
+    bypassBtn.setAttribute('aria-pressed', String(connection.bypass.pending));
+    linkList.innerHTML = links.length
+      ? links.map((l: any) => `<li data-link-id="${esc(l.id)}" class="${l.id === selectedLink ? 'sel' : ''}"><b>${l.members.map((m: any) => esc(m.id)).join(' + ')}</b> <span class="wb-link-spec">${l.axis === 'x' ? 'side by side' : 'stacked'}, gap ${l.gap}, size ${esc(l.size)}</span> <span class="wb-link-state" data-state="${esc(l.status.state)}">${esc(wasRules(l))}</span>`
+        + `<button class="wb-mini" data-act="link-inspect" data-link-id="${esc(l.id)}">Inspect</button><button class="wb-mini" data-act="link-toggle" data-link-id="${esc(l.id)}">${l.enabled ? 'Turn off' : 'Turn on'}</button><button class="wb-mini" data-act="link-remove" data-link-id="${esc(l.id)}">Unlink</button></li>`).join('')
+      : '<li class="empty">no links: float two windows, drop one beside the other with Shift held</li>';
+  }
+  function floatAndLink() {
+    for (const id of ['notes', 'clips'] as ToolId[]) openTool(id);
+    setLinksOn(true);
+    const r = floating.stage.read();
+    const W = r.ok ? r.rect.width : 900, H = r.ok ? r.rect.height : 560;
+    const w = Math.max(240, Math.floor(W * 0.4)), h = Math.max(200, Math.floor(H * 0.6)); // room left over, so the pair can be dragged
+    wm.transaction((m: any) => {
+      for (const [i, id] of (['notes', 'clips'] as ToolId[]).entries()) {
+        if ((m.getState().windows as Wins)[id]?.mode !== 'floating') m.toggleFloating(id);
+        m.edit(id, { x: 16 + i * (w + 16), y: 16, width: w, height: h });
+      }
+    }, { name: 'Float Notes and Clips' } as any);
+    const out: any = snap.link('clips', { target: 'notes' });
+    if (out?.ok) { say('Notes and Clips are linked: drag or resize either one, then Undo'); linkNote(`linked clips to notes: ${connection.links.map((l: any) => l.id).join(', ')}`); }
+    else linkNote(`could not link: ${out?.message ?? 'no candidate'}`);
+    renderLinks();
+  }
+  function setEqualWidth(on: boolean) {
+    if (on) {
+      const out: any = groups.define({ id: 'equal-width', match: { field: 'mode', op: 'equals', value: 'floating' }, groupBy: 'none', order: 'id', link: { axis: 'y', gap: 12, size: 'width' } });
+      groups.flush();
+      linkNote(out?.ok === false ? `rule refused: ${out.message}` : 'rule on: every floating window is stacked at one width (up to 6 windows)');
+    } else { groups.undefine('equal-width', { links: 'remove' }); linkNote('rule off: its links are removed'); }
+    renderLinks();
+  }
+  function linkAction(act: string, id: string) {
+    if (act === 'link-inspect') {
+      const open = selectedLink !== id;
+      view.select(open ? id : null);
+      selectedLink = open ? id : null;
+      const link: any = connection.links.find((l: any) => l.id === id);
+      if (open && link) linkNote(`${id}: ${linkRules(link).map((r) => `${r.kind} (${r.windows.join(', ')})`).join('; ')}. The gap handle on the overlay takes the arrow keys.`);
+    } else if (act === 'link-toggle') { const r: any = connection.toggle(id); if (r?.ok === false) linkNote(`not possible: ${r.message}`); }
+    else if (act === 'link-remove') { if (selectedLink === id) { view.select(null); selectedLink = null; } connection.remove(id); linkNote(`unlinked ${id} (one undo step)`); }
+    renderLinks();
+  }
+  // An equal-width rule saved with the desk: its links came back with the windows, so the group takes them over again.
+  if (connection.links.some((l: any) => String(l.id).startsWith('group:equal-width:'))) { eqBox.checked = true; setEqualWidth(true); }
+  setLinksOn(linksOn);
+  linkNote('');
+  const onLinksBox = () => { setLinksOn(linksBox.checked); syncUrl(); };
+  linksBox.addEventListener('change', onLinksBox);
+  const onEq = () => setEqualWidth(eqBox.checked);
+  eqBox.addEventListener('change', onEq);
+
   const unsubscribe = wm.subscribe((state, events, command) => { trackHistory(state, events, command); saveWm(); refresh(); syncUrl(); });
   sanitizeListeners.add(refresh);
   refresh();
@@ -728,7 +847,9 @@ function mountDesk(host: HTMLElement, boot: Boot): () => void {
     preset = '';
     store.remove(DATA_KEY); store.remove(WM_KEY);
     for (const id of poppedOut()) stage.popouts?.popIn(id);
+    if (eqBox.checked) { eqBox.checked = false; groups.undefine('equal-width', { links: 'remove' }); }
     for (const id of TOOL_IDS) closeTool(id);
+    connection.prune(); selectedLink = null; view.select(null); setLinksOn(true);
     ctx.notes = SEED_NOTES(); ctx.selected = null; ctx.profile = 'auto'; ctx.rendered.clear(); (window as any)[NS] = [];
     saveNotes();
     wm.setLayout(LAYOUTS[0].spec as any);
@@ -807,6 +928,10 @@ function mountDesk(host: HTMLElement, boot: Boot): () => void {
       else if (t.dataset.act === 'undo') { if (past.length) future.unshift(past.pop()!); lastGesture = null; wm.undo(); refresh(); say('undo'); }
       else if (t.dataset.act === 'redo') { if (future.length) past.push(future.shift()!); lastGesture = null; wm.redo(); refresh(); say('redo'); }
       else if (t.dataset.act === 'float') floatFocused();
+      else if (t.dataset.act === 'linkdemo') floatAndLink();
+      else if (t.dataset.act === 'armsnap') { if (snap.armed) snap.disarm(); else { snap.arm(); linkNote('armed: the next drag you release becomes a link'); } renderLinks(); }
+      else if (t.dataset.act === 'bypassnext') { if (connection.bypass.pending) connection.bypass.cancel(); else connection.bypass.next(); renderLinks(); }
+      else if (t.dataset.act?.startsWith('link-')) linkAction(t.dataset.act, t.dataset.linkId ?? '');
       else if (t.dataset.act === 'popout') togglePop();
       else if (t.dataset.act === 'copy') { syncUrl(); await sleep(200); await copyLink(); say('link copied'); }
     } catch (err) { say(`error: ${(err as Error).message}`); console.error(err); }
@@ -850,7 +975,13 @@ function mountDesk(host: HTMLElement, boot: Boot): () => void {
     removeEventListener('message', onMessage);
     controls.removeEventListener('click', onClick);
     frBox.removeEventListener('change', onFr);
+    stage.removeEventListener('pointerdown', onStagePointerDown, true);
+    linksBox.removeEventListener('change', onLinksBox);
+    eqBox.removeEventListener('change', onEq);
     unsubscribe();
+    for (const r of releases) { try { r(); } catch { /* already released */ } }
+    releaseHold?.();
+    for (const d of [view, groups, snap, connection, overlay]) { try { (d as any).dispose(); } catch { /* already disposed */ } }
     sanitizeListeners.delete(refresh);
     ctx.onChange.clear();
     for (const id of poppedOut()) { try { stage.popouts?.popIn(id); } catch { /* the popup is closing anyway */ } }

@@ -100,3 +100,16 @@
 .pg-workbench .wb-undo-stack li { font-family: var(--f-mono); font-size: 11px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--accent-border); background: var(--accent-soft); color: var(--ink); }
 .pg-workbench .wb-undo-stack li.redo { border-style: dashed; background: transparent; color: var(--ink-3); }
 .pg-workbench .wb-undo-stack li.empty { border-color: var(--line); background: transparent; color: var(--ink-3); }
+
+/* ---- Link windows (constrain/window-algebra) ---- */
+.pg-workbench .wb-links { flex-basis: 100%; display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.pg-workbench .wb-links li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12px; padding: 3px 8px; border: 1px solid var(--line); border-radius: 6px; }
+.pg-workbench .wb-links li.sel { border-color: var(--accent-border); background: var(--accent-soft); }
+.pg-workbench .wb-links li.empty { color: var(--ink-3); border-style: dashed; }
+.pg-workbench .wb-link-spec { color: var(--ink-2); }
+.pg-workbench .wb-link-state { font-family: var(--f-mono); font-size: 11px; color: var(--ink-2); }
+.pg-workbench .wb-link-state[data-state="active"] { color: var(--accent); }
+.pg-workbench .wb-mini { font: inherit; font-size: 11px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--ink); cursor: pointer; }
+.pg-workbench .wb-mini:hover, .pg-workbench .wb-mini:focus-visible { border-color: var(--accent-border); }
+.pg-workbench .wb-link-msg { flex-basis: 100%; min-height: 1.2em; font-size: 12px; color: var(--ink-2); }
+.pg-workbench [data-act="armsnap"][aria-pressed="true"], .pg-workbench [data-act="bypassnext"][aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
