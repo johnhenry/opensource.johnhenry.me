@@ -107,11 +107,10 @@ semantic and syntax colors are fixed — only `--hue` changes per section.
 
 Two ways content gets into `src/content/docs/<name>/`:
 
-- **Hand-author it directly**, like most sections here (browsermesh,
-  css-signals, fileable, objectify, andbox, leserve, packfile,
+- **Hand-author it directly**, like most sections here (css-signals, fileable, objectify, andbox, leserve, packfile,
   letterpress, domable, hashish, http-converter, signalle, mport,
-  window-algebra, html-modules, constrain, and most of the rest). This is the default.
-- **Sync it from the library's own `docs/`** (window-algebra, constrain and
+  html-modules, and most of the rest). This is the default.
+- **Sync it from the library's own `docs/`** (window-algebra, constrain, browsermesh and
   ecmanim). The library repo is the source of truth for its reference pages;
   the site generates them from a **release tag**, so a page cannot drift
   from what shipped. See "Generated documentation sections" below.
@@ -253,7 +252,7 @@ the browser-support table from the same file.
 
 ## Generated documentation sections
 
-`window-algebra`, `constrain` and `ecmanim` take their reference pages from
+`window-algebra`, `constrain`, `ecmanim` and `browsermesh` take their reference pages from
 each repo's `docs/` at a pinned release tag. Never edit a generated page here:
 it opens with a comment naming its source repo, tag and path, and the CI job
 below fails if it no longer matches.
@@ -298,12 +297,23 @@ and push that touches the importer, the manifest or the docs; it needs no
 secrets. Removing a page from the manifest deletes its generated file on the
 next `port:docs`; hand-written files are never deleted.
 
-All three sections are `strict`: every page under them is either generated from
+Every section is `strict`: every page under them is either generated from
 the pinned tag or listed in `siteOwned`, so a hand-edited or forgotten page fails
 `check:docs-sync`. A source page's own frontmatter is dropped; its `description` is
 used when the manifest gives none. Absolute GitHub links to a page that this site
 also generates (for example the shared contract in Constrain's docs) become site
 links.
+
+**browsermesh** is a monorepo whose packages are tagged separately
+(`@johnhenry/browsermesh-<pkg>@<version>`), and one release run tags every
+published package at the same commit, so any of those tags names the same docs.
+The section pins the newest package tag at sync time (currently
+`@johnhenry/browsermesh-core@0.14.2`). Bump it after each browsermesh "version
+packages" merge: pick the newest `@johnhenry/browsermesh-*` tag
+(`git ls-remote --tags https://github.com/johnhenry/browsermesh | grep browsermesh-`),
+edit `tag` in the manifest, run `npm run port:docs`, then `npm run sync:versions`.
+Its guide pages keep the old site slugs (`tutorial`, `primitives`, `pod`, ...), so
+URLs and anchors did not change; `index` stays site-owned and lists the pages.
 
 When a generated page is renamed or removed, add an entry to `redirects` in
 `astro.config.mjs` so old links keep working (`/constrain/models-and-lifecycle/`,

@@ -72,7 +72,7 @@ Two things follow. The `<1.0.0` upper bound means a future 1.x of a peer is flag
 - `egress`'s Node provider classifies addresses with wsh's address guard;
 - one Ed25519 key has a pod id here and a hex fingerprint there, and `primitives` converts between them.
 
-`core`, `pod`, `apps`, `discovery`, `sync`, `kernel`, `embed`, `ingress`, `priority-mux` and `realm` do not depend on wsh. The repository's tests run against one recent wsh release, named in its account of the boundary; the peer ranges admit later 0.x releases, which is not a claim that each was run. The full account, with a per-package version table, is [`docs/wsh-and-browsermesh.md`](https://github.com/johnhenry/browsermesh/blob/main/docs/wsh-and-browsermesh.md).
+`core`, `pod`, `apps`, `discovery`, `sync`, `kernel`, `embed`, `ingress`, `priority-mux` and `realm` do not depend on wsh. The repository's tests run against one recent wsh release, named in its account of the boundary; the peer ranges admit later 0.x releases, which is not a claim that each was run. The full account, with a per-package version table, is [`docs/wsh-and-browsermesh.md`](/browsermesh/wsh-and-browsermesh/).
 
 ## Known limits
 
@@ -80,11 +80,20 @@ Two things follow. The `<1.0.0` upper bound means a future 1.x of a peer is flag
 - **Concurrent writes to one key resolve silently.** `CloudStorage`'s manifest and `MeshKv` are last-writer-wins maps: a caller-supplied timestamp decides, a tie goes to the greater node id, and nothing reports the conflict.
 - **`ingress` and `egress` need a direct link to the pod they name.** Routed (multi-hop) delivery does not carry either protocol.
 
-What each package protects and does not, written from the source: [`docs/security.md`](https://github.com/johnhenry/browsermesh/blob/main/docs/security.md).
+What each package protects and does not, written from the source: [`docs/security.md`](/browsermesh/security/).
 
 ## The pages here
 
+Every page below except this one is generated from the [browsermesh repository](https://github.com/johnhenry/browsermesh)'s `docs/` and `examples/` at a pinned release tag; to fix one, change the source page.
+
+Start here:
+
+- [Getting started](/browsermesh/getting-started/) and [Concepts](/browsermesh/concepts/): install, the first program, and the vocabulary (pod, link, grant, realm, and the rest)
 - [Tutorial: two peers, one message](/browsermesh/tutorial/): the smallest real program, in Node, in five minutes
+- [Upgrading](/browsermesh/upgrading/): what changed between releases and how to move
+
+Guides, one per package group:
+
 - [Primitives & networking](/browsermesh/primitives/): `primitives` and `netway`
 - [Pod & embed](/browsermesh/pod/): `pod` and `embed`
 - [Core services](/browsermesh/services/): `core`, `transport`, `sync`, `discovery`
@@ -95,6 +104,15 @@ What each package protects and does not, written from the source: [`docs/securit
 - [meshctl](/browsermesh/meshctl/): `meshctl`
 - [Objects, realms & priority-mux](/browsermesh/more/): `objects`, `realm`, `priority-mux`
 - [Kernel](/browsermesh/kernel/): `kernel`
+
+Reference and security:
+
+- [API reference](/browsermesh/api/): an index page per package, listing every export
+- [What is protected today, and what is implemented](/browsermesh/security/)
+- [Hosted pods](/browsermesh/hosted-pods/), [protocol channels](/browsermesh/protocol-channel/) and [capability notation](/browsermesh/capability-notation/)
+- [wsh and browsermesh](/browsermesh/wsh-and-browsermesh/) and the [wsh peer link migration note](/browsermesh/migration-wsh-peer-link/)
+- Design notes (under `design/` in the sidebar): [discovery records](/browsermesh/design/discovery-records/), [egress](/browsermesh/design/egress/), [HTTP ingress](/browsermesh/design/http-ingress/), [link admission](/browsermesh/design/link-admission/), [MCP over the mesh](/browsermesh/design/mcp-over-mesh/), [realms](/browsermesh/design/realms/), [routed confidentiality](/browsermesh/design/routed-confidentiality/), [wsh over a mesh link](/browsermesh/design/wsh-over-mesh/) and more
+- [Examples](/browsermesh/examples/) (28, in dependency order) and [the tour](/browsermesh/examples-tour/)
 
 Source, runnable examples (28 of them, in dependency order) and design notes: [github.com/johnhenry/browsermesh](https://github.com/johnhenry/browsermesh).
 

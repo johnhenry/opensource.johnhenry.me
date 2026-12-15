@@ -21,7 +21,7 @@
 //   siteOwned  slugs of pages that exist only on this site; the sync never
 //              touches them (only these may use <Install> and components)
 //   strict     when true, `--check` also fails on any page in the section that is
-//              neither generated nor siteOwned (all three sections are strict)
+//              neither generated nor siteOwned (every section is strict)
 
 
 export const SYNCED = [
@@ -133,6 +133,74 @@ export const SYNCED = [
       { from: "docs/timeline.md", slug: "guides/timeline", title: "Timeline: seek, markers, keyframe tracks and media layers", order: 240 },
       { from: "docs/video.md", slug: "guides/video", title: "VideoMobject — external-video ingestion", order: 250 },
       { from: "docs/voiceover.md", slug: "guides/voiceover", title: "Voiceover / TTS-synced narration", order: 260 },
+    ],
+  },
+  {
+    section: 'browsermesh',
+    repo: 'johnhenry/browsermesh',
+    // Pinned to the newest package tag at sync time. Every package tag from one
+    // release run points at the same commit, so any of them names the same docs.
+    // Bump it after each "version packages" merge in the browsermesh repo, then
+    // run `npm run port:docs` (see README "Generated documentation sections").
+    tag: '@johnhenry/browsermesh-core@0.14.2',
+    strict: true,
+    siteOwned: ['index'],
+    pages: [
+      { from: "docs/getting-started.md", slug: "getting-started", title: "Getting started", order: 0.5 },
+      { from: "docs/concepts.md", slug: "concepts", title: "Concepts", order: 0.6 },
+      { from: "docs/guide/tutorial.md", slug: "tutorial", title: "Tutorial: two peers, one message", order: 1, description: "Boot two browsermesh pods over an in-process transport, watch them discover each other with signed hellos, and send one signed message between them." },
+      { from: "docs/guide/primitives.md", slug: "primitives", title: "Primitives & networking", order: 2, description: "browsermesh-primitives (wire format, Ed25519 identity, session certificates, CRDTs, capabilities, trust, ACL) and browsermesh-netway (BSD-socket-style virtual networking), the two zero-dependency foundations." },
+      { from: "docs/guide/pod.md", slug: "pod", title: "Pod & embed", order: 3, description: "browsermesh-pod (the base class for anything that runs code and holds a key, its signed messaging, its transports and the pod host protocol) and browsermesh-embed (a pod-backed agent widget for a page)." },
+      { from: "docs/guide/services.md", slug: "services", title: "Core services", order: 4, description: "browsermesh-core (identity, keyring, trust, signalling), browsermesh-transport (WebRTC, WebSocket and sealed wsh links), browsermesh-sync (CRDT and delta sync, files) and browsermesh-discovery (DHT, naming, membership), the four packages browsermesh-apps builds on." },
+      { from: "docs/guide/apps.md", slug: "apps", title: "Application layer", order: 5, description: "browsermesh-apps, the application layer - createMeshNode(), the peer registry and its grants, protocol channels and streams, mesh-native storage, serverless sites, payments, agent tools and the pod host service." },
+      { from: "docs/guide/ingress.md", slug: "ingress", title: "HTTP ingress", order: 6, description: "browsermesh-ingress - real HTTP in, a mesh pod answers. A bounded request forwarder as a library and a command, what the operator can see, the defaults, and the traps." },
+      { from: "docs/guide/egress.md", slug: "egress", title: "Network egress", order: 7, description: "browsermesh-egress - a pod lends its network to peers that hold a grant. TCP, UDP, name lookups, a fetch form and Wisp, with a grant per destination, budgets, and a plain statement of what the provider sees." },
+      { from: "docs/guide/mcp.md", slug: "mcp", title: "MCP over the mesh", order: 8, description: "browsermesh-mcp - a page's WebMCP tools served to another pod over a protocol channel, with a grant per tool, approval at the serving page, and results labelled untrusted." },
+      { from: "docs/guide/meshctl.md", slug: "meshctl", title: "meshctl", order: 9, description: "browsermesh-meshctl - a command-line pod that spawns, lists, sends to, snapshots and drains hosted pods over the mesh, and holds realm keys. Commands, flags, the JSON contract, exit codes and limits." },
+      { from: "docs/guide/more.md", slug: "more", title: "Objects, realms & priority-mux", order: 10, description: "Three smaller browsermesh packages - browsermesh-objects (wsh remote objects over a protocol channel), browsermesh-realm (signed membership domains, a preview) and browsermesh-priority-mux (priority scheduling for one ordered connection)." },
+      { from: "docs/guide/kernel.md", slug: "kernel", title: "Kernel", order: 11, description: "browsermesh-kernel, a capability-secure browser microkernel with tenants, resource handles, IPC, tracing and chaos engineering. No dependencies, standalone." },
+      { from: "docs/guide/upgrading.md", slug: "upgrading", title: "Upgrading", order: 12 },
+      { from: "docs/security.md", slug: "security", title: "What is protected today, and what is implemented", order: 20 },
+      { from: "docs/hosted-pods.md", slug: "hosted-pods", title: "Hosted pods: running Pod outside the browser", order: 21 },
+      { from: "docs/protocol-channel.md", slug: "protocol-channel", title: "Protocol channels: the seam for layered protocols", order: 22 },
+      { from: "docs/capability-notation.md", slug: "capability-notation", title: "Capability notation: wsh keys and mesh scopes", order: 23 },
+      { from: "docs/wsh-and-browsermesh.md", slug: "wsh-and-browsermesh", title: "wsh and browsermesh", order: 24 },
+      { from: "docs/migration-wsh-peer-link.md", slug: "migration-wsh-peer-link", title: "Migration note: the wsh peer link", order: 25 },
+      { from: "examples/README.md", slug: "examples", title: "Examples", order: 30, description: "The 28 runnable browsermesh examples, in dependency order." },
+      { from: "examples/TOUR.md", slug: "examples-tour", title: "The tour", order: 31 },
+      { from: "docs/design/discovery-records.md", slug: "design/discovery-records", title: "Discovery records: shard checksum, shard parity, who may store, on-demand share release", order: 40 },
+      { from: "docs/design/egress-wisp.md", slug: "design/egress-wisp", title: "Egress Wisp: the Wisp protocol over the egress channel, to a granted provider", order: 41 },
+      { from: "docs/design/egress.md", slug: "design/egress", title: "Egress: a pod that lends its network access to peers", order: 42 },
+      { from: "docs/design/hosted-pods-firecracker.md", slug: "design/hosted-pods-firecracker", title: "Hosted pods: the Firecracker (microVM) lane driver", order: 43 },
+      { from: "docs/design/hosted-pods-open-decisions.md", slug: "design/hosted-pods-open-decisions", title: "Hosted pods: open decisions", order: 44 },
+      { from: "docs/design/hosted-pods-security-review.md", slug: "design/hosted-pods-security-review", title: "Hosted pods: what a pod can reach on its host (security review)", order: 45 },
+      { from: "docs/design/http-ingress.md", slug: "design/http-ingress", title: "HTTP ingress: real HTTP in, a mesh peer answers", order: 46 },
+      { from: "docs/design/link-admission.md", slug: "design/link-admission", title: "Link admission: a restricted state for links whose peer is not yet known", order: 47 },
+      { from: "docs/design/mcp-over-mesh.md", slug: "design/mcp-over-mesh", title: "MCP across the mesh", order: 48 },
+      { from: "docs/design/realms.md", slug: "design/realms", title: "Realms: a portable way to say \"this is the mesh, and this is who may be in it\"", order: 49 },
+      { from: "docs/design/routed-confidentiality.md", slug: "design/routed-confidentiality", title: "Confidentiality for routed messages: options", order: 50 },
+      { from: "docs/design/stealth-threshold.md", slug: "design/stealth-threshold", title: "StealthAgent: threshold sharing of the group secret", order: 51 },
+      { from: "docs/design/wsh-over-mesh.md", slug: "design/wsh-over-mesh", title: "wsh over a mesh link", order: 52 },
+      { from: "docs/design/wsh-peer-link.md", slug: "design/wsh-peer-link", title: "wsh as a peer-link transport", order: 53 },
+      { from: "docs/design/wsh-services-on-a-pod.md", slug: "design/wsh-services-on-a-pod", title: "wsh services on a pod", order: 54 },
+      { from: "docs/api/README.md", slug: "api/index", title: "API reference", order: 100, description: "Every public export of the seventeen browsermesh packages, one index page per package." },
+      { from: "docs/api/apps.md", slug: "api/apps", title: "browsermesh-apps API", order: 101 },
+      { from: "docs/api/core.md", slug: "api/core", title: "browsermesh-core API", order: 102 },
+      { from: "docs/api/discovery.md", slug: "api/discovery", title: "browsermesh-discovery API", order: 103 },
+      { from: "docs/api/egress.md", slug: "api/egress", title: "browsermesh-egress API", order: 104 },
+      { from: "docs/api/embed.md", slug: "api/embed", title: "browsermesh-embed API", order: 105 },
+      { from: "docs/api/ingress.md", slug: "api/ingress", title: "browsermesh-ingress API", order: 106 },
+      { from: "docs/api/kernel.md", slug: "api/kernel", title: "browsermesh-kernel API", order: 107 },
+      { from: "docs/api/mcp.md", slug: "api/mcp", title: "browsermesh-mcp API", order: 108 },
+      { from: "docs/api/meshctl.md", slug: "api/meshctl", title: "browsermesh-meshctl API", order: 109 },
+      { from: "docs/api/netway.md", slug: "api/netway", title: "browsermesh-netway API", order: 110 },
+      { from: "docs/api/objects.md", slug: "api/objects", title: "browsermesh-objects API", order: 111 },
+      { from: "docs/api/pod.md", slug: "api/pod", title: "browsermesh-pod API", order: 112 },
+      { from: "docs/api/primitives.md", slug: "api/primitives", title: "browsermesh-primitives API", order: 113 },
+      { from: "docs/api/priority-mux.md", slug: "api/priority-mux", title: "browsermesh-priority-mux API", order: 114 },
+      { from: "docs/api/realm.md", slug: "api/realm", title: "browsermesh-realm API", order: 115 },
+      { from: "docs/api/sync.md", slug: "api/sync", title: "browsermesh-sync API", order: 116 },
+      { from: "docs/api/transport.md", slug: "api/transport", title: "browsermesh-transport API", order: 117 },
     ],
   },
 ];
