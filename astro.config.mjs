@@ -29,7 +29,14 @@ const circuitShikiTheme = {
 export default defineConfig({
   site: 'https://opensource.johnhenry.me',
   // The standalone workbench app was retired on 2026-10-03; its page now points at the Orrery planet that replaced it.
-  redirects: { '/workbench': '/orrery/#/workbench' },
+  redirects: {
+    '/workbench': '/orrery/#/workbench',
+    // Hand-mirrored pages replaced by pages generated from the library docs
+    // (scripts/docs-manifest.mjs); the old URLs keep working.
+    '/constrain/models-and-lifecycle': '/constrain/model/',
+    '/constrain/relationships-and-recipes': '/constrain/recipes/',
+    '/ecmanim/guides/render-service': '/ecmanim/guides/cli/#render-service-serve-worker-submit-jobs',
+  },
   integrations: [
     starlight({
       title: 'John Henry · Open Source',

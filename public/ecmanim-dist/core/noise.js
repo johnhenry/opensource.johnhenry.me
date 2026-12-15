@@ -7,16 +7,75 @@
 // always used (src/animation/expressions.ts delegates here); latticeValue1D's
 // formula is a compatibility contract — changing it would silently re-time
 // every wiggle() animation ever rendered.
-/** Standard mulberry32 seeded PRNG → a function returning numbers in [0, 1). */
+let sceneRunSeq = 0;
+// AsyncLocalStorage when the runtime has it, found without a static import so
+// this module stays isomorphic (browser bundles never see node:async_hooks).
+const runStorage = (() => {
+    try {
+        const ALS = globalThis.process?.getBuiltinModule?.("node:async_hooks")?.AsyncLocalStorage;
+        return ALS ? new ALS() : null;
+    }
+    catch {
+        return null;
+    }
+})();
+// Fallback (no AsyncLocalStorage): one shared run while any run is active.
+let sharedRunDepth = 0;
+let sharedRun;
+function currentSceneRun() {
+    return runStorage ? runStorage.getStore() : sharedRun;
+}
+/**
+ * @internal Run `fn` as one scene run (src/scene/orchestrate.ts and the other
+ * places that call construct()). Inside a run already, `fn` is part of it.
+ */
+export async function inSceneRun(fn) {
+    if (currentSceneRun())
+        return await fn();
+    const run = { id: ++sceneRunSeq, states: new WeakMap() };
+    if (runStorage)
+        return await runStorage.run(run, fn);
+    sharedRunDepth++;
+    if (sharedRunDepth === 1)
+        sharedRun = run;
+    try {
+        return await fn();
+    }
+    finally {
+        if (--sharedRunDepth <= 0) {
+            sharedRunDepth = 0;
+            sharedRun = undefined;
+        }
+    }
+}
+/** Standard mulberry32 seeded PRNG → a function returning numbers in [0, 1).
+ *  Repeatable across scene runs: see "Scene runs" above. */
 export function mulberry32(seed) {
     let a = seed >>> 0;
-    return function () {
-        a |= 0;
-        a = (a + 0x6d2b79f5) | 0;
-        let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    // The first scene run that drew from this generator (or the run it was
+    // created in), and the state that run started from. That run draws from `a`
+    // itself; every other run draws from its own copy, starting at runStart.
+    let firstRun = currentSceneRun()?.id ?? 0;
+    let runStart = firstRun !== 0 ? a : null;
+    const gen = function () {
+        const run = currentSceneRun();
+        if (run && runStart === null) {
+            firstRun = run.id;
+            runStart = a;
+        }
+        const own = !run || run.id === firstRun;
+        let s = own ? a : (run.states.get(gen) ?? runStart);
+        s |= 0;
+        s = (s + 0x6d2b79f5) | 0;
+        if (own)
+            a = s;
+        else
+            run.states.set(gen, s);
+        let t = Math.imul(s ^ (s >>> 15), 1 | s);
         t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
         return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
     };
+    return gen;
 }
 /**
  * Deterministic lattice value in [-1, 1] for integer index `i` under `seed`.

@@ -6,6 +6,7 @@
 //   ecmanim init [file]
 //   ecmanim plugins
 //   ecmanim checkhealth
+//   ecmanim validate-timeline <file.json>...
 //
 // The scene file may either:
 //   (a) export a Scene subclass (default export, or named via [scene]/-a), or
@@ -89,7 +90,7 @@ function parseArgs(argv) {
 const BOOL_LONG = new Set([
     "save_last_frame", "transparent", "write_all", "verbose", "help",
     "disable_caching", "flush_cache", "save_sections", "write",
-    "wait", "watch",
+    "wait", "watch", "timeline", "sources",
 ]);
 // ---------------------------------------------------------------------------
 // help text
@@ -102,17 +103,20 @@ Usage:
   ecmanim worker --coordinator <url> --project <dir>
   ecmanim submit <scene> [--coordinator <url>] [options]
   ecmanim jobs [--coordinator <url>] [--status <state>] [--watch]
+  ecmanim inspect <file> [scene] [-t 1.5,8,end] [--json] [options]
   ecmanim cfg [--write]
   ecmanim init [file]
   ecmanim plugins
   ecmanim checkhealth
+  ecmanim validate-timeline <file.json>...
 
 Render options:
   -o, --output <path>        Output file (default: media/<Scene>.<ext>)
   -q, --quality <preset>     low | medium | high | fourk | production  (default: medium)
   -r, --resolution <WxH>     Explicit resolution, e.g. 1920x1080 (overrides quality)
       --fps <n>              Frames per second (overrides preset)
-  -f, --format <fmt>         mp4 | webm | gif | mov | png  (default: mp4)
+  -f, --format <fmt>         mp4 | webm | gif | mov | png | apng | zip  (default: mp4)
+      --encoder <enc>        ffmpeg | js  (default: ffmpeg; js = no-ffmpeg gif/apng/zip)
   -s, --save_last_frame      Write only the final frame as a PNG (no video)
   -t, --transparent          Preserve alpha (mp4 falls back to .mov / ProRes 4444)
   -a, --write_all            Render every exported Scene in the file
@@ -120,6 +124,7 @@ Render options:
       --disable_caching      Bypass the partial-movie-file cache
       --flush_cache          Delete the media/partial cache before rendering
       --save_sections        Also write per-section videos + a JSON index
+      --timeline             Also write <output>.timeline.json (validated timeline)
   -c, --config <file>        Load a manim.config.{js,json}
       --bg <color>           Background color (default: #000000)
       --renderer <r>         canvas | webgl  (canvas default; webgl documented)
@@ -137,11 +142,25 @@ Render service:
           [--wait] [--download <path>] [-q --quality, -f --format, --fps ...]
   jobs    [--coordinator <url>] [--status <state>] [--watch]
 
+Inspect (layout checks without rendering):
+  inspect <file> [scene]     Run the scene with no encoding and check what is on screen:
+                             cut, off-screen, text-overlap, small-text, crossing, covered
+  -t, --times <list>         Sample at these scene times, e.g. 1.5,8,end (default: the end of every play/wait)
+      --every-frame          Check every frame (exact, slow; also reports jitter, abrupt moves, side flips)
+      --from <s> --to <s>    Limit to a scene-time window
+      --fps <n>              Frames per second (default 30)
+      --min-text-px <n>      small-text threshold in px at 1080p (default 20)
+      --fail-on <level>      error (default) | warning | note: lowest severity that exits 1
+      --json                 Print the versioned JSON report instead of text
+      --output <file>        Write the report there instead of stdout
+                             Exit status: 0 clean, 1 problems, 2 could not run
+
 Subcommands:
   cfg          Print the resolved default config (--write to save manim.config.json)
   init [file]  Scaffold a starter scene file (default: scene.js)
   plugins      List registered mobjects/animations/scenes from the registry
   checkhealth  Report node / ffmpeg / @napi-rs/canvas / font availability
+  validate-timeline <file.json>...  Check timeline JSON against the timeline schema
 
 Examples:
   ecmanim render examples/basic.ts BasicScene -q high -o out.mp4
@@ -359,7 +378,7 @@ async function cmdPlan(args) {
         console.error("No scene found in " + file);
         process.exit(1);
     }
-    const plan = await toPlanIR(target, { fps: args.fps ? Number(args.fps) : 30, promise: args.promise, name: sceneName });
+    const plan = await toPlanIR(target, { fps: args.fps ? Number(args.fps) : 30, promise: args.promise, name: sceneName, sources: !!args.sources });
     const json = JSON.stringify(plan, null, 2);
     if (args.output) {
         const { writeFileSync } = await import("node:fs");
@@ -368,6 +387,103 @@ async function cmdPlan(args) {
     }
     else
         console.log(json);
+}
+// `ecmanim inspect scene.ts [Scene] [-t 1.5,8,end] [--json]` — run a scene with no
+// encoding and report layout problems by object name and file:line (#172).
+async function cmdInspect() {
+    // -t means "transparent" to the shared parser; this command reads its own flags.
+    const argv = process.argv.slice(3);
+    const pos = [];
+    const flag = {};
+    for (let i = 0; i < argv.length; i++) {
+        const a = argv[i];
+        const VALUE = ["times", "from", "to", "fps", "min-text-px", "fail-on", "output", "scene"];
+        const name = a === "-t" ? "times" : a.startsWith("--") ? a.slice(2) : "";
+        if (VALUE.includes(name)) {
+            flag[name] = argv[++i] ?? "";
+        }
+        else if (a.startsWith("--"))
+            flag[a.slice(2)] = true;
+        else
+            pos.push(a);
+    }
+    const fail = (m) => { console.error(m); return 2; };
+    const file = pos[0];
+    if (!file || !existsSync(resolve(file)))
+        return fail(`Scene file not found: ${file}`);
+    const num = (k, d) => {
+        if (flag[k] === undefined)
+            return d;
+        const n = Number(flag[k]);
+        return Number.isFinite(n) ? n : NaN;
+    };
+    for (const k of ["from", "to", "fps", "min-text-px"])
+        if (Number.isNaN(num(k)))
+            return fail(`--${k} needs a number`);
+    if (flag["fps"] !== undefined && !(num("fps") > 0))
+        return fail("--fps must be greater than 0");
+    if (flag["from"] !== undefined && num("from") < 0)
+        return fail("--from must be 0 or more");
+    if (num("from") !== undefined && num("to") !== undefined && !(num("from") <= num("to")))
+        return fail(`empty range: --from ${num("from")} is after --to ${num("to")}`);
+    if (flag["every-frame"] && flag["times"] !== undefined)
+        return fail("-t and --every-frame cannot be combined: -t picks the times, --every-frame measures every frame");
+    const failOn = flag["fail-on"] ?? "error";
+    if (!["error", "warning", "note"].includes(failOn))
+        return fail(`--fail-on must be error, warning or note`);
+    const { isSceneLike } = await import(__rewriteRelativeImportExtension(nodePath("../src/scene/orchestrate.ts")));
+    const measure = await import(__rewriteRelativeImportExtension(nodePath("../src/measure/index.ts")));
+    await import(__rewriteRelativeImportExtension(nodePath("../src/node.ts"))); // registers the system-font auto-loader
+    let sampling = { mode: "segments" };
+    if (flag["every-frame"])
+        sampling = { mode: "exact" };
+    if (typeof flag["times"] === "string") {
+        const t = measure.parseTimes(flag["times"]);
+        if (!t.ok)
+            return fail(`-t: ${t.reason}`);
+        sampling = t.value;
+    }
+    let mod;
+    try {
+        mod = await import(__rewriteRelativeImportExtension(pathToFileURL(resolve(file)).href));
+    }
+    catch (e) {
+        return fail(`Could not load ${file}: ${e?.message ?? e}`);
+    }
+    const sceneName = flag["scene"] ?? pos[1];
+    if (sceneName && !isSceneLike(mod[sceneName])) {
+        const names = Object.entries(mod).filter(([, v]) => isSceneLike(v)).map(([k]) => k);
+        return fail(`No scene named ${sceneName} in ${file}` + (names.length ? ` (found: ${names.join(", ")})` : ""));
+    }
+    const target = (sceneName && mod[sceneName]) || mod.default || Object.values(mod).find((v) => isSceneLike(v));
+    if (!target)
+        return fail("No scene found in " + file);
+    let report;
+    try {
+        report = await measure.inspectMotion(target, {
+            fps: num("fps", 30), sampling,
+            range: { from: num("from"), to: num("to") },
+            ...(num("min-text-px") !== undefined ? { minTextPx: num("min-text-px") } : {}),
+        });
+    }
+    catch (e) {
+        return fail(`Inspection failed: ${e?.message ?? e}`);
+    }
+    if (report.unreached?.length) {
+        const d = report.sceneDuration;
+        return fail(`-t ${report.unreached.join(",")} ${d != null ? `is beyond the end of the scene (${d.toFixed(3)} s)` : "was not reached before --to"}: nothing was inspected there`);
+    }
+    if (!report.samples.length)
+        return fail("No frames were inspected: the range is outside the scene's duration" + (report.sceneDuration != null ? ` (${report.sceneDuration.toFixed(3)} s)` : ""));
+    const text = flag["json"] ? JSON.stringify(report, null, 2) : measure.formatInspectReport(report, { title: `${file}${sceneName ? " " + sceneName : ""}` });
+    if (typeof flag["output"] === "string" && flag["output"]) {
+        const { writeFileSync } = await import("node:fs");
+        writeFileSync(resolve(flag["output"]), text + "\n");
+        console.error(`Wrote report -> ${flag["output"]}`);
+    }
+    else
+        console.log(text);
+    return measure.inspectExitCode(report, failOn);
 }
 async function cmdRender(args) {
     const file = args._[1];
@@ -422,6 +538,15 @@ async function cmdRender(args) {
     const { from: fromAnimationNumber, upto: uptoAnimationNumber } = args.from_upto ? parseFromUpto(args.from_upto) : { from: null, upto: null };
     const disableCaching = !!args.disable_caching;
     const saveSections = !!args.save_sections;
+    let encoderOpt;
+    try {
+        const { cliEncoderOption } = await import(__rewriteRelativeImportExtension(nodePath("../src/core/cli_encoder.ts")));
+        encoderOpt = cliEncoderOption({ encoder: args.encoder, format });
+    }
+    catch (e) {
+        console.error(`render: ${e.message}`);
+        process.exit(1);
+    }
     // Choose output extension.
     const extFor = (fmt) => {
         if (saveLastFrame)
@@ -450,26 +575,37 @@ async function cmdRender(args) {
             catch { /* ignore */ }
         }
         // --workers N: segment-parallel render across worker threads. Falls back
-        // to the sequential path automatically when it wouldn't pay off.
-        if (workers > 1) {
+        // to the sequential path automatically when it wouldn't pay off. The
+        // parallel render has no animation range, so -n renders sequentially
+        // (it used to drop -n and render the whole scene).
+        const ranged = fromAnimationNumber != null || uptoAnimationNumber != null;
+        if (workers > 1 && ranged) {
+            console.error("note: -n renders sequentially; --workers is ignored for an animation range.");
+        }
+        if (workers > 1 && !ranged) {
             const { renderParallel } = await import(__rewriteRelativeImportExtension(nodePath("../src/node-parallel.ts")));
             const res = await renderParallel(resolve(file), name, {
                 outPath: output,
                 quality,
                 format,
+                ...encoderOpt,
                 resolution,
                 background: args.bg ?? undefined,
                 fps: args.fps ? Number(args.fps) : undefined,
                 workers,
+                ...(args.timeline ? { timeline: true } : {}),
                 verbose: !!args.verbose,
             });
             console.log(`✓ ${res.outPath} (${res.segments} segments, ${res.workers} workers, ${res.reused} reused)`);
+            if (res.timeline)
+                console.log(`✓ Timeline -> ${res.timeline}`);
             continue;
         }
         await render(target, {
             output,
             quality,
             format,
+            ...encoderOpt,
             resolution,
             background: args.bg ?? undefined,
             fps: args.fps ? Number(args.fps) : undefined,
@@ -479,9 +615,40 @@ async function cmdRender(args) {
             uptoAnimationNumber,
             disableCaching,
             saveSections,
+            ...(args.timeline ? { timeline: true } : {}),
             verbose: !!args.verbose,
         });
     }
+}
+async function cmdValidateTimeline(args) {
+    const files = args._.slice(1);
+    if (files.length === 0) {
+        console.error("validate-timeline: give one or more timeline JSON files");
+        return false;
+    }
+    const { validateTimeline } = await import(__rewriteRelativeImportExtension(nodePath("../src/timeline/validate.ts")));
+    const { readFileSync } = await import("node:fs");
+    let ok = true;
+    for (const f of files) {
+        let doc;
+        try {
+            doc = JSON.parse(readFileSync(f, "utf8"));
+        }
+        catch (e) {
+            console.error(`${f}: cannot read JSON: ${e.message}`);
+            ok = false;
+            continue;
+        }
+        const { valid, errors } = validateTimeline(doc);
+        if (valid)
+            console.log(`${f}: valid (schemaVersion ${doc.schemaVersion})`);
+        else {
+            ok = false;
+            for (const e of errors)
+                console.error(`${f}: ${e.path || "(root)"}: ${e.message}`);
+        }
+    }
+    return ok;
 }
 // ---------------------------------------------------------------------------
 // render-service subcommands
@@ -655,9 +822,14 @@ async function main() {
         case "submit": return cmdSubmit(args);
         case "jobs": return cmdJobs(args);
         case "plan": return cmdPlan(args);
+        case "inspect": process.exit(await cmdInspect());
         case "cfg": return cmdCfg(args);
         case "init": return cmdInit(args);
         case "plugins": return cmdPlugins();
+        case "validate-timeline": {
+            const ok = await cmdValidateTimeline(args);
+            process.exit(ok ? 0 : 1);
+        }
         case "checkhealth": {
             const ok = await cmdCheckhealth();
             process.exit(ok ? 0 : 1);

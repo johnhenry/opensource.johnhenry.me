@@ -9,4 +9,7 @@ export { schemaToControls } from "./studio/props.js";
 export { attachInteractiveCamera, pickAt } from "./studio/interactive.js";
 export { ManimChartElement, defineManimChart } from "./studio/chart_element.js";
 export { timeToPixel, pixelToTime, frameToPixel, pixelToFrame, computeSectionThumbnails, renderSectionOverview, computeStepMarkers, computeWaveformBars, renderWaveform, computeKeyframeMarkers, renderKeyframeTimeline, attachKeyframeTimelineEditor, } from "./studio/timeline.js";
+export { onionOffsets, onionFrames, onionTimes, speedColor, sampleMotionPath, sampleKeyframeMarkers, motionPathSegments, onionVectorGhosts, renderOnionRaster, renderMotionPath, attachOnionSkin, attachMotionPath, } from "./studio/overlays.js";
+export { rigToControls, applyRigControl, ikHandles, pickIKHandle, createIKDrag, attachIKDrag, } from "./studio/rig.js";
+export { createCorrectionSession, renderCorrectionPanel, mountCorrectionPanel } from "./studio/corrections.js";
 //# sourceMappingURL=studio.js.map

@@ -1,6 +1,12 @@
 import { Color } from "../core/color.ts";
 import type { Effect } from "../core/effects.ts";
 import type { Vec3, ColorLike } from "../core/types.ts";
+/**
+ * Run `fn` and give back the mobject IDs it consumed, so scratch geometry (a diagnostic overlay, a preview) does not
+ * shift the IDs of the objects the author creates next. Anything `fn` builds must not be added to a scene: its IDs
+ * will be handed out again. Internal: not exported from the package entry points.
+ */
+export declare function preserveMobjectIds<T>(fn: () => T): T;
 /** Base configuration accepted by every Mobject constructor. */
 export interface MobjectConfig {
     name?: string;
@@ -11,10 +17,26 @@ export interface MobjectConfig {
 }
 /** An updater callback invoked each frame with the mobject and a time delta. */
 export type Updater = (mob: Mobject, dt: number) => void;
+/**
+ * Updaters registered with `{ stage: "after-placement" }` (see
+ * `Mobject.addUpdater`); the scene only walks the family for them while this
+ * count is non-zero, so scenes that never use the stage pay nothing.
+ */
+export declare const afterPlacementClock: {
+    count: number;
+};
 /** An axis-aligned bounding box in world space. */
 export interface BoundingBox {
     min: number[];
     max: number[];
+}
+/** Keyword options for `Mobject.nextTo` / `Mobject.arrange` (Manim CE `next_to` kwargs). */
+export interface NextToOptions {
+    buff?: number;
+    alignedEdge?: number[];
+    submobjectToAlign?: Mobject | null;
+    indexOfSubmobjectToAlign?: number | null;
+    coorMask?: number[];
 }
 export declare class Mobject {
     id: number;
@@ -109,7 +131,7 @@ export declare class Mobject {
         height: number;
     }): this;
     center(): this;
-    nextTo(mobjectOrPoint: Mobject | number[], direction?: number[], buff?: number, aligned?: any): this;
+    nextTo(mobjectOrPoint: Mobject | number[], direction?: number[], buff?: number | NextToOptions, alignedEdge?: number[] | NextToOptions | null, submobjectToAlign?: Mobject | null, indexOfSubmobjectToAlign?: number | null, coorMask?: number[]): this;
     setColor(color: ColorLike): this;
     setOpacity(o: number): this;
     fade(darkness?: number): this;
@@ -165,9 +187,12 @@ export declare class Mobject {
      */
     addUpdater(fn: Updater, config?: {
         hashExtra?: () => string;
+        stage?: "update" | "after-placement";
     }): this;
     clearUpdaters(): this;
     update(dt: number): this;
+    /** Run only the `stage: "after-placement"` updaters (family-deep), as the scene does after the placement hook. */
+    updateAfterPlacement(dt: number): this;
     /** Opt into CanvasRenderer's static-subtree render cache: on an
      *  unchanged frame (same geometry/style AND camera state), the renderer
      *  blits a cached bitmap instead of re-walking this mobject's bezier
@@ -232,7 +257,9 @@ export declare class Mobject {
     sort(fn?: (mob: Mobject) => number): this;
     shuffle(): this;
     invert(): this;
-    arrange(direction?: number[], buff?: number, { center }?: {
+    arrange(direction?: number[], buff?: number | (NextToOptions & {
+        center?: boolean;
+    }), options?: NextToOptions & {
         center?: boolean;
     }): this;
     arrangeInGrid({ rows, cols, buff, rowHeights, colWidths, flowOrder, }?: {

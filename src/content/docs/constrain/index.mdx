@@ -28,7 +28,7 @@ decides how to render the result; the library never touches the DOM.
 
 <Install pkg="@johnhenry/constrain" />
 
-The latest published version is `0.2.0`. Upgrading from 0.1.0? Failures changed shape
+The latest published version is `0.3.0`. Upgrading from 0.1.0? Failures changed shape
 (`reason`, `category`, `detail`); see [Migrating to 0.2.0](/constrain/migrating-to-0-2-0/).
 
 Requires Node.js 26 or later (`engines.node` is `>=26.0.0`). Every public import ships
@@ -38,10 +38,16 @@ TypeScript declarations; no `@types` package is needed.
 
 - [Getting started](/constrain/getting-started/): scalar models, `equal`, `edit`, refs
   and the arithmetic methods.
-- [Models and lifecycle](/constrain/models-and-lifecycle/): `simulate`, `transaction`,
-  gestures, undo, snapshots, `explain` and framework wiring.
-- [Relationships and recipes](/constrain/relationships-and-recipes/): the rule vocabulary,
-  strengths, `prefer`, and the optional `/recipes` conveniences.
+- [Learn Constrain](/constrain/learn/): the learning path through every guide.
+- [When to use Constrain](/constrain/decision-guide/): constraints against CSS, direct
+  calculation and persistent relationships.
+- [Property model API](/constrain/model/) and [Editing state](/constrain/lifecycle/):
+  ownership, dimensions and limits; then `simulate`, `transaction`, gestures, undo, snapshots,
+  `explain` and framework wiring.
+- [Optional recipes](/constrain/recipes/): alignment, spacing, containment and other
+  reusable rules.
+- [Shared contract](/constrain/shared-contract/): the rectangles, coordinate spaces and
+  result shape that Constrain, Window Algebra and ecmanim share.
 - [Geometry and palettes](/constrain/geometry/): `createLayout`, `Point`, `Size`, `Rect`,
   the coordinate convention, and OKLCH `createPalette`.
 - [Solvers and extensions](/constrain/solvers/): the optional local nonlinear adapter and
@@ -84,4 +90,4 @@ Constrain pairs optionally with [window-algebra](/window-algebra/) and
 drive anything that renders, ecmanim scenes included. Neither package depends on the
 other, in either direction. The two adapters (`/window-algebra` and `/ecmanim`) read
 and write plain data structurally, so they import neither package. Window Algebra 0.3 or
-later (an optional peer dependency, `^0.3.0`) is needed for the window adapter's links.
+later (an optional peer dependency, `^0.3.0 || ^0.4.0`) is needed for the window adapter's links.

@@ -572,13 +572,44 @@ export class VMobject extends Mobject {
     // Python's `set_fill(color, opacity=0.3)` into one trailing object; a
     // plain-number-only signature silently assigns that object where a number
     // was expected (`this.fillOpacity` becomes `{opacity: 0.3}`, not `0.3`).
-    setFill(color, opacity = 1) {
+    //
+    // Like Manim CE, set_fill / set_stroke / set_style / set_sheen /
+    // set_sheen_direction / set_background_stroke recurse into the family by
+    // default (`family = true`; vectorized_mobject.py set_fill/set_stroke/...).
+    // Pass `family: false` (positional or in the options object) to restyle only
+    // this mobject.
+    setFill(color, opacity, family = true) {
+        if (opacity != null && typeof opacity === "object" && opacity.family != null)
+            family = opacity.family;
+        if (family) {
+            for (const m of this.submobjects) {
+                if (typeof m.setFill === "function")
+                    m.setFill(color, opacity, family);
+            }
+        }
         if (color != null)
             this.fillColor = Color.parse(color);
-        this.fillOpacity = typeof opacity === "object" ? (opacity.opacity ?? this.fillOpacity) : opacity;
+        // CE `opacity=None` keeps the current fill opacity (update_rgbas_array only
+        // writes the alpha channel "if opacity was passed in").
+        if (opacity != null) {
+            if (typeof opacity === "object") {
+                if (opacity.opacity != null)
+                    this.fillOpacity = opacity.opacity;
+            }
+            else
+                this.fillOpacity = opacity;
+        }
         return this;
     }
-    setStroke(color, width, opacity = 1) {
+    setStroke(color, width, opacity, family = true) {
+        if (width != null && typeof width === "object" && width.family != null)
+            family = width.family;
+        if (family) {
+            for (const m of this.submobjects) {
+                if (typeof m.setStroke === "function")
+                    m.setStroke(color, width, opacity, family);
+            }
+        }
         if (color != null)
             this.strokeColor = Color.parse(color);
         if (width != null && typeof width === "object") {
@@ -590,7 +621,8 @@ export class VMobject extends Mobject {
         else {
             if (width != null)
                 this.strokeWidth = width;
-            this.strokeOpacity = opacity;
+            if (opacity != null)
+                this.strokeOpacity = opacity;
         }
         return this;
     }
@@ -602,7 +634,14 @@ export class VMobject extends Mobject {
             m.setColor(color);
         return this;
     }
-    setStyle({ fillColor, fillOpacity, strokeColor, strokeWidth, strokeOpacity } = {}) {
+    setStyle(style = {}) {
+        const { fillColor, fillOpacity, strokeColor, strokeWidth, strokeOpacity, family = true } = style;
+        if (family) {
+            for (const m of this.submobjects) {
+                if (typeof m.setStyle === "function")
+                    m.setStyle(style);
+            }
+        }
         if (fillColor != null)
             this.fillColor = Color.parse(fillColor);
         if (fillOpacity != null)
@@ -624,7 +663,14 @@ export class VMobject extends Mobject {
         return this;
     }
     // Background stroke drawn under the main stroke (manim's set_background_stroke).
-    setBackgroundStroke({ color, width, opacity } = {}) {
+    setBackgroundStroke(opts = {}) {
+        const { color, width, opacity, family = true } = opts;
+        if (family) {
+            for (const m of this.submobjects) {
+                if (typeof m.setBackgroundStroke === "function")
+                    m.setBackgroundStroke(opts);
+            }
+        }
         if (color != null)
             this.backgroundStrokeColor = Color.parse(color);
         if (width != null)
@@ -634,7 +680,13 @@ export class VMobject extends Mobject {
         return this;
     }
     // Add a linear sheen (gradient) from the base color toward a lightened tint.
-    setSheen(factor, direction) {
+    setSheen(factor, direction, family = true) {
+        if (family) {
+            for (const m of this.submobjects) {
+                if (typeof m.setSheen === "function")
+                    m.setSheen(factor, direction, family);
+            }
+        }
         this.sheenFactor = factor;
         if (direction != null)
             this.sheenDirection = direction;
@@ -648,7 +700,13 @@ export class VMobject extends Mobject {
         this.gradientColors = [base, lighten(base, factor)];
         return this;
     }
-    setSheenDirection(dir) {
+    setSheenDirection(dir, family = true) {
+        if (family) {
+            for (const m of this.submobjects) {
+                if (typeof m.setSheenDirection === "function")
+                    m.setSheenDirection(dir, family);
+            }
+        }
         this.sheenDirection = dir;
         return this;
     }
@@ -840,12 +898,6 @@ export class VGroup extends VMobject {
     constructor(...mobs) {
         super();
         this.add(...mobs);
-    }
-    arrange(direction = V.RIGHT, buff = 0.25) {
-        for (let i = 1; i < this.submobjects.length; i++) {
-            this.submobjects[i].nextTo(this.submobjects[i - 1], direction, buff);
-        }
-        return this;
     }
     get(i) { return this.submobjects[i]; }
 }

@@ -5,6 +5,10 @@ export interface PlanSegment {
     startFrame: number;
     endFrame: number;
     hash?: string;
+    /** `file:line` of the author's play()/wait() call (only with `PlanOptions.sources`). */
+    source?: string | null;
+    /** Animation descriptions such as `Create(Circle#3)` (only with `PlanOptions.sources`). */
+    animations?: string[];
 }
 export interface PlanChapter {
     name: string;
@@ -45,6 +49,8 @@ export interface PlanOptions {
     /** Declared intent for the delivery-promise gate (e.g. "motion-led"). */
     promise?: string;
     name?: string;
+    /** Add `source` (file:line) and `animations` to every segment. Default false: the plan is unchanged. */
+    sources?: boolean;
 }
 /** Build a plan IR by dry-running the scene's construct() (no frames emitted). */
 export declare function toPlanIR(sceneOrConstruct: any, options?: PlanOptions): Promise<PlanIR>;

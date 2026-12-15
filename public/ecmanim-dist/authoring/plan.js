@@ -1,8 +1,9 @@
 // Plan IR + dry-run: harvest a scene's structure (segments, sections, duration)
 // WITHOUT rendering, into an inspectable JSON "plan" — the separation of planning
-// from rendering that scrollmark/showrunner and OpenMontage use. Also runs the
+// from rendering that OpenMontage and similar pipelines use. Also runs the
 // quality gates over the plan. Node-oriented (constructs the scene).
 import { runQualityGates } from "./quality.js";
+import { captureSources } from "../measure/sources.js";
 /** Build a plan IR by dry-running the scene's construct() (no frames emitted). */
 export async function toPlanIR(sceneOrConstruct, options = {}) {
     const fps = options.fps ?? 30;
@@ -13,6 +14,7 @@ export async function toPlanIR(sceneOrConstruct, options = {}) {
     scene.fps = fps;
     scene.frameHandler = async () => { }; // no rendering
     scene.onSegment = () => ({ skip: true }); // don't emit frames, but advance time
+    const capture = options.sources ? captureSources(scene) : null;
     if (sceneOrConstruct?.prototype instanceof Scene) {
         await scene.render();
     }
@@ -25,6 +27,10 @@ export async function toPlanIR(sceneOrConstruct, options = {}) {
     }
     const segments = (scene.playRecords ?? []).map((r) => ({
         index: r.index, kind: r.kind, startFrame: r.startFrame, endFrame: r.endFrame, hash: r.hash,
+        ...(capture ? (() => {
+            const c = capture.segments.find((x) => x.index === r.index);
+            return { source: c?.source ?? null, animations: c?.animations ?? [] };
+        })() : {}),
     }));
     const estimatedFrames = scene.frameCount ?? (segments.length ? segments[segments.length - 1].endFrame : 0);
     const durationSeconds = estimatedFrames / fps;

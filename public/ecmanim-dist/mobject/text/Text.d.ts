@@ -108,6 +108,28 @@ export declare class Text extends VGroup {
      *  AT CONSTRUCTION (world units; not maintained through later scaling).
      *  Lets token-row layouts align mixed-height tokens on a real baseline. */
     baselineOffset?: number;
+    /** Font object the glyphs were built from (vector mode), kept so
+     *  `measureText()` can read ascent/descent/cap height later. */
+    _font?: any;
+    /** Wrap width requested at construction, if any (measurement invalidation). */
+    _wrapWidth?: number;
+    /** Construction-time layout record used by `measureText()` (vector mode),
+     *  finalized at the end of the constructor (after per-substring styling and
+     *  placement). `box` is the glyph bounding box then, `origin` the pen origin
+     *  (line start on the first baseline) in the mobject's coordinates, `probe`
+     *  first/last glyph points to detect later rotation or edits. */
+    _layoutRecord?: {
+        box: {
+            min: number[];
+            max: number[];
+        };
+        origin: number[];
+        probe: number[][];
+        lineHeight: number;
+        scaleToWorld: number;
+    };
+    /** Shaping backend that actually built the glyphs (vector mode). */
+    _shapingBackend?: "opentype" | "harfbuzz";
     chars: VGroup;
     _charSource: number[];
     _plainText: string;
@@ -120,6 +142,8 @@ export declare class Text extends VGroup {
     private _rasterFontSize?;
     private _rasterFont?;
     constructor(text?: string, config?: TextConfig);
+    /** Move the layout record onto the geometry as constructed (see `_layoutRecord`). */
+    private _finalizeLayoutRecord;
     private _buildAsRaster;
     private _buildRasterBox;
     get font(): string;

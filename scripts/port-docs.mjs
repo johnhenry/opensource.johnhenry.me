@@ -375,15 +375,65 @@ export function stripLeadHeading(raw) {
 
 const yaml = (v) => JSON.stringify(v);
 
+/**
+ * Absolute GitHub links to a page that this site also generates (a sibling
+ * library's docs pointing at, say, Constrain's shared contract) become site
+ * links. Keys are `<owner/repo>/<path in repo>`.
+ */
+export function crossLinkMap(sections = SYNCED) {
+  const map = new Map();
+  for (const sec of sections) {
+    for (const p of sec.pages) {
+      if (p.pending && !p.live) continue;
+      map.set(`${sec.repo}/${p.from}`, pageUrl(sec.section, p.slug));
+    }
+  }
+  return map;
+}
+
+export function rewriteCrossLinks(body, crossMap) {
+  return body.replace(
+    /https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/blob\/[^/\s)]+\/([^)\s#]+)(#[^)\s]*)?/g,
+    (whole, repo, file, anchor = '') => {
+      const url = crossMap.get(`${repo}/${file}`);
+      return url ? url + anchor : whole;
+    }
+  );
+}
+
+/**
+ * Splits a source page's own YAML frontmatter from its body. Only a
+ * single-line `description:` is read; the rest is dropped because the site
+ * builds its frontmatter from the manifest.
+ */
+export function splitFrontmatter(raw) {
+  const text = raw.replace(/^\uFEFF/, '');
+  const m = text.match(/^---\n([\s\S]*?)\n---\n?([\s\S]*)$/);
+  if (!m) return { description: undefined, body: text };
+  const d = m[1].match(/^description:\s*(.*)$/m);
+  let description;
+  if (d) {
+    const v = d[1].trim();
+    try {
+      description = /^["']/.test(v) ? (v.startsWith('"') ? JSON.parse(v) : v.slice(1, -1)) : v;
+    } catch {
+      description = v;
+    }
+  }
+  return { description, body: m[2] };
+}
+
 /** Full text of one generated page. */
 export function renderPage({ page, repo, tag, source, rewrite }) {
+  const { description: sourceDescription, body } = splitFrontmatter(source);
+  const description = page.description ?? sourceDescription;
   const fm = ['---', `title: ${yaml(page.title)}`];
-  if (page.description) fm.push(`description: ${yaml(page.description)}`);
+  if (description) fm.push(`description: ${yaml(description)}`);
   fm.push('sidebar:', `  order: ${page.order}`, '---');
   const note =
     `<!-- ${GENERATED_MARK} from ${repo} @ ${tag} (${page.from}). ` +
     `Do not edit here: change the source page, or scripts/docs-manifest.mjs. -->`;
-  return `${fm.join('\n')}\n\n${note}\n\n${rewrite(stripLeadHeading(source)).trimEnd()}\n`;
+  return `${fm.join('\n')}\n\n${note}\n\n${rewrite(stripLeadHeading(body)).trimEnd()}\n`;
 }
 
 /**
@@ -394,6 +444,7 @@ export function buildSynced(sections = SYNCED, { fetch = fetchTag, only } = {}) 
   const files = new Map();
   const problems = [];
   const cleanup = [];
+  const crossMap = crossLinkMap(sections);
   try {
     for (const sec of sections) {
       if (only && !only.includes(sec.section)) continue;
@@ -419,7 +470,10 @@ export function buildSynced(sections = SYNCED, { fetch = fetchTag, only } = {}) 
           continue;
         }
         const rewrite = (b) =>
-          rewriteRelativeLinks(b, { from: page.from, map, repo: sec.repo, tag: sec.tag, exists, isDir, problems });
+          rewriteCrossLinks(
+            rewriteRelativeLinks(b, { from: page.from, map, repo: sec.repo, tag: sec.tag, exists, isDir, problems }),
+            crossMap
+          );
         files.set(
           `${sec.section}/${page.slug}.md`,
           renderPage({ page, repo: sec.repo, tag: sec.tag, source: fs.readFileSync(file, 'utf8'), rewrite })

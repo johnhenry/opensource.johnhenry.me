@@ -49,6 +49,8 @@ export class SVGRenderer {
     // on this export path -- mirrors CanvasRenderer._buildGradient's
     // bounding-box + sheenDirection approach, emitted as real SVG markup.
     _gradientDefs = [];
+    // Mobjects (or preset owners) already warned about for unsupported particles.
+    _warnedParticles = new WeakSet();
     _gradientCounter = 0;
     // Per-renderToString-call effect <filter> defs, same lifecycle as gradients.
     _filterDefs = [];
@@ -139,6 +141,17 @@ export class SVGRenderer {
         flat.sort((a, b) => (a.z - b.z) || (a.depth - b.depth) || (a.seq - b.seq));
         for (const { mob } of flat) {
             let el = null;
+            if (mob._isParticles) {
+                // Particles are Canvas-2D-tier: SVG has no per-particle output. Warn
+                // once per mobject (once per preset for Aura/Explosion/Smoke/Beam).
+                const key = mob._presetOwner ?? mob;
+                if (!this._warnedParticles.has(key)) {
+                    this._warnedParticles.add(key);
+                    console.warn(`[ecmanim] SVGRenderer: ${key === mob ? "ParticleSystem" : key.constructor?.name ?? "particle preset"} ` +
+                        "is not supported and will not render (particles, blend modes and soft/star materials are Canvas-2D only; " +
+                        "see docs/particles.md). Use the Canvas-2D backend.");
+                }
+            }
             try {
                 if (mob._isText)
                     el = this.drawText(mob);
@@ -424,6 +437,9 @@ export class SVGRenderer {
     // placeholder <rect> when no data URL is obtainable — never throws.
     drawImage(mob) {
         if (!mob.points || !mob.points.length)
+            return null;
+        // A MediaLayer outside its time range has no image: nothing is on screen.
+        if (mob._isMediaLayer && !mob.image)
             return null;
         const { camera } = this;
         let minx = Infinity, miny = Infinity, maxx = -Infinity, maxy = -Infinity;

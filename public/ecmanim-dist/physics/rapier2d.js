@@ -12,7 +12,7 @@
 // so no quaternions are involved. Construction is async (WASM init); `step(dt)`
 // is sync.
 import * as V from "../core/math/vector.js";
-import { inferShape, attachStepper } from "./rapier-common.js";
+import { inferShape, attachStepper, warnNonFiniteRapierOutput } from "./rapier-common.js";
 async function loadRapier(opts) {
     return opts.rapier ?? (await import("@dimforge/rapier2d-compat"));
 }
@@ -87,6 +87,14 @@ export class Rapier2DEngine {
             const t = b.rb.translation(); // {x, y}
             const angle = b.rb.rotation(); // scalar radians about Z
             const pos = [t.x, t.y, 0];
+            // A NaN/Infinity solver output must not reach `b.mob.shift()`/`.rotate()`
+            // (would corrupt the mobject's point data) NOR `b.lastPos`/`b.lastAngle`
+            // (would permanently poison next frame's delta too) -- bail before
+            // touching either, once we've warned.
+            if (!Number.isFinite(pos[0]) || !Number.isFinite(pos[1]) || !Number.isFinite(angle)) {
+                warnNonFiniteRapierOutput(b, "Rapier2D");
+                continue;
+            }
             // Rotate by the delta about the OLD center, then translate (same ordering
             // rationale as the 3D adapter).
             const dAngle = angle - b.lastAngle;

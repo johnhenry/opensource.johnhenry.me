@@ -2,6 +2,8 @@ export interface RenderParallelOptions {
     fps?: number;
     quality?: string;
     format?: string;
+    /** "js" = first-party apng/zip/gif encoders (rendered sequentially). See RenderOptions.encoder. */
+    encoder?: "ffmpeg" | "js";
     outPath?: string;
     output?: string;
     background?: string;
@@ -22,6 +24,11 @@ export interface RenderParallelOptions {
         segmentsDone: number;
         segmentsTotal: number;
     }) => void;
+    /** Also write the run's timeline JSON, as node.ts render()'s `timeline`:
+     *  `true` writes `<outPath>.timeline.json`; a string is the path. Recorded
+     *  in the main thread by one drawing-free run of construct() (renderTimeline),
+     *  so it is the same document a sequential render writes. Default off. */
+    timeline?: boolean | string;
     [k: string]: any;
 }
 export declare function renderSegmentRange(sceneModulePath: string, sceneExportName: string, assignedIndices: number[], options: RenderParallelOptions): Promise<{
@@ -33,5 +40,6 @@ export declare function renderParallel(sceneModulePath: string, sceneExportName:
     segments: number;
     workers: number;
     reused: number;
+    timeline?: string;
 }>;
 //# sourceMappingURL=node-parallel.d.ts.map

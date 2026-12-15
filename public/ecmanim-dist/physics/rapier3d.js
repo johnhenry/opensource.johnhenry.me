@@ -11,7 +11,7 @@
 // Construction is async (Rapier initializes WASM); `step(dt)` is sync, so the
 // per-frame carrier updater works unchanged.
 import * as V from "../core/math/vector.js";
-import { inferShape, attachStepper } from "./rapier-common.js";
+import { inferShape, attachStepper, warnNonFiniteRapierOutput } from "./rapier-common.js";
 async function loadRapier(opts) {
     return opts.rapier ?? (await import("@dimforge/rapier3d-compat"));
 }
@@ -91,6 +91,14 @@ export class Rapier3DEngine {
             // Convert to ecmanim quaternion order [w, x, y, z] AT THE BOUNDARY, once.
             const q = [rq.w, rq.x, rq.y, rq.z];
             const pos = [t.x, t.y, t.z];
+            // A NaN/Infinity solver output must not reach `b.mob.shift()`/`.rotate()`
+            // (would corrupt the mobject's point data) NOR `b.lastPos`/`b.lastQuat`
+            // (would permanently poison next frame's delta too) -- bail before
+            // touching either, once we've warned.
+            if (!pos.every(Number.isFinite) || !q.every(Number.isFinite)) {
+                warnNonFiniteRapierOutput(b, "Rapier3D");
+                continue;
+            }
             // Mobjects have no settable orientation — only in-place point rotation. So
             // apply the *delta* rotation (from last frame's orientation to this one)
             // about the OLD center, THEN translate to the new center. Rotating about

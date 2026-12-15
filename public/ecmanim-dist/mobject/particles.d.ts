@@ -3,6 +3,19 @@ import type { MobjectConfig } from "./Mobject.ts";
 import { Color } from "../core/color.ts";
 import type { ColorLike } from "../core/types.ts";
 export type Range = number | [number, number];
+/** Sprite used to draw each particle. */
+export type ParticleMaterial = "circle" | "square" | "soft" | "star";
+/** Closed-form turbulence displacement field (see {@link ParticleSystemConfig.turbulence}). */
+export interface ParticleTurbulence {
+    /** Peak displacement per axis is up to ~2x this, world units. */
+    amplitude: number;
+    /** Noise frequency in 1/world-unit (space) and 1/second (time). */
+    frequency: number;
+    /** Noise seed (default: the system's own seed). */
+    seed?: number;
+    /** fBm octaves (default 1 = plain simplex). */
+    octaves?: number;
+}
 export interface ParticleSystemConfig extends MobjectConfig {
     /** Emitter center (default origin). */
     emitterPoint?: number[];
@@ -33,9 +46,22 @@ export interface ParticleSystemConfig extends MobjectConfig {
     /** Colors lerped across each particle's life fraction (default white). */
     colorRamp?: ColorLike[];
     seed?: number;
-    /** Hard cap on continuous-stream particles (default 2000). */
+    /** Cap on continuous-stream particles (default 2000); see `maxParticlesMode`. */
     maxParticles?: number;
+    /** What `maxParticles` limits. "total" (default, historical): total births —
+     *  the stream stops after that many. "alive": unlimited births, at most
+     *  `maxParticles` alive at once, keeping the most recent. Both are closed-form
+     *  and seek-safe. */
+    maxParticlesMode?: "total" | "alive";
     shape?: "circle" | "square";
+    /** Particle sprite (default: `shape`, i.e. "circle"). `shape` stays as an alias. */
+    material?: ParticleMaterial;
+    /** Compositing: "add" -> canvas "lighter", "screen" -> "screen"; "normal"/unset leaves
+     *  `compositeOperation` alone. Canvas-2D only. */
+    blendMode?: "normal" | "add" | "screen";
+    /** Seek-safe noise displacement: a closed-form function of (spawn position, age),
+     *  zero at birth. Consumes NO random draws, so unset = byte-identical. */
+    turbulence?: ParticleTurbulence;
     /** Advance the clock with scene time via an updater (default true). */
     autoAdvance?: boolean;
 }
@@ -54,6 +80,9 @@ export declare class ParticleSystem extends Mobject {
     /** The explicit clock (seconds since the system started emitting). */
     time: number;
     shape: "circle" | "square";
+    /** Resolved sprite (`material` ?? `shape` ?? "circle"). */
+    material: ParticleMaterial;
+    private readonly _turb?;
     private readonly _cfg;
     private readonly _seed;
     private readonly _rate;
@@ -65,6 +94,7 @@ export declare class ParticleSystem extends Mobject {
     private readonly _drag;
     private readonly _ramp;
     private readonly _max;
+    private readonly _maxAlive;
     private readonly _bursts;
     constructor(config?: ParticleSystemConfig);
     /** Jump the particle clock (either direction — everything is closed-form). */

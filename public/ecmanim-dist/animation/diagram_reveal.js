@@ -171,7 +171,7 @@ export function revealDiagram(diagram, config = {}) {
     const childConfig = {};
     const fadeIn = (m, id) => tag(new FadeIn(m, childConfig), id);
     const nodeAnim = (part) => tag(nodeAnimation ? nodeAnimation(part.group, part.id) : defaultNodeAnim(diagram, part), part.id);
-    const edgeAnim = (part) => tag(edgeAnimation ? edgeAnimation(part.group, part.id) : new Create(part.group, childConfig), part.id);
+    const edgeAnim = (part) => tag(edgeAnimation ? edgeAnimation(part.group, part.id) : new Create(part.group, { ...childConfig, lagRatio: 0 }), part.id);
     function defaultNodeAnim(d, part) {
         switch (d.diagramType) {
             case "gantt":

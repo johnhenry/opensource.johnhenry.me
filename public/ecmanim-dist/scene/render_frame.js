@@ -13,6 +13,7 @@
 // other node-only heavy imports so it can be reasoned about (and unit-tested)
 // on its own. The node-only orchestration lives in ../node-parallel.ts.
 import { Scene } from "./Scene.js";
+import { inSceneRun } from "../core/noise.js";
 /**
  * Run construct() purely to harvest the segment manifest. Every segment is
  * skipped (so no PNG is ever encoded) and the frameHandler is a no-op, but time
@@ -61,7 +62,8 @@ export async function discoverSegments(makeScene, sceneInput, opts) {
     scene.frameHandler = async () => { };
     scene.onSegment = () => ({ skip: true });
     if (plainConstruct) {
-        await plainConstruct(scene, params);
+        // One scene run, as in runConstruct() (see "Scene runs" in core/noise.ts).
+        await inSceneRun(() => plainConstruct(scene, params));
         scene.finalizeSections();
     }
     else {

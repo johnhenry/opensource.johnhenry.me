@@ -4,6 +4,8 @@ import { Rectangle } from "../mobject/geometry.ts";
 import type { Mobject } from "../mobject/Mobject.ts";
 import { Animation } from "../animation/Animation.ts";
 import type { AnimationConfig } from "../animation/Animation.ts";
+import type { CameraShakeConfig } from "../camera/camera_effects.ts";
+import type { CameraFollowConfig, CameraFollowTarget } from "../camera/camera_follow.ts";
 /**
  * A named camera viewpoint (center/width/height/zoom), recalled via
  * `goToCameraStop()`. `zoom` here is a scale factor applied to the frame's
@@ -99,6 +101,38 @@ export declare class MovingCameraScene extends Scene {
     resetCamera(config?: AnimationConfig): Promise<this>;
     /** The camera's frame mobject (creating it if the camera was set late). */
     getFrame(): Rectangle;
+    /**
+     * Shake the camera for `duration` seconds starting now (sugar over
+     * `camera.addEffect(new CameraShake(...), {start: this.time, ...})`). The
+     * shake rides on top of any frame animation / followCamera() and never
+     * touches the frame mobject. Returns `this` (does not advance time).
+     */
+    shakeCamera(config?: CameraShakeConfig & {
+        duration?: number;
+        fadeIn?: number;
+        fadeOut?: number;
+    }): this;
+    private _followUpdaters;
+    updateMobjects(dt: number): void;
+    /**
+     * Make the camera frame follow `target` for an explicit window
+     * `[now, now + duration]`. The follower (dead zone, look-ahead, smoothing,
+     * optional auto-zoom -- see CameraFollow) is BAKED at a fixed dt into a
+     * keyframe track at call time and sampled by absolute scene time, so the
+     * result is seek/parallel safe. `target` must be a function of time since
+     * this call (`(t) => point | {center, width, height}`).
+     *
+     * The frame is only driven inside the window and only while no animation
+     * is playing on it: a `play(frame.animate...)` suspends the frame's
+     * updaters, so an explicit frame animation always wins. Shake effects
+     * ride on top. Returns `this`.
+     */
+    followCamera(target: CameraFollowTarget, config: Omit<CameraFollowConfig, "target"> & {
+        duration: number;
+        dt?: number;
+    }): this;
+    /** Detach every followCamera() driver, leaving the frame where it is. */
+    stopFollowCamera(): this;
     private _cameraStops;
     /** Name a camera viewpoint, recallable later via `goToCameraStop(name)`. */
     defineCameraStop(name: string, stop: CameraStop): this;

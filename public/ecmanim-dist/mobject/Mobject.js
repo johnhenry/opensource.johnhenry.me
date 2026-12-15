@@ -6,6 +6,26 @@ import { makeAnimateBuilder } from "../animation/composition.js";
 import { copyMemberwiseStyle } from "./copy_style.js";
 import { lerpEffects } from "../core/effects.js";
 let _idCounter = 0;
+/**
+ * Run `fn` and give back the mobject IDs it consumed, so scratch geometry (a diagnostic overlay, a preview) does not
+ * shift the IDs of the objects the author creates next. Anything `fn` builds must not be added to a scene: its IDs
+ * will be handed out again. Internal: not exported from the package entry points.
+ */
+export function preserveMobjectIds(fn) {
+    const saved = _idCounter;
+    try {
+        return fn();
+    }
+    finally {
+        _idCounter = saved;
+    }
+}
+/**
+ * Updaters registered with `{ stage: "after-placement" }` (see
+ * `Mobject.addUpdater`); the scene only walks the family for them while this
+ * count is non-zero, so scenes that never use the stage pay nothing.
+ */
+export const afterPlacementClock = { count: 0 };
 export class Mobject {
     id;
     points;
@@ -61,7 +81,22 @@ export class Mobject {
     }
     // --- tree ---------------------------------------------------------------
     add(...mobs) {
-        for (const m of mobs.flat()) {
+        const list = mobs.flat();
+        // Manim CE raises ValueError when a mobject is added to itself
+        // (mobject.py Mobject.add / _assert_valid_submobjects). We also reject
+        // adding an ancestor, which would create a cycle and make getFamily()
+        // recurse forever.
+        list.forEach((m, i) => {
+            if (!m)
+                return;
+            if (m === this) {
+                throw new Error(`Cannot add ${this.constructor.name} as a submobject of itself (at index ${i}).`);
+            }
+            if (m.submobjects.length > 0 && m.getFamily().includes(this)) {
+                throw new Error(`Cannot add ${m.constructor.name} as a submobject of ${this.constructor.name}: it already contains it (cycle, at index ${i}).`);
+            }
+        });
+        for (const m of list) {
             if (m && !this.submobjects.includes(m))
                 this.submobjects.push(m);
         }
@@ -244,15 +279,47 @@ export class Mobject {
     center() {
         return this.shift(V.neg(this.getCenter()));
     }
-    nextTo(mobjectOrPoint, direction = V.RIGHT, buff = 0.25, aligned = null) {
-        const anchor = mobjectOrPoint instanceof Mobject
-            ? mobjectOrPoint.getBoundaryPoint(direction)
-            : mobjectOrPoint;
-        const ref = this.getBoundaryPoint(V.neg(direction));
-        const target = V.add(anchor, V.scale(direction, buff));
-        let delta = V.sub(target, ref);
-        // Keep the perpendicular components aligned to the anchor's center.
-        return this.shift(delta);
+    // Manim CE Mobject.next_to (mobject.py ~1809):
+    //   target_point = target.get_critical_point(aligned_edge + direction)
+    //   point_to_align = aligner.get_critical_point(aligned_edge - direction)
+    //   self.shift((target_point - point_to_align + buff * direction) * coor_mask)
+    // Accepts positional args (`nextTo(b, RIGHT, 0.25, UP)`) or an options
+    // object in the buff or alignedEdge slot (`nextTo(b, RIGHT, { buff, alignedEdge })`),
+    // which is what py2ts folds Python keyword args into.
+    nextTo(mobjectOrPoint, direction = V.RIGHT, buff = 0.25, alignedEdge = null, submobjectToAlign, indexOfSubmobjectToAlign, coorMask) {
+        let opts = {};
+        if (typeof buff === "object" && buff !== null)
+            opts = { ...buff };
+        else
+            opts.buff = buff;
+        if (alignedEdge && !Array.isArray(alignedEdge))
+            opts = { ...opts, ...alignedEdge };
+        else if (Array.isArray(alignedEdge))
+            opts.alignedEdge = alignedEdge;
+        if (submobjectToAlign != null)
+            opts.submobjectToAlign = submobjectToAlign;
+        if (indexOfSubmobjectToAlign != null)
+            opts.indexOfSubmobjectToAlign = indexOfSubmobjectToAlign;
+        if (coorMask != null)
+            opts.coorMask = coorMask;
+        const edge = opts.alignedEdge ?? [0, 0, 0];
+        const gap = opts.buff ?? 0.25;
+        const mask = opts.coorMask ?? [1, 1, 1];
+        let targetPoint;
+        if (mobjectOrPoint instanceof Mobject) {
+            const aligner = opts.indexOfSubmobjectToAlign != null
+                ? mobjectOrPoint.submobjects[opts.indexOfSubmobjectToAlign]
+                : mobjectOrPoint;
+            targetPoint = aligner.getBoundaryPoint(V.add(edge, direction));
+        }
+        else {
+            targetPoint = mobjectOrPoint;
+        }
+        const alignMob = opts.submobjectToAlign
+            ?? (opts.indexOfSubmobjectToAlign != null ? this.submobjects[opts.indexOfSubmobjectToAlign] : this);
+        const pointToAlign = alignMob.getBoundaryPoint(V.sub(edge, direction));
+        const delta = V.add(V.sub(targetPoint, pointToAlign), V.scale(direction, gap));
+        return this.shift([delta[0] * mask[0], delta[1] * mask[1], delta[2] * mask[2]]);
     }
     // --- style --------------------------------------------------------------
     setColor(color) {
@@ -303,6 +370,8 @@ export class Mobject {
         return this.addEffect({ type: "noise", amount, ...opts });
     }
     // Ergonomic animation builder: `scene.play(mob.animate.shift(RIGHT).scale(2))`.
+    // Also callable with animation options (CE `mob.animate(run_time=2)`):
+    // `mob.animate({ runTime: 2, rateFunc: linear }).shift(RIGHT)`; see AnimateOptions.
     get animate() {
         return makeAnimateBuilder(this);
     }
@@ -338,6 +407,15 @@ export class Mobject {
     addUpdater(fn, config) {
         if (config?.hashExtra)
             fn.hashExtra = config.hashExtra;
+        // `stage: "after-placement"` runs the updater after the placement hook
+        // (see `attachPlacementHook`), so it reads placed geometry (a leader line
+        // that must follow a placed label, an `alwaysRedraw` that depends on one).
+        // The default is the ordinary stage, before camera effects, tracks and
+        // the placement hook, exactly as before.
+        if (config?.stage === "after-placement") {
+            fn.stage = "after-placement";
+            afterPlacementClock.count++;
+        }
         this.updaters.push(fn);
         return this;
     }
@@ -351,9 +429,21 @@ export class Mobject {
         if (this.updatingSuspended)
             return this;
         for (const fn of this.updaters)
-            fn(this, dt);
+            if (fn.stage !== "after-placement")
+                fn(this, dt);
         for (const m of this.submobjects)
             m.update(dt);
+        return this;
+    }
+    /** Run only the `stage: "after-placement"` updaters (family-deep), as the scene does after the placement hook. */
+    updateAfterPlacement(dt) {
+        if (this.updatingSuspended)
+            return this;
+        for (const fn of this.updaters)
+            if (fn.stage === "after-placement")
+                fn(this, dt);
+        for (const m of this.submobjects)
+            m.updateAfterPlacement(dt);
         return this;
     }
     /** Opt into CanvasRenderer's static-subtree render cache: on an
@@ -603,9 +693,16 @@ export class Mobject {
         return this;
     }
     // Lay out submobjects in a line along `direction`, then (by default) recenter.
-    arrange(direction = V.RIGHT, buff = 0.25, { center = true } = {}) {
+    // Manim CE Mobject.arrange(direction, buff, center=True, **next_to_kwargs)
+    // (mobject.py ~2738): every submobject is next_to'd its predecessor with the
+    // same kwargs, then the group is recentered.
+    arrange(direction = V.RIGHT, buff = 0.25, options = {}) {
+        const merged = typeof buff === "object" && buff !== null
+            ? { ...buff, ...options }
+            : { buff, ...options };
+        const { center = true, ...nextToOpts } = merged;
         for (let i = 1; i < this.submobjects.length; i++) {
-            this.submobjects[i].nextTo(this.submobjects[i - 1], direction, buff);
+            this.submobjects[i].nextTo(this.submobjects[i - 1], direction, nextToOpts);
         }
         if (center)
             this.center();

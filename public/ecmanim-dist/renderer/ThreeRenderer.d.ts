@@ -24,6 +24,7 @@ export declare class ThreeRenderer {
     lit: boolean;
     private _post;
     private _postConfig?;
+    private _warnedUnsupported;
     constructor(THREE: any, opts?: ThreeRendererOptions);
     _addLights(): void;
     is3D(): boolean;
@@ -49,6 +50,7 @@ export declare class ThreeRenderer {
     _batchedTextMesh(texts: any[]): any;
     _imageQuad(mob: any): any;
     _mesh3D(mob: any): any;
+    _warnUnsupported(mobjects: any[]): void;
     _clearGroup(): void;
     setSize(pixelWidth: number, pixelHeight: number): void;
     dispose(): void;

@@ -1,10 +1,18 @@
-import type { Mobject } from "../mobject/Mobject.ts";
-import type { Camera } from "../renderer/CanvasRenderer.ts";
+import { Mobject } from "../mobject/Mobject.ts";
+import { Camera } from "../renderer/CanvasRenderer.ts";
 import type { AutoMatchingConfig } from "../animation/auto_matching.ts";
 import { PlayableKeyframeTrack } from "../reactive/keyframes.ts";
 import type { Keyframe, KeyframeTrackOptions } from "../animation/keyframe_track.ts";
+import { MarkerTable } from "../timeline/markers.ts";
+import type { Marker, MarkerSidecar, TimeRef } from "../timeline/markers.ts";
 /** A frame callback invoked once per frame with the top-level mobjects. */
-export type FrameHandler = (mobjects: Mobject[], frameCount: number, time: number) => void | Promise<void>;
+export type FrameHandler = ((mobjects: Mobject[], frameCount: number, time: number) => void | Promise<void>) & {
+    /** Optional backend fast path for subsequent frames of a static wait.
+     * Called INSTEAD of the ordinary callback, once per frame with the same
+     * clock semantics. The first frame of every wait uses the ordinary callback.
+     * Leave unset when a callback itself changes scene state. */
+    repeat?: (mobjects: Mobject[], frameCount: number, time: number) => void | Promise<void>;
+};
 /** A scheduled audio clip. */
 export interface SceneSound {
     file: string;
@@ -52,7 +60,32 @@ export interface SceneConfig {
      *  draggable time events, expressed as config): `{ intro: 2.5 }` makes
      *  `waitUntil("intro")` hold 2.5s regardless of its inline fallback. */
     timeEvents?: Record<string, number>;
+    /** Timing markers (beat:N, bar:N, section:name, word:N, cue:name) that
+     *  play()'s `at` / `until` can anchor to: a list or a sidecar object. */
+    markers?: Marker[] | MarkerSidecar;
     [key: string]: any;
+}
+/** A pure function of scene time driving one channel of a mobject (see Scene.functionTrack). */
+export interface FunctionTrack {
+    target: Mobject;
+    channel: string;
+    fn: (t: number) => any;
+    /** Where the function lives, so a timeline can point back at the code. */
+    ref?: {
+        module: string;
+        export: string;
+    };
+    apply: (target: Mobject, value: any) => void;
+}
+/** Options for Scene.functionTrack(). */
+export interface FunctionTrackOptions {
+    /** Module path + export name of `fn`, recorded in timeline.json. */
+    ref?: {
+        module: string;
+        export: string;
+    };
+    /** How to apply a value (default: a built-in applier for the channel, else a property set). */
+    apply?: (target: Mobject, value: any) => void;
 }
 /** Handle to a background task started with Scene.spawn(). */
 export interface TaskHandle {
@@ -63,6 +96,75 @@ export interface TaskHandle {
     join(): Promise<void>;
     /** True once the task's generator is exhausted or cancel() was called. */
     readonly done: boolean;
+}
+/** What a {@link SceneObserver} is told when a play()/wait() segment starts. */
+export interface SceneSegmentStart {
+    /** 0-based segment ordinal (same numbering as PlayRecord.index). */
+    index: number;
+    kind: "play" | "wait";
+    /** Frame count when the segment began (its first frame's index). */
+    startFrame: number;
+    /** Scene clock time when the segment began, in seconds. */
+    time: number;
+    /** Segment length in seconds (max runTime for a play, duration for a wait). */
+    runTime: number;
+    /** The animations of a play() segment (empty for a wait). */
+    animations: any[];
+    /** The trailing play() config object, if one was passed ({} otherwise). */
+    config: Record<string, any>;
+    /** True when a backend asked for the segment's frames to be skipped. */
+    skipped: boolean;
+}
+/** What a {@link SceneObserver} is told once per frame. */
+export interface SceneFrameInfo {
+    /** Index of the frame being produced (Scene.frameCount before increment). */
+    frame: number;
+    /** Scene clock time this frame shows, in seconds. */
+    time: number;
+    /** The scene's top-level mobjects (live objects: copy if you keep them). */
+    mobjects: Mobject[];
+    /** True when the frame is counted but not drawn (a skipped segment). */
+    skipped: boolean;
+}
+/**
+ * A listener on the scene clock, attached with Scene.observe(). Used by seek
+ * recording (src/scene/seek.ts) and the timeline recorder
+ * (src/timeline/recorder.ts). Observers are read-only, with ONE documented
+ * exception: the placement stage. An observer may write geometry only when it
+ * runs in that stage, that is, when it sets a negative `priority` and
+ * `editsGeometry: true` (what `attachPlacementHook` does). The frame is then
+ * evaluated in this order: updaters, camera effects, function tracks,
+ * placement-stage observers (priority < 0), `stage: "after-placement"`
+ * updaters, then every other observer (recorders, inspectors) and drawing.
+ */
+export interface SceneObserver {
+    /**
+     * Order among observers for the per-frame hook: lower runs first, ties keep
+     * attach order. Default 0. Negative priorities form the placement stage
+     * (see the interface comment): they run before the `after-placement`
+     * updaters and before every observer with priority >= 0, so recorders
+     * attached earlier still see their result.
+     */
+    priority?: number;
+    /** True for a placement-stage observer that writes geometry. Such an observer defeats the repeated-hold-frame shortcut. */
+    editsGeometry?: boolean;
+    /**
+     * Contribution to the partial-movie segment hash: anything that changes what
+     * this observer writes (solver identity, options, state) must change this
+     * string, or a cached segment can replay stale frames. Observers that write
+     * nothing return nothing.
+     */
+    fingerprint?(): string;
+    /**
+     * Called once after a play() segment's animations have finished (their final
+     * state assigned), before the next segment. A placement-stage observer
+     * re-places here, so the state the scene is left in between play() calls is
+     * the placed state, not the raw animation end state.
+     */
+    settled?(info: SceneFrameInfo): void;
+    segmentStart?(info: SceneSegmentStart): void;
+    frame?(info: SceneFrameInfo): void;
+    segmentEnd?(record: PlayRecord): void;
 }
 export declare class Scene {
     mobjects: Mobject[];
@@ -86,6 +188,11 @@ export declare class Scene {
         duration: number;
     }>;
     private _tasks;
+    private _observers;
+    /** Timing markers that play()'s `at` / `until` anchor to. */
+    markers: MarkerTable;
+    /** Function-of-time tracks registered with functionTrack(), applied every frame. */
+    functionTracks: FunctionTrack[];
     /** Property-keyframe tracks created via track() (mirrors sounds/sections). */
     keyframeTracks: PlayableKeyframeTrack<any>[];
     sections: SceneSection[];
@@ -116,6 +223,52 @@ export declare class Scene {
      */
     onLog?: (level: string, msg: string, data?: any) => void;
     constructor(config?: SceneConfig);
+    /** Add (or move) a timing marker, e.g. `addMarker("cue:door", 3.2)`. */
+    addMarker(id: string, t: number, label?: string): this;
+    /** Add timing markers from a list or a sidecar (`{ beats, bars, sections, words, cues, markers }`). */
+    addMarkers(input: Marker[] | MarkerSidecar): this;
+    /** Seconds of marker `id`; throws for an unknown id. */
+    markerTime(id: string): number;
+    /** Resolve seconds, a marker id, or `{ marker, offset }` to seconds of scene clock. */
+    resolveTime(ref: TimeRef, offset?: number): number;
+    /**
+     * Hold the scene until a marker (or an absolute time), plus `offset`
+     * seconds. A no-op when the clock is already there; throws when the clock
+     * has already passed it, so a late anchor is never silently ignored.
+     */
+    waitUntilMarker(at: TimeRef, offset?: number): Promise<this>;
+    private _anchorFrames;
+    private _frameDt;
+    private _holdTo;
+    /**
+     * Drive one channel of `target` from a pure function of scene time,
+     * evaluated every frame from the absolute clock (so it is seek-safe and is
+     * recorded in timeline.json as a function track). Built-in channels:
+     * position, x, y, opacity, fillOpacity, strokeOpacity, width, height,
+     * color; any other name sets that property unless `apply` is given.
+     * Returns a function that removes the track.
+     *
+     * ```ts
+     * scene.functionTrack(dot, "y", (t) => Math.sin(t * Math.PI), { ref: { module: "./motion.ts", export: "bob" } });
+     * ```
+     */
+    functionTrack(target: Mobject, channel: string, fn: (t: number) => any, options?: FunctionTrackOptions): () => void;
+    /**
+     * Attach an observer to the scene clock (read-only, except a placement-stage
+     * observer: see {@link SceneObserver}): it is told when each
+     * play()/wait() segment starts and ends, and once per frame (drawn or
+     * skipped) just before the frame is handed to the backend. Returns a
+     * function that detaches it. With no observer attached the frame loop is
+     * unchanged.
+     */
+    observe(observer: SceneObserver): () => void;
+    protected _clockTick(skipped: boolean): void;
+    private _runObservers;
+    private _settle;
+    private _driveMediaLayers;
+    private _clockFingerprint;
+    private _notifySegmentStart;
+    private _notifySegmentEnd;
     /**
      * Emit a structured log event through the optional `onLog` hook. A no-op when
      * `onLog` is unset (default), so this is safe to sprinkle through the engine
@@ -187,10 +340,12 @@ export declare class Scene {
     bringToFront(mob: Mobject): this;
     clear(): this;
     construct(): Promise<void>;
-    emitFrame(): Promise<void>;
+    emitFrame(repeatPrevious?: boolean): Promise<void>;
     updateMobjects(dt: number): void;
     hasUpdaters(): boolean;
     play(...animations: any[]): Promise<this>;
+    private _applyAnchors;
+    private canRepeatWaitFrame;
     wait(duration?: number): Promise<this>;
     /**
      * Hold at a NAMED time event (Motion Canvas's `waitUntil`). The hold

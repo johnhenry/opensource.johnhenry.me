@@ -7,6 +7,16 @@ export interface Keyframe<T> {
     /** Eases the transition ARRIVING at this keyframe (from the previous one).
      *  The first keyframe's own `ease` is unused (nothing transitions into it). */
     ease?: RateFunc | string;
+    /** Eases the transition LEAVING this keyframe (toward the next one). When set
+     *  it governs the k0 -> k1 segment and takes precedence over `k1.ease`.
+     *  Besides any rate function / name / `"bezier:x1,y1,x2,y2"` string:
+     *  `"auto"` -- monotone cubic (Fritsch-Carlson) across consecutive auto keys,
+     *  duration-weighted, no overshoot, rest at the ends of an auto run (numbers
+     *  and number[] per component; other value types fall back to smoothstep
+     *  alpha with the track's `interpolate`);
+     *  `"hold"` -- step: k0's value until k1's exact time;
+     *  `"linear"`, `"easeIn"` (cubic in), `"easeOut"` (cubic out). */
+    easeOut?: RateFunc | string | "auto" | "hold";
 }
 export interface KeyframeTrackOptions<T> {
     /** Overrides the inferred duration (default: the last keyframe's `t`). */
@@ -15,12 +25,22 @@ export interface KeyframeTrackOptions<T> {
      *  dispatch: number/number[] via `V.lerp`, anything else throws naming this
      *  option as the escape hatch. */
     interpolate?: (a: T, b: T, alpha: number) => T;
+    /** Which keyframe's `ease` governs a segment when no `easeOut` is set:
+     *  `"incoming"` (default, today's behaviour) uses the arriving key's `ease`;
+     *  `"outgoing"` uses the leaving key's `ease`. `Keyframe.easeOut` wins either way. */
+    easeMode?: "incoming" | "outgoing";
 }
 export declare class KeyframeTrack<T = number> {
     keyframes: Keyframe<T>[];
     private _duration?;
     private _interpolate;
+    private _customInterpolate;
+    private _easeMode;
     constructor(keyframes: Keyframe<T>[], options?: KeyframeTrackOptions<T>);
+    /** The explicit outgoing mode of segment `i` (i -> i+1), if it has one. */
+    private _segmentSpec;
+    private _isAutoSegment;
+    private _autoValue;
     addKeyframe(kf: Keyframe<T>): this;
     /** Removes the keyframe at `index` in the current (sorted) order. */
     removeKeyframe(index: number): this;

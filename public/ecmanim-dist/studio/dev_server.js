@@ -13,6 +13,7 @@ export function buildStudioHarness(opts) {
 <manim-player id="p" quality="${opts.quality}" background="${opts.background}" controls></manim-player>
 ${opts.waveform ? `<canvas id="waveform" style="display:block;margin-top:4px"></canvas>` : ""}
 ${opts.props ? `<div id="props" style="display:flex;flex-wrap:wrap;gap:10px;margin-top:4px"></div>` : ""}
+${opts.corrections ? `<div id="corrections" style="max-width:96vw;font-size:12px"></div>` : ""}
 <script type="module">
   import { defineManimPlayer } from "@johnhenry/ecmanim/browser";
   defineManimPlayer();
@@ -125,6 +126,25 @@ ${opts.props ? `<div id="props" style="display:flex;flex-wrap:wrap;gap:10px;marg
       propsPanel.appendChild(label);
     }
   });` : ""}
+  ${opts.corrections ? `
+  const correctionsHost = document.getElementById("corrections");
+  let mountedCorrections = null;
+  el.addEventListener("ready", async () => {
+    mountedCorrections?.dispose();
+    mountedCorrections = null;
+    const player = el.player;
+    if (!player?.liveMobjects) return;
+    const { mountCorrectionPanel } = await import("@johnhenry/ecmanim/studio");
+    let provider = null;
+    ${opts.correctionProviderUrl ? `try {
+      const pm = await import(${JSON.stringify(opts.correctionProviderUrl)} + "?t=" + Date.now());
+      const p = ${opts.correctionProviderExport ? `pm[${JSON.stringify(opts.correctionProviderExport)}]` : "pm.default"};
+      provider = typeof p === "function" ? p : null;
+      if (!provider) correctionsHost.textContent = "correction provider module has no solver export";
+    } catch (e) { correctionsHost.textContent = "correction provider failed to load: " + e.message; }` : ""}
+    mountedCorrections = mountCorrectionPanel({ player, container: correctionsHost, doc: document, provider });
+    window.__ecmanimCorrections = mountedCorrections;
+  });` : ""}
   async function load() {
     try {
       const mod = await import("${opts.sceneModuleUrl}?t=" + Date.now()); // cache-bust
@@ -148,13 +168,16 @@ export async function startStudio(options) {
     const interactive = options.interactive ?? false;
     const waveform = options.waveform ?? false;
     const props = options.props ?? false;
+    const corrections = options.corrections ?? false;
+    const [providerModule, providerExport] = (options.correctionProvider ?? "").split("#");
+    const providerUrl = providerModule ? "/" + path.relative(root, path.resolve(root, providerModule)).split(path.sep).join("/") : undefined;
     const sceneUrlPath = "/" + path.relative(root, path.resolve(root, options.sceneModule)).split(path.sep).join("/");
     const clients = [];
     const MIME = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".map": "application/json", ".json": "application/json", ".wasm": "application/wasm", ".css": "text/css" };
     const server = http.createServer((req, res) => {
         const url = decodeURIComponent((req.url || "/").split("?")[0]);
         if (url === "/" || url === "/index.html") {
-            const html = buildStudioHarness({ sceneModuleUrl: sceneUrlPath, sceneExport, browserUrl: "/dist/browser.js", studioUrl: "/dist/studio.js", quality, background, interactive, waveform, props });
+            const html = buildStudioHarness({ sceneModuleUrl: sceneUrlPath, sceneExport, browserUrl: "/dist/browser.js", studioUrl: "/dist/studio.js", quality, background, interactive, waveform, props, corrections, correctionProviderUrl: providerUrl, correctionProviderExport: providerExport || undefined });
             res.writeHead(200, { "content-type": "text/html" });
             res.end(html);
             return;
@@ -169,7 +192,12 @@ export async function startStudio(options) {
         }
         // static
         const p = path.normalize(path.join(root, url));
-        if (!p.startsWith(root) || !fs.existsSync(p) || fs.statSync(p).isDirectory()) {
+        // Plain startsWith(root) is a string-prefix check with no separator
+        // boundary: a sibling directory whose name merely extends root's
+        // basename (e.g. root="/tmp/proj", p="/tmp/proj-other/x") would pass
+        // despite being outside root (CWE-22). Require an exact match or a
+        // path.sep boundary right after root.
+        if ((p !== root && !p.startsWith(root + path.sep)) || !fs.existsSync(p) || fs.statSync(p).isDirectory()) {
             res.writeHead(404);
             res.end("not found");
             return;

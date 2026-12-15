@@ -25,6 +25,18 @@ export interface StudioOptions {
      *  player; edits re-render via parameter-only re-render, not a full file
      *  reload (default false). */
     props?: boolean;
+    /**
+     * Mount the placement-correction panel (#208) next to the player: diagnostics from `inspectFrame` over the
+     * displayed frame, a detail view, pin/exclude, accept/undo/redo/reset, and the proposed-versus-authored overlay
+     * drawn on the frame. Inspection works with no provider. Default false.
+     */
+    corrections?: boolean;
+    /**
+     * A browser-importable module (relative to `root`) that exports a placement solver, as `module.js#exportName`
+     * (default export when there is no `#`). With it the panel can propose and accept corrections; without it the
+     * panel only inspects.
+     */
+    correctionProvider?: string;
 }
 /** The live-reload harness page HTML (importmap + <manim-player> + SSE reload). */
 export declare function buildStudioHarness(opts: {
@@ -37,6 +49,9 @@ export declare function buildStudioHarness(opts: {
     interactive: boolean;
     waveform?: boolean;
     props?: boolean;
+    corrections?: boolean;
+    correctionProviderUrl?: string;
+    correctionProviderExport?: string;
 }): string;
 export interface StudioHandle {
     /** Best-guess browsable URL: the bind host itself, or (when bound to the

@@ -4,6 +4,7 @@
 // browser copies forgot finalizeSections() on the construct-function path, so
 // section-based features saw a dangling open section.
 import { Scene } from "./Scene.js";
+import { inSceneRun } from "../core/noise.js";
 /**
  * Duck-typed replacement for `instanceof Scene`. A scene file can import
  * `Scene` through a different module path than this file did (e.g. "ecmanim"
@@ -44,13 +45,17 @@ export function makeScene(sceneOrConstruct, config) {
  * unaffected by the extra argument.
  */
 export async function runConstruct(sceneOrConstruct, scene, props) {
-    if (typeof sceneOrConstruct === "function" && !isSceneLike(sceneOrConstruct)) {
-        await sceneOrConstruct(scene, props);
-        scene.finalizeSections();
-    }
-    else {
-        await scene.render();
-    }
+    // One scene run: seeded generators that outlive it rewind for the next one
+    // (see "Scene runs" in core/noise.ts), so a re-run draws the same numbers.
+    await inSceneRun(async () => {
+        if (typeof sceneOrConstruct === "function" && !isSceneLike(sceneOrConstruct)) {
+            await sceneOrConstruct(scene, props);
+            scene.finalizeSections();
+        }
+        else {
+            await scene.render();
+        }
+    });
 }
 // Private sentinel: distinguishes "we deliberately stopped construct() at the
 // target time" from a real error thrown by the scene's own construct() code,

@@ -1,0 +1,1 @@
+{"version":3,"file":"crc32.d.ts","sourceRoot":"","sources":["../../src/encoders/crc32.ts"],"names":[],"mappings":"AAaA,kEAAkE;AAClE,wBAAgB,WAAW,CAAC,IAAI,EAAE,MAAM,EAAE,KAAK,EAAE,UAAU,GAAG,MAAM,CAInE;AAED,uDAAuD;AACvD,wBAAgB,KAAK,CAAC,KAAK,EAAE,UAAU,GAAG,MAAM,CAE/C"}

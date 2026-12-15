@@ -11,7 +11,7 @@ export interface StylePreset {
     /** Playback pacing multiplier applied to default runTimes (1 = normal, <1 faster). */
     pacing?: number;
 }
-/** Seven presets in the spirit of scrollmark/showrunner's style system. */
+/** Seven presets as a style system. */
 export declare const STYLE_PRESETS: Record<string, StylePreset>;
 export interface AspectRatioPreset {
     label: string;

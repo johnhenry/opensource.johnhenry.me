@@ -37,4 +37,15 @@ export declare function inferShape(mob: any, opts: RapierBodyOptions, dims: 2 | 
 export declare function attachStepper(engine: {
     step(dt: number): void;
 }, scene: any): void;
+/**
+ * Warn (once per body) when a Rapier step produces a non-finite
+ * (NaN/Infinity) position or rotation. A naive truthy guard (e.g.
+ * `if (dp[0] || dp[1] || dp[2])`) treats NaN exactly like 0 -- `Boolean(NaN)`
+ * is `false` -- so without this, a NaN solver output silently no-ops
+ * forever: the mobject just freezes with no error or warning ever surfaced.
+ * Callers should `continue` past the rest of that body's per-frame update
+ * (and leave its tracked lastPos/lastAngle/lastQuat untouched) after calling
+ * this, so NaN never gets written into state that feeds next frame's delta.
+ */
+export declare function warnNonFiniteRapierOutput(body: object, engineName: "Rapier2D" | "Rapier3D"): void;
 //# sourceMappingURL=rapier-common.d.ts.map
