@@ -136,3 +136,16 @@
 .pg-ecmanim .em-gate span { color: var(--ink-2); }
 .pg-ecmanim .em-gate.fail { border-left: 2px solid #ff8b8b; }
 .pg-ecmanim .em-gate.ok { border-left: 2px solid #8bff9e; }
+
+/* ---- Legible labels tab ---- */
+.pg-ecmanim .em-lb-controls { flex-wrap: wrap; gap: 8px 12px; }
+.pg-ecmanim .em-lb-check { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.pg-ecmanim .em-lb-check.disabled { opacity: .45; cursor: not-allowed; }
+.pg-ecmanim .em-lb-report { display: grid; gap: 8px; padding: 12px; }
+.pg-ecmanim .em-lb-stats, .pg-ecmanim .em-lb-hook { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.pg-ecmanim .em-lb-dim { color: var(--ink-2); font-size: 12px; }
+.pg-ecmanim .em-lb-table { width: 100%; border-collapse: collapse; font-family: var(--f-mono); font-size: 12px; }
+.pg-ecmanim .em-lb-table th, .pg-ecmanim .em-lb-table td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--line); }
+.pg-ecmanim .em-lb-table th { color: var(--ink-2); font-weight: 500; }
+.pg-ecmanim .em-lb-table tr.current td { color: var(--ink); background: var(--bg-inset); }
+.pg-ecmanim .em-lb-code { max-height: 640px; }

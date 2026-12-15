@@ -18,7 +18,7 @@ npm run build    # static output in dist/
 | Temporal Loom | `@johnhenry/temporals` | Build "every second Tuesday" rules and see them on a calendar, list, and interval timeline. |
 | Hashish Lab | `@johnhenry/hashish` | Watch MinHash signatures band into LSH buckets and find near-duplicate text as you type. |
 | Math Observatory | `@johnhenry/math` | Mandelbrot and Julia sets from `ComplexNumber`, 4D rotors spinning a tesseract, a symbolic plotter with derivatives, Taylor series and integrals. |
-| Ecmanim Stage | `@johnhenry/ecmanim` | Manim-style Scenes rendered to canvas with the source shown beside them. Download a WebM. |
+| Ecmanim Stage | `@johnhenry/ecmanim`, `@johnhenry/constrain` | Manim-style Scenes rendered to canvas with the source shown beside them. Download a WebM. A "Legible labels" tab places crowded chart labels with ecmanim's placement hook, switching live between native, stacking and Constrain (`createTopLeftSolver` through `adaptTopLeftSolver`), with the `inspectFrame` overlap and clipping report, leader lines, a rejected-pin demo and a side-by-side table. |
 | jth Stack Machine | `@johnhenry/jth-compiler` | Write a stack language, watch it compile to JavaScript, step through the stack animation. |
 | Iteration Pipes | `@johnhenry/iteration` | Assemble transducer pipelines and watch tokens flow through them, including bounded async concurrency. |
 | Chunker Scope | `@johnhenry/semantic-chunker` | Split text at topic boundaries with eleven cut strategies and a similarity seismograph. |
