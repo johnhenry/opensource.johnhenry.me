@@ -121,10 +121,5 @@
   },
   "engines": {
     "node": ">=26.0.0"
-  },
-  "overrides": {
-    "@johnhenry/constrain": {
-      "@dimforge/rapier2d-compat": "$@dimforge/rapier2d-compat"
-    }
   }
 }
