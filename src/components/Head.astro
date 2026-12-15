@@ -6,9 +6,39 @@ import Default from '@astrojs/starlight/components/Head.astro';
 // from here instead — the script is inline and synchronous in <head>, so it
 // lands before first paint rather than flashing the default accent.
 const tool = Astro.url.pathname.split('/').filter(Boolean)[0] ?? '';
+
+// Fragments of pages whose content moved when the wsh section became generated
+// (pages keep their URLs, but a few headings now live on another page). A
+// server redirect cannot carry a fragment, so the page rewrites it on load.
+const legacyAnchors = {
+  '/wsh/api/': {
+    testing: '/wsh/api/testing/',
+    'client-and-sessions': '/wsh/reference/api/#api-overview',
+    transports: '/wsh/reference/api/#api-overview',
+    qmux: '/wsh/reference/api/#wire-protocol-qmux',
+    utilities: '/wsh/reference/api/#api-overview',
+    'wire-protocol': '/wsh/reference/api/#defined-on-the-wire',
+    'the-opcodes-youll-actually-see': '/wsh/reference/api/#defined-on-the-wire',
+    'node-server-johnhenrywshserver': '/wsh/api/server/',
+    'other-entry-points': '/wsh/api/',
+  },
+  '/wsh/tutorial/': {
+    '2-create-the-file': '/wsh/handshake-by-hand/#2-create-the-file',
+    '3-run-it': '/wsh/handshake-by-hand/#3-run-it',
+    'what-just-happened': '/wsh/handshake-by-hand/#what-just-happened',
+    'where-to-go-next': '/wsh/handshake-by-hand/#where-to-go-next',
+  },
+};
 ---
 
 <Default><slot /></Default>
 <script is:inline define:vars={{ tool }}>
   document.documentElement.dataset.tool = tool;
+</script>
+<script is:inline define:vars={{ legacyAnchors }}>
+  (function () {
+    var map = legacyAnchors[location.pathname];
+    var hash = location.hash.slice(1);
+    if (map && hash && map[hash]) location.replace(map[hash]);
+  })();
 </script>

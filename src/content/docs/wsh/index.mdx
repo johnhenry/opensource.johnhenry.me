@@ -108,7 +108,7 @@ have a Node-only function that is loaded on demand, noted below.
 | `@johnhenry/wsh/address-guard` | The destination-address check the gateway uses (`dialChecked` and friends are Node) | [Gateway](/wsh/gateway/#the-address-guard) |
 | `@johnhenry/wsh/wisp`, `/relay-policy` | A loopback Wisp relay and its policy format (the relay is Node) | [Gateway](/wsh/gateway/#a-wisp-relay-on-your-own-computer) |
 | `@johnhenry/wsh/capabilities`, `/identity` | Key capabilities as a pure function; a key's fingerprint, pod id, OpenSSH line and `authorized_keys` line builder | [Node server](/wsh/server/#authorized-key-options-capabilities-and-expiry) |
-| `@johnhenry/wsh/testing` | QMux codec primitives and test doubles. Not a stable API | [API](/wsh/api/#testing) |
+| `@johnhenry/wsh/testing` | QMux codec primitives and test doubles. Not a stable API | [API](/wsh/api/testing/) |
 | `@johnhenry/wsh/spec/*` | The specification's data files: `wsh-v1.yaml`, capability and key-option vectors, the relay policy schema | |
 
 The package also installs three commands: `wsh-mcp` (a stdio bridge for MCP
@@ -151,7 +151,12 @@ await client.connect('wss://shell.example.com', {
 - [Hosts in a page, relays and remote objects](/wsh/hosts/) — the memory host, the pipe relay, a page as a host, sessions over a duplex, `wsh-objects`, `wsh-mcp`
 - [Gateway, forwarding and Wisp](/wsh/gateway/) — TCP, UDP, DNS and unix sockets through the host, reverse tunnels, the address guard, the loopback Wisp relay
 - [Rust CLI and server](/wsh/rust/) — the `wsh` and `wsh-server` binaries, and how they differ from the JS side
-- [API](/wsh/api/) — the exports, grouped
+- [Handshake by hand](/wsh/handshake-by-hand/) — the login, byte by byte, with only Web Crypto
+- [Security model](/wsh/reference/security/) — what is protected, against whom, and what is not
+- [Reference](/wsh/reference/api/) — the API and protocol overview, then the client, server, hosts, gateway, relay, RPC, objects, MCP, browser, Rust and `wsh-server` configuration references
+- [API index](/wsh/api/) — every runtime export of every entry point, one page per entry point, generated from the source
+- [Specification](/wsh/spec/wsh-v1/) — the wire protocol, the [message matrix](/wsh/spec/message-matrix/), [key capabilities](/wsh/spec/capabilities/), [remote objects](/wsh/spec/objects/), [relay policy](/wsh/spec/relay-policy/), [wsh over a duplex](/wsh/spec/duplex-binding/), the [Wisp core](/wsh/spec/wisp-core/) and [relay](/wsh/spec/wisp-relay/), and [wsh and browsermesh](/wsh/spec/wsh-and-browsermesh/)
+- [Compatibility policy](/wsh/compatibility/) and the [examples](/wsh/examples/)
 
 Source: [github.com/johnhenry/wsh](https://github.com/johnhenry/wsh) ·
 Runnable examples in [`examples/`](https://github.com/johnhenry/wsh/tree/main/examples) —
