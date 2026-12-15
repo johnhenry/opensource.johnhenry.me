@@ -1,0 +1,46 @@
+name: Docs sync
+
+# The window-algebra, constrain and ecmanim sections are generated from each
+# library's docs at a release tag pinned in scripts/docs-manifest.mjs. This job
+# regenerates them in memory and fails if a committed page differs, so neither
+# a hand edit to a generated page nor a tag bump without `npm run port:docs`
+# can reach main.
+#
+# GitHub-hosted runner, no secrets: the sources are public repositories cloned
+# by tag, and the check needs nothing from npm.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/port-docs.mjs'
+      - 'scripts/docs-manifest.mjs'
+      - 'src/content/docs/**'
+      - '.github/workflows/docs-sync.yml'
+  pull_request:
+    paths:
+      - 'scripts/port-docs.mjs'
+      - 'scripts/docs-manifest.mjs'
+      - 'src/content/docs/**'
+      - '.github/workflows/docs-sync.yml'
+  workflow_dispatch: {}
+
+concurrency:
+  group: docs-sync-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+      - name: Importer unit tests
+        run: node --test scripts/port-docs.test.mjs
+      - name: Generated pages match their pinned tags
+        run: npm run check:docs-sync

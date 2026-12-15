@@ -1,31 +1,42 @@
 #!/usr/bin/env node
-// One-shot importer for the per-tool docs sites this site replaces.
+// Docs importer for the per-library sections of this site.
 //
-// Each source site was its own Starlight root, so every internal link is
-// root-absolute (`/guides/cli/`). Here those pages live under a section
-// directory, so the links need the section prefix — that rewrite is the only
-// transformation applied; page content is otherwise copied verbatim.
+// Two kinds of source:
 //
-// Kept in the repo (rather than run once and deleted) so re-importing after
-// an upstream docs change is a single command rather than a manual pass.
+//  - Tag-pinned sync (default; window-algebra, constrain, ecmanim). Each
+//    library's reference pages are generated from its own `docs/` at a
+//    release tag, fetched from GitHub with a shallow clone. Which pages, their
+//    titles and order, and which pages stay site-owned live in
+//    scripts/docs-manifest.mjs. `--check` regenerates in memory and fails if
+//    any committed page differs (the CI job). No local checkout is read.
+//
+//  - Legacy per-site import (`--legacy`; aimatey, circuit). Starlight-to-
+//    Starlight copy from a local checkout. Needs PROJECTS=<dir> set
+//    explicitly, laid out as <org>/<repo>; there is no default path.
+//
+// Source docs are plain Markdown for a repo viewer, so the sync adds the
+// frontmatter, drops the H1 and breadcrumb line the site already renders,
+// and rewrites relative links to site URLs (or to the repo at the tag when
+// the target is not a site page).
 
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { SYNCED } from './docs-manifest.mjs';
 
 const SITE_ROOT = path.resolve(import.meta.dirname, '..');
 const DOCS_ROOT = path.join(SITE_ROOT, 'src/content/docs');
-const PROJECTS = process.env.PROJECTS ?? path.join(process.env.HOME, 'Projects');
-// Library repos are read from a local checkout under $PROJECTS (default
-// ~/Projects), laid out as <org>/<repo>. A SOURCES entry must point wherever
-// its repo actually lives.
+// Legacy sources read a local checkout under $PROJECTS (<org>/<repo>). No default:
+// an unset PROJECTS must fail, not silently read someone's home directory.
+const PROJECTS = process.env.PROJECTS ?? '';
 
 /**
  * `git` source: read from a ref so a busy working tree is never touched.
  * `dir` source: copy from a checked-out path.
  */
-const SOURCES = [
+const LEGACY_SOURCES = [
   {
     section: 'aimatey',
     repo: path.join(PROJECTS, '@johnhenry/aimatey'),
@@ -39,62 +50,8 @@ const SOURCES = [
     // The api/index.md dead-link patch that used to live here was retired
     // 2026-08-26: ai.matey PR #34 fixed those links properly upstream.
   },
-  {
-    section: 'ecmanim',
-    repo: path.join(PROJECTS, '@johnhenry/ecmanim'),
-    ref: 'origin/main',
-    subdir: 'website/src/content/docs',
-    // Logo images referenced from the index page's <picture> element.
-    assets: 'website/public/assets',
-    frontmatter: { planet: 'ecmanim' },
-    patches: [
-      {
-        file: 'index.md',
-        // The <picture> switched logo variants on prefers-color-scheme, but
-        // Starlight themes via data-theme on <html>. When the two disagree —
-        // OS dark, site set to light — the dark-mode logo renders on a light
-        // background and is invisible. Swapped for two images toggled by the
-        // same attribute the rest of the theme uses (.only-light/.only-dark
-        // live in circuit-bridge.css).
-        find: /<picture>[\s\S]*?<\/picture>/,
-        replace: [
-          '<img alt="ecmanim" class="only-light" width="450"',
-          '     src="/assets/ecmanim-logo-light.png">',
-          '<img alt="ecmanim" class="only-dark" width="450"',
-          '     src="/assets/ecmanim-logo-dark.png">',
-        ].join('\n'),
-      },
-      {
-        file: 'index.md',
-        // Neither the loop nor the replay handler catches, and `loop()` is
-        // called bare — so a playback failure becomes an argument-less
-        // "Uncaught (in promise)", which is what hid ecmanim#40 (a missing
-        // `new` that threw mid-animation) until a .catch was added here.
-        // Upstream fixed the `new`; the swallowed-rejection path is still
-        // open, and it is the first thing a reader sees if they open devtools
-        // on the page meant to showcase the library.
-        find: /^loop\(\);\ndocument\.getElementById\('replay'\)\.addEventListener\('click', run\);$/m,
-        replace: [
-          "loop().catch((err) => console.warn('ecmanim demo playback stopped:', err));",
-          "document.getElementById('replay').addEventListener('click', () =>",
-          "  run().catch((err) => console.warn('ecmanim demo replay failed:', err)));",
-        ].join('\n'),
-      },
-      {
-        file: 'index.md',
-        find: /  const blob = await record\(Demo, \{ quality: 'high', background: '#0d1117' \}\);/,
-        replace: [
-          '  let blob;',
-          '  try {',
-          "    blob = await record(Demo, { quality: 'high', background: '#0d1117' });",
-          '  } catch (err) {',
-          "    console.warn('ecmanim demo recording failed:', err);",
-          '    return;',
-          '  }',
-        ].join('\n'),
-      },
-    ],
-  },
+  // ecmanim moved to the tag-pinned sync (docs-manifest.mjs) with the
+  // retirement of its own website/; its landing page is now site-owned.
   // andbox and objectify were removed from SOURCES 2026-08-26: both ported
   // from dead `docs-site` branches that will never update again, so every
   // site-side improvement was accreting as another patch here. Their
@@ -239,7 +196,11 @@ function copyAssets(repo, ref, assetDir, section) {
 // filesystem or runs the destructive rmSync calls — only running the file
 // directly does.
 const isMain = process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1]);
-function main() {
+function legacyMain() {
+  if (!PROJECTS) {
+    console.error('--legacy needs PROJECTS=<dir> (a directory laid out as <org>/<repo>); there is no default.');
+    process.exit(1);
+  }
   // Validate every source before touching anything. The per-section rmSync
   // below is destructive, so a single bad entry (a moved repo, a deleted
   // branch) must fail the whole run up front — not after earlier sections have
@@ -247,7 +208,7 @@ function main() {
   // message indistinguishable from "git is not installed", which is how a
   // stale repo path once deleted 29 pages and then lied about why.
   const problems = [];
-  for (const { section, repo, ref, subdir } of SOURCES) {
+  for (const { section, repo, ref, subdir } of LEGACY_SOURCES) {
     if (!fs.existsSync(repo)) {
       problems.push(`${section}: repo path does not exist: ${repo}`);
       continue;
@@ -259,7 +220,7 @@ function main() {
     }
   }
   if (problems.length) {
-    console.error('Refusing to run — fix these SOURCES entries first:\n');
+    console.error('Refusing to run — fix these LEGACY_SOURCES entries first:\n');
     for (const p of problems) console.error(`  - ${p}`);
     process.exit(1);
   }
@@ -267,7 +228,7 @@ function main() {
   let total = 0;
   let patchesApplied = 0;
   let assetCount = 0;
-  for (const { section, repo, ref, subdir, exclude, patches, assets, frontmatter } of SOURCES) {
+  for (const { section, repo, ref, subdir, exclude, patches, assets, frontmatter } of LEGACY_SOURCES) {
     const dest = path.join(DOCS_ROOT, section);
     fs.rmSync(dest, { recursive: true, force: true });
 
@@ -322,4 +283,241 @@ function main() {
   );
 }
 
-if (isMain) main();
+// ---------------------------------------------------------------------------
+// Tag-pinned sync
+// ---------------------------------------------------------------------------
+
+const GENERATED_MARK = 'Generated by scripts/port-docs.mjs';
+
+/** Clone base; tests point it at a local directory of bare/non-bare repos. */
+const gitBase = () => process.env.PORT_DOCS_GIT_BASE ?? 'https://github.com';
+
+/** Shallow-clones `repo` at `tag` into a fresh temp dir and returns its path. */
+export function fetchTag(repo, tag, base = gitBase()) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'port-docs-'));
+  try {
+    execFileSync(
+      'git',
+      ['-c', 'advice.detachedHead=false', 'clone', '--quiet', '--depth', '1', '--branch', tag, `${base}/${repo}.git`, dir],
+      { stdio: ['ignore', 'ignore', 'pipe'], encoding: 'utf8' }
+    );
+  } catch (err) {
+    fs.rmSync(dir, { recursive: true, force: true });
+    throw new Error(`could not fetch ${repo} at tag ${tag}: ${(err.stderr || err.message).trim()}`);
+  }
+  return dir;
+}
+
+/** Site URL of a section page: `api/index` -> `/sec/api/`, `x` -> `/sec/x/`. */
+export function pageUrl(section, slug) {
+  const clean = slug === 'index' ? '' : slug.replace(/(^|\/)index$/, '$1');
+  return `/${section}/${clean}${clean && !clean.endsWith('/') ? '/' : ''}`;
+}
+
+/**
+ * Rewrites relative links in a source page. `map` is source path -> site URL
+ * for every enabled page. Anything else that exists in the repo points at
+ * GitHub at the tag; a link whose target is missing is an error (reported by
+ * the caller), so upstream link rot cannot be imported silently.
+ */
+export function rewriteRelativeLinks(body, { from, map, repo, tag, exists, isDir, problems }) {
+  const repoUrl = `https://github.com/${repo}`;
+  const resolve = (href) => {
+    const m = href.match(/^([^#?]*)([?#].*)?$/);
+    const [, rawPath, rest = ''] = m;
+    if (!rawPath) return null; // pure anchor
+    const target = path.posix
+      .normalize(path.posix.join(path.posix.dirname(from), rawPath))
+      .replace(/(.)\/$/, '$1');
+    if (target.startsWith('..')) {
+      problems.push(`${from}: link leaves the repository: ${href}`);
+      return null;
+    }
+    const anchor = rest.startsWith('#') ? rest : '';
+    if (map.has(target)) return map.get(target) + anchor;
+    if (!exists(target)) {
+      problems.push(`${from}: link target does not exist at ${tag}: ${href}`);
+      return null;
+    }
+    const kind = isDir(target) ? 'tree' : 'blob';
+    return `${repoUrl}/${kind}/${encodeURIComponent(tag).replace(/%40/g, '@').replace(/%2F/g, '/')}/${target}${rest}`;
+  };
+
+  let inFence = false;
+  const out = body
+    .split('\n')
+    .map((line) => {
+      if (/^\s*(```|~~~)/.test(line)) inFence = !inFence;
+      if (inFence) return line;
+      const fix = (href) =>
+        /^([a-z][a-z0-9+.-]*:|\/\/|#|\/)/i.test(href) ? href : (resolve(href) ?? href);
+      // Inline code is text, not a link: `MIGRATIONS[n](state)` must survive.
+      const spans = [];
+      const masked = line.replace(/(`+)[^`]*?\1/g, (m) => `\u0000${spans.push(m) - 1}\u0000`);
+      return masked
+        .replace(/(\]\()(<?)([^)\s>]+)(>?)((?:\s+"[^"]*")?\))/g, (_, a, lt, href, gt, c) => `${a}${lt}${fix(href)}${gt}${c}`)
+        .replace(/^(\s*\[[^\]]+\]:\s*)(\S+)/, (_, a, href) => `${a}${fix(href)}`)
+        .replace(/\u0000(\d+)\u0000/g, (_, i) => spans[Number(i)]);
+    })
+    .join('\n');
+  return out;
+}
+
+/** Removes the leading H1, the `[Parent](...) › Title` breadcrumb and a `## Contents` list; the site renders its own. */
+export function stripLeadHeading(raw) {
+  let body = raw.replace(/^﻿/, '');
+  body = body.replace(/^\s*# .*\n+/, '');
+  body = body.replace(/^\[[^\]\n]*\]\([^)\n]*\) › [^\n]*\n+/, '');
+  // A hand-kept on-page table of contents; Starlight renders its own.
+  body = body.replace(/^## Contents\n+(?:[-*] .*\n)+\n*/m, '');
+  return body;
+}
+
+const yaml = (v) => JSON.stringify(v);
+
+/** Full text of one generated page. */
+export function renderPage({ page, repo, tag, source, rewrite }) {
+  const fm = ['---', `title: ${yaml(page.title)}`];
+  if (page.description) fm.push(`description: ${yaml(page.description)}`);
+  fm.push('sidebar:', `  order: ${page.order}`, '---');
+  const note =
+    `<!-- ${GENERATED_MARK} from ${repo} @ ${tag} (${page.from}). ` +
+    `Do not edit here: change the source page, or scripts/docs-manifest.mjs. -->`;
+  return `${fm.join('\n')}\n\n${note}\n\n${rewrite(stripLeadHeading(source)).trimEnd()}\n`;
+}
+
+/**
+ * Builds { relativePath -> content } for every enabled page of every synced
+ * section, cloning each repo once. `fetch` is injectable for tests.
+ */
+export function buildSynced(sections = SYNCED, { fetch = fetchTag, only } = {}) {
+  const files = new Map();
+  const problems = [];
+  const cleanup = [];
+  try {
+    for (const sec of sections) {
+      if (only && !only.includes(sec.section)) continue;
+      const slugs = new Set();
+      for (const p of sec.pages) {
+        if (slugs.has(p.slug)) problems.push(`${sec.section}: duplicate slug ${p.slug}`);
+        slugs.add(p.slug);
+        if (sec.siteOwned.includes(p.slug)) problems.push(`${sec.section}: ${p.slug} is both generated and siteOwned`);
+      }
+      const enabled = sec.pages.filter((p) => !p.pending);
+      if (!enabled.length) continue;
+      const dir = fetch(sec.repo, sec.tag);
+      cleanup.push(dir);
+      const map = new Map(
+        sec.pages.filter((p) => !p.pending || p.live).map((p) => [p.from, pageUrl(sec.section, p.slug)])
+      );
+      const exists = (rel) => fs.existsSync(path.join(dir, rel));
+      const isDir = (rel) => fs.statSync(path.join(dir, rel)).isDirectory();
+      for (const page of enabled) {
+        const file = path.join(dir, page.from);
+        if (!fs.existsSync(file)) {
+          problems.push(`${sec.section}: ${page.from} does not exist at ${sec.tag}`);
+          continue;
+        }
+        const rewrite = (b) =>
+          rewriteRelativeLinks(b, { from: page.from, map, repo: sec.repo, tag: sec.tag, exists, isDir, problems });
+        files.set(
+          `${sec.section}/${page.slug}.md`,
+          renderPage({ page, repo: sec.repo, tag: sec.tag, source: fs.readFileSync(file, 'utf8'), rewrite })
+        );
+      }
+    }
+  } finally {
+    for (const d of cleanup) fs.rmSync(d, { recursive: true, force: true });
+  }
+  return { files, problems };
+}
+
+function walk(dir) {
+  if (!fs.existsSync(dir)) return [];
+  return fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+    e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]
+  );
+}
+
+/** Drift between generated pages and what is committed. Returns a list of messages. */
+export function findDrift(files, sections = SYNCED, docsRoot = DOCS_ROOT) {
+  const drift = [];
+  for (const [rel, content] of files) {
+    const target = path.join(docsRoot, rel);
+    if (!fs.existsSync(target)) drift.push(`missing: ${rel}`);
+    else if (fs.readFileSync(target, 'utf8') !== content) drift.push(`differs from its source tag: ${rel}`);
+  }
+  for (const sec of sections) {
+    const known = new Set([
+      ...sec.pages.filter((p) => !p.pending).map((p) => `${sec.section}/${p.slug}.md`),
+      // Live pending pages are hand-mirrored files awaiting regeneration.
+      ...sec.pages.filter((p) => p.pending && p.live).flatMap((p) => [`${sec.section}/${p.slug}.md`, `${sec.section}/${p.slug}.mdx`]),
+      ...sec.siteOwned.flatMap((s) => [`${sec.section}/${s}.md`, `${sec.section}/${s}.mdx`]),
+    ]);
+    for (const file of walk(path.join(docsRoot, sec.section))) {
+      const rel = path.relative(docsRoot, file).split(path.sep).join('/');
+      if (known.has(rel)) continue;
+      const generated = /\.mdx?$/.test(rel) && fs.readFileSync(file, 'utf8').includes(GENERATED_MARK);
+      if (generated) drift.push(`stale generated page (no longer in the manifest): ${rel}`);
+      else if (sec.strict) drift.push(`unmanaged page (not generated, not siteOwned): ${rel}`);
+    }
+    for (const p of sec.pages.filter((q) => q.pending && q.live)) {
+      const base = path.join(docsRoot, sec.section, p.slug);
+      if (!fs.existsSync(`${base}.md`) && !fs.existsSync(`${base}.mdx`)) {
+        drift.push(`page marked live is missing: ${sec.section}/${p.slug}`);
+      }
+    }
+    for (const s of sec.siteOwned) {
+      const base = path.join(docsRoot, sec.section, s);
+      if (!fs.existsSync(`${base}.md`) && !fs.existsSync(`${base}.mdx`)) {
+        drift.push(`siteOwned page is missing: ${sec.section}/${s}`);
+      }
+    }
+  }
+  return drift;
+}
+
+function syncMain(argv) {
+  const check = argv.includes('--check');
+  const onlyArg = argv.find((a) => a.startsWith('--only='));
+  const only = onlyArg ? onlyArg.slice(7).split(',') : undefined;
+  const { files, problems } = buildSynced(SYNCED, { only });
+  if (problems.length) {
+    console.error('Cannot generate the synced pages:\n');
+    for (const p of problems) console.error(`  - ${p}`);
+    process.exit(1);
+  }
+  const sections = only ? SYNCED.filter((s) => only.includes(s.section)) : SYNCED;
+  if (check) {
+    const drift = findDrift(files, sections);
+    if (drift.length) {
+      console.error('Committed docs have drifted from the pinned release tags:\n');
+      for (const d of drift) console.error(`  - ${d}`);
+      console.error('\nRun `npm run port:docs` and commit the result (or fix scripts/docs-manifest.mjs).');
+      process.exit(1);
+    }
+    console.log(`port:docs --check: ${files.size} generated page(s) match their pinned tags.`);
+    return;
+  }
+  for (const [rel, content] of files) {
+    const target = path.join(DOCS_ROOT, rel);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(target, content);
+  }
+  // Generated pages that left the manifest are removed; hand-written files never are.
+  for (const d of findDrift(files, sections).filter((m) => m.startsWith('stale generated page'))) {
+    fs.rmSync(path.join(DOCS_ROOT, d.split(': ')[1]));
+    console.log(`removed ${d.split(': ')[1]}`);
+  }
+  for (const sec of sections) {
+    const n = [...files.keys()].filter((k) => k.startsWith(`${sec.section}/`)).length;
+    const pend = sec.pages.filter((p) => p.pending).length;
+    console.log(`${sec.section.padEnd(15)} ${String(n).padStart(3)} generated, ${String(pend).padStart(3)} pending  (${sec.tag})`);
+  }
+}
+
+if (isMain) {
+  const argv = process.argv.slice(2);
+  if (argv.includes('--legacy')) legacyMain();
+  else syncMain(argv);
+}
