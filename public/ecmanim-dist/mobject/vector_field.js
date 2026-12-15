@@ -10,6 +10,10 @@ import * as V from "../core/math/vector.js";
 import { Arrow } from "./geometry.js";
 import { Vector } from "./vectors.js";
 import { Color, BLUE_E, GREEN, YELLOW, RED } from "../core/color.js";
+import { Animation, Create } from "../animation/Animation.js";
+import { AnimationGroup } from "../animation/composition.js";
+import { ShowPassingFlash } from "../animation/indication_extra.js";
+import { linear, easeOutSine } from "../animation/rate_functions.js";
 // Default magnitude color ramp (low -> high).
 const DEFAULT_COLORS = [BLUE_E, GREEN, YELLOW, RED];
 // Interpolate a color from a ramp based on a normalized value in [0, 1].
@@ -199,6 +203,8 @@ export class StreamLines extends VectorField {
                     line.fillOpacity = 0;
                     this._colorLineByLength(line, anchors);
                     line.seedPoint = [x, y, 0];
+                    // CE: line.duration = max_steps * dt, max_steps = ceil(virtual_time / dt) + 1.
+                    line.duration = (Math.ceil(this.virtualTime / this.dt) + 1) * this.dt;
                     this.streamLines.push(line);
                     this.add(line);
                 }
@@ -219,15 +225,176 @@ export class StreamLines extends VectorField {
     getLines() {
         return this.streamLines;
     }
-    // Static build is the deliverable; these are lightweight stubs so callers can
-    // treat StreamLines like an animatable object without a running scene.
-    create() {
+    // --- animations (CE vector_field.py StreamLines.create/start_animation/end_animation) ---
+    /** True while startAnimation()'s flow updater is installed. */
+    _flow = null;
+    /** Public CE attribute names (`flow_animation`, `flow_speed`, `time_width`). */
+    flowSpeed = 1;
+    timeWidth = 0.3;
+    /**
+     * CE `StreamLines.create(lag_ratio, run_time)`: an AnimationGroup of one
+     * Create per line, in a (seeded, hence deterministic) random order.
+     * `runTime` defaults to `virtualTime` and may be a function of it;
+     * `lagRatio` defaults to runTime / 2 / number-of-lines.
+     */
+    create(config = {}) {
+        const { lagRatio: lagIn, runTime: rtIn, ...rest } = config;
+        const rt = rtIn ?? this.virtualTime;
+        const runTime = Number(typeof rt === "function" ? rt(this.virtualTime) : rt);
+        const lagRatio = lagIn ?? runTime / 2 / Math.max(1, this.submobjects.length);
+        const anims = this.streamLines.map((line) => new Create(line, { ...rest, runTime }));
+        const rand = mulberry32(0);
+        for (let i = anims.length - 1; i > 0; i--) {
+            const j = Math.floor(rand() * (i + 1));
+            [anims[i], anims[j]] = [anims[j], anims[i]];
+        }
+        return new AnimationGroup(anims, { lagRatio });
+    }
+    /** Line flow clock: CE `line.time`, in closed form of the elapsed flow time. */
+    _lineTime(t0, elapsed, speed) {
+        const t = t0 + elapsed * speed;
+        return t >= this.virtualTime ? ((t % this.virtualTime) + this.virtualTime) % this.virtualTime : t;
+    }
+    /**
+     * CE `StreamLines.start_animation(warm_up, flow_speed, time_width, rate_func,
+     * line_animation_class)`: installs an updater that makes the lines flow
+     * continuously (each line runs a ShowPassingFlash-style window along itself,
+     * wrapping every `virtualTime`). Start offsets come from a seeded generator
+     * and each line's phase is a closed-form function of the accumulated
+     * updater time, so playback is deterministic and identical however it is
+     * stepped or re-played.
+     */
+    startAnimation(config = {}) {
+        const { warmUp: w1, warm_up: w2, flowSpeed: f1, flow_speed: f2, timeWidth: t1, time_width: t2, rateFunc: r1, rate_func: r2, lineAnimationClass: c1, line_animation_class: c2, ...kwargs } = config;
+        const warmUp = w1 ?? w2 ?? true;
+        const flowSpeed = f1 ?? f2 ?? 1;
+        const timeWidth = t1 ?? t2 ?? 0.3;
+        const rateFunc = r1 ?? r2 ?? linear;
+        const LineAnim = c1 ?? c2 ?? ShowPassingFlash;
+        if (this._flow)
+            this.removeUpdater(this._flow.updater);
+        const rand = mulberry32(0);
+        const t0 = new Map();
+        for (const line of this.streamLines) {
+            const runTime = line.duration / flowSpeed;
+            const anim = new LineAnim(line, { ...kwargs, runTime, rateFunc, timeWidth });
+            line.anim = anim;
+            anim.begin();
+            const start = rand() * this.virtualTime * (warmUp ? -1 : 1);
+            t0.set(line, start);
+            line.time = start;
+            this._applyFlow(line);
+        }
+        const flow = {
+            speed: flowSpeed, timeWidth, elapsed: 0, t0,
+            updater: (_m, dt) => {
+                flow.elapsed += dt;
+                for (const line of this.streamLines) {
+                    line.time = this._lineTime(flow.t0.get(line), flow.elapsed, flow.speed);
+                    this._applyFlow(line);
+                }
+            },
+        };
+        this._flow = flow;
+        this.addUpdater(flow.updater, { hashExtra: () => `${flow.elapsed}:${flow.speed}` });
+        this.flowSpeed = flowSpeed;
+        this.timeWidth = timeWidth;
         return this;
     }
-    startAnimation() {
-        return this;
+    /** CE: `line.anim.interpolate(clip(line.time / line.anim.run_time, 0, 1))`. */
+    _applyFlow(line) {
+        line.anim.interpolate(Math.min(1, Math.max(0, line.time / line.anim.runTime)));
     }
+    /**
+     * CE `StreamLines.end_animation()`: stops the flow updater and returns an
+     * animation that finishes each line's current flash cycle (or waits out its
+     * warm-up) and then draws the whole line with an ease-out-sine Create, so
+     * the stream lines end up fully displayed without a visible cut. Throws if
+     * startAnimation() has not been called. The settle is a closed-form function
+     * of the animation's progress (CE accumulates a fixed 1/frame_rate per
+     * frame; at constant frame rate the two agree).
+     */
     endAnimation() {
+        const flow = this._flow;
+        if (!flow)
+            throw new Error("You have to start the animation before fading it out.");
+        const speed = flow.speed;
+        const maxRunTime = this.virtualTime / speed;
+        // creation_run_time makes the Create start at the speed of the flash.
+        const creationStartingSpeed = easeOutSine(0.001) * 1000;
+        const creationRunTime = (maxRunTime / (1 + flow.timeWidth)) * creationStartingSpeed;
+        this.removeUpdater(flow.updater);
+        this._flow = null;
+        const anims = this.streamLines.map((line) => {
+            const pre = line.time <= 0 ? -line.time / speed : maxRunTime - line.time / speed;
+            return new StreamLineSettle(line, { time0: line.time, speed, pre, creationRunTime });
+        });
+        return new AnimationGroup(anims);
+    }
+}
+/** Seeded PRNG (mulberry32): CE uses Python's `random`; ecmanim must be deterministic. */
+function mulberry32(seed) {
+    let a = seed >>> 0;
+    return () => {
+        a = (a + 0x6d2b79f5) >>> 0;
+        let t = a;
+        t = Math.imul(t ^ (t >>> 15), t | 1);
+        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+}
+/**
+ * One line's end_animation: phase 1 (`pre` seconds) hides a warming-up line
+ * (time <= 0, CE hide_and_wait) or finishes the running flash cycle (CE
+ * finish_updater_cycle); phase 2 is `Create(line, ease_out_sine)`.
+ */
+class StreamLineSettle extends Animation {
+    time0;
+    speed;
+    pre;
+    create;
+    origOpacity;
+    constructor(line, cfg) {
+        super(line, { runTime: cfg.pre + cfg.creationRunTime, rateFunc: linear });
+        this.time0 = cfg.time0;
+        this.speed = cfg.speed;
+        this.pre = cfg.pre;
+        this.create = new Create(line, { runTime: cfg.creationRunTime, rateFunc: easeOutSine });
+        this.origOpacity = line.strokeOpacity ?? 1;
+    }
+    begin() {
+        this.started = true;
+        this.create.setup();
+        this.interpolate(0);
+        return this;
+    }
+    interpolateMobject(alpha) {
+        const line = this.mobject;
+        const t = alpha * this.runTime; // seconds into the settle
+        if (t < this.pre || (this.pre === 0 && alpha === 0)) {
+            if (this.time0 <= 0) {
+                line.strokeOpacity = 0; // hide_and_wait(alpha == 0)
+                line.strokeStart = 0;
+                line.strokeEnd = 0;
+            }
+            else {
+                line.strokeOpacity = this.origOpacity;
+                line.time = this.time0 + t * this.speed;
+                line.anim.interpolate(Math.min(1, line.time / line.anim.runTime));
+            }
+            return;
+        }
+        // Phase 2.
+        line.strokeOpacity = this.origOpacity; // hide_and_wait(alpha == 1)
+        line.strokeStart = 0;
+        const span = this.runTime - this.pre;
+        this.create.interpolate(span > 0 ? (t - this.pre) / span : 1);
+    }
+    finish() {
+        this.mobject.strokeOpacity = this.origOpacity;
+        this.mobject.strokeStart = 0;
+        this.create.finish();
+        this.finished = true;
         return this;
     }
 }

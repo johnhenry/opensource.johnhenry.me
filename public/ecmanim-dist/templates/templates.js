@@ -34,7 +34,7 @@ export function titleCard(title, options = {}) {
         group.moveTo(options.point);
     return {
         group, title: titleText, subtitle: subtitleText, rule,
-        animateIn: () => new LaggedStart([new Write(titleText), new Create(rule), ...(subtitleText ? [new FadeIn(subtitleText, { shift: [0, -0.3, 0] })] : [])], { lagRatio: 0.3 }),
+        animateIn: () => new LaggedStart([new Write(titleText, { runTime: 1.5 }), new Create(rule, { lagRatio: 0 }), ...(subtitleText ? [new FadeIn(subtitleText, { shift: [0, -0.3, 0] })] : [])], { lagRatio: 0.3 }),
         animateOut: () => new FadeOut(group),
     };
 }
@@ -182,7 +182,7 @@ export function outroCard(title, options = {}) {
     group.add(frame);
     return {
         group, title: titleText, handle: handleText, frame,
-        animateIn: () => new LaggedStart([new Create(frame), new Write(titleText), ...(handleText ? [new FadeIn(handleText)] : [])], { lagRatio: 0.25 }),
+        animateIn: () => new LaggedStart([new Create(frame, { lagRatio: 0 }), new Write(titleText, { runTime: 1.5 }), ...(handleText ? [new FadeIn(handleText)] : [])], { lagRatio: 0.25 }),
         animateOut: () => new FadeOut(group),
     };
 }

@@ -39,12 +39,15 @@ import os from "node:os";
 import { Worker, isMainThread, parentPort, workerData } from "node:worker_threads";
 import { Camera, CanvasRenderer } from "./renderer/CanvasRenderer.js";
 import { Scene, computeRenderConfigHash, computeParamsHash } from "./scene/Scene.js";
+import { inSceneRun } from "./core/noise.js";
 import { QUALITIES } from "./index.js";
 import { QUALITY_PRESETS, config as manimConfig } from "./_config.js";
 import { discoverSegments, partitionSegments } from "./scene/render_frame.js";
 // Shared ffmpeg helpers — the single source of truth for both the sequential
 // (node.ts) and parallel cache paths, keeping partial files byte-compatible.
-import { encodeFrames, concatPartials, remuxCopy } from "./renderer/ffmpeg.js";
+import { normalizeFormat, partialExtension, isJsEncoderFormat } from "./core/render_format.js";
+import { concatPartials, remuxCopy } from "./renderer/ffmpeg.js";
+import { createRgbaFrameHandler, createPartialEncoder } from "./renderer/raw_frames.js";
 // Resolve schema-validated params (undefined when the caller didn't opt in).
 // Deterministic: workers and the concat step must derive the SAME resolved
 // params (and thus the same cache salt) independently.
@@ -70,11 +73,9 @@ function resolveRender(options) {
         ?? (options.quality ? QUALITY_PRESETS[options.quality]?.fps : undefined)
         ?? manimConfig.fps ?? q.fps;
     const background = options.background ?? manimConfig.background ?? "#000000";
-    let format = options.format ?? "mp4";
-    if (format === "png")
-        format = "png-sequence";
-    const partialExt = format === "webm" ? "webm" : format === "mov" ? "mov" : "mp4";
-    const outPath = resolve(options.outPath ?? options.output ?? "output.mp4");
+    const format = normalizeFormat(options.format);
+    const partialExt = partialExtension(format);
+    const outPath = resolve(options.outPath ?? options.output ?? (format === "apng" || format === "zip" ? `output.${format}` : "output.mp4"));
     const cacheDir = join(dirname(outPath), "partial");
     return { fps, pixelWidth, pixelHeight, background, format, partialExt, outPath, cacheDir };
 }
@@ -138,7 +139,14 @@ function buildScene(target, opts) {
         // Plain construct(scene) function; params ride as the 2nd argument
         // (same contract as orchestrate.ts's runConstruct props).
         const scene = new Scene({ fps, camera, ...(params !== undefined ? { params } : {}) });
-        return { scene, run: async () => { await target(scene, params); scene.finalizeSections(); } };
+        // One scene run, as in runConstruct() (see "Scene runs" in core/noise.ts).
+        return {
+            scene,
+            run: async () => {
+                await inSceneRun(() => target(scene, params));
+                scene.finalizeSections();
+            },
+        };
     }
     const scene = new Scene({ fps, camera, ...(params !== undefined ? { params } : {}) });
     return { scene, run: async () => { await scene.render(); } };
@@ -180,10 +188,10 @@ export async function renderSegmentRange(sceneModulePath, sceneExportName, assig
     const keyed = (h) => `${h}-${cacheConfigHash}`;
     mkdirSync(r.cacheDir, { recursive: true });
     const { scene, run } = buildScene(target, { fps: r.fps, camera, ...(params !== undefined ? { params } : {}) });
-    // Per-segment PNG buffers for assigned segments only. Segments NOT assigned to
+    // Stream assigned segments directly to ffmpeg. Segments NOT assigned to
     // this worker are skipped (frames not emitted) but time still advances — so the
     // scene state entering each assigned segment is identical to a full render.
-    const segMap = new Map();
+    const segments = createPartialEncoder({ fps: r.fps, pixelWidth: r.pixelWidth, pixelHeight: r.pixelHeight, format: r.format, verbose });
     const segHashes = new Map();
     let activeSeg = -2; // -2 = no active assigned segment; -1 = init bucket
     let reused = 0;
@@ -203,35 +211,19 @@ export async function renderSegmentRange(sceneModulePath, sceneExportName, assig
         activeSeg = rec.index;
         return undefined; // emit frames for this segment
     };
-    scene.frameHandler = async (mobjects) => {
-        if (activeSeg < 0)
-            return; // only buffer frames for an active assigned segment
-        renderer.renderScene(mobjects);
-        const buf = canvas.toBuffer("image/png");
-        if (!segMap.has(activeSeg))
-            segMap.set(activeSeg, []);
-        segMap.get(activeSeg).push(buf);
-    };
-    await run();
-    // Encode each freshly-rendered assigned segment to its partial file.
-    let encoded = 0;
-    for (const [id, frames] of segMap) {
-        if (!frames.length)
-            continue;
-        const hash = segHashes.get(id) ?? `seg${id}`;
-        const partialPath = join(r.cacheDir, `${keyed(hash)}.${r.partialExt}`);
-        if (!existsSync(partialPath)) {
-            await encodeFrames(frames, {
-                fps: r.fps, pixelWidth: r.pixelWidth, pixelHeight: r.pixelHeight,
-                outPath: partialPath, format: r.format, verbose,
-            });
-            encoded++;
-        }
-        else {
-            reused++;
-        }
+    scene.frameHandler = createRgbaFrameHandler(renderer, ctx, r.pixelWidth, r.pixelHeight, async (frame) => {
+        const hash = segHashes.get(activeSeg) ?? `seg${activeSeg}`;
+        await segments.write(activeSeg, join(r.cacheDir, `${keyed(hash)}.${r.partialExt}`), frame);
+    }, () => activeSeg >= 0);
+    try {
+        await run();
+        await segments.finish();
     }
-    return { encoded, reused };
+    catch (err) {
+        await segments.abort();
+        throw err;
+    }
+    return { encoded: segments.encoded, reused: reused + segments.reused };
 }
 // ---------------------------------------------------------------------------
 // PUBLIC: renderParallel — orchestrate discovery, sharding, workers, concat.
@@ -259,7 +251,8 @@ export async function renderParallel(sceneModulePath, sceneExportName, options =
     const segmentCount = manifest.length;
     // Fallback to sequential node.ts render() when parallelism wouldn't pay off:
     // too few segments, or a single worker. Also covers segmentCount === 0.
-    if (workers <= 1 || segmentCount < 2 * workers) {
+    const jsEncoded = isJsEncoderFormat(r.format, options.encoder);
+    if (workers <= 1 || segmentCount < 2 * workers || jsEncoded) {
         if (verbose) {
             console.log(`[parallel] ${segmentCount} segment(s), ${workers} worker(s) — falling back to sequential render()`);
         }
@@ -268,6 +261,7 @@ export async function renderParallel(sceneModulePath, sceneExportName, options =
             output: r.outPath,
             quality: options.quality,
             format: options.format,
+            ...(options.encoder !== undefined ? { encoder: options.encoder } : {}),
             fps: options.fps,
             pixelWidth: options.pixelWidth,
             pixelHeight: options.pixelHeight,
@@ -279,12 +273,14 @@ export async function renderParallel(sceneModulePath, sceneExportName, options =
             fonts: options.fonts,
             params: options.params,
             onProgress: options.onProgress,
+            ...(options.timeline ? { timeline: options.timeline } : {}),
         });
         return {
             outPath: res.output ?? r.outPath,
             segments: segmentCount,
             workers: 1,
             reused: res.reusedPartials ?? 0,
+            ...(res.timeline ? { timeline: res.timeline } : {}),
         };
     }
     // 2. Partition segment indices across workers, balanced by frame span.
@@ -307,6 +303,8 @@ export async function renderParallel(sceneModulePath, sceneExportName, options =
         // A live Camera instance can't cross the worker boundary; drop it and let
         // the worker build a fresh Camera from dims/background (parity with node.ts).
         camera: options.camera instanceof Camera ? undefined : options.camera,
+        // The timeline is recorded here in the main thread, not by the workers.
+        timeline: undefined,
     };
     const jobs = buckets
         .map((indices, i) => ({ indices, i }))
@@ -363,7 +361,29 @@ export async function renderParallel(sceneModulePath, sceneExportName, options =
     if (verbose) {
         console.log(`✓ [parallel] ${segmentCount} segment(s), ${jobs.length} worker(s) -> ${r.outPath} (${totalReused} reused)`);
     }
-    return { outPath: r.outPath, segments: segmentCount, workers: jobs.length, reused: totalReused };
+    // 5. The timeline, when asked for: one drawing-free run of construct() in
+    //    this thread, with the same size/fps/params as the sequential path.
+    let timeline;
+    if (options.timeline) {
+        const { renderTimeline } = await import("./node.js");
+        timeline = (await renderTimeline(target, {
+            output: r.outPath,
+            quality: options.quality,
+            format: options.format,
+            fps: options.fps,
+            pixelWidth: options.pixelWidth,
+            pixelHeight: options.pixelHeight,
+            resolution: options.resolution,
+            background: options.background,
+            camera: options.camera,
+            vectorFont: options.vectorFont,
+            fonts: options.fonts,
+            params: options.params,
+            timeline: options.timeline,
+            verbose,
+        })).timeline;
+    }
+    return { outPath: r.outPath, segments: segmentCount, workers: jobs.length, reused: totalReused, ...(timeline ? { timeline } : {}) };
 }
 // ---------------------------------------------------------------------------
 // Worker entry: when this module is loaded as a worker (workerData carries the

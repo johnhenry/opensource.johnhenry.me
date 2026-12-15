@@ -11,6 +11,7 @@ export declare class SVGRenderer {
     precision: number;
     background: string | null;
     private _gradientDefs;
+    private _warnedParticles;
     private _gradientCounter;
     private _filterDefs;
     private _filterCounter;

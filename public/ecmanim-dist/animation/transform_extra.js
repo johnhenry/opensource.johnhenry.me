@@ -7,6 +7,7 @@
 // does not modify them.
 import { Transform, FadeToColor } from "./Animation.js";
 import { AnimationGroup } from "./composition.js";
+import { setRetargetAfterHold } from "./retarget.js";
 import * as V from "../core/math/vector.js";
 // Re-export FadeToColor so callers importing "extra" transforms find it here too.
 // (The class itself is defined in Animation.ts; we do NOT redefine it.)
@@ -19,6 +20,11 @@ export class TransformFromCopy extends Transform {
         // Animate the copy so the original is untouched; the copy is introduced.
         super(mobject.copy(), target, config);
         this.introducer = true;
+        // The animated copy is taken now; an anchored play() retakes it after
+        // its hold so the copy starts where the original is when the play starts.
+        setRetargetAfterHold(this, () => {
+            this.mobject = mobject.copy();
+        });
     }
 }
 // Transform along a clockwise arc (pathArc = -PI).
@@ -60,6 +66,11 @@ export class ApplyFunction extends Transform {
         const target = mobject.copy();
         target.applyFunction(fn);
         super(mobject, target, config);
+        setRetargetAfterHold(this, () => {
+            const t = mobject.copy();
+            t.applyFunction(fn);
+            this.target = t;
+        });
     }
 }
 // Apply a pointwise function to every point (manim's ApplyPointwiseFunction).
@@ -69,6 +80,11 @@ export class ApplyPointwiseFunction extends Transform {
         const target = mobject.copy();
         target.applyFunction(fn);
         super(mobject, target, config);
+        setRetargetAfterHold(this, () => {
+            const t = mobject.copy();
+            t.applyFunction(fn);
+            this.target = t;
+        });
     }
 }
 // Move `mobject` so its center follows `fn` (manim's
@@ -80,6 +96,11 @@ export class ApplyPointwiseFunctionToCenter extends Transform {
         const newCenter = fn(mobject.getCenter());
         target.moveTo(newCenter);
         super(mobject, target, config);
+        setRetargetAfterHold(this, () => {
+            const t = mobject.copy();
+            t.moveTo(fn(mobject.getCenter()));
+            this.target = t;
+        });
     }
 }
 // Transform `mobject` into a copy with `matrix` applied (about aboutPoint).
@@ -89,6 +110,11 @@ export class ApplyMatrix extends Transform {
         const aboutPoint = config.aboutPoint ?? V.ORIGIN;
         target.applyMatrix(matrix, { aboutPoint });
         super(mobject, target, config);
+        setRetargetAfterHold(this, () => {
+            const t = mobject.copy();
+            t.applyMatrix(matrix, { aboutPoint: config.aboutPoint ?? V.ORIGIN });
+            this.target = t;
+        });
     }
 }
 // Transform `mobject` into a copy with the complex function `fn` applied.
@@ -97,6 +123,11 @@ export class ApplyComplexFunction extends Transform {
         const target = mobject.copy();
         target.applyComplexFunction(fn);
         super(mobject, target, config);
+        setRetargetAfterHold(this, () => {
+            const t = mobject.copy();
+            t.applyComplexFunction(fn);
+            this.target = t;
+        });
     }
 }
 // --- scale-in-place --------------------------------------------------------
@@ -107,6 +138,11 @@ export class ScaleInPlace extends Transform {
         const target = mobject.copy();
         target.scale(scaleFactor, { aboutPoint: mobject.getCenter() });
         super(mobject, target, config);
+        setRetargetAfterHold(this, () => {
+            const t = mobject.copy();
+            t.scale(scaleFactor, { aboutPoint: mobject.getCenter() });
+            this.target = t;
+        });
     }
 }
 // --- fade transform --------------------------------------------------------

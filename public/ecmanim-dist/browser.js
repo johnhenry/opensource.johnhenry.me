@@ -313,6 +313,47 @@ export async function downloadMp4(sceneOrConstruct, filename = "scene.mp4", opti
     triggerDownload(blob, filename);
     return blob;
 }
+// ---------------------------------------------------------------------------
+// APNG / frame-ZIP recording (first-party encoders, src/encoders)
+// ---------------------------------------------------------------------------
+// Lossless, alpha-preserving. Frames are read back with getImageData and
+// streamed into the isomorphic encoder; the encoders module is loaded lazily.
+async function recordWith(kind, mime, sceneOrConstruct, options) {
+    if (typeof document === "undefined" && !options.canvas) {
+        throw new Error(`record${kind === "apng" ? "Apng" : "Zip"}() is browser-only: needs a document or options.canvas`);
+    }
+    const { createFrameEncoder } = await import("./encoders/index.js");
+    const q = QUALITIES[options.quality ?? "medium"] ?? QUALITIES.medium;
+    const width = options.pixelWidth ?? q.pixelWidth;
+    const height = options.pixelHeight ?? q.pixelHeight;
+    const fps = options.fps ?? q.fps;
+    const enc = await createFrameEncoder(kind, { width, height, fps });
+    const { frames } = await driveFrames(sceneOrConstruct, options, (ctx, canvas) => {
+        enc.addFrame(ctx.getImageData(0, 0, canvas.width, canvas.height).data);
+    });
+    if (frames === 0)
+        throw new Error(`record${kind === "apng" ? "Apng" : "Zip"}() produced no frames`);
+    return new Blob([enc.finish()], { type: mime });
+}
+// Record an animated PNG (lossless, full alpha).
+//   const blob = await recordApng(MyScene, { quality: "medium", fps: 30 });
+export function recordApng(sceneOrConstruct, options = {}) {
+    return recordWith("apng", "image/apng", sceneOrConstruct, options);
+}
+// Record a ZIP of numbered PNG frames plus an animation.json manifest.
+export function recordZip(sceneOrConstruct, options = {}) {
+    return recordWith("zip", "application/zip", sceneOrConstruct, options);
+}
+export async function downloadApng(sceneOrConstruct, filename = "scene.apng", options = {}) {
+    const blob = await recordApng(sceneOrConstruct, options);
+    triggerDownload(blob, filename);
+    return blob;
+}
+export async function downloadZip(sceneOrConstruct, filename = "scene.zip", options = {}) {
+    const blob = await recordZip(sceneOrConstruct, options);
+    triggerDownload(blob, filename);
+    return blob;
+}
 // Record a scene to the chosen container format.
 //   const blob = await recordVideo(MyScene, { format: "mp4", quality: "high" });
 export async function recordVideo(sceneOrConstruct, options = {}) {
@@ -321,7 +362,9 @@ export async function recordVideo(sceneOrConstruct, options = {}) {
         case "gif": return recordGif(sceneOrConstruct, options);
         case "mp4": return recordMp4(sceneOrConstruct, options);
         case "webm": return record(sceneOrConstruct, options);
-        default: throw new Error(`recordVideo(): unknown format '${format}' (expected 'webm' | 'gif' | 'mp4')`);
+        case "apng": return recordApng(sceneOrConstruct, options);
+        case "zip": return recordZip(sceneOrConstruct, options);
+        default: throw new Error(`recordVideo(): unknown format '${format}' (expected 'webm' | 'gif' | 'mp4' | 'apng' | 'zip')`);
     }
 }
 // Shared browser-download helper (used by downloadGif / downloadMp4).

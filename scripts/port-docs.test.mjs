@@ -158,6 +158,7 @@ import {
   stripLeadHeading,
 } from './port-docs.mjs';
 import { SYNCED } from './docs-manifest.mjs';
+import { crossLinkMap, rewriteCrossLinks, splitFrontmatter } from './port-docs.mjs';
 
 const linkCtx = (over = {}) => {
   const problems = [];
@@ -309,4 +310,27 @@ test('fetchTag: an unknown tag is a clear error', () => {
   } finally {
     fs.rmSync(base, { recursive: true, force: true });
   }
+});
+
+test('splitFrontmatter: drops the source frontmatter and reads its description', () => {
+  const { description, body } = splitFrontmatter('---\ntitle: X\ndescription: "A \\"b\\" c"\n---\n\n# X\n\nBody\n');
+  assert.equal(description, 'A "b" c');
+  assert.equal(body, '\n# X\n\nBody\n');
+  assert.deepEqual(splitFrontmatter('# X\n'), { description: undefined, body: '# X\n' });
+});
+
+test('renderPage: a source description is used when the manifest has none; the manifest wins otherwise', () => {
+  const base = { repo: 'o/r', tag: 'v1', source: '---\ndescription: From source\n---\n# X\n\nBody\n', rewrite: (b) => b };
+  assert.match(renderPage({ ...base, page: { from: 'a', title: 'T', order: 1 } }), /description: "From source"/);
+  assert.match(renderPage({ ...base, page: { from: 'a', title: 'T', order: 1, description: 'Mine' } }), /description: "Mine"/);
+  assert.doesNotMatch(renderPage({ ...base, page: { from: 'a', title: 'T', order: 1 } }), /^title: "X"|\ndescription: From/m);
+});
+
+test('rewriteCrossLinks: a GitHub link to a page this site generates becomes a site link', () => {
+  const map = crossLinkMap([{ section: 'c', repo: 'o/c', pages: [{ from: 'docs/shared-contract.md', slug: 'shared-contract' }] }]);
+  const out = rewriteCrossLinks(
+    '[a](https://github.com/o/c/blob/main/docs/shared-contract.md#x) [b](https://github.com/o/c/blob/main/docs/other.md)',
+    map
+  );
+  assert.equal(out, '[a](/c/shared-contract/#x) [b](https://github.com/o/c/blob/main/docs/other.md)');
 });

@@ -2,6 +2,7 @@
 // ergonomic `.animate` builder that mirrors manim's `mob.animate.shift(...)`.
 import { Animation, Transform } from "./Animation.js";
 import { smooth, linear } from "./rate_functions.js";
+import { setRetargetAfterHold } from "./retarget.js";
 // Interpolate a scalar (used for timing math).
 const mix = (a, b, t) => a + (b - a) * t;
 export class AnimationGroup extends Animation {
@@ -104,27 +105,63 @@ export class LaggedStartMap extends LaggedStart {
         super(mobjects.map((m, i) => animFactory(m, i, mobjects.length)), config);
     }
 }
-// --- the `.animate` builder ------------------------------------------------
-// Returns a chainable proxy; each method call mutates a copy of the mobject.
-// When handed to Scene.play it is converted to a Transform via build().
 export function makeAnimateBuilder(mob, config = {}) {
-    const target = mob.copy();
+    let target = mob.copy();
+    let cannotPassArgs = false;
+    // Every edit applied to the target, so _retarget() can redo them on a
+    // fresh copy (used by an anchored play(), which holds before it starts).
+    const edits = [];
     const state = {
         _isAnimateBuilder: true,
         _mob: mob,
         _target: target,
         _config: { rateFunc: smooth, ...config },
         build() {
-            return new Transform(mob, target, this._config);
+            const transform = new Transform(mob, target, this._config);
+            // Built early (inside an AnimationGroup / LaggedStart / Succession,
+            // or ahead of the play() call): an anchored play() re-derives the
+            // target after its hold, the same as for an unbuilt builder.
+            setRetargetAfterHold(transform, () => {
+                state._retarget();
+                transform.target = state._target;
+            });
+            return transform;
+        },
+        // Recompute the target from the mobject's CURRENT state by replaying the
+        // recorded edits (a play() anchored with at/offset calls this after its
+        // hold, so the target reflects updaters that ran meanwhile).
+        _retarget() {
+            target = mob.copy();
+            state._target = target;
+            for (const edit of edits)
+                edit(target);
         },
     };
-    const proxy = new Proxy(state, {
-        get(t, prop) {
-            if (prop in t)
-                return t[prop];
+    const call = (arg) => {
+        if (cannotPassArgs) {
+            throw new Error("Animation arguments must be passed before accessing methods and can only be passed once");
+        }
+        cannotPassArgs = true;
+        if (typeof arg === "function") {
+            edits.push((t) => arg(t));
+            arg(target);
+        }
+        else if (arg != null) {
+            for (const [k, v] of Object.entries(arg))
+                if (v !== undefined)
+                    state._config[k] = v;
+        }
+        return proxy;
+    };
+    const proxy = new Proxy(call, {
+        get(_t, prop) {
+            if (prop in state)
+                return state[prop];
             const value = target[prop];
             if (typeof value === "function") {
                 return (...args) => {
+                    cannotPassArgs = true;
+                    edits.push((t) => t[prop](...args));
                     value.apply(target, args);
                     return proxy;
                 };

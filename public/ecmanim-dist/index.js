@@ -32,6 +32,7 @@ export * from "./mobject/graph.js";
 export { Text, MarkupText, RasterText, CHAR_ASPECT, estimateTextSize, fontSizePt } from "./mobject/text/Text.js";
 export * from "./mobject/text/paragraph.js";
 export * from "./mobject/text/tex_extras.js";
+export * from "./mobject/text/text_list.js";
 export * from "./mobject/text/code.js";
 export * from "./mobject/text/variable.js";
 export { ChangingDecimal, ChangeDecimalToValue } from "./animation/numbers.js";
@@ -54,8 +55,12 @@ export { ZoomedScene, ZoomedDisplay } from "./scene/zoomed_scene.js";
 export { VectorScene, LinearTransformationScene } from "./scene/vector_space_scene.js";
 export { MultiCamera } from "./camera/multi_camera.js";
 export { MappingCamera } from "./camera/mapping_camera.js";
+export { CameraShake, Handheld, CameraImpact, ZoomPulse, evaluateCameraEffects, effectWeight, } from "./camera/camera_effects.js";
+export { CameraFollow, bakeCameraMotion } from "./camera/camera_follow.js";
 export { Surface, ParametricSurface, Sphere, Torus, Cylinder, Cone, Box, Cube, Prism, Dot3D, Line3D, Arrow3D, ThreeDVMobject, } from "./mobject/surface.js";
 export { Polyhedron, Tetrahedron, Octahedron, Icosahedron, Dodecahedron, ConvexHull3D, } from "./mobject/polyhedra.js";
+export { GeometryFigure, GeometryReveal, HighlightPart } from "./mobject/geometry_figure.js";
+export { normalizeShapeSpec, canonicalShapeType, planarLayout, marksPlan, shapePartNames, resolvePartName, solidCounts, shapeCategory, SHAPE_TYPES, SHAPE_ALIASES, SHAPE_DEFAULTS, TRIANGLE_TYPES, QUAD_TYPES, POLYGON_TYPES, SOLID_TYPES, } from "./mobject/geometry_spec.js";
 export { loadMeshOBJ, extractMeshData, extractMeshDataFromGeometry, isMeshLoaderAvailable, } from "./loaders/mesh_obj.js";
 export { loadMeshSTL } from "./loaders/mesh_stl.js";
 export { Mesh3D } from "./mobject/mesh3d.js";
@@ -74,6 +79,7 @@ export { Candlestick } from "./mobject/candlestick.js";
 export { FunnelChart } from "./mobject/funnel.js";
 export { RadarChart } from "./mobject/radar.js";
 export { ParticleSystem } from "./mobject/particles.js";
+export { ParticlePreset, Aura, Explosion, Smoke, Beam } from "./mobject/particle_presets.js";
 export { CellularAutomaton } from "./mobject/cellular_automaton.js";
 export { SoftBodySimulation, SoftBody } from "./mobject/soft_body.js";
 export * from "./mobject/vector_field.js";
@@ -87,6 +93,12 @@ export { Scene } from "./scene/Scene.js";
 export { Direction, slideTransition, fadeTransition, zoomInTransition, finishScene } from "./scene/scene_transitions.js";
 export { CameraFrameTween } from "./scene/moving_camera_scene.js";
 export { isSceneLike, makeScene, runConstruct, sampleSceneAt } from "./scene/orchestrate.js";
+export { recordScene, snapshotSceneAt, snapshotMobjects, snapshotCamera, frameIndexAtTime } from "./scene/seek.js";
+export { MarkerTable, markersFromSidecar, isMarkerId, MARKER_NAMESPACES, MARKER_ID_PATTERN } from "./timeline/markers.js";
+export { TimelineRecorder, recordTimeline, bakeKeyframes, trackValueAt, TIMELINE_SCHEMA_VERSION } from "./timeline/recorder.js";
+export { validateTimeline, assertValidTimeline, timelineVersionSatisfies } from "./timeline/validate.js";
+export { TIMELINE_JSON_SCHEMA } from "./timeline/schema.generated.js";
+export { MediaLayer } from "./mobject/media_layer.js";
 export { Animation, Transform, ReplacementTransform, Create, Write, Uncreate, FadeIn, FadeOut, ApplyMethod, Shift, MoveTo, ScaleAnim, FadeToColor, } from "./animation/Animation.js";
 export { AnimationGroup, LaggedStart, LaggedStartMap, Succession, makeAnimateBuilder, } from "./animation/composition.js";
 export { GrowFromPoint, GrowFromCenter, GrowFromEdge, SpinInFromNothing, ShrinkToCenter, Rotating, Rotate, MoveAlongPath, Indicate, Flash, Wiggle, Circumscribe, FocusOn, } from "./animation/extra.js";
@@ -111,6 +123,7 @@ export * as rate_functions from "./animation/rate_functions.js";
 export { wiggle, remap, ramp, valueAtTime, compose, mulberry32 } from "./animation/expressions.js";
 // Seeded deterministic noise fields (value/simplex/fbm).
 export { valueNoise1D, simplex2D, simplex3D, fbm, fbm3 } from "./core/noise.js";
+export { deprecate } from "./core/deprecate.js";
 // --- D3-parity campaign (v0.4.0): scales, shapes, layouts, joins ------------
 export { scaleLinear, scaleLog, scalePow, scaleSqrt, scaleRadial, scaleUtc, scaleTime, scaleBand, scalePoint, scaleOrdinal, scaleSequential, scaleDiverging, scaleQuantize, scaleThreshold, visualMapContinuous, } from "./core/scales.js";
 export { ascending, descending, extent, max, min, sum, mean, rangeOf, quantile, movingAverage, group, groups, rollup, rollups, groupSort, pairs, ticks, tickStep, tickIncrement, niceExtent, } from "./core/array_utils.js";
@@ -210,4 +223,14 @@ export const QUALITIES = {
     high: { pixelWidth: 1920, pixelHeight: 1080, fps: 60 },
     fourk: { pixelWidth: 3840, pixelHeight: 2160, fps: 60 },
 };
+// Measurement (epic #200): only the three scene-facing entry points live on the
+// root. The generic geometry vocabulary and helpers (Point/Size/Rect/Insets,
+// CoordinateSpace, freezeDeep, frameRect, unionRects, makeStamp, ...), spaces,
+// safe areas and the rest of the inspection API are in the `./measure` subpath
+// (`@johnhenry/ecmanim/measure`) so the root export stays free of generic names.
+export { measureText } from "./measure/text_metrics.js";
+export { measureBounds } from "./measure/bounds.js";
+export { inspectScene } from "./measure/inspect.js";
+// Placement (planPlacement, applyPlacement, attachPlacementHook), text reflow (reflowText) and motion
+// checks (inspectMotion) are on `@johnhenry/ecmanim/measure` only until their API settles.
 //# sourceMappingURL=index.js.map

@@ -28,8 +28,12 @@ export declare function recordGif(sceneOrConstruct: any, options?: BrowserOption
 export declare function downloadGif(sceneOrConstruct: any, filename?: string, options?: BrowserOptions): Promise<Blob>;
 export declare function recordMp4(sceneOrConstruct: any, options?: BrowserOptions): Promise<Blob>;
 export declare function downloadMp4(sceneOrConstruct: any, filename?: string, options?: BrowserOptions): Promise<Blob>;
+export declare function recordApng(sceneOrConstruct: any, options?: BrowserOptions): Promise<Blob>;
+export declare function recordZip(sceneOrConstruct: any, options?: BrowserOptions): Promise<Blob>;
+export declare function downloadApng(sceneOrConstruct: any, filename?: string, options?: BrowserOptions): Promise<Blob>;
+export declare function downloadZip(sceneOrConstruct: any, filename?: string, options?: BrowserOptions): Promise<Blob>;
 export interface RecordVideoOptions extends BrowserOptions {
-    format?: "webm" | "gif" | "mp4";
+    format?: "webm" | "gif" | "mp4" | "apng" | "zip";
 }
 export declare function recordVideo(sceneOrConstruct: any, options?: RecordVideoOptions): Promise<Blob>;
 //# sourceMappingURL=browser.d.ts.map

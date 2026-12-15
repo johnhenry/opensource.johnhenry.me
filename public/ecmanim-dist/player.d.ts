@@ -94,7 +94,9 @@ export declare class Player {
      * a re-record. No-op headless (no display canvas) or before any frame has
      * been recorded.
      */
-    rerenderCurrentFrame(): void;
+    rerenderCurrentFrame(extra?: any[]): void;
+    /** The live mobjects of the last recorded frame (what `rerenderCurrentFrame()` draws), or null before a recording. */
+    get liveMobjects(): any[] | null;
     /**
      * Draw a specific recorded frame to an arbitrary ctx/size -- "nearly free"
      * since every frame is already a rasterized bitmap. `seek()` uses this

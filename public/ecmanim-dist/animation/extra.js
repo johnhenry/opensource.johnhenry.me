@@ -4,6 +4,7 @@
 // setup() (which runs after begin() captures this.startState), then rebuild the
 // mobject's points from that recorded state in interpolateMobject(alpha).
 import { Animation } from "./Animation.js";
+import { setRetargetAfterHold } from "./retarget.js";
 import * as V from "../core/math/vector.js";
 import * as rf from "./rate_functions.js";
 import { Line, Rectangle } from "../mobject/geometry.js";
@@ -109,12 +110,16 @@ export class GrowFromPoint extends Animation {
 export class GrowFromCenter extends GrowFromPoint {
     constructor(mobject, config = {}) {
         super(mobject, mobject.getCenter(), config);
+        // The grow point is the center when the animation is built; an anchored
+        // play() retakes it after its hold, where the mobject is then.
+        setRetargetAfterHold(this, () => { this.point = mobject.getCenter(); });
     }
 }
 // GrowFromPoint from a bounding-box edge point (e.g. V.UP, V.LEFT).
 export class GrowFromEdge extends GrowFromPoint {
     constructor(mobject, edge, config = {}) {
         super(mobject, mobject.getBoundaryPoint(edge), config);
+        setRetargetAfterHold(this, () => { this.point = mobject.getBoundaryPoint(edge); });
     }
 }
 // Grow from center while rotating in from `angle` (default PI/2).
@@ -141,6 +146,7 @@ export class ShrinkToCenter extends Animation {
     constructor(mobject, config = {}) {
         super(mobject, { ...config, remover: true });
         this.point = mobject.getCenter();
+        setRetargetAfterHold(this, () => { this.point = mobject.getCenter(); });
     }
     setup() {
         this.startPoints = familyPoints(this.mobject);

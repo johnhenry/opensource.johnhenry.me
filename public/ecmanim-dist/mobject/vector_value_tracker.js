@@ -5,6 +5,7 @@
 import { VMobject, VGroup } from "./VMobject.js";
 import { Color } from "../core/color.js";
 import { parsePathToSubpaths, subpathsToVMobject } from "./svg_path.js";
+import { glyphPathData } from "./text_shaping.js";
 import { getDefaultFont } from "./vectorized_text.js";
 const UNITS_PER_WORLD = 100; // matches VText: render glyph paths at this px, then scale to world
 export class VectorDecimalNumber extends VGroup {
@@ -65,7 +66,7 @@ export class VectorDecimalNumber extends VGroup {
         for (const ch of Array.from(text)) {
             const glyph = font.charToGlyph(ch);
             const gp = glyph.getPath(x, 0, px); // y-down, baseline at 0
-            const d = gp.toPathData(3);
+            const d = glyphPathData(gp);
             const mob = new VMobject();
             if (d && d.length) {
                 const subs = parsePathToSubpaths(d);

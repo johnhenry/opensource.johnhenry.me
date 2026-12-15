@@ -51,6 +51,9 @@ import * as movementAnim from "../animation/movement.js";
 import * as indicationExtra from "../animation/indication_extra.js";
 import * as changingAnim from "../animation/changing.js";
 import * as specializedAnim from "../animation/specialized.js";
+import * as skeletonMod from "../mobject/skeleton.js";
+import * as clipMod from "../mobject/clip.js";
+import * as poseMod from "../animation/pose.js";
 import * as complexVT from "../mobject/complex_value_tracker.js";
 import { RATE_FUNCTIONS, easeInBackFactory, easeOutBackFactory, easeInOutBackFactory, easeInElasticFactory, easeOutElasticFactory, easeInOutElasticFactory, } from "../animation/rate_functions.js";
 import { springRate } from "../animation/spring.js";
@@ -64,7 +67,7 @@ export function registerBuiltins() {
     done = true;
     const mobjectModules = [geometry, tips, arcs, polygram, shapeMatchers, vectors,
         labeled, booleanOps, matrix, table, brace, graph, surface, polyhedra, coords, functionsMod, probabilityMod, vectorFieldMod,
-        complexVT, valueTracker, textMod, paragraphMod, texExtrasMod, codeMod, variableMod, vtextMod, mathtexMod, svgMod, imageMod, mathtexImageMod, threeDMod, movingCamScene, zoomedScene, vectorScene];
+        complexVT, valueTracker, textMod, paragraphMod, texExtrasMod, codeMod, variableMod, vtextMod, mathtexMod, svgMod, imageMod, mathtexImageMod, threeDMod, movingCamScene, zoomedScene, vectorScene, skeletonMod, clipMod];
     for (const mod of mobjectModules) {
         for (const [name, value] of Object.entries(mod)) {
             if (isSubclassOf(value, Mobject))
@@ -74,7 +77,7 @@ export function registerBuiltins() {
         }
     }
     const animationModules = [animationMod, extra, composition, numbersAnim, creationExtra,
-        transformExtra, transformMatching, movementAnim, indicationExtra, changingAnim, specializedAnim];
+        transformExtra, transformMatching, movementAnim, indicationExtra, changingAnim, specializedAnim, poseMod];
     for (const mod of animationModules) {
         for (const [name, value] of Object.entries(mod)) {
             if (isSubclassOf(value, Animation))

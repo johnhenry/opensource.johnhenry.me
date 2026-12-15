@@ -210,6 +210,7 @@ See `examples/browser/index.html` for a full page and
 | `ecmanim/browser-three` | browser (WebGL) | live `<canvas>` + WebM | Three.js: hardware depth buffer, MSAA, OrbitControls; same `play`/`record` API |
 | `ecmanim/authoring` | Node | plan IR / formats | plan-IR dry-run, quality gates, pluggable Format lifecycle + llm/tts/render providers ([docs/authoring-studio.md](/ecmanim/guides/authoring-studio/)) |
 | `ecmanim/studio` | Node + browser | live-preview dev server | hot-reloading `<manim-player>` preview + schema→props controls ([docs/authoring-studio.md](/ecmanim/guides/authoring-studio/)) |
+| `ecmanim/measure` | isomorphic | measurement, inspection, placement | text and bounds, coordinate spaces, safe areas, frame inspection, solver-backed label placement ([measurement](/ecmanim/guides/measurement/), [placement](/ecmanim/guides/placement/)) |
 
 The Canvas-2D CPU backend is the default and the only one needed for headless
 Node video. The Three.js backend is a browser-only GPU accelerator that swaps
@@ -382,6 +383,16 @@ packages/
 
 Deeper module map, rendering pipeline, and registry mechanics:
 [docs/architecture.md](/ecmanim/guides/architecture/).
+
+## Documentation
+
+The [documentation index](/ecmanim/guides/) lists every guide. To check and fix a scene
+before rendering, start with [measurement and frame inspection](/ecmanim/guides/measurement/),
+then [placement and motion checks](/ecmanim/guides/placement/) and the recorded
+[native versus constrained placement](/ecmanim/guides/measurement-comparison/) comparison.
+The rectangles, coordinate spaces and failure results that ecmanim shares with
+[Constrain](/constrain/) and [Window Algebra](/window-algebra/) are described on the
+[shared contract](/constrain/shared-contract/) page.
 
 ## API parity with manim
 

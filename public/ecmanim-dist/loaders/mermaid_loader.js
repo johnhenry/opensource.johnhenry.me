@@ -48,6 +48,7 @@ import { SVGMobject, parseXML } from "../mobject/svg_mobject.js";
 import { VGroup } from "../mobject/VMobject.js";
 import { Text } from "../mobject/text/Text.js";
 import { Color } from "../core/color.js";
+import { mulberry32 } from "../core/noise.js";
 // ---------------------------------------------------------------------------
 // Optional-dependency loading (graceful degrade, mirroring boolean_ops/three).
 // Non-literal specifiers keep TypeScript from demanding type declarations
@@ -652,6 +653,22 @@ function enqueue(job) {
     return run;
 }
 let renderCounter = 0;
+// FNV-1a of the diagram source and its config: the seed for Math.random
+// while mermaid renders it.
+function seedFor(source, config) {
+    let extra = "";
+    try {
+        extra = JSON.stringify(config.mermaidConfig ?? {});
+    }
+    catch { /* circular config: seed from the source alone */ }
+    const text = `${source}\u0000${config.theme ?? ""}\u0000${extra}`;
+    let h = 0x811c9dc5;
+    for (let i = 0; i < text.length; i++) {
+        h ^= text.charCodeAt(i);
+        h = Math.imul(h, 0x01000193);
+    }
+    return h >>> 0;
+}
 async function renderMermaidInternal(source, config) {
     const { JSDOM, VirtualConsole, createCanvas } = await loadDeps();
     return enqueue(async () => {
@@ -677,7 +694,20 @@ async function renderMermaidInternal(source, config) {
                 state: { ...(config.mermaidConfig?.state ?? {}), htmlLabels: false },
             });
             const renderId = `mmd${renderCounter++}`;
-            const { svg } = await mermaid.render(renderId, source);
+            // Some diagram types draw random values: a gitGraph commit without an
+            // id is labelled with random hex. Seed Math.random from the source and
+            // config for the render (like the DOM globals above, only while it
+            // runs), so the same diagram loads identically every time -- a scene
+            // re-run by seeking or scrubbing gets the same labels.
+            const realRandom = Math.random;
+            Math.random = mulberry32(seedFor(source, config));
+            let svg;
+            try {
+                ({ svg } = await mermaid.render(renderId, source));
+            }
+            finally {
+                Math.random = realRandom;
+            }
             // Post-process on the live DOM: inline the <style> CSS into
             // presentation attributes (SVGMobject reads attributes only) and crop
             // geometry that lies entirely outside the declared viewBox.

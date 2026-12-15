@@ -16,6 +16,34 @@
 import { VMobject } from "./VMobject.js";
 import { parsePathToSubpaths, subpathsToVMobject } from "./svg_path.js";
 export const UNITS_PER_WORLD = 100; // opentype path uses px; scaled to world after.
+/**
+ * SVG path data for an opentype.js glyph path, rounded to 3 decimals (what `path.toPathData(3)` is for).
+ *
+ * `toPathData` rounds through `Math.round(decimalPart + "e+3")`, and a coordinate within float noise of an integer
+ * (a pen x accumulated as 171.60000000000002 plus an outline point gives 191.00000000000003) stringifies its
+ * fractional part in exponent form ("2.8e-14e+3"), which is NaN. The NaN lands in the path data ("QNaN-6.400") and
+ * the glyph is later painted only up to it, while measurement still covers the whole line (#214). So when the
+ * library's own output contains a non-finite token the path is serialised here from its commands instead; every
+ * other glyph keeps the library's exact output.
+ */
+export function glyphPathData(path) {
+    const d = path.toPathData(3);
+    if (!/NaN|Infinity|undefined/.test(d))
+        return d;
+    const n = (v) => { const r = Math.round(v * 1000) / 1000; return String(Object.is(r, -0) ? 0 : r); };
+    let out = "";
+    for (const c of path.commands) {
+        if (c.type === "M" || c.type === "L")
+            out += `${c.type}${n(c.x)} ${n(c.y)}`;
+        else if (c.type === "Q")
+            out += `Q${n(c.x1)} ${n(c.y1)} ${n(c.x)} ${n(c.y)}`;
+        else if (c.type === "C")
+            out += `C${n(c.x1)} ${n(c.y1)} ${n(c.x2)} ${n(c.y2)} ${n(c.x)} ${n(c.y)}`;
+        else if (c.type === "Z")
+            out += "Z";
+    }
+    return out;
+}
 let _backend = "opentype";
 let _lastBackendUsed = "opentype";
 let _hbBridge = null;
@@ -95,7 +123,7 @@ export function buildGlyphRun(line, opts) {
         const allSubs = [];
         for (const glyph of glyphs) {
             const gp = glyph.getPath(x, 0, px);
-            const d = gp.toPathData(3);
+            const d = glyphPathData(gp);
             if (d && d.length)
                 allSubs.push(...parsePathToSubpaths(d));
         }

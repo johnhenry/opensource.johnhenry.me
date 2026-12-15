@@ -8,4 +8,10 @@ export { ManimChartElement, defineManimChart } from "./studio/chart_element.ts";
 export type { ChartGraphBuilder } from "./studio/chart_element.ts";
 export { timeToPixel, pixelToTime, frameToPixel, pixelToFrame, computeSectionThumbnails, renderSectionOverview, computeStepMarkers, computeWaveformBars, renderWaveform, computeKeyframeMarkers, renderKeyframeTimeline, attachKeyframeTimelineEditor, } from "./studio/timeline.ts";
 export type { TimeAxisOptions, FrameAxisOptions, SectionThumbnailLayout, StepMarkerLayout, WaveformBar, KeyframeMarkerLayout, KeyframeTimelineEditorOptions, } from "./studio/timeline.ts";
+export { onionOffsets, onionFrames, onionTimes, speedColor, sampleMotionPath, sampleKeyframeMarkers, motionPathSegments, onionVectorGhosts, renderOnionRaster, renderMotionPath, attachOnionSkin, attachMotionPath, } from "./studio/overlays.ts";
+export type { OnionOptions, OnionOffset, OnionFrame, OnionTime, SpeedColorOptions, MotionSource, MotionSample, MotionPath, KeyMarker, PathSegment, VectorGhost, CanvasFactory, RasterOnionOptions, MotionPathRenderOptions, OverlayHandle, OnionSkinOverlayOptions, MotionPathOverlayOptions, } from "./studio/overlays.ts";
+export { rigToControls, applyRigControl, ikHandles, pickIKHandle, createIKDrag, attachIKDrag, } from "./studio/rig.ts";
+export type { RigControl, RigControlTarget, IKHandle, IKDrag, IKDragOptions, AttachIKDragOptions, } from "./studio/rig.ts";
+export { createCorrectionSession, renderCorrectionPanel, mountCorrectionPanel } from "./studio/corrections.ts";
+export type { CorrectionOptions, CorrectionSession, Fail as CorrectionFailure, DiagnosticView, DiagnosticDetail, ProposalView, CorrectionState, HistoryEntry, OverlayOptions, ActionResult as CorrectionActionResult, PanelOptions as CorrectionPanelOptions, CorrectionPanel, CorrectionPlayerLike, MountOptions as CorrectionMountOptions, MountedCorrections, } from "./studio/corrections.ts";
 //# sourceMappingURL=studio.d.ts.map

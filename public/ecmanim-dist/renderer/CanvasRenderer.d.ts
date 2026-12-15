@@ -1,5 +1,6 @@
 import { ZBuffer } from "./zbuffer.ts";
 import type { FrameEffect } from "../core/effects.ts";
+import type { CameraEffectEntry, CameraEffectLike, CameraEffectOptions } from "../camera/camera_effects.ts";
 import type { Ctx2D, ColorLike } from "../core/types.ts";
 import type { Mobject } from "../mobject/Mobject.ts";
 export interface CameraConfig {
@@ -27,9 +28,31 @@ export declare class Camera {
     zoom?: number;
     rotation?: number;
     frameEffects?: FrameEffect[];
+    effects?: CameraEffectEntry[];
+    effectTime?: number;
+    /** Composed world-space camera offset [dx, dy] from effects. */
+    effectOffset?: [number, number];
+    /** Composed log-space zoom (zoom factor = exp(effectLogZoom)). */
+    effectLogZoom?: number;
+    /** Composed roll in radians (added to rotation / gamma). */
+    effectRoll?: number;
     constructor(config?: CameraConfig);
     toPixel(p: number[]): [number, number];
     strokeScale(): number;
+    /**
+     * Register a camera motion effect (CameraShake, Handheld, CameraImpact,
+     * ZoomPulse, or any `(t) => {dx, dy, roll, logZoom}` function). Effects are
+     * evaluated from absolute scene time; they never touch `frameCenter`.
+     */
+    addEffect(fx: CameraEffectLike, opts?: CameraEffectOptions): this;
+    /** Remove a previously added effect (by the object/function passed to addEffect). */
+    removeEffect(fx: CameraEffectLike): this;
+    clearEffects(): this;
+    /** Evaluate all effects at absolute scene time `t` (Scene calls this each
+     *  frame). A no-op for a camera that has no effects. */
+    setEffectTime(t: number): void;
+    /** Cache-key description of the registered effects ("" when none). */
+    effectsFingerprint(): string;
     preRender(): void;
 }
 export interface Camera {
@@ -92,6 +115,8 @@ export declare class CanvasRenderer {
     private _noiseTile;
     drawImage(mob: any): void;
     drawParticles(mob: any): void;
+    private _softSprites;
+    private _drawSoftParticle;
     drawText(mob: any): void;
     tracePath(mob: any, proportion?: number, startProportion?: number): void;
     _buildGradient(mob: any, alpha: number): CanvasGradient | null;

@@ -89,6 +89,25 @@ export declare class Code extends VGroup {
      * untracked scene members. Fade out `other` too (in addition to `this`)
      * to fully clear the diff's result -- same pattern real manim's
      * `TransformMatchingTex` callers already have to follow.
+     *
+     * FadeOut-vs-nested-token bug (found via extracted golden-parity frames,
+     * showcase-parity/01-hackreels -- was mistaken at first glance for a pure
+     * positioning issue, since it also happened to coincide with a real
+     * positioning bug fixed above): `FadeOut.finish()` (Animation.ts)
+     * deliberately RESTORES a faded mobject's original opacity once its
+     * animation completes, on the documented assumption that "the mobject has
+     * left the scene, so this is invisible" -- true for a top-level
+     * `scene.play(new FadeOut(mob))`, where `Scene.remove()` actually strips
+     * `mob` from the scene. It's FALSE here: `buildMatchingFromKeyed()` (used
+     * by `TransformMatchingAuto` above) `FadeOut`s individual TOKENS nested
+     * inside `this.codeTokens`, but only the whole `Code` (`this`) is ever a
+     * top-level scene member -- `Scene.remove(token)` on a non-top-level
+     * mobject is a no-op. So right as the diff's animation completes,
+     * `finish()` silently un-fades every unmatched token back to full
+     * opacity, and it STAYS that way (not just during the crossfade) for as
+     * long as `this` remains in the scene -- old and new content stay
+     * permanently double-exposed. Undone below by re-zeroing those specific
+     * tokens' opacity after the group's own `finish()` runs.
      */
     diffTo(other: Code, config?: AutoMatchingConfig): AnimationGroup;
     /** The source with tabs expanded — the coordinate space CodeRange,

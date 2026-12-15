@@ -34,6 +34,10 @@ export declare class Succession extends AnimationGroup {
 export declare class LaggedStartMap extends LaggedStart {
     constructor(animFactory: (m: any, index: number, total: number) => any, mobjects: any[], config?: AnimationConfig);
 }
+/** Options accepted by the callable `.animate(...)` form. */
+export type AnimateOptions = AnimationConfig;
+/** A function applied to the animated copy: `box.animate((b) => b.scale(2))`. */
+export type AnimateFn<T = any> = (target: T) => unknown;
 export declare function makeAnimateBuilder(mob: any, config?: AnimationConfig): any;
 export {};
 //# sourceMappingURL=composition.d.ts.map

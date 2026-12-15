@@ -59,6 +59,11 @@ export declare class ReplacementTransform extends Transform {
     constructor(mobject: Mobject, target: Mobject, config?: AnimationConfig);
     finish(): this;
 }
+/** Configuration for {@link Write}. */
+export interface WriteConfig extends AnimationConfig {
+    /** Draw the family last-to-first (manim's `Write(reverse=True)`); also makes it a remover. */
+    reverse?: boolean;
+}
 export declare class Create extends Animation {
     origFill: number[];
     constructor(mobject: Mobject, config?: AnimationConfig);
@@ -66,11 +71,27 @@ export declare class Create extends Animation {
     protected drawMember(m: any, index: number, a: number): void;
     usesSubmobjectStagger(): boolean;
     interpolateSubmobject(submob: any, subAlpha: number, index: number): void;
+    /** Draw order for the staggered timeline (Write(reverse) flips it). */
+    protected staggerOrder(members: any[]): any[];
+    interpolate(alpha: number): void;
     interpolateMobject(alpha: number): void;
     finish(): this;
 }
+/**
+ * manim CE `Write` (a DrawBorderThenFill): each member's outline is traced
+ * first (stroke width 2, in the member's stroke colour, or its fill colour when
+ * it has no stroke), then the fill fades in and the outline settles back to the
+ * member's own stroke. Defaults follow `_set_default_config_from_length`:
+ * `runTime = 1` below 15 drawing members, else 2; `lagRatio = min(4/max(1,n), 0.2)`.
+ */
 export declare class Write extends Create {
-    constructor(mobject: Mobject, config?: AnimationConfig);
+    reverse: boolean;
+    private orig;
+    constructor(mobject: Mobject, config?: WriteConfig);
+    setup(): void;
+    protected staggerOrder(members: any[]): any[];
+    protected drawMember(m: any, index: number, a: number): void;
+    finish(): this;
 }
 export declare class Uncreate extends Create {
     constructor(mobject: Mobject, config?: AnimationConfig);

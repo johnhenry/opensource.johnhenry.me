@@ -10,7 +10,7 @@ var __rewriteRelativeImportExtension = (this && this.__rewriteRelativeImportExte
 };
 /// <reference types="node" />
 import { spawn } from "node:child_process";
-import { mkdirSync, writeFileSync, renameSync, existsSync, rmSync, readdirSync } from "node:fs";
+import { mkdirSync, writeFileSync, readFileSync, renameSync, existsSync, rmSync, readdirSync } from "node:fs";
 import { dirname, resolve, join, basename } from "node:path";
 import { Camera, CanvasRenderer } from "./renderer/CanvasRenderer.js";
 import { autoRegisterFonts, loadVectorFont, loadVectorFontSync, resolveFontPath } from "./renderer/fonts-node.js";
@@ -18,8 +18,10 @@ import { registerNodeFontAutoLoader } from "./mobject/vectorized_text.js";
 import { computeRenderConfigHash, computeParamsHash } from "./scene/Scene.js";
 import { makeScene, runConstruct } from "./scene/orchestrate.js";
 import { QUALITIES } from "./index.js";
+import { resolveOutputFormat, isJsEncoderFormat } from "./core/render_format.js";
 import { config as manimConfig, QUALITY_PRESETS } from "./_config.js";
-import { startFfmpeg, writeToStream, encodeFrames, runFfmpeg, concatPartials, remuxCopy } from "./renderer/ffmpeg.js";
+import { createFfmpegEncoder, runFfmpeg, concatPartials, remuxCopy, tempPathFor } from "./renderer/ffmpeg.js";
+import { createRgbaFrameHandler, createPartialEncoder } from "./renderer/raw_frames.js";
 // Once ecmanim/node has been imported, Text/VText/VectorDecimalNumber lazily
 // auto-resolve a default system font the first time none is registered yet
 // (issue #16) -- so a caller who measures/constructs Text ahead of a
@@ -46,6 +48,7 @@ export { renderGL } from "./node-gl.js";
 export { probeCDP, connectCDP } from "./renderer/cdp.js";
 // VideoMobject (Node): ffmpeg-backed frame extraction + decode cache.
 export { loadVideo } from "./video-node.js";
+export { loadMedia, hashFile } from "./media-node.js";
 export { probeVideo, extractFrames } from "./renderer/ffmpeg.js";
 // Watermark overlay (Phase 5) — also applied automatically via the `watermark` render option.
 export { applyWatermark } from "./core/watermark.js";
@@ -64,6 +67,95 @@ async function loadCanvas() {
             "(prebuilt binaries, no system Cairo needed).\nOriginal error: " + e.message);
     }
 }
+// Draw a snapshot with the renderer render() would use: point the renderer at
+// the snapshot's frozen camera, then draw its frozen mobjects.
+function drawSnapshot(renderer, snap) {
+    if (snap.camera)
+        renderer.camera = snap.camera;
+    renderer.renderScene(snap.mobjects);
+}
+/**
+ * Seek to any time: run the scene's construct() once with no drawing, then
+ * render any frame on demand, in any order, without replaying the scene.
+ * A seeked frame is byte-identical to the same frame of a render() of the
+ * same scene and options (same resolution, fps, camera, background).
+ *
+ * ```ts
+ * const seeker = await createFrameSeeker(MyScene, { quality: "low" });
+ * writeFileSync("t2.5.png", await seeker.renderAt(2.5));
+ * ```
+ *
+ * Time is the scene clock (the time play()/wait() advance and that
+ * timeline.json keys use): frame i shows `recording.frameTimes[i]`, which is
+ * (i + 1) / fps for a plain scene. Keeps a deep copy of every frame by
+ * default; pass `keep` to bound memory on long scenes.
+ */
+export async function createFrameSeeker(sceneOrConstruct, options = {}) {
+    const prep = await prepareRender(sceneOrConstruct, { ...options, verbose: false });
+    const { recordScene } = await import("./scene/seek.js");
+    const recording = await recordScene(sceneOrConstruct, {
+        keep: options.keep ?? "all",
+        params: prep.resolvedParams,
+        sceneFactory: () => prep.scene,
+    });
+    const { renderer, canvas, ctx, pixelWidth, pixelHeight, fps } = prep;
+    const snapAt = (frame) => {
+        if (!(frame >= 0 && frame < recording.frameCount)) {
+            throw new RangeError(`createFrameSeeker: frame ${frame} is out of range [0, ${recording.frameCount - 1}]`);
+        }
+        const snap = recording.snapshot(frame);
+        if (!snap)
+            throw new Error(`createFrameSeeker: frame ${frame} was not kept (see the keep option)`);
+        return snap;
+    };
+    return {
+        fps, pixelWidth, pixelHeight, recording,
+        get frameCount() { return recording.frameCount; },
+        get duration() { return recording.duration; },
+        frameIndexAt: (t) => recording.frameIndexAt(t),
+        async renderFrame(frame) {
+            drawSnapshot(renderer, snapAt(frame));
+            return canvas.toBuffer("image/png");
+        },
+        async renderAt(t) {
+            drawSnapshot(renderer, snapAt(recording.frameIndexAt(t)));
+            return canvas.toBuffer("image/png");
+        },
+        async renderFrameRGBA(frame) {
+            drawSnapshot(renderer, snapAt(frame));
+            return ctx.getImageData(0, 0, pixelWidth, pixelHeight).data;
+        },
+    };
+}
+/**
+ * Render the single frame showing scene time `t` to a PNG, running construct()
+ * only up to that frame and drawing nothing else. Returns the PNG buffer, the
+ * frame index and its exact clock time; writes `options.output` when given.
+ * Byte-identical to that frame of a render() with the same options.
+ */
+export async function renderFrameAt(sceneOrConstruct, t, options = {}) {
+    const { snapshotSceneAt } = await import("./scene/seek.js");
+    let prep = null;
+    const seekOptions = {
+        sceneFactory: async () => {
+            prep = await prepareRender(sceneOrConstruct, { ...options, verbose: false });
+            // construct() receives the schema-resolved params, as in render().
+            seekOptions.params = prep.resolvedParams;
+            return prep.scene;
+        },
+    };
+    const snap = await snapshotSceneAt(sceneOrConstruct, t, seekOptions);
+    const p = prep;
+    drawSnapshot(p.renderer, snap);
+    const buffer = p.canvas.toBuffer("image/png");
+    let output;
+    if (options.output) {
+        output = resolve(options.output);
+        mkdirSync(dirname(output), { recursive: true });
+        writeFileSync(output, buffer);
+    }
+    return { buffer, frame: snap.frame, time: snap.time, output, pixelWidth: p.pixelWidth, pixelHeight: p.pixelHeight, fps: p.fps };
+}
 // Render a single still frame (by frame index or time in seconds) to a PNG.
 //   await renderStill(MyScene, { output: "poster.png", time: 1.5 })
 export async function renderStill(sceneOrConstruct, options = {}) {
@@ -74,7 +166,10 @@ export async function renderStill(sceneOrConstruct, options = {}) {
 // Render a Scene subclass (or a construct function) to a video file.
 //   await render(MyScene, { output: "out.mp4", quality: "medium" })
 //   await render(async (scene) => { ... }, { output: "out.mp4" })
-export async function render(sceneOrConstruct, options = {}) {
+// Shared setup for render() and the frame seeker: resolve params, size, fps,
+// fonts and camera exactly as render() always has, then build the canvas,
+// renderer and Scene. Returns the resolved values; writes nothing to disk.
+async function prepareRender(sceneOrConstruct, options = {}) {
     const verbose = options.verbose ?? true;
     // F8: resolve schema-validated params + calculateMetadata (Remotion-style). A
     // scene may expose a static `schema` (validates options.params) and/or a
@@ -128,21 +223,10 @@ export async function render(sceneOrConstruct, options = {}) {
     const uptoNum = options.uptoAnimationNumber ?? null;
     // Resolve the output path + effective format. transparent mp4 has no clean
     // path, so fall back to a .mov/prores4444 container (manim's behavior).
-    let output = options.output ?? "output.mp4";
-    let format = options.format ?? "mp4"; // "mp4" | "png-sequence" | "webm" | "gif" | "mov" | "png"
-    if (format === "png")
-        format = "png-sequence";
-    if (transparent && format === "mp4") {
-        format = "mov";
-        output = output.replace(/\.mp4$/i, ".mov");
-        if (!/\.mov$/i.test(output))
-            output += ".mov";
-    }
-    if (transparent && format === "mov") {
-        // ensure .mov extension
-        if (!/\.mov$/i.test(output))
-            output = output.replace(/\.[^.]+$/, ".mov");
-    }
+    // (shared with node-parallel.ts -- see core/render_format.ts)
+    const { format, output } = resolveOutputFormat({
+        format: options.format, output: options.output, transparent, encoder: options.encoder,
+    });
     const { createCanvas, GlobalFonts } = await loadCanvas();
     autoRegisterFonts(GlobalFonts);
     // F5: register the async-asset preloads as delayRender blockers, then await the
@@ -180,8 +264,6 @@ export async function render(sceneOrConstruct, options = {}) {
     // never collide on cached partials (see computeParamsHash's doc comment).
     const cacheConfigHash = computeRenderConfigHash({ pixelWidth, pixelHeight, background, fps, transparent, camera }) +
         (resolvedParams !== undefined ? `-p${computeParamsHash(resolvedParams)}` : "");
-    const outPath = resolve(output);
-    mkdirSync(dirname(outPath), { recursive: true });
     const scene = makeScene(sceneOrConstruct, { fps, camera, ...(resolvedParams !== undefined ? { params: resolvedParams } : {}) });
     // A Scene subclass may UPGRADE its camera in its constructor (ThreeDScene
     // swaps in a ThreeDCamera) — the renderer was bound to the camera built
@@ -195,6 +277,109 @@ export async function render(sceneOrConstruct, options = {}) {
             scene.camera.background = background;
         renderer.camera = scene.camera;
     }
+    return { verbose, resolvedParams, pixelWidth, pixelHeight, fps, background, transparent, saveLastFrame, disableCaching, saveSections, fromNum, uptoNum, format, output, createCanvas, canvas, ctx, camera, renderer, cacheConfigHash, scene };
+}
+/**
+ * Render a scene to a file. With `options.timeline` set, also records the
+ * run's timeline (markers, segments, per-layer keyframe/function tracks),
+ * validates it against the bundled timeline JSON Schema, and writes it as
+ * JSON (`<output>.timeline.json`, or the path given). The result then carries
+ * `timeline` (the path). Without `timeline`, the render is unchanged.
+ *
+ * With an animation range (`fromAnimationNumber`/`uptoAnimationNumber`) the
+ * timeline describes the frames the video holds: segments outside the range
+ * are left out, and `firstFrameTime`/`frameCount`/`duration` are those of the
+ * emitted frames (times stay scene-clock seconds, so they match a full render).
+ *
+ * @example
+ * await render(MyScene, { output: "out.mp4", timeline: true });
+ * // -> out.mp4 + out.timeline.json
+ */
+export async function render(sceneOrConstruct, options = {}) {
+    if (!options.timeline)
+        return renderInner(sceneOrConstruct, options);
+    const { TimelineRecorder } = await import("./timeline/recorder.js");
+    // With a range, frames of skipped segments are not in the video, so the
+    // timeline leaves them out. (The cached path skips reused segments whose
+    // frames ARE in the video, but it is never used with a range.)
+    const ranged = options.fromAnimationNumber != null || options.uptoAnimationNumber != null;
+    let recorder;
+    let size;
+    let output = options.output ?? "media/scene.mp4";
+    const result = await renderInner(sceneOrConstruct, options, (scene, prep) => {
+        recorder = new TimelineRecorder(scene, { omitSkippedFrames: ranged });
+        size = { width: prep.pixelWidth, height: prep.pixelHeight };
+        output = prep.output;
+    });
+    if (!recorder)
+        return result;
+    recorder.detach();
+    const timelinePath = await writeTimelineDoc(recorder, size, output, options);
+    return { ...result, timeline: timelinePath };
+}
+// Build, validate and write a recorder's timeline document; returns its path.
+async function writeTimelineDoc(recorder, size, output, options) {
+    const { assertValidTimeline } = await import("./timeline/validate.js");
+    const doc = recorder.build({ generator: { name: "ecmanim", version: packageVersion() }, size });
+    assertValidTimeline(doc);
+    const outPath = resolve(output);
+    const timelinePath = typeof options.timeline === "string"
+        ? resolve(options.timeline)
+        : outPath.replace(/\.[^./\\]+$/, "") + ".timeline.json";
+    mkdirSync(dirname(timelinePath), { recursive: true });
+    writeFileSync(timelinePath, JSON.stringify(doc, null, 2) + "\n");
+    if (options.verbose !== false)
+        console.log(`✓ Timeline -> ${timelinePath}`);
+    return timelinePath;
+}
+/**
+ * Write a scene's timeline JSON without rendering any frames: runs
+ * construct() once with drawing switched off, records the timeline exactly
+ * as `render(scene, { timeline: true })` would, validates it and writes it to
+ * `options.timeline` (a path) or `<output>.timeline.json`. Size and fps come
+ * from the same options as render(). renderParallel() uses this to add a
+ * timeline to a parallel render.
+ *
+ * @example
+ * const { timeline } = await renderTimeline(MyScene, { output: "out.mp4", quality: "low" });
+ * // -> out.timeline.json (no video written)
+ */
+export async function renderTimeline(sceneOrConstruct, options = {}) {
+    const { TimelineRecorder } = await import("./timeline/recorder.js");
+    const prep = await prepareRender(sceneOrConstruct, { ...options, verbose: false });
+    const { scene } = prep;
+    // Every segment is skipped and no frame is drawn; the clock, the animations
+    // and the recorder run exactly as in a render.
+    scene.frameHandler = async () => { };
+    scene.onSegment = () => ({ skip: true });
+    const recorder = new TimelineRecorder(scene);
+    try {
+        await runConstruct(sceneOrConstruct, scene, prep.resolvedParams);
+    }
+    finally {
+        recorder.detach();
+    }
+    const timeline = await writeTimelineDoc(recorder, { width: prep.pixelWidth, height: prep.pixelHeight }, prep.output, { ...options, timeline: options.timeline || true });
+    return { timeline, frames: scene.frameCount, fps: prep.fps, pixelWidth: prep.pixelWidth, pixelHeight: prep.pixelHeight };
+}
+let _pkgVersion;
+function packageVersion() {
+    if (_pkgVersion !== undefined)
+        return _pkgVersion || undefined;
+    try {
+        const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+        _pkgVersion = typeof pkg.version === "string" ? pkg.version : "";
+    }
+    catch {
+        _pkgVersion = "";
+    }
+    return _pkgVersion || undefined;
+}
+async function renderInner(sceneOrConstruct, options = {}, onPrepared) {
+    const { verbose, resolvedParams, pixelWidth, pixelHeight, fps, background, transparent, saveLastFrame, disableCaching, saveSections, fromNum, uptoNum, format, output, createCanvas, canvas, ctx, camera, renderer, cacheConfigHash, scene } = await prepareRender(sceneOrConstruct, options);
+    onPrepared?.(scene, { pixelWidth, pixelHeight, fps, output });
+    const outPath = resolve(output);
+    mkdirSync(dirname(outPath), { recursive: true });
     // Range filtering (from/upto animation number). When active we mark segments
     // outside the range as skipped so their frames are not emitted, but time still
     // advances so downstream mobject state is correct.
@@ -293,6 +478,42 @@ export async function render(sceneOrConstruct, options = {}) {
             console.log(`✓ Rendered ${emitted} frames @ ${fps}fps -> ${frameDir}`);
         return { output: frameDir, frames: emitted, fps, pixelWidth, pixelHeight, sounds: scene.sounds?.length ?? 0, sections: scene.sections };
     }
+    // --- First-party JS encoders (apng | zip | gif with encoder:"js"): frames are
+    //     read back as raw RGBA and streamed into src/encoders -- no ffmpeg, no
+    //     partial-movie cache. Audio, sections and watermark need ffmpeg and are
+    //     not applied on this path. ---
+    if (isJsEncoderFormat(format, options.encoder)) {
+        if (options.watermark) {
+            throw new Error(`render(): watermark needs ffmpeg and is not supported with format "${format}" (JS encoders)`);
+        }
+        const { createFrameEncoder } = await import("./encoders/index.js");
+        const enc = await createFrameEncoder(format, { width: pixelWidth, height: pixelHeight, fps });
+        let jsEmitted = 0;
+        scene.frameHandler = async (mobjects) => {
+            renderer.renderScene(mobjects);
+            jsEmitted++;
+            enc.addFrame(ctx.getImageData(0, 0, pixelWidth, pixelHeight).data);
+        };
+        await runConstruct(sceneOrConstruct, scene, resolvedParams);
+        if (jsEmitted === 0)
+            await scene.emitFrame();
+        // Atomic write, same pattern as the ffmpeg single-stream path.
+        const tmp = tempPathFor(outPath);
+        try {
+            writeFileSync(tmp, enc.finish());
+            renameSync(tmp, outPath);
+        }
+        catch (err) {
+            try {
+                rmSync(tmp, { force: true });
+            }
+            catch { /* never created */ }
+            throw err;
+        }
+        if (verbose)
+            console.log(`✓ Rendered ${jsEmitted} frames @ ${fps}fps -> ${outPath} (JS ${format} encoder)`);
+        return { output: outPath, frames: jsEmitted, fps, pixelWidth, pixelHeight, sounds: 0, sections: scene.sections };
+    }
     // --- Caching path: render each play()/wait segment to its own partial movie
     //     file keyed by content hash; reuse unchanged partials; concat to final. ---
     const cacheDir = join(dirname(outPath), "partial");
@@ -302,10 +523,11 @@ export async function render(sceneOrConstruct, options = {}) {
     if (useCache) {
         mkdirSync(cacheDir, { recursive: true });
         const partialExt = format === "webm" ? "webm" : format === "mov" ? "mov" : "mp4";
-        // Group emitted frames by segment id. `-1` is the pre-first-play bucket
+        // Stream emitted frames by segment id. `-1` is the pre-first-play bucket
         // (initial frames). Each play()/wait bumps activeSeg to rec.index; a segment
-        // whose partial already exists on disk is skipped (frames not re-buffered).
-        const segMap = new Map(); // segId -> PNG buffers
+        // whose partial already exists on disk is skipped.
+        const segments = createPartialEncoder({ fps, pixelWidth, pixelHeight, format, transparent, verbose });
+        let hasInit = false;
         const segHashes = new Map(); // segId -> content hash
         let activeSeg = -1;
         // Salt every partial's cache key with cacheConfigHash (see above) so a
@@ -322,31 +544,31 @@ export async function render(sceneOrConstruct, options = {}) {
                 reusedPartials++;
             return reuse ? { skip: true } : undefined;
         };
-        scene.frameHandler = async (mobjects) => {
-            renderer.renderScene(mobjects);
+        scene.frameHandler = createRgbaFrameHandler(renderer, ctx, pixelWidth, pixelHeight, async (frame) => {
             emitted++;
-            const buf = canvas.toBuffer("image/png");
-            if (!segMap.has(activeSeg))
-                segMap.set(activeSeg, []);
-            segMap.get(activeSeg).push(buf);
-        };
-        await runConstruct(sceneOrConstruct, scene, resolvedParams);
-        if (emitted === 0 && segMap.size === 0) {
-            await scene.emitFrame();
+            if (activeSeg < 0)
+                hasInit = true;
+            const hash = activeSeg < 0 ? "init" : (segHashes.get(activeSeg) ?? `seg${activeSeg}`);
+            await segments.write(activeSeg, join(cacheDir, `${keyed(hash)}.${partialExt}`), frame);
+        });
+        try {
+            await runConstruct(sceneOrConstruct, scene, resolvedParams);
+            // A fully reused scene already has its frames on disk. Only a scene
+            // without any segments or explicit frames needs the still fallback.
+            if (emitted === 0 && scene.playRecords.length === 0)
+                await scene.emitFrame();
+            await segments.finish();
         }
-        // Encode any freshly-rendered segments to their partial files.
-        for (const [id, frames] of segMap) {
-            const hash = id < 0 ? "init" : (segHashes.get(id) ?? `seg${id}`);
-            const partialPath = join(cacheDir, `${keyed(hash)}.${partialExt}`);
-            if (!existsSync(partialPath) && frames.length) {
-                await encodeFrames(frames, { fps, pixelWidth, pixelHeight, outPath: partialPath, format, transparent, verbose });
-            }
+        catch (err) {
+            await segments.abort();
+            throw err;
         }
+        reusedPartials += segments.reused;
         // Build the concat order: the init bucket first, then one partial per
         // play()/wait record (in play order). Reused segments contribute their
         // existing on-disk partial.
         const concatList = [];
-        if (segMap.has(-1)) {
+        if (hasInit) {
             const p = join(cacheDir, `${keyed("init")}.${partialExt}`);
             if (existsSync(p))
                 concatList.push(p);
@@ -356,16 +578,10 @@ export async function render(sceneOrConstruct, options = {}) {
             if (existsSync(p))
                 concatList.push(p);
         }
-        if (concatList.length === 0) {
-            // No segments at all — encode whatever the init bucket has straight to out.
-            const initFrames = segMap.get(-1) ?? [];
-            if (initFrames.length)
-                await encodeFrames(initFrames, { fps, pixelWidth, pixelHeight, outPath, format, transparent, verbose });
-        }
-        else if (concatList.length === 1) {
+        if (concatList.length === 1) {
             await remuxCopy(concatList[0], outPath, verbose);
         }
-        else {
+        else if (concatList.length > 1) {
             await concatPartials(concatList, outPath, verbose);
         }
         if (scene.sounds && scene.sounds.length) {
@@ -381,21 +597,21 @@ export async function render(sceneOrConstruct, options = {}) {
         return { output: outPath, frames: emitted, fps, pixelWidth, pixelHeight, sounds: scene.sounds?.length ?? 0, sections: scene.sections, reusedPartials, cached: true };
     }
     // --- Single-stream path (caching disabled or range filtering active). ---
-    const ffmpeg = startFfmpeg({ fps, pixelWidth, pixelHeight, outPath, format, transparent, verbose });
-    scene.frameHandler = async (mobjects) => {
-        renderer.renderScene(mobjects);
+    const encoder = createFfmpegEncoder({ fps, pixelWidth, pixelHeight, outPath, format, transparent, verbose, inputFormat: "rgba" });
+    scene.frameHandler = createRgbaFrameHandler(renderer, ctx, pixelWidth, pixelHeight, async (frame) => {
         emitted++;
-        const buf = canvas.toBuffer("image/png");
-        await writeToStream(ffmpeg.stdin, buf);
-    };
-    await runConstruct(sceneOrConstruct, scene, resolvedParams);
-    if (emitted === 0)
-        await scene.emitFrame();
-    ffmpeg.stdin.end();
-    await new Promise((res, rej) => {
-        ffmpeg.on("close", (code) => (code === 0 ? res() : rej(new Error("ffmpeg exited " + code))));
-        ffmpeg.on("error", rej);
+        await encoder.write(frame);
     });
+    try {
+        await runConstruct(sceneOrConstruct, scene, resolvedParams);
+        if (emitted === 0)
+            await scene.emitFrame();
+        await encoder.finish();
+    }
+    catch (err) {
+        await encoder.abort();
+        throw err;
+    }
     if (scene.sounds && scene.sounds.length) {
         await muxAudio(outPath, scene.sounds, format, verbose);
     }

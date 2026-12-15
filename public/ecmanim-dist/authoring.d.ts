@@ -4,8 +4,10 @@ export { slideshowRisk, checkDeliveryPromise, runQualityGates, DEFAULT_QUALITY_G
 export type { QualityContext, QualityGate, QualityReport } from "./authoring/quality.ts";
 export { registerProvider, getProvider, listProviders, registerFormat, getFormat, listFormats, runFormat, } from "./authoring/formats.ts";
 export type { Provider, ProviderKind, ProviderSet, Format, FormatContext, FormatResult } from "./authoring/formats.ts";
-export { manimRenderProvider, titleCardFormat } from "./authoring/showrunner.ts";
-export type { TitleCardPlan } from "./authoring/showrunner.ts";
+export { manimRenderProvider, titleCardFormat } from "./authoring/title-card.ts";
+export type { TitleCardPlan } from "./authoring/title-card.ts";
+export { characterExplainerFormat, ollamaLLMProvider, validateCharacterPlan, buildFallbackPlan, buildPlanPrompt, parseModelJSON, scheduleCues, layoutVisuals, characterExplainerGates, createPresenterPoseLibrary, PRESENTER_BONES, PRESENTER_POSES, POSE_NAMES, CUE_DOS, CAMERA_KINDS, FX_KINDS, VISUAL_KINDS, VISUAL_REGIONS, END_LEAD, STAGE, } from "./authoring/character_explainer.ts";
+export type { CharacterExplainerPlan, CharacterVisual, CharacterBeat, CharacterCue, PoseName, CueDo, CameraKind, FxKind, VisualKind, VisualRegion, CueEvent, Box, ValidationResult, OllamaOptions, } from "./authoring/character_explainer.ts";
 export { explainerFormat, chartRevealFormat, quoteCardFormat } from "./authoring/formats_builtin.ts";
 export type { ExplainerPlan, ExplainerSection, ChartRevealPlan, ChartDatum, QuoteCardPlan, } from "./authoring/formats_builtin.ts";
 //# sourceMappingURL=authoring.d.ts.map

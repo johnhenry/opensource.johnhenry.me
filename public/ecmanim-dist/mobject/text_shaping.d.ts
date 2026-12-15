@@ -1,5 +1,16 @@
 import { VMobject } from "./VMobject.ts";
 export declare const UNITS_PER_WORLD = 100;
+/**
+ * SVG path data for an opentype.js glyph path, rounded to 3 decimals (what `path.toPathData(3)` is for).
+ *
+ * `toPathData` rounds through `Math.round(decimalPart + "e+3")`, and a coordinate within float noise of an integer
+ * (a pen x accumulated as 171.60000000000002 plus an outline point gives 191.00000000000003) stringifies its
+ * fractional part in exponent form ("2.8e-14e+3"), which is NaN. The NaN lands in the path data ("QNaN-6.400") and
+ * the glyph is later painted only up to it, while measurement still covers the whole line (#214). So when the
+ * library's own output contains a non-finite token the path is serialised here from its commands instead; every
+ * other glyph keeps the library's exact output.
+ */
+export declare function glyphPathData(path: any): string;
 export interface GlyphRunEntry {
     mob: VMobject;
     /** Index into the source line where this cluster begins (UTF-16 code units). */

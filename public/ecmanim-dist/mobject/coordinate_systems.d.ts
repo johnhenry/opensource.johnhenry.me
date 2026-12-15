@@ -17,6 +17,10 @@ export interface NumberLineConfig {
     includeTip?: boolean;
     fontSize?: number;
     scaling?: _ScaleBase;
+    /** CE `numbers_to_exclude`: values never labelled by addNumbers (Axes default `[0]`). */
+    numbersToExclude?: number[];
+    /** CE `exclude_origin_tick`: drop the tick at 0 from the tick range (Axes sets this for linear axes). */
+    excludeOriginTick?: boolean;
     [key: string]: any;
 }
 /** Config for Axes. */
@@ -49,6 +53,15 @@ export interface NumberPlaneConfig extends AxesConfig {
     };
 }
 export declare function makeTickRange([start, stop, step]: number[]): number[];
+/**
+ * Manim CE `NumberLine.get_tick_range` (number_line.py): ticks are anchored at
+ * 0 (so a range such as [-7.11, 7.11, 1] ticks at the integers), `x_max` is
+ * only included when there is no tip, and `excludeOriginTick` drops 0.
+ */
+export declare function ceTickRange([xMin, xMaxIn, xStep]: number[], opts?: {
+    includeTip?: boolean;
+    excludeOriginTick?: boolean;
+}): number[];
 export declare class NumberLine extends VGroup {
     xMin: number;
     xMax: number;
@@ -62,6 +75,12 @@ export declare class NumberLine extends VGroup {
     numbersToInclude: number[] | null;
     /** manim parity: draw these values' ticks 2x long. */
     numbersWithElongatedTicks: number[] | null;
+    /** CE `numbers_to_exclude`. */
+    numbersToExclude: number[];
+    /** CE `exclude_origin_tick`. */
+    excludeOriginTick: boolean;
+    /** Custom-label group built by Axes.addCoordinates({value: label}). */
+    labels?: VGroup;
     unit: number;
     _leftX: number;
     scaling: _ScaleBase;
@@ -73,7 +92,7 @@ export declare class NumberLine extends VGroup {
     numbers: VGroup;
     constructor(config?: NumberLineConfig);
     _build(): void;
-    _addNumbers(): void;
+    _addNumbers(explicit?: number[]): void;
     _formatNumber(x: number): string;
     getTickRange(): number[];
     numberToPoint(x: number): Vec3;
@@ -89,6 +108,8 @@ export declare class Axes extends VGroup {
     yLength: number;
     xAxis: NumberLine;
     yAxis: NumberLine;
+    /** Per-axis custom labels / number labels added by addCoordinates() (CE `coordinate_labels`). */
+    coordinateLabels: VGroup;
     constructor(config?: AxesConfig);
     /** Build y-axis number labels in WORLD space via coordsToPoint (correct
      *  regardless of the y-axis's post-construction rotation) -- shared by the
@@ -143,8 +164,16 @@ export declare class Axes extends VGroup {
         direction?: number[];
         buff?: number;
     }): VMobject;
-    /** Attach number labels to the axes (via each NumberLine's numbers). */
-    addCoordinates(...args: any[]): this;
+    /**
+     * Attach number labels to the axes. Manim CE `Axes.add_coordinates(*axes_numbers)`
+     * (coordinate_systems.py): one argument per axis (x, then y); an array of
+     * values labels exactly those values, `null`/`undefined` keeps the axis's
+     * default labels (its tick range minus `numbersToExclude`), and a plain
+     * object `{value: label}` places custom labels (strings render as MathTex).
+     * With no arguments both axes get default labels. Calling it again replaces
+     * the previous labels. The labels are also collected in `coordinateLabels`.
+     */
+    addCoordinates(...axesNumbers: any[]): this;
     getArea(graph: any, opts?: {
         xRange?: number[];
         color?: ColorLike | ColorLike[];
@@ -285,8 +314,15 @@ export declare class ComplexPlane extends NumberPlane {
         re: number;
         im: number;
     };
-    /** Add real-axis numbers and imaginary-axis (i-suffixed) labels. */
-    addCoordinates(): this;
+    /**
+     * Manim CE `ComplexPlane.add_coordinates(*numbers)`: each argument is a real
+     * number (labelled on the real axis) or a complex value (`{re, im}` or
+     * `[re, im]`; labelled on the imaginary axis as `<im>i` when |im| > |re|,
+     * else by its real part). With no arguments: the real axis's tick range,
+     * then the imaginary axis's non-zero ticks. Labels are collected in
+     * `coordinateLabels`; calling it again replaces them.
+     */
+    addCoordinates(...numbers: Array<number | ComplexNumber>): this;
 }
 /** A NumberLine over [0, 1] with 0.1 ticks — manim's UnitInterval preset. */
 export declare class UnitInterval extends NumberLine {

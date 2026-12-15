@@ -153,7 +153,8 @@ export class ChangeSpeed extends Animation {
 export class UpdateFromFunc extends Animation {
     updateFunction;
     constructor(mobject, updateFunction, config = {}) {
-        super(mobject, config);
+        // CE/GL updaters/update.py: suspend_mobject_updating defaults to False.
+        super(mobject, { suspendMobjectUpdating: false, ...config });
         this.updateFunction = updateFunction;
     }
     interpolateMobject(_alpha) {
@@ -164,7 +165,8 @@ export class UpdateFromFunc extends Animation {
 export class UpdateFromAlphaFunc extends Animation {
     updateFunction;
     constructor(mobject, updateFunction, config = {}) {
-        super(mobject, config);
+        // CE/GL updaters/update.py: suspend_mobject_updating defaults to False.
+        super(mobject, { suspendMobjectUpdating: false, ...config });
         this.updateFunction = updateFunction;
     }
     interpolateMobject(alpha) {

@@ -298,9 +298,17 @@ and push that touches the importer, the manifest or the docs; it needs no
 secrets. Removing a page from the manifest deletes its generated file on the
 next `port:docs`; hand-written files are never deleted.
 
-Status: the manifest lists every page of all three sections, but only
-`window-algebra/api/versioning` is generated so far (proving the mechanism).
-The rest are `pending` until the libraries' documentation PRs have new tags.
+All three sections are `strict`: every page under them is either generated from
+the pinned tag or listed in `siteOwned`, so a hand-edited or forgotten page fails
+`check:docs-sync`. A source page's own frontmatter is dropped; its `description` is
+used when the manifest gives none. Absolute GitHub links to a page that this site
+also generates (for example the shared contract in Constrain's docs) become site
+links.
+
+When a generated page is renamed or removed, add an entry to `redirects` in
+`astro.config.mjs` so old links keep working (`/constrain/models-and-lifecycle/`,
+`/constrain/relationships-and-recipes/` and `/ecmanim/guides/render-service/` are
+examples).
 
 ## Develop
 

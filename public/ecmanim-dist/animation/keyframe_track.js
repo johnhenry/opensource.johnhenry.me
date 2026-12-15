@@ -10,6 +10,7 @@
 import { Animation } from "./Animation.js";
 import { running, linear } from "./rate_functions.js";
 import * as V from "../core/math/vector.js";
+import { resolveOutgoing, autoComponent, autoFallbackAlpha } from "./outgoing_easing.js";
 function defaultInterpolate(a, b, alpha) {
     if (typeof a === "number" || Array.isArray(a)) {
         return V.lerp(a, b, alpha);
@@ -22,10 +23,54 @@ export class KeyframeTrack {
     keyframes;
     _duration;
     _interpolate;
+    _customInterpolate;
+    _easeMode;
     constructor(keyframes, options = {}) {
         this.keyframes = [...keyframes].sort((a, b) => a.t - b.t);
         this._duration = options.duration;
         this._interpolate = options.interpolate ?? defaultInterpolate;
+        this._customInterpolate = options.interpolate != null;
+        this._easeMode = options.easeMode ?? "incoming";
+    }
+    /** The explicit outgoing mode of segment `i` (i -> i+1), if it has one. */
+    _segmentSpec(i) {
+        const k0 = this.keyframes[i];
+        if (k0.easeOut != null)
+            return k0.easeOut;
+        if (this._easeMode === "outgoing")
+            return k0.ease;
+        return undefined;
+    }
+    _isAutoSegment(i) {
+        if (i < 0 || i >= this.keyframes.length - 1)
+            return false;
+        const spec = this._segmentSpec(i);
+        return spec === "auto";
+    }
+    _autoValue(i, t, rawAlpha) {
+        const kfs = this.keyframes;
+        const k0 = kfs[i];
+        const k1 = kfs[i + 1];
+        const a = k0.value;
+        const b = k1.value;
+        const numeric = !this._customInterpolate && ((typeof a === "number" && typeof b === "number") ||
+            (Array.isArray(a) && Array.isArray(b) && a.length === b.length));
+        if (!numeric)
+            return this._interpolate(k0.value, k1.value, autoFallbackAlpha(rawAlpha));
+        const prev = this._isAutoSegment(i - 1) ? kfs[i - 1] : undefined;
+        const next = this._isAutoSegment(i + 1) ? kfs[i + 2] : undefined;
+        const comp = (c) => autoComponent(t, k0.t, c(a), k1.t, c(b), prev && { t: prev.t, v: c(prev.value) }, next && { t: next.t, v: c(next.value) });
+        if (typeof a === "number")
+            return comp((v) => v);
+        const out = new Array(a.length);
+        for (let j = 0; j < a.length; j++) {
+            out[j] = comp((v) => (Array.isArray(v) ? v[j] : NaN));
+        }
+        // Neighbour arrays of a different length would yield NaN: use smoothstep.
+        if (out.some((x) => Number.isNaN(x))) {
+            return this._interpolate(k0.value, k1.value, autoFallbackAlpha(rawAlpha));
+        }
+        return out;
     }
     addKeyframe(kf) {
         this.keyframes.push(kf);
@@ -57,6 +102,17 @@ export class KeyframeTrack {
         const k1 = kfs[i + 1];
         const span = k1.t - k0.t || 1e-9;
         const rawAlpha = Math.max(0, Math.min(1, (t - k0.t) / span));
+        const spec = this._segmentSpec(i);
+        if (spec != null) {
+            const mode = resolveOutgoing(spec);
+            if (mode.kind === "hold")
+                return t >= k1.t ? k1.value : k0.value;
+            if (mode.kind === "auto")
+                return this._autoValue(i, t, rawAlpha);
+            return this._interpolate(k0.value, k1.value, mode.fn(rawAlpha));
+        }
+        if (this._easeMode === "outgoing")
+            return this._interpolate(k0.value, k1.value, rawAlpha);
         const ease = k1.ease != null ? running(k1.ease) : linear;
         return this._interpolate(k0.value, k1.value, ease(rawAlpha));
     }

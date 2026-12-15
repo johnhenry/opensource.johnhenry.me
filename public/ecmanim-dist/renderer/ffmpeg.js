@@ -19,15 +19,33 @@ let _tempFileCounter = 0;
 function tempSuffix() {
     return `pid${process.pid}-t${threadId}-${_tempFileCounter++}`;
 }
-// Start an ffmpeg process reading PNGs from stdin (image2pipe) and encoding to
-// `outPath`. Codec/pixel-format is chosen by `format` ("webm" | "gif" | "mov" |
+// The temp path a caller should write to before renameSync()-ing into
+// `outPath` (see encodeFrames() below for why: atomic rename is what makes
+// concurrent readers only ever see "doesn't exist yet" or "fully written").
+// Shared so every writer of a `outPath`-shaped file -- not just
+// encodeFrames() -- can use the same safe write pattern instead of writing
+// straight to the real output path.
+export function tempPathFor(outPath) {
+    const ext = extname(outPath);
+    const stem = basename(outPath, ext);
+    return join(dirname(outPath), `${stem}.tmp-${tempSuffix()}${ext}`);
+}
+// Start an ffmpeg process reading PNGs (default) or straight-alpha RGBA from
+// stdin. Keep PNG input for existing callers; Node video renderers select RGBA.
+// Codec/pixel-format is chosen by `format` ("webm" | "gif" | "mov" |
 // otherwise mp4/h264). `transparent` is accepted for signature compatibility but
 // unused here — transparency is decided upstream by picking the .mov (prores)
 // container, since h264 cannot store an alpha channel.
-export function startFfmpeg({ fps, pixelWidth, pixelHeight, outPath, format, verbose }) {
+export function startFfmpeg({ fps, pixelWidth, pixelHeight, outPath, format, verbose, inputFormat = "png" }) {
+    const input = inputFormat === "rgba"
+        ? ["-f", "rawvideo", "-pix_fmt", "rgba", "-s", `${pixelWidth}x${pixelHeight}`,
+            // @napi-rs/canvas's PNGs carry sRGB tags. Rawvideo has no header, so
+            // supply the same input tags to preserve color-managed playback.
+            "-color_range", "pc", "-color_primaries", "bt709", "-color_trc", "iec61966-2-1"]
+        : ["-f", "image2pipe"];
     const args = [
         "-y",
-        "-f", "image2pipe",
+        ...input,
         "-framerate", String(fps),
         "-i", "-",
         "-s", `${pixelWidth}x${pixelHeight}`,
@@ -50,18 +68,68 @@ export function startFfmpeg({ fps, pixelWidth, pixelHeight, outPath, format, ver
     args.push(outPath);
     return spawn("ffmpeg", args, { stdio: ["pipe", "inherit", verbose ? "inherit" : "ignore"] });
 }
-// Write one buffer to a stream, honoring backpressure (await the drain event
-// when the internal buffer is full).
+// Await the write callback so at most one frame is pending, even for large
+// RGBA buffers. The encoder owns the stream's error listener (see below).
 export function writeToStream(stream, buf) {
-    return new Promise((res) => {
-        if (!stream.write(buf))
-            stream.once("drain", res);
-        else
-            res();
+    return new Promise((res, rej) => {
+        stream.write(buf, (error) => error ? rej(error) : res());
     });
 }
-// Encode an array of PNG buffers to a single file via startFfmpeg. Used to write
-// one partial-movie file per animation segment.
+// A streaming, atomic encoder. Attach lifecycle listeners immediately: ffmpeg
+// can fail while construct() is still running or while a raw frame is writing.
+// The completion promise resolves with an error rather than rejecting before
+// finish() is awaited. abort() reaps the child BEFORE removing its temp file.
+export function createFfmpegEncoder(opts) {
+    const { outPath } = opts;
+    mkdirSync(dirname(outPath), { recursive: true });
+    const tempPath = tempPathFor(outPath);
+    const ff = startFfmpeg({ ...opts, outPath: tempPath });
+    let error;
+    let exited = false;
+    let finished = false;
+    ff.on("error", (e) => { error ??= e; });
+    ff.stdin.on("error", (e) => { error ??= e; });
+    const closed = new Promise((resolve) => {
+        ff.once("close", (code) => {
+            exited = true;
+            if (code !== 0)
+                error ??= new Error("ffmpeg partial exited " + code);
+            resolve(error);
+        });
+    });
+    return {
+        async write(frame) {
+            if (error)
+                throw error;
+            if (finished || exited)
+                throw new Error("ffmpeg encoder is closed");
+            if (opts.inputFormat === "rgba" && frame.byteLength !== opts.pixelWidth * opts.pixelHeight * 4) {
+                throw new Error("RGBA frame size must equal pixelWidth * pixelHeight * 4");
+            }
+            await writeToStream(ff.stdin, frame);
+        },
+        async finish() {
+            if (finished)
+                return;
+            ff.stdin.end();
+            const failure = await closed;
+            if (failure)
+                throw failure;
+            renameSync(tempPath, outPath);
+            finished = true;
+        },
+        async abort() {
+            // SIGTERM can leave ffmpeg blocked on stdin on macOS. This output is
+            // being discarded, so use unconditional termination and wait for close.
+            if (!exited)
+                ff.kill("SIGKILL");
+            await closed;
+            rmSync(tempPath, { force: true });
+        },
+    };
+}
+// Encode an array of PNG buffers (or RGBA with inputFormat: "rgba") to a file.
+// Streaming renderers use createFfmpegEncoder directly to bound memory use.
 //
 // Writes to a TEMP path in the same directory and renameSync()s it to the
 // real `outPath` only after ffmpeg exits 0 -- never straight to `outPath`.
@@ -80,33 +148,14 @@ export function writeToStream(stream, buf) {
 // fs.renameSync) -- a concurrent reader now only ever sees "doesn't exist
 // yet" or "fully written," never a partial state.
 export async function encodeFrames(frames, opts) {
-    const { outPath } = opts;
-    mkdirSync(dirname(outPath), { recursive: true });
-    // ffmpeg infers its output muxer from the FILE EXTENSION -- the temp
-    // suffix must land BEFORE it (`seg.tmp-xyz.mp4`), not after
-    // (`seg.mp4.tmp-xyz`), or ffmpeg can't tell what container to write and
-    // exits with "Unable to choose an output format."
-    const ext = extname(outPath);
-    const stem = basename(outPath, ext);
-    const tempPath = join(dirname(outPath), `${stem}.tmp-${tempSuffix()}${ext}`);
-    const ff = startFfmpeg({ ...opts, outPath: tempPath });
+    const encoder = createFfmpegEncoder(opts);
     try {
         for (const buf of frames)
-            await writeToStream(ff.stdin, buf);
-        ff.stdin.end();
-        await new Promise((res, rej) => {
-            ff.on("close", (code) => (code === 0 ? res() : rej(new Error("ffmpeg partial exited " + code))));
-            ff.on("error", rej);
-        });
-        renameSync(tempPath, outPath);
+            await encoder.write(buf);
+        await encoder.finish();
     }
     catch (err) {
-        // Don't leave a stray temp file behind on failure (a crashed/killed
-        // render shouldn't litter the cache dir with orphaned .tmp-* files).
-        try {
-            rmSync(tempPath, { force: true });
-        }
-        catch { /* already gone / never created */ }
+        await encoder.abort();
         throw err;
     }
 }
@@ -148,6 +197,51 @@ export async function remuxCopy(src, outPath, verbose) {
     const ok = await runFfmpeg(["-y", "-i", src, "-c", "copy", outPath], verbose);
     if (!ok)
         await runFfmpeg(["-y", "-i", src, outPath], verbose, true);
+}
+// --- ffmpeg version compatibility ---
+// Parse the [major, minor] release from `ffmpeg -version`'s first line, e.g.
+// "ffmpeg version 9.1 Copyright", "ffmpeg version 6.1.1-3ubuntu5",
+// "ffmpeg version n7.1", "ffmpeg version 7.0.2-static". Returns null for
+// builds that carry no release number (git snapshots such as
+// "ffmpeg version N-118000-g…" or "ffmpeg version 2025-01-01-git-…").
+export function parseFfmpegVersion(versionText) {
+    const m = /ffmpeg version n?(\d+)\.(\d+)/.exec(versionText);
+    return m ? [Number(m[1]), Number(m[2])] : null;
+}
+// Whether an ffmpeg of this version takes `-fps_mode` (added in 5.1). A null
+// version (git snapshot) counts as modern: snapshots old enough to lack it
+// predate 2022, while ffmpeg 9.0 and later no longer accept `-vsync`.
+export function versionHasFpsMode(version) {
+    if (version == null)
+        return true;
+    const [major, minor] = version;
+    return major > 5 || (major === 5 && minor >= 1);
+}
+// The output option that passes frames through with no duplication or drop:
+// `-fps_mode passthrough` on ffmpeg >= 5.1, `-vsync 0` on older ones.
+export function passthroughSyncArgs(hasFpsMode) {
+    return hasFpsMode ? ["-fps_mode", "passthrough"] : ["-vsync", "0"];
+}
+// Probe `ffmpeg -version` once per process. If the probe itself fails we
+// assume a modern ffmpeg; the real command then reports the actual problem.
+let _fpsModeProbe = null;
+export function ffmpegHasFpsMode() {
+    if (_fpsModeProbe)
+        return _fpsModeProbe;
+    _fpsModeProbe = new Promise((res) => {
+        let out = "";
+        let ff;
+        try {
+            ff = spawn("ffmpeg", ["-hide_banner", "-version"], { stdio: ["ignore", "pipe", "ignore"] });
+        }
+        catch {
+            return res(true);
+        }
+        ff.stdout.on("data", (d) => (out += d));
+        ff.on("error", () => res(true));
+        ff.on("close", () => res(versionHasFpsMode(parseFfmpegVersion(out))));
+    });
+    return _fpsModeProbe;
 }
 // Parse a possibly-fractional rate string like "30000/1001" or "30/1" or "25".
 // Returns 0 for empty / "0/0" so callers can fall back to a default.
@@ -233,8 +327,12 @@ export async function extractFrames(path, opts) {
         args.push("-t", String(dur));
     }
     args.push("-vf", filters.join(","));
-    // Deterministic PNGs (no timestamps embedded) so content hashing is stable.
-    args.push("-vsync", "0", "-frame_pts", "0");
+    // Pass the fps filter's frames straight through to the image2 muxer (no
+    // dup/drop) and number files by output order, not pts, so content hashing
+    // is stable. The pass-through flag is spelled differently across ffmpeg
+    // versions (`-vsync 0` before 5.1, `-fps_mode passthrough` from 5.1; ffmpeg
+    // 9 rejects `-vsync`), so pick the one this ffmpeg understands.
+    args.push(...passthroughSyncArgs(await ffmpegHasFpsMode()), "-frame_pts", "0");
     const pattern = join(dir, "frame_%06d.png");
     args.push(pattern);
     await runFfmpeg(args, opts.verbose === true, true);

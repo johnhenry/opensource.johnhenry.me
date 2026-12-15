@@ -57,8 +57,10 @@ const html = toHTML(compile(tree, presentationContext(state))); // flex: 0.6 1 0
 - [Migrating to 0.3.0](/window-algebra/migrating-to-0-3-0/): the extension-data slot,
   `window/set-data`, the joint policy proposal (`ctx.proposal`, `checkAll`), and
   `STATE_VERSION` 4.
+- [Migrating to 0.4.0](/window-algebra/migrating-to-0-4-0/): every failure carries one
+  `category` per reason, matching the [shared contract](/constrain/shared-contract/).
 - [State, commands and events](/window-algebra/state-commands-events/): the
-  `{ state, events, effects }` protocol and the 69 built-in commands.
+  `{ state, events, effects }` protocol and the 70 built-in commands.
 - [Layouts, modifiers and drag-and-drop](/window-algebra/layouts-and-drag-and-drop/):
   layout specs, resizable splits, modifiers, and structural drops.
 - [Policy at a glance](/window-algebra/policy/): the window-manager policy borrowed from

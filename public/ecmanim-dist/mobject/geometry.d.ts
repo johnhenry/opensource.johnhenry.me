@@ -46,10 +46,17 @@ export declare class Annulus extends VMobject {
 export interface LineConfig extends VMobjectConfig {
     start?: number[];
     end?: number[];
+    /** Distance to trim from both ends (CE `Line(buff=0)`); ignored when the
+     *  line is shorter than `2 * buff`. */
+    buff?: number;
+    /** If nonzero, bend the line into an arc spanning this angle in radians
+     *  (CE `Line(path_arc=0)`, built as an `ArcBetweenPoints`). */
+    pathArc?: number;
 }
 export declare class Line extends VMobject {
     start: number[];
     end: number[];
+    pathArc: number;
     constructor(start?: number[] | LineConfig, end?: number[], config?: LineConfig);
     getStart(): number[];
     getEnd(): number[];

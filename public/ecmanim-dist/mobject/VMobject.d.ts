@@ -90,29 +90,33 @@ export declare class VMobject extends Mobject {
      * B'(t) = 3(1-t)^2(b-a) + 6(1-t)t(c-b) + 3t^2(d-c), normalized.
      */
     tangentAtProportion(alpha: number): number[];
-    setFill(color: ColorLike | null, opacity?: number | {
+    setFill(color: ColorLike | null, opacity?: number | null | {
         opacity?: number;
-    }): this;
+        family?: boolean;
+    }, family?: boolean): this;
     setStroke(color: ColorLike | null, width?: number | {
         width?: number;
         opacity?: number;
-    } | null, opacity?: number): this;
+        family?: boolean;
+    } | null, opacity?: number | null, family?: boolean): this;
     setColor(color: ColorLike): this;
-    setStyle({ fillColor, fillOpacity, strokeColor, strokeWidth, strokeOpacity }?: {
+    setStyle(style?: {
         fillColor?: ColorLike;
         fillOpacity?: number;
         strokeColor?: ColorLike;
         strokeWidth?: number;
         strokeOpacity?: number;
+        family?: boolean;
     }): this;
     setOpacity(o: number): this;
-    setBackgroundStroke({ color, width, opacity }?: {
+    setBackgroundStroke(opts?: {
         color?: ColorLike;
         width?: number;
         opacity?: number;
+        family?: boolean;
     }): this;
-    setSheen(factor: number, direction?: number[]): this;
-    setSheenDirection(dir: number[]): this;
+    setSheen(factor: number, direction?: number[], family?: boolean): this;
+    setSheenDirection(dir: number[], family?: boolean): this;
     setColorByGradient(...colors: ColorLike[]): this;
     scale(factor: number, opts?: {
         aboutPoint?: number[];
@@ -127,7 +131,6 @@ export declare class VMobject extends Mobject {
 }
 export declare class VGroup extends VMobject {
     constructor(...mobs: (Mobject | Mobject[])[]);
-    arrange(direction?: number[], buff?: number): this;
     get(i: number): Mobject;
 }
 //# sourceMappingURL=VMobject.d.ts.map

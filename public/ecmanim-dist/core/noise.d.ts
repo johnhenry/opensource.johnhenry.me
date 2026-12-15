@@ -1,4 +1,10 @@
-/** Standard mulberry32 seeded PRNG → a function returning numbers in [0, 1). */
+/**
+ * @internal Run `fn` as one scene run (src/scene/orchestrate.ts and the other
+ * places that call construct()). Inside a run already, `fn` is part of it.
+ */
+export declare function inSceneRun<T>(fn: () => Promise<T>): Promise<T>;
+/** Standard mulberry32 seeded PRNG → a function returning numbers in [0, 1).
+ *  Repeatable across scene runs: see "Scene runs" above. */
 export declare function mulberry32(seed: number): () => number;
 /**
  * Deterministic lattice value in [-1, 1] for integer index `i` under `seed`.

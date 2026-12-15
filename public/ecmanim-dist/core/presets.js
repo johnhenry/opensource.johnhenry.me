@@ -3,7 +3,7 @@
 // + stroke + pacing) or a social aspect ratio by name. Applied by the Node
 // backend's render() alongside QUALITY_PRESETS. Isomorphic (pure data + helpers).
 import { registry } from "../plugins/registry.js";
-/** Seven presets in the spirit of scrollmark/showrunner's style system. */
+/** Seven presets as a style system. */
 export const STYLE_PRESETS = {
     "3b1b-dark": {
         name: "3b1b-dark",
