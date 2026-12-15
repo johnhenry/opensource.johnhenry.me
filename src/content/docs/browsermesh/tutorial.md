@@ -1,6 +1,8 @@
 ---
 title: "Tutorial: two peers, one message"
-description: "Boot two browsermesh Pods over an in-process transport, watch them discover each other for real via HELLO/HELLO_ACK, and send one message between them."
+description: "Boot two browsermesh pods over an in-process transport, watch them discover each other with signed hellos, and send one signed message between them."
+sidebar:
+  order: 1
 ---
 
 This is the smallest real browsermesh program: two `Pod`s boot, find each other, and one sends the other a message. It runs in plain Node — no browser, no network — but the discovery handshake and message delivery are the real protocol, not a stub standing in for it.
@@ -13,7 +15,7 @@ Takes about 5 minutes.
 npm install @johnhenry/browsermesh-pod @johnhenry/browsermesh-primitives
 ```
 
-`browsermesh-pod` depends on `@johnhenry/browsermesh-primitives` (identity, wire format) as a peer, so install both. Use `primitives` 0.2.0 or later (`pod` 0.0.3 requires `>=0.2.0 <1.0.0`) and Node 26 or later.
+`browsermesh-pod` depends on `@johnhenry/browsermesh-primitives` (identity, wire format) as a peer, so install both. This was run against `pod` 0.6.0 and `primitives` 0.8.0, on Node 26 (both packages require it).
 
 ## 2. Create the file
 
@@ -51,12 +53,14 @@ const received = new Promise((resolve) => {
   bob.on('message', (msg) => resolve(msg))
 })
 
-alice.send(bob.podId, { kind: 'greeting', text: 'hello from alice' })
+// send() signs the message, so it returns a promise.
+await alice.send(bob.podId, { kind: 'greeting', text: 'hello from alice' })
 
 const msg = await received
 assert.equal(msg.from, alice.podId)
 assert.equal(msg.to, bob.podId)
 assert.deepEqual(msg.payload, { kind: 'greeting', text: 'hello from alice' })
+assert.equal(msg.authenticated, true) // the signature verified against alice's key
 console.log('bob received:', msg.payload)
 
 await alice.shutdown()
@@ -86,10 +90,12 @@ The `podId` values are deterministically derived from each pod's freshly-generat
 
 - `Pod` is the base execution-context class from `browsermesh-pod`: identity, discovery, and peer messaging in one boot sequence. Passing only `transport` (no `discovery`) still runs the real discovery protocol — `boot()` builds a `TransportDiscovery` over your transport automatically.
 - The HELLO/HELLO_ACK exchange is what actually populated `alice.peers` and `bob.peers` — that's why the assertions after boot pass. In a browser, the same handshake runs over `BroadcastChannel` with no code changes; the `EventEmitterTransport` here exists purely so this example needs no browser.
+- The message was signed with alice's key and verified by bob before delivery, which is what `msg.authenticated` reports. `msg.from` is the pod id of the key that signed, not a field alice wrote. See [who sent a message](/browsermesh/pod/#who-sent-a-message).
 - `alice.send(bob.podId, payload)` and `bob.on('message', ...)` are the same send/receive API you'd use once real transports (WebRTC, WebSocket relay) are involved — this tutorial swaps the transport, not the messaging model.
 
 ## Where to go next
 
-- [browsermesh overview](/browsermesh/) — the ten packages, what depends on what, and why they're consolidated under one scope.
-- [Pod](/browsermesh/pod/) — the full `Pod` reference.
-- `browsermesh`'s own [`examples/`](https://github.com/johnhenry/browsermesh/tree/main/examples) — the next steps from here are `04-kernel-capability-denial.mjs` (capability-gated security), `05-crdt-sync-across-two-engines.mjs` (state that merges instead of conflicting), and `07-full-mesh-pipeline.mjs` (discovery + CRDT sync + kernel + relay, all on one connection).
+- [browsermesh overview](/browsermesh/): the seventeen packages and what depends on what.
+- [Pod](/browsermesh/pod/): boot options, signed messages, transports, hosted pods.
+- [Application layer](/browsermesh/apps/): `createMeshNode()` for a node on a real network.
+- `browsermesh`'s own [`examples/`](https://github.com/johnhenry/browsermesh/tree/main/examples) : the next steps from here are `04-kernel-capability-denial.mjs` (capability-gated security), `05-crdt-sync-across-two-engines.mjs` (state that merges instead of conflicting), and `07-full-mesh-pipeline.mjs` (discovery, CRDT sync, kernel and relay on one connection). `28-tour.mjs` walks the whole family.

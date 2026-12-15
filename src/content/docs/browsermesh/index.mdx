@@ -1,67 +1,120 @@
 ---
 title: browsermesh
-description: Peer-to-peer mesh networking for browser environments — cryptographic identity, CRDTs, virtual sockets, transport, sync, discovery, and a capability-secure microkernel across ten packages.
+description: Peer-to-peer mesh networking for browser environments. Seventeen packages under one scope - identity, CRDTs, virtual sockets, pods, transports, sync, discovery, an application layer, HTTP ingress, network egress, MCP and remote objects over the mesh, a CLI for hosted pods, and a microkernel.
 planet: mesh
+sidebar:
+  order: 0
 ---
 
 import Install from '../../../components/Install.astro';
 
-browsermesh is peer-to-peer mesh networking for browser environments: cryptographic identity (Ed25519), CRDTs for state that merges instead of conflicting, capability-based trust and access control, a BSD-socket-style virtual network, and the higher-level building blocks — transport, sync, discovery, and an application runtime — that sit on top.
+browsermesh is peer-to-peer mesh networking for browser environments. A **pod** is anything that can run code and hold an Ed25519 key: a tab, an iframe, a worker, a Node process. A pod id is the base64url SHA-256 of that key. Pods find one another, link over WebRTC, WebSocket or a sealed [wsh](/wsh/) session, and each keeps a registry of what every other pod has been granted. The rest is built on that: CRDT sync, a virtual socket layer, an application layer, real HTTP in to a pod, a pod's network lent out to peers, a page's MCP tools served to another pod, and a command line for pods that run on someone else's machine.
 
 <Install pkg="@johnhenry/browsermesh-primitives" />
 
-That single install gets you identity, wire format, CRDTs, capabilities, trust, and ACLs with **zero dependencies**. Everything else in the family builds on it.
+That one install is identity, wire format, CRDTs, capabilities, trust and ACLs with no dependencies. Everything in the mesh stack builds on it.
 
-## Why ten packages under one scope
+## The seventeen packages
 
-This isn't ten libraries that happened to end up together — it's one family, consolidated. Three packages (`primitives`, `netway`, `pod`) were already real, independent, publicly-published repos. The other seven (`core`, `transport`, `sync`, `discovery`, `apps`, `kernel`, `embed`) were extracted from a private monorepo (`clawser`), where they'd been manually `npm publish`ed once each, unscoped, with no CI ever touching them again. All ten now live in one `johnhenry/browsermesh` monorepo (npm workspaces + Turborepo), publish under `@johnhenry/browsermesh-*`, and restart at version `0.0.0` — a new address, a new era, not a maturity signal. `browsermesh-embed` also carries a **rename**: it was `clawser-embed` before extraction, renamed specifically so a public package wouldn't carry the name of a private product. Its README still exports `ClawserEmbed` as a backward-compatible alias of `EmbeddedPod` — that's why the name survives inside the code even though it's gone from the package name.
+All are published as `@johnhenry/browsermesh-<name>` from one monorepo ([johnhenry/browsermesh](https://github.com/johnhenry/browsermesh)). Every package ships plain ESM source with no build step and declares `"engines": { "node": ">=26.0.0" }`. Versions are those on npm on 2026-12-14.
 
-## The ten packages
+| Package | Version | What it is | Runs in | Page |
+| --- | --- | --- | --- | --- |
+| `primitives` | 0.8.0 | Wire format, Ed25519 identity, session certificates and revocation, CRDTs, capability tokens, trust, ACL, strict canonical JSON. No dependencies | browser, Node | [Primitives & networking](/browsermesh/primitives/) |
+| `netway` | 0.4.0 | BSD-socket-style virtual network: streams with byte-level backpressure, datagrams, listeners, policy scopes, pluggable backends. No dependencies | browser, Node | [Primitives & networking](/browsermesh/primitives/#netway) |
+| `pod` | 0.6.0 | The `Pod` base class: boot, signed discovery and messaging, transport adapters, and the pod host protocol for pods that run elsewhere | browser, Node (`./node-runtimes` is Node only) | [Pod & embed](/browsermesh/pod/) |
+| `embed` | 0.1.2 | A DOM widget that puts a pod-backed agent on a page | browser | [Pod & embed](/browsermesh/pod/#embed) |
+| `core` | 0.14.1 | Identity manager and wallet, keyring, group keys, peer state, ACL, trust graph, signalling client | browser, Node | [Core services](/browsermesh/services/#core) |
+| `transport` | 0.13.3 | WebRTC, WebSocket and WebTransport transports, stream multiplexing, and (on `./wsh`) sealed wsh peer links | browser, Node | [Core services](/browsermesh/services/#transport) |
+| `sync` | 0.4.2 | CRDT documents, delta sync, file transfer, chunk stores, optional IPFS CIDv1 addressing | browser, Node | [Core services](/browsermesh/services/#sync) |
+| `discovery` | 0.8.0 | DHT, discovery strategies, naming, SWIM membership, `mesh://` request routing, sharded records | browser, Node | [Core services](/browsermesh/services/#discovery) |
+| `apps` | 0.30.3 | The application layer: `createMeshNode()`, the peer registry and its grants, protocol channels and streams, storage, serverless sites, payments, agent tools, the pod host service | browser, Node | [Application layer](/browsermesh/apps/) |
+| `ingress` | 0.9.0 | Real HTTP in, a mesh pod answers: a bounded request forwarder (library and `browsermesh-ingress` command) | web-standard handler anywhere; `./node` listener and the command are Node | [HTTP ingress](/browsermesh/ingress/) |
+| `egress` | 0.4.0 | A pod lends its network to peers that hold a grant: TCP, UDP, name lookups, a fetch form, Wisp (library and `browsermesh-egress` command) | consumer in a browser; provider on Node | [Network egress](/browsermesh/egress/) |
+| `mcp` | 0.3.0 | A page's WebMCP tools served to another pod over a protocol channel, with per-tool grants | browser, Node | [MCP over the mesh](/browsermesh/mcp/) |
+| `meshctl` | 0.3.0 | The `meshctl` command: a pod at a terminal that spawns, lists, sends to and drains hosted pods, and holds realm keys | Node | [meshctl](/browsermesh/meshctl/) |
+| `objects` | 0.1.5 | wsh's remote-object layer over a protocol channel, authorised per root and per action | browser, Node | [Objects, realms & priority-mux](/browsermesh/more/#objects) |
+| `realm` | 0.1.0 | Signed realm descriptors, roles, issuer-signed credentials and the realm exchange, as pure functions. A preview | browser, Node | [Objects, realms & priority-mux](/browsermesh/more/#realm) |
+| `priority-mux` | 0.0.1 | Priority scheduling and chunking for one ordered connection such as a WebSocket. No dependencies | browser, Node | [Objects, realms & priority-mux](/browsermesh/more/#priority-mux) |
+| `kernel` | 0.2.1 | A capability-secure microkernel: tenants, resource handles, byte streams, IPC, tracing. No dependencies | browser, Node | [Kernel](/browsermesh/kernel/) |
 
-| Package | What it does | Depends on |
-| --- | --- | --- |
-| [`@johnhenry/browsermesh-primitives`](/browsermesh/primitives/) | Wire format, Ed25519 identity, CRDTs, capabilities, trust, ACL | *(nothing)* |
-| [`@johnhenry/browsermesh-netway`](/browsermesh/primitives/) | BSD-socket-style virtual networking (streams, datagrams, DNS, policy) | *(nothing)* |
-| [`@johnhenry/browsermesh-pod`](/browsermesh/pod/) | Pod base class: identity, discovery, peer messaging for any execution context | primitives |
-| [`@johnhenry/browsermesh-embed`](/browsermesh/pod/) | Thin widget embedding a Pod-backed agent workspace into any web page | pod |
-| [`@johnhenry/browsermesh-core`](/browsermesh/services/) | Identity, crypto, peer management, and trust layer | primitives |
-| [`@johnhenry/browsermesh-transport`](/browsermesh/services/) | WebSocket/WebRTC/WebTransport adapters, stream multiplexing | primitives |
-| [`@johnhenry/browsermesh-sync`](/browsermesh/services/) | CRDT/delta sync, file transfer, real-time collaboration | primitives |
-| [`@johnhenry/browsermesh-discovery`](/browsermesh/services/) | DHT, peer discovery, naming, swarm coordination | primitives |
-| [`@johnhenry/browsermesh-apps`](/browsermesh/apps/) | Application layer: marketplace, chat, payments, mesh-native storage, serverless sites/functions, compute orchestration, agent tools | primitives, sync (required); core, transport, discovery, kernel, netway, andbox (optional) |
-| [`@johnhenry/browsermesh-kernel`](/browsermesh/kernel/) | Capability-secure browser microkernel: resource handles, IPC, tracing, chaos engineering | *(nothing)* |
+`primitives`, `netway`, `kernel` and `priority-mux` have no dependencies of any kind and import nothing from each other. `kernel` is not a mesh layer at all; it shares an origin with the rest and nothing else.
 
-Three packages are genuinely standalone: `primitives`, `netway`, and `kernel` ship zero npm dependencies each, and none of them declares a dependency on another. Everything else in the mesh/app stack depends on `primitives`, directly or transitively — the kernel is a deliberately separate concern (a browser microkernel, not a mesh peer).
+## How the packages depend on each other
 
-## Cross-package dependencies are peer dependencies with a bounded range
+A package that needs another package of this family declares it as a **peer dependency** with a range `>=x <1.0.0`, where `x` is the oldest release it is known to work with. npm 7 and later install required peers for you; optional ones you install when you use the feature that needs them.
 
-Every package that depends on another package in this family declares it as a **`peerDependencies`** entry — not a regular `dependencies` entry — with a range of the form `>=x <1.0.0`, where `x` is the oldest release the dependent is known to work with. As of the 2026-10-07 releases:
+| Package | Required peers | Optional peers | Other |
+| --- | --- | --- | --- |
+| `pod` | `primitives` `>=0.2.0` | | `isolated-vm` is an optional dependency (the isolate runtime in `./node-runtimes`) |
+| `embed` | `pod` | | |
+| `core` | `primitives` `>=0.3.0` | `apps` `>=0.4.0` | depends on [`@johnhenry/keyvault`](https://github.com/johnhenry/keyvault) |
+| `transport` | `primitives` `>=0.6.0` | `@johnhenry/wsh` (any version; checked at use) | |
+| `sync` | `primitives` `>=0.2.0` | | |
+| `discovery` | `primitives` `>=0.3.1` | | depends on `shamir-secret-sharing` |
+| `realm` | `primitives` `>=0.8.0` | | |
+| `apps` | `primitives` `>=0.5.0`, `pod` `>=0.2.0`, `sync` | `transport` `>=0.13.1`, `core` `>=0.5.0`, `discovery`, `kernel`, `netway`, `realm`, `@johnhenry/andbox` | |
+| `objects`, `mcp` | `apps` `>=0.21.0`, `@johnhenry/wsh` `>=0.49.0` | | |
+| `ingress` | `apps` `>=0.21.0` | | `core`, `discovery`, `pod`, `primitives`, `transport` and `node-datachannel` are optional dependencies, used by the command |
+| `egress` | `apps` `>=0.21.0`, `netway` `>=0.3.0` | `@johnhenry/wsh` `>=0.55.0` (the Node provider) | the same optional dependencies as `ingress` |
+| `meshctl` | `primitives`, `pod` `>=0.1.0`, `core` `>=0.5.0`, `apps` `>=0.18.0` | `transport` `>=0.11.0`, `@johnhenry/wsh` `>=0.55.0`, `realm` `>=0.1.0` | depends on `@johnhenry/keyvault` |
 
-| Package | Peer dependencies |
-| --- | --- |
-| `pod` 0.0.3 | `primitives` `>=0.2.0 <1.0.0` |
-| `core` 0.6.0 | `primitives` `>=0.2.0 <1.0.0`; `apps` `>=0.4.0 <1.0.0` (optional) |
-| `transport` 0.3.3, `sync` 0.2.1, `discovery` 0.0.6 | `primitives` `>=0.2.0 <1.0.0` |
-| `apps` 0.11.0 | `primitives` `>=0.2.0 <1.0.0` and `sync` `>=0.0.0 <1.0.0` (required); `core` `>=0.5.0`, `transport` `>=0.1.0`, `discovery` `>=0.0.1`, `kernel` `>=0.0.0`, `netway` `>=0.0.0`, `@johnhenry/andbox` `>=0.0.1`, each `<1.0.0` (all optional) |
-| `embed` 0.1.0 | `pod` `>=0.0.0 <1.0.0` |
-| `primitives` 0.2.0, `kernel` 0.2.0, `netway` 0.0.1 | *(none)* |
+Two things follow. The `<1.0.0` upper bound means a future 1.x of a peer is flagged as a conflict instead of accepted silently. And the lower bounds are real: they are the release that carries what the dependent calls, so an older peer fails at install time and not at run time. Keep the family at current versions together.
 
-Two consequences: (1) a package's peers are not part of its own install — see each page's own install command, which lists every required peer explicitly; and (2) the lower bounds matter. `primitives` 0.2.0 changed the argument order of `PodIdentity.verify()`, so the peer ranges of the packages built on it now start at `>=0.2.0` — an older `primitives` is flagged as a peer-range conflict instead of surfacing as a runtime surprise. The `<1.0.0` upper bound means a future `primitives` 1.x will not be accepted silently either. Keep the family at matching versions deliberately.
+## What changed since these pages were last written
 
-### Breaking in the 2026-10-07 releases: `PodIdentity.verify()` argument order
+These pages were last revised for the 2026-10-07 releases (`primitives` 0.2.0, `apps` 0.11.0). If you are upgrading from then:
 
-`PodIdentity.verify(publicKey, signature, data)` now takes the same order as `crypto.subtle.verify`; it used to take `(publicKey, data, signature)`. The old order throws a `TypeError` rather than returning `false`. See [primitives](/browsermesh/primitives/#breaking-in-020-podidentityverify-takes-webcrypto-argument-order) for the details, and [the application layer](/browsermesh/apps/#verify-callbacks-take-the-webcrypto-order-too) for the callbacks you pass to `apps`.
+- **Seven new packages**: `ingress`, `egress`, `mcp`, `meshctl`, `objects`, `realm`, `priority-mux`.
+- **Every package now needs Node 26.** `kernel`, `netway` and `embed` used to say 24.
+- **`pod` signs its messages and its discovery.** An unsigned message from a transport that is not same-origin is refused by default, `send()` and `broadcast()` return promises, and a pod accepts `postMessage` from no window until told which. See [Pod](/browsermesh/pod/#who-sent-a-message).
+- **`createMeshNode()` binds WebRTC connections to pod keys by default.** Each side proves its pod key over the DTLS fingerprints; a peer on `transport` older than 0.6.0 no longer connects unless you allow unbound peers. See [the application layer](/browsermesh/apps/#createmeshnode).
+- **`apps` requires `pod`** as well as `primitives` and `sync`.
+- **`transport`'s wsh exports moved to a subpath**, `@johnhenry/browsermesh-transport/wsh`. See [Transport](/browsermesh/services/#transport).
+- **`core`'s keyring refuses unsigned and old-format links by default**, and a signed unlink needs an expiry. See [Core](/browsermesh/services/#core).
+- **The duplicate class names in `apps` are gone**: `MultiPartyCreditLedger` and `SimpleEscrowBook` are now exported under their own names. See [Ledgers and escrow](/browsermesh/apps/#ledgers-and-escrow-four-classes-four-names).
+- **`embed`'s primary export is `BrowsermeshEmbed`** (an alias of `EmbeddedPod`), and its default container is `#browsermesh`.
 
-### Node versions
+The `PodIdentity.verify(publicKey, signature, data)` argument order from `primitives` 0.2.0 still stands; see [primitives](/browsermesh/primitives/#breaking-in-020-podidentityverify-takes-webcrypto-argument-order).
 
-The packages that sit on `primitives` — `primitives`, `pod`, `core`, `transport`, `sync`, `discovery`, and `apps` — each declare `"engines": { "node": ">=26.0.0" }`. `kernel` and `netway` declare `">=24.0.0"`, and so does `embed` (0.1.0). Nothing in the mesh stack is tested against, or expected to work on, a Node major earlier than its floor.
+## browsermesh and wsh
+
+[wsh](/wsh/) (`@johnhenry/wsh`) is the authenticated, capability-scoped door into one machine or one page. browsermesh is how many places talk to each other. They meet in a few named places and are otherwise separate:
+
+- a mesh link can be a sealed wsh session (`@johnhenry/browsermesh-transport/wsh`, `createMeshNode({ wsh })`);
+- `objects` and `mcp` carry wsh's remote-object layer and wsh's WebMCP bridge over a mesh protocol channel;
+- `netway`'s `GatewayBackend` sends real TCP and DNS through a wsh host;
+- `egress`'s Node provider classifies addresses with wsh's address guard;
+- one Ed25519 key has a pod id here and a hex fingerprint there, and `primitives` converts between them.
+
+`core`, `pod`, `apps`, `discovery`, `sync`, `kernel`, `embed`, `ingress`, `priority-mux` and `realm` do not depend on wsh. The repository's tests run against wsh 0.62.1; the peer ranges admit later 0.x releases, which is not a claim that each was run. The full account, with a per-package version table, is [`docs/wsh-and-browsermesh.md`](https://github.com/johnhenry/browsermesh/blob/main/docs/wsh-and-browsermesh.md).
+
+## Known limits
+
+- **A revoked peer can still read what it already decrypted.** `CloudStorage` hands a bucket's AES-256-GCM key to each granted peer. Revoking a grant stops future key distribution and replication; there is no key rotation on revoke.
+- **Concurrent writes to one key resolve silently.** `CloudStorage`'s manifest and `MeshKv` are last-writer-wins maps: a caller-supplied timestamp decides, a tie goes to the greater node id, and nothing reports the conflict.
+- **`ingress` and `egress` need a direct link to the pod they name.** Routed (multi-hop) delivery does not carry either protocol.
+
+What each package protects and does not, written from the source: [`docs/security.md`](https://github.com/johnhenry/browsermesh/blob/main/docs/security.md).
 
 ## The pages here
 
-- [Primitives & networking](/browsermesh/primitives/) — wire format, identity, CRDTs, capabilities, trust, ACL, and the virtual BSD-socket network built without depending on anything
-- [Pod & embed](/browsermesh/pod/) — the execution-context base class (window, iframe, worker, service worker) and the widget that embeds an agent workspace on top of it
-- [Core services](/browsermesh/services/) — identity/keyring/trust (`core`), transport adapters (`transport`), CRDT/delta sync (`sync`), and DHT/discovery (`discovery`)
-- [Application layer](/browsermesh/apps/) — marketplace, chat, payments, mesh-native storage (CloudStorage/MeshKv), serverless sites/functions, compute orchestration, and agent tooling built on the four services above
-- [Kernel](/browsermesh/kernel/) — the standalone capability-secure microkernel, unrelated to mesh networking except by shared origin
+- [Tutorial: two peers, one message](/browsermesh/tutorial/): the smallest real program, in Node, in five minutes
+- [Primitives & networking](/browsermesh/primitives/): `primitives` and `netway`
+- [Pod & embed](/browsermesh/pod/): `pod` and `embed`
+- [Core services](/browsermesh/services/): `core`, `transport`, `sync`, `discovery`
+- [Application layer](/browsermesh/apps/): `apps`
+- [HTTP ingress](/browsermesh/ingress/): `ingress`
+- [Network egress](/browsermesh/egress/): `egress`
+- [MCP over the mesh](/browsermesh/mcp/): `mcp`
+- [meshctl](/browsermesh/meshctl/): `meshctl`
+- [Objects, realms & priority-mux](/browsermesh/more/): `objects`, `realm`, `priority-mux`
+- [Kernel](/browsermesh/kernel/): `kernel`
 
-Source: [github.com/johnhenry/browsermesh](https://github.com/johnhenry/browsermesh)
+Source, runnable examples (28 of them, in dependency order) and design notes: [github.com/johnhenry/browsermesh](https://github.com/johnhenry/browsermesh).
+
+## Provenance
+
+Three packages (`primitives`, `netway`, `pod`) were standalone public repositories before they were imported here with their history. `core`, `transport`, `sync`, `discovery`, `apps`, `kernel` and `embed` were extracted from a private monorepo, where each had been published by hand once. All of them restarted at version `0.0.0` under the `@johnhenry` scope. The other seven packages were written in this repository.
+
+A sibling project uses two of these packages directly: [`@johnhenry/dialback`](/dialback/)'s optional [`dialback/browsermesh`](/dialback/browsermesh-transport/) module builds on `netway` and `primitives`.
