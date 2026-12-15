@@ -157,7 +157,6 @@ export const PKG_DOCS: Record<string, string> = {
   '@johnhenry/servable': 'servable',
   '@johnhenry/fileable': 'fileable',
   '@johnhenry/hostable': 'hostable',
-  '@johnhenry/constrain': 'constrain',
   '@johnhenry/window-algebra': 'window-algebra',
   '@johnhenry/html-modules': 'html-modules',
   '@johnhenry/safe-fragment': 'safe-fragment',
