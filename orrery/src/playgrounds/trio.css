@@ -1,0 +1,106 @@
+.pg-trio { display: grid; gap: 14px; min-width: 0;
+  /* window-algebra's --wa-* theme tokens, mapped onto Circuit's: one hue changes, the whole desk follows. */
+  --wa-color-bg: var(--bg-inset);
+  --wa-color-surface: var(--bg-panel);
+  --wa-color-surface-raised: var(--bg-panel);
+  --wa-color-fg: var(--ink);
+  --wa-color-fg-muted: var(--ink-2);
+  --wa-color-border: var(--line);
+  --wa-color-accent: var(--accent);
+  --wa-color-accent-fg: #fff;
+  --wa-color-accent-soft: var(--accent-soft);
+  --wa-color-danger: var(--error);
+  --wa-color-overlay: rgb(0 0 0 / .55);
+  --wa-focus-ring-color: var(--accent);
+  --wa-focus-ring-halo: var(--bg);
+  --wa-titlebar-bg: var(--bg-inset);
+  --wa-titlebar-fg: var(--ink-2);
+  --wa-titlebar-border: var(--line);
+  --wa-titlebar-active-bg: var(--accent-soft);
+  --wa-ghost-fill: var(--accent-soft);
+  --wa-ghost-fill-strong: var(--accent-border);
+  --wa-ghost-line: var(--accent);
+  --wa-ghost-label-fg: #fff;
+  --wa-radius-md: 10px;
+  --wa-font: var(--f-body, system-ui, sans-serif);
+}
+.pg-trio .tr-root { display: grid; gap: 14px; min-width: 0; }
+.pg-trio code, .pg-trio kbd { font-family: var(--f-mono); font-size: .92em; color: var(--accent); }
+.pg-trio kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; background: var(--bg-inset); color: var(--ink-2); }
+.pg-trio a { color: var(--accent); }
+
+.pg-trio .tr-pipeline { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-family: var(--f-mono); font-size: 12px; }
+.pg-trio .tr-pchip { padding: 4px 10px; border-radius: 999px; border: 1px solid var(--accent-border); background: var(--bg-panel); color: var(--ink-2); }
+.pg-trio .tr-pchip b { color: var(--accent); font-weight: 600; margin-right: 4px; }
+.pg-trio .tr-pchip .ok { color: var(--success); }
+.pg-trio .tr-pchip .bad { color: var(--error); font-weight: 700; }
+.pg-trio .tr-arrow { color: var(--ink-3); }
+
+.pg-trio .tr-controls { display: grid; gap: 10px; }
+.pg-trio .tr-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.pg-trio .tr-label { font-family: var(--f-mono); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); min-width: 64px; }
+.pg-trio .tr-why { color: var(--ink-2); font-size: 12.5px; line-height: 1.45; flex: 1 1 280px; min-width: 0; max-width: 90ch; margin: 0; }
+.pg-trio .tr-stat { font-family: var(--f-mono); font-size: 12px; color: var(--ink-2); padding: 2px 8px; border: 1px solid var(--line); border-radius: 999px; }
+.pg-trio .tr-chip-btn { font-family: var(--f-mono); font-size: 12px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg-panel); color: var(--ink-2); cursor: pointer; }
+.pg-trio .tr-chip-btn:hover { border-color: var(--accent-border); }
+.pg-trio .tr-chip-btn[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--ink); }
+.pg-trio .tr-chk { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--ink-2); cursor: pointer; }
+.pg-trio .btn { padding: 4px 11px; font-size: 12.5px; }
+.pg-trio .btn:disabled { opacity: .4; cursor: default; }
+.pg-trio .btn[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+
+.pg-trio .tr-slider { flex: 1 1 220px; min-width: 140px; max-width: 420px; accent-color: var(--accent); }
+.pg-trio .tr-steps { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.pg-trio .tr-steps li { font-family: var(--f-mono); font-size: 11px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--accent-border); color: var(--ink-2); }
+.pg-trio .tr-steps li.now { background: var(--accent-soft); color: var(--ink); border-color: var(--accent); }
+.pg-trio .tr-steps li.redo { border-style: dashed; color: var(--ink-3); }
+
+.pg-trio .tr-links { flex-basis: 100%; display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.pg-trio .tr-links li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12px; padding: 3px 8px; border: 1px solid var(--line); border-radius: 6px; color: var(--ink-2); }
+.pg-trio .tr-links li.sel { border-color: var(--accent-border); background: var(--accent-soft); }
+.pg-trio .tr-links li.empty { color: var(--ink-3); border-style: dashed; }
+.pg-trio .tr-links li b { color: var(--ink); font-family: var(--f-mono); font-weight: 600; }
+.pg-trio .tr-links .tr-st { font-family: var(--f-mono); font-size: 11px; color: var(--ink-3); }
+.pg-trio .tr-links li[data-state="active"] .tr-st { color: var(--success); }
+.pg-trio .tr-mini { font: inherit; font-size: 11px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--ink); cursor: pointer; }
+.pg-trio .tr-mini:hover, .pg-trio .tr-mini:focus-visible { border-color: var(--accent-border); }
+
+.pg-trio wa-stage.tr-stage {
+  display: block; position: relative; height: clamp(540px, 70vh, 700px); overflow: hidden;
+  border: 1px solid var(--line); border-radius: 12px; background: var(--bg-inset);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 8%, transparent), 0 18px 50px -30px var(--accent);
+}
+.pg-trio .tr-win { display: flex; flex-direction: column; width: 100%; height: 100%; min-height: 0; background: var(--bg-panel); }
+.pg-trio .tr-win-stage { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.pg-trio .tr-canvas { flex: 1 1 auto; min-height: 0; position: relative; background: #0b0f1c; }
+.pg-trio .tr-canvas canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.pg-trio .tr-status { display: flex; flex-wrap: nowrap; overflow: hidden; white-space: nowrap; gap: 4px; padding: 4px 8px; border-top: 1px solid var(--line); font-family: var(--f-mono); font-size: 11px; }
+.pg-trio .tr-win-bar { display: flex; flex-wrap: nowrap; overflow: hidden; white-space: nowrap; align-items: center; gap: 4px 12px; padding: 3px 8px 5px; border-top: 1px solid var(--line); font-size: 11.5px; color: var(--ink-2); }
+.pg-trio .tr-win-bar label { display: inline-flex; align-items: center; gap: 5px; }
+.pg-trio .tr-win-bar input[type="range"] { width: 70px; accent-color: var(--accent); }
+.pg-trio .tr-chip { padding: 0 7px; border: 1px solid var(--line); border-radius: 999px; color: var(--ink-2); }
+.pg-trio .tr-chip b { color: var(--ink); }
+.pg-trio .tr-chip.good { border-color: color-mix(in srgb, var(--success) 60%, transparent); }
+.pg-trio .tr-chip.bad { border-color: var(--error); color: var(--error); }
+.pg-trio .tr-chip.bad b { color: var(--error); }
+
+.pg-trio .tr-linkpanel { display: grid; gap: 8px; }
+.pg-trio .tr-contract { display: grid; gap: 10px; }
+.pg-trio .tr-contract h3 { margin: 0; }
+.pg-trio .tr-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+@media (max-width: 860px) { .pg-trio .tr-cards { grid-template-columns: 1fr; } }
+.pg-trio .tr-card { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: var(--bg-inset); min-width: 0; }
+.pg-trio .tr-card[data-ok="true"] { border-color: color-mix(in srgb, var(--success) 55%, var(--line)); }
+.pg-trio .tr-card[data-ok="false"] { border-color: color-mix(in srgb, var(--error) 65%, var(--line)); }
+.pg-trio .tr-card h4 { margin: 0; font-family: var(--f-display); color: var(--accent); font-size: 14px; }
+.pg-trio .tr-from { margin: 2px 0 8px; font-size: 11.5px; color: var(--ink-3); overflow-wrap: anywhere; }
+.pg-trio .tr-card dl { display: grid; grid-template-columns: max-content 1fr; gap: 3px 12px; margin: 0; font-family: var(--f-mono); font-size: 12px; }
+.pg-trio .tr-card dt { color: var(--ink-3); }
+.pg-trio .tr-card dd { margin: 0; color: var(--ink); overflow-wrap: anywhere; }
+.pg-trio .tr-card dd i { color: var(--ink-3); }
+.pg-trio .tr-card dd.good { color: var(--success); }
+.pg-trio .tr-card dd.bad { color: var(--error); }
+
+.pg-trio .tr-explain summary { cursor: pointer; font-family: var(--f-display); font-weight: 600; }
+.pg-trio .tr-explain-body { display: grid; gap: 8px; margin-top: 8px; font-size: 13px; line-height: 1.55; color: var(--ink-2); max-width: 110ch; }
+.pg-trio .tr-explain-body p { margin: 0; }
