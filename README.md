@@ -111,24 +111,19 @@ Two ways content gets into `src/content/docs/<name>/`:
   css-signals, fileable, objectify, andbox, leserve, packfile,
   letterpress, domable, hashish, http-converter, signalle, mport,
   window-algebra, html-modules, constrain, and most of the rest). This is the default.
-- **Run `scripts/port-docs.mjs`**, but only if the library has its own
-  *actively-maintained* external Starlight docs source you intend to keep
-  re-importing from — a `SOURCES` entry names a `repo`/`ref`/`subdir` to pull
-  from and rewrites that source's root-absolute links to live under the
-  section prefix. It is built for the case where upstream keeps changing and
-  a full re-import is meant to stay a single command. It is explicitly *not*
-  a one-time content-migration convenience: `aimatey`, `ecmanim`, and
-  `circuit` are the only three `SOURCES` entries today, precisely because
-  they're the only sections still getting docs updates from a live source
-  elsewhere. `andbox` and `objectify` were removed from `SOURCES` on
-  2026-08-26 when their upstream `docs-site` branches went dead — once there
-  is no more upstream to re-import from, the ported content becomes
-  hand-maintained here like everything else, not a permanent importer entry.
+- **Sync it from the library's own `docs/`** (window-algebra, constrain and
+  ecmanim). The library repo is the source of truth for its reference pages;
+  the site generates them from a **release tag**, so a page cannot drift
+  from what shipped. See "Generated documentation sections" below.
+- **Legacy per-site import** (`node scripts/port-docs.mjs --legacy`, needs
+  `PROJECTS=<dir>` laid out as `<org>/<repo>`; no default path): copies a
+  library's own Starlight site. Only `aimatey` and `circuit` still use it.
+  `andbox` and `objectify` were removed on 2026-08-26 when their upstream
+  `docs-site` branches went dead, and ecmanim's own `website/` is retired in
+  favour of this site. Do not add new entries.
 
-  Decision rule: if you're adding docs for a library that doesn't have a live,
-  still-changing external docs source, hand-author the section. Only reach
-  for `port-docs.mjs` when re-running the import later is a real, expected
-  need.
+  Decision rule: a library with maintained `docs/` gets a manifest entry;
+  one without is hand-authored.
 
 When the hue registry has no free arc left — no candidate hue is ≥20° from
 every existing stop, the spacing this table's 17 grid stops already use —
@@ -252,8 +247,60 @@ the browser-support table from the same file.
   and records the result under `verified`. The CDN tab appears only for a
   package set whose exact versions passed, so a bump hides it until verified.
   `verify:cdn` uses an installed Playwright, falling back to the Orrery's.
-- Do not put `<Install>` in the port-managed sections (`aimatey`, `ecmanim`,
-  `circuit`): `port:docs` re-imports them as `.md`.
+- Put `<Install>` and components only in site-owned pages (the manifest's
+  `siteOwned` list). Generated pages are plain `.md`, and the legacy-imported
+  sections (`aimatey`, `circuit`) are re-imported as `.md` too.
+
+## Generated documentation sections
+
+`window-algebra`, `constrain` and `ecmanim` take their reference pages from
+each repo's `docs/` at a pinned release tag. Never edit a generated page here:
+it opens with a comment naming its source repo, tag and path, and the CI job
+below fails if it no longer matches.
+
+The site-owned manifest, `scripts/docs-manifest.mjs`, decides everything the
+library repo does not:
+
+| Field | Meaning |
+| --- | --- |
+| `repo`, `tag` | GitHub `owner/name` and the release tag to import (`v0.3.1`, `@johnhenry/ecmanim@0.17.0`) |
+| `pages` | `from` (path in the repo), `slug` (path under the section), `title`, `order` (sidebar), optional `description` |
+| `pending` / `live` | listed but not generated yet; `live` means a hand-mirrored page already exists at that slug, so links to it point at the site |
+| `siteOwned` | pages that exist only here (landing page, getting started with `<Install>`, short topic pages); the sync never touches them |
+| `strict` | when `true`, `--check` also fails on any page that is neither generated nor site-owned |
+
+What the sync does to each page: adds the frontmatter from the manifest, drops
+the source's `# H1`, breadcrumb line and `## Contents` list (Starlight renders
+its own), and rewrites relative links. A link to another imported page becomes
+a site URL (anchors kept); a link to anything else in the repo becomes a
+GitHub URL at the tag; a link whose target does not exist at the tag, or leaves
+the repo, stops the run, so upstream link rot is not imported. Code fences and
+inline code are left alone. Sources are fetched with
+`git clone --depth 1 --branch <tag>` from GitHub; no local checkout is read.
+
+```sh
+npm run port:docs                        # regenerate every enabled page
+node scripts/port-docs.mjs --only=constrain   # one section
+npm run check:docs-sync                  # CI check: fail if committed pages drift
+```
+
+Workflow after a library release:
+
+1. Bump the section's `tag` in `scripts/docs-manifest.mjs`; add, rename or
+   enable pages (`pending` off) if the library's `docs/` changed shape.
+2. `npm run port:docs`, review the diff, then `npm run sync:versions` and
+   `npm run verify:cdn`.
+3. `npm run build`, `npm run check:links`, `npm test`; commit the manifest and
+   the regenerated pages together.
+
+`.github/workflows/docs-sync.yml` runs `npm run check:docs-sync` on every PR
+and push that touches the importer, the manifest or the docs; it needs no
+secrets. Removing a page from the manifest deletes its generated file on the
+next `port:docs`; hand-written files are never deleted.
+
+Status: the manifest lists every page of all three sections, but only
+`window-algebra/api/versioning` is generated so far (proving the mechanism).
+The rest are `pending` until the libraries' documentation PRs have new tags.
 
 ## Develop
 
