@@ -30,7 +30,7 @@
     "@johnhenry/backend-webgpu": "^0.5.1",
     "@johnhenry/browsermesh-pod": "^0.0.3",
     "@johnhenry/browsermesh-primitives": "^0.2.0",
-    "@johnhenry/constrain": "^0.3.0",
+    "@johnhenry/constrain": "^0.3.1",
     "@johnhenry/css-signals": "^0.0.0",
     "@johnhenry/data-plot": "^0.1.0",
     "@johnhenry/dataflow": "^0.0.1",
