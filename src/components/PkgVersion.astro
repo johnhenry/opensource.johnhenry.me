@@ -1,0 +1,17 @@
+---
+// The current npm version of one package, read from src/data/package-versions.json
+// (`npm run sync:versions`), so prose never carries a typed version.
+//
+//   <PkgVersion pkg="@johnhenry/wsh" />   ->   0.67.0
+import data from '../data/package-versions.json';
+
+interface Props {
+  /** A package listed in package-versions.json. */
+  pkg: string;
+}
+
+const { pkg } = Astro.props;
+const entry = data.packages[pkg];
+if (!entry?.npm) throw new Error(`<PkgVersion>: ${pkg} not in src/data/package-versions.json`);
+---
+<span>{entry.npm}</span>

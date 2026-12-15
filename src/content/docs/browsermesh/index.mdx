@@ -7,6 +7,7 @@ sidebar:
 ---
 
 import Install from '../../../components/Install.astro';
+import PkgVersion from '../../../components/PkgVersion.astro';
 
 browsermesh is peer-to-peer mesh networking for browser environments. A **pod** is anything that can run code and hold an Ed25519 key: a tab, an iframe, a worker, a Node process. A pod id is the base64url SHA-256 of that key. Pods find one another, link over WebRTC, WebSocket or a sealed [wsh](/wsh/) session, and each keeps a registry of what every other pod has been granted. The rest is built on that: CRDT sync, a virtual socket layer, an application layer, real HTTP in to a pod, a pod's network lent out to peers, a page's MCP tools served to another pod, and a command line for pods that run on someone else's machine.
 
@@ -16,27 +17,27 @@ That one install is identity, wire format, CRDTs, capabilities, trust and ACLs w
 
 ## The seventeen packages
 
-All are published as `@johnhenry/browsermesh-<name>` from one monorepo ([johnhenry/browsermesh](https://github.com/johnhenry/browsermesh)). Every package ships plain ESM source with no build step and declares `"engines": { "node": ">=26.0.0" }`. Versions are those on npm on 2026-12-14.
+All are published as `@johnhenry/browsermesh-<name>` from one monorepo ([johnhenry/browsermesh](https://github.com/johnhenry/browsermesh)). Every package ships plain ESM source with no build step and declares `"engines": { "node": ">=26.0.0" }`. Versions are read from the site's package data, which `npm run sync:versions` refreshes from npm.
 
 | Package | Version | What it is | Runs in | Page |
 | --- | --- | --- | --- | --- |
-| `primitives` | 0.8.0 | Wire format, Ed25519 identity, session certificates and revocation, CRDTs, capability tokens, trust, ACL, strict canonical JSON. No dependencies | browser, Node | [Primitives & networking](/browsermesh/primitives/) |
-| `netway` | 0.4.0 | BSD-socket-style virtual network: streams with byte-level backpressure, datagrams, listeners, policy scopes, pluggable backends. No dependencies | browser, Node | [Primitives & networking](/browsermesh/primitives/#netway) |
-| `pod` | 0.6.0 | The `Pod` base class: boot, signed discovery and messaging, transport adapters, and the pod host protocol for pods that run elsewhere | browser, Node (`./node-runtimes` is Node only) | [Pod & embed](/browsermesh/pod/) |
-| `embed` | 0.1.2 | A DOM widget that puts a pod-backed agent on a page | browser | [Pod & embed](/browsermesh/pod/#embed) |
-| `core` | 0.14.1 | Identity manager and wallet, keyring, group keys, peer state, ACL, trust graph, signalling client | browser, Node | [Core services](/browsermesh/services/#core) |
-| `transport` | 0.13.3 | WebRTC, WebSocket and WebTransport transports, stream multiplexing, and (on `./wsh`) sealed wsh peer links | browser, Node | [Core services](/browsermesh/services/#transport) |
-| `sync` | 0.4.2 | CRDT documents, delta sync, file transfer, chunk stores, optional IPFS CIDv1 addressing | browser, Node | [Core services](/browsermesh/services/#sync) |
-| `discovery` | 0.8.0 | DHT, discovery strategies, naming, SWIM membership, `mesh://` request routing, sharded records | browser, Node | [Core services](/browsermesh/services/#discovery) |
-| `apps` | 0.30.3 | The application layer: `createMeshNode()`, the peer registry and its grants, protocol channels and streams, storage, serverless sites, payments, agent tools, the pod host service | browser, Node | [Application layer](/browsermesh/apps/) |
-| `ingress` | 0.9.0 | Real HTTP in, a mesh pod answers: a bounded request forwarder (library and `browsermesh-ingress` command) | web-standard handler anywhere; `./node` listener and the command are Node | [HTTP ingress](/browsermesh/ingress/) |
-| `egress` | 0.4.0 | A pod lends its network to peers that hold a grant: TCP, UDP, name lookups, a fetch form, Wisp (library and `browsermesh-egress` command) | consumer in a browser; provider on Node | [Network egress](/browsermesh/egress/) |
-| `mcp` | 0.3.0 | A page's WebMCP tools served to another pod over a protocol channel, with per-tool grants | browser, Node | [MCP over the mesh](/browsermesh/mcp/) |
-| `meshctl` | 0.3.0 | The `meshctl` command: a pod at a terminal that spawns, lists, sends to and drains hosted pods, and holds realm keys | Node | [meshctl](/browsermesh/meshctl/) |
-| `objects` | 0.1.5 | wsh's remote-object layer over a protocol channel, authorised per root and per action | browser, Node | [Objects, realms & priority-mux](/browsermesh/more/#objects) |
-| `realm` | 0.1.0 | Signed realm descriptors, roles, issuer-signed credentials and the realm exchange, as pure functions. A preview | browser, Node | [Objects, realms & priority-mux](/browsermesh/more/#realm) |
-| `priority-mux` | 0.0.1 | Priority scheduling and chunking for one ordered connection such as a WebSocket. No dependencies | browser, Node | [Objects, realms & priority-mux](/browsermesh/more/#priority-mux) |
-| `kernel` | 0.2.1 | A capability-secure microkernel: tenants, resource handles, byte streams, IPC, tracing. No dependencies | browser, Node | [Kernel](/browsermesh/kernel/) |
+| `primitives` | <PkgVersion pkg="@johnhenry/browsermesh-primitives" /> | Wire format, Ed25519 identity, session certificates and revocation, CRDTs, capability tokens, trust, ACL, strict canonical JSON. No dependencies | browser, Node | [Primitives & networking](/browsermesh/primitives/) |
+| `netway` | <PkgVersion pkg="@johnhenry/browsermesh-netway" /> | BSD-socket-style virtual network: streams with byte-level backpressure, datagrams, listeners, policy scopes, pluggable backends. No dependencies | browser, Node | [Primitives & networking](/browsermesh/primitives/#netway) |
+| `pod` | <PkgVersion pkg="@johnhenry/browsermesh-pod" /> | The `Pod` base class: boot, signed discovery and messaging, transport adapters, and the pod host protocol for pods that run elsewhere | browser, Node (`./node-runtimes` is Node only) | [Pod & embed](/browsermesh/pod/) |
+| `embed` | <PkgVersion pkg="@johnhenry/browsermesh-embed" /> | A DOM widget that puts a pod-backed agent on a page | browser | [Pod & embed](/browsermesh/pod/#embed) |
+| `core` | <PkgVersion pkg="@johnhenry/browsermesh-core" /> | Identity manager and wallet, keyring, group keys, peer state, ACL, trust graph, signalling client | browser, Node | [Core services](/browsermesh/services/#core) |
+| `transport` | <PkgVersion pkg="@johnhenry/browsermesh-transport" /> | WebRTC, WebSocket and WebTransport transports, stream multiplexing, and (on `./wsh`) sealed wsh peer links | browser, Node | [Core services](/browsermesh/services/#transport) |
+| `sync` | <PkgVersion pkg="@johnhenry/browsermesh-sync" /> | CRDT documents, delta sync, file transfer, chunk stores, optional IPFS CIDv1 addressing | browser, Node | [Core services](/browsermesh/services/#sync) |
+| `discovery` | <PkgVersion pkg="@johnhenry/browsermesh-discovery" /> | DHT, discovery strategies, naming, SWIM membership, `mesh://` request routing, sharded records | browser, Node | [Core services](/browsermesh/services/#discovery) |
+| `apps` | <PkgVersion pkg="@johnhenry/browsermesh-apps" /> | The application layer: `createMeshNode()`, the peer registry and its grants, protocol channels and streams, storage, serverless sites, payments, agent tools, the pod host service | browser, Node | [Application layer](/browsermesh/apps/) |
+| `ingress` | <PkgVersion pkg="@johnhenry/browsermesh-ingress" /> | Real HTTP in, a mesh pod answers: a bounded request forwarder (library and `browsermesh-ingress` command) | web-standard handler anywhere; `./node` listener and the command are Node | [HTTP ingress](/browsermesh/ingress/) |
+| `egress` | <PkgVersion pkg="@johnhenry/browsermesh-egress" /> | A pod lends its network to peers that hold a grant: TCP, UDP, name lookups, a fetch form, Wisp (library and `browsermesh-egress` command) | consumer in a browser; provider on Node | [Network egress](/browsermesh/egress/) |
+| `mcp` | <PkgVersion pkg="@johnhenry/browsermesh-mcp" /> | A page's WebMCP tools served to another pod over a protocol channel, with per-tool grants | browser, Node | [MCP over the mesh](/browsermesh/mcp/) |
+| `meshctl` | <PkgVersion pkg="@johnhenry/browsermesh-meshctl" /> | The `meshctl` command: a pod at a terminal that spawns, lists, sends to and drains hosted pods, and holds realm keys | Node | [meshctl](/browsermesh/meshctl/) |
+| `objects` | <PkgVersion pkg="@johnhenry/browsermesh-objects" /> | wsh's remote-object layer over a protocol channel, authorised per root and per action | browser, Node | [Objects, realms & priority-mux](/browsermesh/more/#objects) |
+| `realm` | <PkgVersion pkg="@johnhenry/browsermesh-realm" /> | Signed realm descriptors, roles, issuer-signed credentials and the realm exchange, as pure functions. A preview | browser, Node | [Objects, realms & priority-mux](/browsermesh/more/#realm) |
+| `priority-mux` | <PkgVersion pkg="@johnhenry/browsermesh-priority-mux" /> | Priority scheduling and chunking for one ordered connection such as a WebSocket. No dependencies | browser, Node | [Objects, realms & priority-mux](/browsermesh/more/#priority-mux) |
+| `kernel` | <PkgVersion pkg="@johnhenry/browsermesh-kernel" /> | A capability-secure microkernel: tenants, resource handles, byte streams, IPC, tracing. No dependencies | browser, Node | [Kernel](/browsermesh/kernel/) |
 
 `primitives`, `netway`, `kernel` and `priority-mux` have no dependencies of any kind and import nothing from each other. `kernel` is not a mesh layer at all; it shares an origin with the rest and nothing else.
 
@@ -61,25 +62,9 @@ A package that needs another package of this family declares it as a **peer depe
 
 Two things follow. The `<1.0.0` upper bound means a future 1.x of a peer is flagged as a conflict instead of accepted silently. And the lower bounds are real: they are the release that carries what the dependent calls, so an older peer fails at install time and not at run time. Keep the family at current versions together.
 
-## What changed since these pages were last written
-
-These pages were last revised for the 2026-10-07 releases (`primitives` 0.2.0, `apps` 0.11.0). If you are upgrading from then:
-
-- **Seven new packages**: `ingress`, `egress`, `mcp`, `meshctl`, `objects`, `realm`, `priority-mux`.
-- **Every package now needs Node 26.** `kernel`, `netway` and `embed` used to say 24.
-- **`pod` signs its messages and its discovery.** An unsigned message from a transport that is not same-origin is refused by default, `send()` and `broadcast()` return promises, and a pod accepts `postMessage` from no window until told which. See [Pod](/browsermesh/pod/#who-sent-a-message).
-- **`createMeshNode()` binds WebRTC connections to pod keys by default.** Each side proves its pod key over the DTLS fingerprints; a peer on `transport` older than 0.6.0 no longer connects unless you allow unbound peers. See [the application layer](/browsermesh/apps/#createmeshnode).
-- **`apps` requires `pod`** as well as `primitives` and `sync`.
-- **`transport`'s wsh exports moved to a subpath**, `@johnhenry/browsermesh-transport/wsh`. See [Transport](/browsermesh/services/#transport).
-- **`core`'s keyring refuses unsigned and old-format links by default**, and a signed unlink needs an expiry. See [Core](/browsermesh/services/#core).
-- **The duplicate class names in `apps` are gone**: `MultiPartyCreditLedger` and `SimpleEscrowBook` are now exported under their own names. See [Ledgers and escrow](/browsermesh/apps/#ledgers-and-escrow-four-classes-four-names).
-- **`embed`'s primary export is `BrowsermeshEmbed`** (an alias of `EmbeddedPod`), and its default container is `#browsermesh`.
-
-The `PodIdentity.verify(publicKey, signature, data)` argument order from `primitives` 0.2.0 still stands; see [primitives](/browsermesh/primitives/#breaking-in-020-podidentityverify-takes-webcrypto-argument-order).
-
 ## browsermesh and wsh
 
-[wsh](/wsh/) (`@johnhenry/wsh`) is the authenticated, capability-scoped door into one machine or one page. browsermesh is how many places talk to each other. They meet in a few named places and are otherwise separate:
+[wsh](/wsh/) (`@johnhenry/wsh`, currently <PkgVersion pkg="@johnhenry/wsh" />) is the authenticated, capability-scoped door into one machine or one page. browsermesh is how many places talk to each other. They meet in a few named places and are otherwise separate:
 
 - a mesh link can be a sealed wsh session (`@johnhenry/browsermesh-transport/wsh`, `createMeshNode({ wsh })`);
 - `objects` and `mcp` carry wsh's remote-object layer and wsh's WebMCP bridge over a mesh protocol channel;
@@ -87,7 +72,7 @@ The `PodIdentity.verify(publicKey, signature, data)` argument order from `primit
 - `egress`'s Node provider classifies addresses with wsh's address guard;
 - one Ed25519 key has a pod id here and a hex fingerprint there, and `primitives` converts between them.
 
-`core`, `pod`, `apps`, `discovery`, `sync`, `kernel`, `embed`, `ingress`, `priority-mux` and `realm` do not depend on wsh. The repository's tests run against wsh 0.62.1; the peer ranges admit later 0.x releases, which is not a claim that each was run. The full account, with a per-package version table, is [`docs/wsh-and-browsermesh.md`](https://github.com/johnhenry/browsermesh/blob/main/docs/wsh-and-browsermesh.md).
+`core`, `pod`, `apps`, `discovery`, `sync`, `kernel`, `embed`, `ingress`, `priority-mux` and `realm` do not depend on wsh. The repository's tests run against one recent wsh release, named in its account of the boundary; the peer ranges admit later 0.x releases, which is not a claim that each was run. The full account, with a per-package version table, is [`docs/wsh-and-browsermesh.md`](https://github.com/johnhenry/browsermesh/blob/main/docs/wsh-and-browsermesh.md).
 
 ## Known limits
 
