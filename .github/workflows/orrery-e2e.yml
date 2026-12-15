@@ -1,7 +1,8 @@
 name: Orrery e2e
 
 # End-to-end tests for the Orrery's Untrusted Desk planet (orrery/e2e/workbench.spec.ts, route #/workbench), Import Router planet
-# (orrery/e2e/mport.spec.ts, route #/mport) and Ecmanim Stage planet (orrery/e2e/ecmanim.spec.ts, route #/ecmanim), on Chromium,
+# (orrery/e2e/mport.spec.ts, route #/mport), Ecmanim Stage planet (orrery/e2e/ecmanim.spec.ts, route #/ecmanim) and Constraint Loom
+# planet (orrery/e2e/constrain.spec.ts, route #/constrain), on Chromium,
 # Firefox and WebKit.
 #
 # A separate workflow from Deploy on purpose:

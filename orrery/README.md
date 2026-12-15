@@ -1,7 +1,7 @@
 # ORRERY
 
 An interactive, browser-native tour of the [@johnhenry open-source ecosystem](https://opensource.johnhenry.me/).
-Forty-two planets, and nothing is a screenshot: every planet imports the real npm package and runs it live in your browser.
+Forty-three planets, and nothing is a screenshot: every planet imports the real npm package and runs it live in your browser.
 
 ```bash
 npm install
@@ -37,6 +37,7 @@ npm run build    # static output in dist/
 | Data Plot Studio | `@johnhenry/data-plot` | Edit the `<table>` a `<data-plot>` reads and the chart follows: dots, bars, lines, legends and Chernoff faces, switchable channels and layers, and a width slider that reflows with no redraw. Takes Tensor Bench's loss curve. |
 | JSX Studio | `@johnhenry/fileable`, `servable`, `hostable` | JSX → file tree with hashes, → request dispatcher, → multi-host gateway. Run requests in-page. |
 | Untrusted Desk | `@johnhenry/window-algebra`, `safe-fragment`, `html-modules` | A tiling desk of untrusted notes: window-algebra windows (undo/redo with focus/raise kept out of history and a visible undo stack, keyboard-movable floating windows, pop-out, persistence, two-tab sync), safe-fragment under a switchable profile with an XSS preset, and a strict-CSP, Trusted Types frame; the components are html-modules. The import-map and no-bundler story lives on the Import Router planet. |
+| Constraint Loom | `@johnhenry/constrain` | Drag rectangles held together by recipes (`align`, `matchSize`, `adjacent`, `inside`, `centerIn`, `aspectRatio`, `span`) with their edges and gaps drawn. `simulate()` previews every drag before it commits, `explainConflict()` and simulated repairs handle an impossible layout, history gives undo/redo, and the shared `ok / outcome / reason / category` result is shown live. |
 | Import Router | `@johnhenry/mport` | Routing scenarios (outage, race, circuit breaker, lockfile pinning, prefer, tampered mirror, `router.import()` failover) with timelines, health and the compiled import map + lockfile, on a simulated or the real network; a no-bundler Preact + htm app in a strict-CSP frame that allows its import map only by mport's hash, with tamper controls and a CDN up/down/broken switch; mport's examples run in-page as proofs. |
 | Agent Query | `@johnhenry/mcp-query`, `mcp-gate` | In-page MCP server, reactive cache inspector, policy gate with approvals, wire timeline. |
 | Laya Playground | `@johnhenry/laya` | Typed questions answered by an on-device model on WebGPU. Laya plays Snake. Demo mode if no model. |
