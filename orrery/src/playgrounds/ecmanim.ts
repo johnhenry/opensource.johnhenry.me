@@ -2,6 +2,7 @@ import type { Playground } from '../registry';
 import { receive, handoffBanner, type Handoff } from '../bus';
 import { readState, writeState, copyLink } from '../state';
 import './ecmanim.css';
+import { mountLabelsTab, LABELS_DEFAULTS, cleanLabelsState, type LabelsState } from './ecmanim-labels';
 
 /**
  * Ecmanim Stage — a manim-style Scene plays live on a <canvas>.
@@ -1889,14 +1890,21 @@ const playground: Playground = {
     const DEFAULTS = {
       scene: PRESETS[0].id, speed: 1, gen: '', tab: 'stage',
       format: FORMAT_SPECS[0].id, physics: PHYSICS_PRESETS[0].id, webgl: WEBGL_PRESETS[0].id,
+      // Legible labels tab (ls = strategy, ln = series, lf = font, lg = gap, ll = leaders, lo = overlay, lp = pin)
+      ls: LABELS_DEFAULTS.strategy, ln: LABELS_DEFAULTS.n, lf: LABELS_DEFAULTS.font, lg: LABELS_DEFAULTS.gap,
+      ll: LABELS_DEFAULTS.leaders, lo: LABELS_DEFAULTS.overlay, lp: LABELS_DEFAULTS.pin,
     };
     const st = readState(DEFAULTS);
     // Top-level tab state, read up front so syncUrl() (called from Stage's own
     // select()) can include it regardless of source order below.
-    let activeTab = (['stage', 'authoring', 'physics', 'webgl'].includes(String(st.tab)) ? String(st.tab) : 'stage');
+    let activeTab = (['stage', 'authoring', 'physics', 'webgl', 'labels'].includes(String(st.tab)) ? String(st.tab) : 'stage');
     let authoringFormatId = FORMAT_SPECS.some((f) => f.id === st.format) ? String(st.format) : FORMAT_SPECS[0].id;
     let physicsPresetId = PHYSICS_PRESETS.some((p) => p.id === st.physics) ? String(st.physics) : PHYSICS_PRESETS[0].id;
     let webglPresetId = WEBGL_PRESETS.some((p) => p.id === st.webgl) ? String(st.webgl) : WEBGL_PRESETS[0].id;
+    let labelsState: LabelsState = cleanLabelsState({
+      strategy: st.ls as LabelsState['strategy'], n: st.ln as number, font: st.lf as number, gap: st.lg as number,
+      leaders: st.ll as boolean, overlay: st.lo as boolean, pin: st.lp as boolean,
+    });
     let generated: Generated | null = null;
     if (incoming && incoming.kind.startsWith('math-')) {
       generated = { kind: incoming.kind, payload: incoming.payload };
@@ -1918,6 +1926,7 @@ const playground: Playground = {
         <button class="em-toptab" data-tab="authoring">Authoring</button>
         <button class="em-toptab" data-tab="physics">Physics</button>
         <button class="em-toptab" data-tab="webgl">WebGL</button>
+        <button class="em-toptab" data-tab="labels">Legible labels</button>
       </div>
       <div class="em-panel" data-panel="stage">
         <div class="em-bar panel">
@@ -1970,7 +1979,8 @@ const playground: Playground = {
       </div>
       <div class="em-panel" data-panel="authoring" hidden></div>
       <div class="em-panel" data-panel="physics" hidden></div>
-      <div class="em-panel" data-panel="webgl" hidden></div>`;
+      <div class="em-panel" data-panel="webgl" hidden></div>
+      <div class="em-panel" data-panel="labels" hidden></div>`;
     host.appendChild(root);
     if (incoming && fromMath) {
       const what = incoming.kind === 'math-rotor' ? 'a 4D rotor'
@@ -2086,6 +2096,8 @@ const playground: Playground = {
         scene: current.id, speed,
         gen: current === fromMath && generated ? JSON.stringify(generated) : '',
         tab: activeTab, format: authoringFormatId, physics: physicsPresetId, webgl: webglPresetId,
+        ls: labelsState.strategy, ln: labelsState.n, lf: labelsState.font, lg: labelsState.gap,
+        ll: labelsState.leaders, lo: labelsState.overlay, lp: labelsState.pin,
       }, DEFAULTS);
     }
     const linkBtn = $<HTMLButtonElement>('.em-link');
@@ -2232,8 +2244,9 @@ const playground: Playground = {
       authoring: $('.em-panel[data-panel="authoring"]'),
       physics: $('.em-panel[data-panel="physics"]'),
       webgl: $('.em-panel[data-panel="webgl"]'),
+      labels: $('.em-panel[data-panel="labels"]'),
     };
-    const tabHandles: Record<string, TabHandle | null> = { authoring: null, physics: null, webgl: null };
+    const tabHandles: Record<string, TabHandle | null> = { authoring: null, physics: null, webgl: null, labels: null };
 
     /**
      * Stop whatever tab is currently active before switching away from it.
@@ -2262,8 +2275,37 @@ const playground: Playground = {
         tabHandles.physics = mountPhysicsTab(panels.physics, physicsPresetId, (id) => { physicsPresetId = id; syncUrl(); });
       } else if (tab === 'webgl' && !tabHandles.webgl) {
         tabHandles.webgl = mountWebglTab(panels.webgl, webglPresetId, (id) => { webglPresetId = id; syncUrl(); });
+      } else if (tab === 'labels' && !tabHandles.labels) {
+        tabHandles.labels = { pause() {}, dispose() {} }; // placeholder while the modules load
+        void mountLabels(panels.labels);
       }
       syncUrl();
+    }
+    /** Legible labels: needs ecmanim's /measure and constrain's /ecmanim adapter, loaded when the tab first opens. */
+    async function mountLabels(panel: HTMLElement) {
+      try {
+        const [browser, measure, adapter] = await Promise.all([
+          import('@johnhenry/ecmanim/browser'),
+          import('@johnhenry/ecmanim/measure'),
+          import('@johnhenry/constrain/ecmanim'),
+        ]);
+        if (disposed) return;
+        const lmods: Mods = {
+          [ECM]: browser as unknown as Record<string, unknown>,
+          '@johnhenry/ecmanim/measure': measure as unknown as Record<string, unknown>,
+          '@johnhenry/constrain/ecmanim': adapter as unknown as Record<string, unknown>,
+        };
+        tabHandles.labels = mountLabelsTab(panel, {
+          lib: browser, mods: lmods, measure, compile, highlight,
+          isCancelled: (e) => e instanceof Cancelled,
+          paint: (SceneClass, cv, isCancelled) => runOnCanvas2D({
+            lib: browser, sceneOrConstruct: SceneClass, canvas: cv, pixelWidth: W, pixelHeight: H, fps: FPS,
+            background: BG, isCancelled,
+          }),
+        }, labelsState, (s) => { labelsState = s; syncUrl(); });
+      } catch (e) {
+        panel.textContent = `Could not load the placement modules: ${e instanceof Error ? e.message : String(e)}`;
+      }
     }
     for (const b of tabbar.querySelectorAll<HTMLButtonElement>('.em-toptab')) {
       on(b, 'click', () => showTab(b.dataset.tab!));
@@ -2279,6 +2321,7 @@ const playground: Playground = {
       tabHandles.authoring?.dispose();
       tabHandles.physics?.dispose();
       tabHandles.webgl?.dispose();
+      tabHandles.labels?.dispose();
       root.remove();
     };
   },

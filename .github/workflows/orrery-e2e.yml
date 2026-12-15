@@ -1,7 +1,8 @@
 name: Orrery e2e
 
-# End-to-end tests for the Orrery's Untrusted Desk planet (orrery/e2e/workbench.spec.ts, route #/workbench) and Import Router planet
-# (orrery/e2e/mport.spec.ts, route #/mport), on Chromium, Firefox and WebKit.
+# End-to-end tests for the Orrery's Untrusted Desk planet (orrery/e2e/workbench.spec.ts, route #/workbench), Import Router planet
+# (orrery/e2e/mport.spec.ts, route #/mport) and Ecmanim Stage planet (orrery/e2e/ecmanim.spec.ts, route #/ecmanim), on Chromium,
+# Firefox and WebKit.
 #
 # A separate workflow from Deploy on purpose:
 #   - it runs on push AND pull_request, on GitHub-hosted runners, so a failure is visible on a PR without a deploy, and a
