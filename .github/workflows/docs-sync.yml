@@ -1,6 +1,6 @@
 name: Docs sync
 
-# The window-algebra, constrain and ecmanim sections are generated from each
+# The window-algebra, constrain, ecmanim, browsermesh and wsh sections are generated from each
 # library's docs at a release tag pinned in scripts/docs-manifest.mjs. This job
 # regenerates them in memory and fails if a committed page differs, so neither
 # a hand edit to a generated page nor a tag bump without `npm run port:docs`

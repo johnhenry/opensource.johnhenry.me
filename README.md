@@ -110,7 +110,7 @@ Two ways content gets into `src/content/docs/<name>/`:
 - **Hand-author it directly**, like most sections here (css-signals, fileable, objectify, andbox, leserve, packfile,
   letterpress, domable, hashish, http-converter, signalle, mport,
   html-modules, and most of the rest). This is the default.
-- **Sync it from the library's own `docs/`** (window-algebra, constrain, browsermesh and
+- **Sync it from the library's own `docs/`** (window-algebra, constrain, browsermesh, wsh and
   ecmanim). The library repo is the source of truth for its reference pages;
   the site generates them from a **release tag**, so a page cannot drift
   from what shipped. See "Generated documentation sections" below.
@@ -252,7 +252,7 @@ the browser-support table from the same file.
 
 ## Generated documentation sections
 
-`window-algebra`, `constrain`, `ecmanim` and `browsermesh` take their reference pages from
+`window-algebra`, `constrain`, `ecmanim`, `browsermesh` and `wsh` take their reference pages from
 each repo's `docs/` at a pinned release tag. Never edit a generated page here:
 it opens with a comment naming its source repo, tag and path, and the CI job
 below fails if it no longer matches.
@@ -314,6 +314,19 @@ packages" merge: pick the newest `@johnhenry/browsermesh-*` tag
 edit `tag` in the manifest, run `npm run port:docs`, then `npm run sync:versions`.
 Its guide pages keep the old site slugs (`tutorial`, `primitives`, `pod`, ...), so
 URLs and anchors did not change; `index` stays site-owned and lists the pages.
+
+**wsh** pins its own release tag (`v<version>`; currently `v0.67.3`). wsh publishes
+to npm on every push to `main` and the workflow tags the release, so the pin names
+a version that is on npm. Bump it after a release that changes the docs: pick the
+newest tag (`git ls-remote --tags https://github.com/johnhenry/wsh | grep -v rust-`),
+edit `tag` in the manifest, run `npm run port:docs`, then `npm run sync:versions`.
+The section is generated from `docs/guide/*`, `docs/reference/*`, `docs/api/*`, the
+nine `spec/*.md` pages, `COMPATIBILITY.md` and `examples/README.md`. The old guide
+pages keep their slugs (`tutorial` is the repo's getting-started, `guide` is
+sessions-and-keys; `server`, `hosts`, `gateway`, `rust` are unchanged), and
+`handshake-by-hand` is new. `api` is now the generated API index. Headings that
+moved between pages are mapped in `src/components/Head.astro` (a server redirect
+cannot carry a fragment). `index` stays site-owned.
 
 When a generated page is renamed or removed, add an entry to `redirects` in
 `astro.config.mjs` so old links keep working (`/constrain/models-and-lifecycle/`,

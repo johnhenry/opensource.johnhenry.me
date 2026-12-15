@@ -10,7 +10,7 @@ sidebar:
 in the rest. This page says what each is, which package needs which wsh, where the code meets, how a capability in one is
 written in the other, how a key relates, how to run objects across the mesh, what is deliberately not shared, and what has
 not been verified. wsh's own view of the same boundary is
-[`spec/wsh-and-browsermesh.md`](https://github.com/johnhenry/wsh/blob/main/spec/wsh-and-browsermesh.md) in the wsh
+[`spec/wsh-and-browsermesh.md`](/wsh/spec/wsh-and-browsermesh/) in the wsh
 repository; the two pages describe one boundary and should agree. Terms (host, pod id, fingerprint, realm and the rest) are defined in [`concepts.md`](/browsermesh/concepts/).
 
 ## Versions
