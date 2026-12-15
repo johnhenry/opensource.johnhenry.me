@@ -7,6 +7,7 @@ sidebar:
 ---
 
 import Install from '../../../components/Install.astro';
+import PkgVersion from '../../../components/PkgVersion.astro';
 
 **`@johnhenry/wsh`** ("Web Shell") is a browser-native remote command
 execution client: open PTY and exec sessions on a remote host from a web page
@@ -55,12 +56,14 @@ separately, as `rust-vX.Y.Z` tags with prebuilt binaries, and is not
 feature-identical to the Node server. See [Rust CLI and server](/wsh/rust/)
 for what it does and where it differs.
 
-> Previously published as `wsh-upon-star` (last release 0.1.1, now deprecated),
-> in the repo `johnhenry/wsh-upon-star`. Renamed to `@johnhenry/wsh` on import
-> into the @johnhenry family. Unlike most of the family it did not restart its
-> version numbers on adoption: it was already a mature release, and the
-> numbering continues forward. These pages describe npm **0.67.0** and Rust
-> **`rust-v0.32.0`** (2026-12-13).
+> Previously published as `wsh-upon-star` (repository `johnhenry/wsh-upon-star`),
+> which `@johnhenry/wsh` supersedes. The numbering continues forward from the
+> old package: it was already a mature release when it joined the @johnhenry
+> family, so the version did not restart.
+>
+> The npm package is at **<PkgVersion pkg="@johnhenry/wsh" />** as of the last
+> site sync. The Rust binaries have their own version line: see the
+> [latest `rust-v*` release](https://github.com/johnhenry/wsh/releases?q=rust-v).
 
 ## Install
 
@@ -112,6 +115,14 @@ The package also installs three commands: `wsh-mcp` (a stdio bridge for MCP
 clients), `wsh-objects-types` (print the `.d.ts` of a remote root) and
 `wsh-wisp` (the loopback Wisp relay). The `wsh` and `wsh-server` commands are
 the Rust binaries, not part of the npm package.
+
+## wsh and browsermesh
+
+[browsermesh](/browsermesh/) is the peer-to-peer mesh built on and beside wsh:
+a mesh link can be a sealed wsh session, and its `objects` and `mcp` packages
+carry wsh's remote-object layer and WebMCP bridge over the mesh. wsh does not
+depend on browsermesh. The boundary, in both directions, is on the
+[browsermesh page](/browsermesh/#browsermesh-and-wsh).
 
 ## Two transports, one API
 
