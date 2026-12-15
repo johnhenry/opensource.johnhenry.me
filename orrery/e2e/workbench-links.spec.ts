@@ -32,6 +32,7 @@ const steps = (page: Page) => page.locator('[data-history]');
 
 /** Drag a window's title bar by (dx, dy); `hold` keys are down while the pointer is released. */
 async function drag(page: Page, id: string, dx: number, dy: number, hold: string[] = [], from: string[] = []) {
+  await page.locator('wa-stage').evaluate((el) => el.scrollIntoView({ block: 'center' })); // the whole stage in view, clear of the sticky header, so no pointer position is off-screen
   const b = (await handle(page, id).boundingBox())!;
   const x = b.x + 60, y = b.y + b.height / 2;
   await page.mouse.move(x, y);
