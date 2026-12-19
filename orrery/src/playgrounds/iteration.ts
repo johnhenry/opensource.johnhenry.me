@@ -16,6 +16,7 @@ import {
   zipAsync,
   mapConcurrentAsync,
   HALT,
+  HALT_AFTER,
   AsyncChannel,
   CHANNEL_END,
   abortable,
@@ -234,6 +235,9 @@ function flatMapTd<In, Out>(fn: (item: In) => Iterable<Out>): Transducer<In, Out
       for (const out of fn(item)) {
         const r = next(buffer, out as never);
         if (r === HALT) return HALT;
+        // 0.2.0: take(n) marks the buffer with HALT_AFTER on its nth item ("emit, then stop").
+        // Stop expanding here and hand the buffer, mark included, back to the driver.
+        if ((buffer as unknown as Record<symbol, unknown>)[HALT_AFTER]) break;
       }
       return buffer;
     };
@@ -749,7 +753,7 @@ const playground: Playground = {
         case 'scan': return `transduceAsync(accumulate(${stage.expr}, ${stage.init}))(${prev})`;
         case 'flatMap': return `transduceAsync(flatMapTd(${stage.expr}))(${prev})  // custom transducer, ReducerStep protocol`;
         case 'window': return `windowedAsync(${prev}, ${stage.n})`;
-        case 'zip': return `zipAsync(${prev}, ${stage.zipWith}Async())`;
+        case 'zip': return `zipAsync([${prev}, ${stage.zipWith}Async()])`;
         case 'asyncMap': return `mapConcurrentAsync(${stage.expr}, ${prev}, { concurrency: ${stage.concurrency}, ordered: ${stage.ordered} })  // + await pause(${stage.latencyMs}) simulated latency`;
       }
     }
@@ -924,7 +928,7 @@ const playground: Playground = {
         case 'scan': return transduceAsync(accumulate(compileFn(stage.expr) as (a: unknown, b: unknown) => unknown, compileValue(stage.init)))(prev);
         case 'flatMap': return transduceAsync(flatMapTd(compileFn(stage.expr) as (x: unknown) => Iterable<unknown>))(prev);
         case 'window': return windowedAsync(prev, stage.n);
-        case 'zip': return zipAsync(prev, makeZipSource(stage.zipWith));
+        case 'zip': return zipAsync([prev, makeZipSource(stage.zipWith)]);
         case 'asyncMap': {
           const fn = compileFn(stage.expr);
           let inFlight = 0;
