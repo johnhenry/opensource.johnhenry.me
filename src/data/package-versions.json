@@ -558,15 +558,15 @@
       "section": "combinatorics",
       "status": "ready",
       "summary": "Plain ESM, no dependencies.",
-      "npm": "0.1.0",
+      "npm": "0.1.1",
       "jsr": null,
       "importMap": {
         "imports": {
-          "@johnhenry/combinatorics": "https://cdn.jsdelivr.net/npm/@johnhenry/combinatorics@0.1.0/dist/index.js"
+          "@johnhenry/combinatorics": "https://cdn.jsdelivr.net/npm/@johnhenry/combinatorics@0.1.1/dist/index.js"
         }
       },
       "esmSh": {
-        ".": "https://esm.sh/@johnhenry/combinatorics@0.1.0"
+        ".": "https://esm.sh/@johnhenry/combinatorics@0.1.1"
       }
     },
     "@johnhenry/constrain": {
@@ -927,15 +927,15 @@
       "section": "iteration",
       "status": "ready",
       "summary": "Plain ESM, no dependencies.",
-      "npm": "0.2.0",
-      "jsr": "0.2.0",
+      "npm": "0.2.1",
+      "jsr": "0.2.1",
       "importMap": {
         "imports": {
-          "@johnhenry/iteration": "https://cdn.jsdelivr.net/npm/@johnhenry/iteration@0.2.0/dist/index.js"
+          "@johnhenry/iteration": "https://cdn.jsdelivr.net/npm/@johnhenry/iteration@0.2.1/dist/index.js"
         }
       },
       "esmSh": {
-        ".": "https://esm.sh/@johnhenry/iteration@0.2.0"
+        ".": "https://esm.sh/@johnhenry/iteration@0.2.1"
       }
     },
     "@johnhenry/jth": {
@@ -1998,7 +1998,7 @@
       "jsdelivr": true,
       "esmsh": true
     },
-    "@johnhenry/combinatorics@0.1.0": {
+    "@johnhenry/combinatorics@0.1.1": {
       "date": "2026-12-19",
       "browsers": [
         "chromium"
@@ -2121,7 +2121,7 @@
       "jsdelivr": true,
       "esmsh": true
     },
-    "@johnhenry/iteration@0.2.0": {
+    "@johnhenry/iteration@0.2.1": {
       "date": "2026-12-19",
       "browsers": [
         "chromium"

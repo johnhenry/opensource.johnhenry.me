@@ -23,16 +23,16 @@ import { product, permutations, combinations } from '@johnhenry/combinatorics';
 
 <Install pkg="@johnhenry/combinatorics" />
 
-Requires Node.js 26 or later. The latest published version is `0.1.0`.
+Requires Node.js 26 or later. The latest published version is `0.1.1`.
 
 ## What's here
 
 - [Guide and API](/combinatorics/guide/): the package README, with the full function table,
   the rules every function shares, counts and random access, and how to migrate from the
-  deprecated `Combinatorics.*` statics of `@johnhenry/math`.
+  `Combinatorics.*` statics that older `@johnhenry/math` releases exposed.
 
-The generators were previously exposed as `Combinatorics.*` on [`@johnhenry/math`](/math/math/);
-this package is their home now. For the rest of the `itertools` surface (`chain`, `cycle`,
+The generators were previously exposed as `Combinatorics.*` on [`@johnhenry/math`](/math/math/)
+(removed in math 0.4.0); this package is their home now. For the rest of the `itertools` surface (`chain`, `cycle`,
 `groupby`, `tee` and more), see [`@johnhenry/iteration`](/iteration/).
 
 Source: [github.com/johnhenry/math/tree/main/packages/combinatorics](https://github.com/johnhenry/math/tree/main/packages/combinatorics)

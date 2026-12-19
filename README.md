@@ -58,7 +58,7 @@ hue (see `src/styles/circuit-bridge.css`).
 | sigil | `sigil/` | 270° — same fallback (no dependencies of any kind; nothing depends on it); splits the 260°(jth)–280°(ecmanim) gap ≈10°/10° |
 | constrain | `constrain/` | 310° — same fallback (no `package.json` dependency on or from any family section; window-algebra and ecmanim are named only as optional companions, with no import either way); splits the 300°(raijin)–320°(math/laya-js) gap ≈10°/10° |
 | iteration | `iteration/` | 330° — same fallback (no `package.json` dependency on or from any family section; ships from the math monorepo but is not a dependency of `@johnhenry/math`); splits the 320°(math/laya-js)–340°(wsh) gap ≈10°/10° |
-| combinatorics | `combinatorics/` | 330° — shares with iteration: sibling package in the same monorepo, and the home of the `product`/`permutations`/`combinations` generators iteration's docs point to; also no `package.json` dependency on a family section |
+| combinatorics | `combinatorics/` | 330° — shares with iteration: sibling package in the same monorepo, and the home of the `product`/`permutations`/`combinations` generators; also no `package.json` dependency on a family section |
 
 This table must match `src/styles/circuit-bridge.css` exactly — that file is
 the source of truth for what actually renders (see `Head.astro`, which sets

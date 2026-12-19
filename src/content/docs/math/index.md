@@ -12,7 +12,7 @@ Seven separately published families, all MIT-licensed, all on npm under `@johnhe
 | [`@johnhenry/math-plus-*`](/math/math-plus/) | 21 focused packages for numeric computing: tensors, autograd, WASM kernels, WebGPU/MLX devices, safetensors, dataframes, FFT, signal, image, units |
 | [`@johnhenry/math-grapher`](/math/math-grapher/) | A headless reactive-cell runtime, drivable by an AI agent over MCP |
 | [`@johnhenry/iteration`](/iteration/) | Sync and async iterator algebra — transducers, itertools parity, bounded concurrency (its own section) |
-| [`@johnhenry/combinatorics`](/combinatorics/) | Products, permutations, combinations, power sets and multisets as generators, with exact counts and indexing (its own section; replaces the deprecated `Combinatorics.*` statics of `@johnhenry/math`) |
+| [`@johnhenry/combinatorics`](/combinatorics/) | Products, permutations, combinations, power sets and multisets as generators, with exact counts and indexing (its own section; replaces the `Combinatorics.*` statics that `@johnhenry/math` removed in 0.4.0) |
 | [`@johnhenry/math-sample`](https://github.com/johnhenry/math/tree/main/packages/math-sample#readme) | DOM-free 1D/2D/3D function sampling for plotting: adaptive sampling with NaN gaps, viewport model, nice ticks, SVG path output (no page on this site yet; the README is the reference) |
 | [`@johnhenry/math-prototype-patch`](/math/math-prototype-patch/) | Opt-in `Number.prototype` patch adding `ComplexNumber`'s fluent arithmetic to plain numbers |
 

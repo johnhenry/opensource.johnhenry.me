@@ -272,7 +272,7 @@ export const SYNCED = [
   {
     section: 'iteration',
     repo: 'johnhenry/math',
-    tag: '@johnhenry/iteration@0.2.0',
+    tag: '@johnhenry/iteration@0.2.1',
     // The landing page stays on the site.
     strict: true,
     siteOwned: ['index'],
@@ -288,7 +288,7 @@ export const SYNCED = [
   {
     section: 'combinatorics',
     repo: 'johnhenry/math',
-    tag: '@johnhenry/combinatorics@0.1.0',
+    tag: '@johnhenry/combinatorics@0.1.1',
     strict: true,
     siteOwned: ['index'],
     pages: [
