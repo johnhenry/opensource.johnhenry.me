@@ -470,7 +470,7 @@ The rectangles, coordinate spaces and failure results that ecmanim shares with
 
 ## Status
 
-- **`@johnhenry/ecmanim` is at 0.0.0** — the first release cycle under the
+- **`@johnhenry/ecmanim` is at 0.18.0** — versions restarted at 0.0.0 under the
   new scope (see the provenance note at the top); the codebase carries the full
   history of the unscoped `ecmanim` releases through 0.11.1.
 - **Stable:** the core mobject/animation/scene API, the Node Canvas-2D → ffmpeg

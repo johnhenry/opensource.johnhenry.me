@@ -4,7 +4,7 @@ description: Geometry, intervals, tensors, signals, and units — a core mathema
 planet: math
 ---
 
-Five separately published families, all MIT-licensed, all on npm under `@johnhenry/*`.
+Six separately published families, all MIT-licensed, all on npm under `@johnhenry/*`.
 
 | Package | What it is |
 |---|---|
@@ -12,6 +12,7 @@ Five separately published families, all MIT-licensed, all on npm under `@johnhen
 | [`@johnhenry/math-plus-*`](/math/math-plus/) | 21 focused packages for numeric computing: tensors, autograd, WASM kernels, WebGPU/MLX devices, safetensors, dataframes, FFT, signal, image, units |
 | [`@johnhenry/math-grapher`](/math/math-grapher/) | A headless reactive-cell runtime, drivable by an AI agent over MCP |
 | [`@johnhenry/iteration`](/math/iteration/) | Sync and async iterator algebra — transducers, itertools parity, bounded concurrency |
+| [`@johnhenry/math-sample`](https://github.com/johnhenry/math/tree/main/packages/math-sample#readme) | DOM-free 1D/2D/3D function sampling for plotting: adaptive sampling with NaN gaps, viewport model, nice ticks, SVG path output (no page on this site yet; the README is the reference) |
 | [`@johnhenry/math-prototype-patch`](/math/math-prototype-patch/) | Opt-in `Number.prototype` patch adding `ComplexNumber`'s fluent arithmetic to plain numbers |
 
 ## Which one do I want?
@@ -31,7 +32,7 @@ Five separately published families, all MIT-licensed, all on npm under `@johnhen
 
 ## Versions
 
-The math packages are early. The math-plus tensor track has reached `0.1.x`–`0.3.x` (tensor-core 0.2.1, tensor-webgpu 0.3.0); most other math-plus packages are still `0.0.x` (fft 0.0.4, frame-arrow 0.0.5), and their internal ranges are carets on those versions. Under npm's pre-1.0 caret rules `^0.0.4` matches **only** `0.0.4`, and `^0.2.1` stops before `0.3.0` — every minor bump is breaking. Pin exact versions until these reach 1.0.
+The math packages are early. The math-plus tensor track has reached `0.1.x`–`0.4.x` (tensor-core 0.2.1, tensor-webgpu 0.4.1); most other math-plus packages are still `0.0.x` (fft 0.0.4, frame-arrow 0.0.5), and their internal ranges are carets on those versions. Under npm's pre-1.0 caret rules `^0.0.4` matches **only** `0.0.4`, and `^0.2.1` stops before `0.3.0` — every minor bump is breaking. Pin exact versions until these reach 1.0.
 
 `@johnhenry/iteration` is the mature one: it has shipped under three names across several years (see its page for the provenance).
 
@@ -40,6 +41,6 @@ The math packages are early. The math-plus tensor track has reached `0.1.x`–`0
 ## Source
 
 Three repos, each with runnable examples:
-[`math`](https://github.com/johnhenry/math) (core + iteration + prototype-patch, [examples](https://github.com/johnhenry/math/tree/main/examples)) ·
+[`math`](https://github.com/johnhenry/math) (core + iteration + math-sample + prototype-patch, [examples](https://github.com/johnhenry/math/tree/main/examples)) ·
 [`math-plus`](https://github.com/johnhenry/math-plus) ([examples](https://github.com/johnhenry/math-plus/tree/main/examples)) ·
 [`math-grapher`](https://github.com/johnhenry/math-grapher) ([examples](https://github.com/johnhenry/math-grapher/tree/main/examples))
