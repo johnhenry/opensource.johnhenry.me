@@ -200,9 +200,10 @@ aimatey is built as a monorepo of 24 packages — 23 published to npm under the 
 
 ## Status
 
-- **23 packages published** to npm under the `@johnhenry` scope, all currently
+- **23 packages published** to npm under the `@johnhenry` scope. They restarted
   at 0.0.0 — the first release cycle under the new names (see the provenance
-  note above).
+  note above) — and have since moved on at different paces (for example
+  `aimatey-core` 0.8.0 and `aimatey-types` 0.10.0).
 - **1522 tests** pass across the monorepo (`npm test`).
 - Developed in the open in the
   [johnhenry/aimatey monorepo](https://github.com/johnhenry/aimatey).

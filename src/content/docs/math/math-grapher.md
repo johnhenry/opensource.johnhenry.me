@@ -12,7 +12,7 @@ A session runtime built on [`@johnhenry/math`](/math/math/)'s `CellGraph`, expos
 
 ## Early-stage — treat the API as unstable
 
-Version `0.0.0`, one test file, v1 freshly implemented. The MCP *tool contract* below is the settled part ([docs/design.md](https://github.com/johnhenry/math-grapher/blob/main/docs/design.md) is the design of record); the library surface underneath it can still move. Pin exact versions, and don't build anything yet that can't tolerate a breaking release.
+Version `0.0.1`, one test file, v1 freshly implemented. The MCP *tool contract* below is the settled part ([docs/design.md](https://github.com/johnhenry/math-grapher/blob/main/docs/design.md) is the design of record); the library surface underneath it can still move. Pin exact versions, and don't build anything yet that can't tolerate a breaking release.
 
 ## The design constraint
 

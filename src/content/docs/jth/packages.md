@@ -4,7 +4,7 @@ description: "Which of the nine @johnhenry/jth-* packages you want, what each on
 ---
 
 jth ships as nine packages from one monorepo, all under the `@johnhenry` npm
-scope, all at the same restarted version line (0.0.0 on scope adoption; each
+scope, all restarted at 0.0.0 on scope adoption (each
 was previously published unscoped at 0.4.0).
 
 | Package | Directory | What it is |
@@ -87,6 +87,7 @@ Two registry side effects worth knowing when composing packages yourself:
 
 ## Versions
 
-All nine sit at `0.0.0` with `^0.0.0` internal ranges. Under npm's pre-1.0
-caret rules `^0.0.0` matches only `0.0.0`, so the family moves in lockstep —
-install matching versions and upgrade them together.
+The family restarted at `0.0.0` and is now on the `0.1.x` line: `jth` and most of the supporting
+packages are at `0.1.0`, while `jth-compiler`, `jth-runtime` and `jth-stdlib` are at `0.1.1` and
+`jth-ai` is at `0.0.1`. The internal ranges are `^0.1.0` or `^0.1.1`. Under npm's pre-1.0 caret rules
+`^0.1.0` follows the `0.1.x` releases but not `0.2.0`, so install matching versions and upgrade them together.

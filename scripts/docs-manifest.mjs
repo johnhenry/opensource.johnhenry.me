@@ -63,7 +63,7 @@ export const SYNCED = [
   {
     section: 'constrain',
     repo: 'johnhenry/constrain',
-    tag: 'v0.3.0',
+    tag: 'v0.3.1',
     strict: true,
     siteOwned: ['index', 'getting-started', 'geometry'],
     pages: [
