@@ -135,15 +135,20 @@ test('one scrubber and one Replay walk windows, links and scenes together, deter
   const errors = errorsOf(page);
   await open(page);
   const c0 = await rect(page, 'chart');
+  const w0 = await num(page, 'chart', 'w');
   await page.locator('[data-act="narrower"]').click();
   await page.locator('[data-act="narrower"]').click();
   await page.locator('[data-scene-n="chart"]').fill('4'); // scene state lives in the window's data: it is a history step too
   await expect(pos(page)).toHaveAttribute('data-total', '3');
   await expect(pos(page)).toHaveAttribute('data-pos', '3');
-  const wEnd = await num(page, 'chart', 'w');
   const sig = async () => JSON.stringify([await num(page, 'chart', 'overlaps'), await num(page, 'chart', 'w'), await num(page, 'orbit', 'w')]);
-  await expect.poll(() => sig()).toBeTruthy();
+  // The scenes redraw after the desk changes (throttled, and slower in WebKit), so the end state is only readable once they
+  // have caught up: wait for two identical reads a redraw apart, instead of trusting the first read.
+  const settled = async () => { const a = await sig(); await page.waitForTimeout(500); return (await sig()) === a ? a : ''; };
+  await expect.poll(settled).toBeTruthy();
   const endSig = await sig();
+  const wEnd = await num(page, 'chart', 'w');
+  expect(wEnd).toBe(w0 - 80); // two 40px narrower steps: the scene really drew the end state, not an intermediate one
   // scrub to the start: the windows, the series count and the scenes all go back
   await page.locator('[data-scrub]').fill('0');
   await expect(pos(page)).toHaveAttribute('data-pos', '0');
