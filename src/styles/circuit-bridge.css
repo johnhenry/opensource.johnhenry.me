@@ -257,6 +257,17 @@
    degrees from the nearest existing stops. */
 :root[data-tool='constrain']        { --hue: 310; } /* splits the 300(raijin)-320(math/laya-js) gap */
 
+/* iteration and combinatorics (2026-12): the same fallback. Both ship from
+   the johnhenry/math monorepo but neither package.json depends on a family
+   package (no runtime dependencies at all), and no family package depends on
+   them, so they do not share math's stop. They split the ordinary 20 degree
+   320(math/laya-js)-340(wsh/browsermesh/dialback) gap ~10/10. They share one
+   stop with each other: siblings in one repo whose docs cross-link, and
+   combinatorics is where the generators that iteration's docs once pointed
+   to (math's Combinatorics.*) now live. */
+:root[data-tool='iteration']        { --hue: 330; } /* splits the 320(math/laya-js)-340(wsh) gap */
+:root[data-tool='combinatorics']    { --hue: 330; } /* shares iteration's stop */
+
 :root[data-theme='light'] {
   --sl-color-text-accent: var(--accent);
   --sl-color-bg-nav: var(--bg-panel);

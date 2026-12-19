@@ -554,6 +554,21 @@
         "./global.mjs": "https://esm.sh/@johnhenry/canvas-fx@0.1.0/global.mjs"
       }
     },
+    "@johnhenry/combinatorics": {
+      "section": "combinatorics",
+      "status": "ready",
+      "summary": "Plain ESM, no dependencies.",
+      "npm": "0.1.1",
+      "jsr": null,
+      "importMap": {
+        "imports": {
+          "@johnhenry/combinatorics": "https://cdn.jsdelivr.net/npm/@johnhenry/combinatorics@0.1.1/dist/index.js"
+        }
+      },
+      "esmSh": {
+        ".": "https://esm.sh/@johnhenry/combinatorics@0.1.1"
+      }
+    },
     "@johnhenry/constrain": {
       "section": "constrain",
       "status": "partial",
@@ -909,18 +924,18 @@
       ]
     },
     "@johnhenry/iteration": {
-      "section": "math",
+      "section": "iteration",
       "status": "ready",
       "summary": "Plain ESM, no dependencies.",
-      "npm": "0.1.1",
-      "jsr": "0.1.1",
+      "npm": "0.2.1",
+      "jsr": "0.2.1",
       "importMap": {
         "imports": {
-          "@johnhenry/iteration": "https://cdn.jsdelivr.net/npm/@johnhenry/iteration@0.1.1/dist/index.js"
+          "@johnhenry/iteration": "https://cdn.jsdelivr.net/npm/@johnhenry/iteration@0.2.1/dist/index.js"
         }
       },
       "esmSh": {
-        ".": "https://esm.sh/@johnhenry/iteration@0.1.1"
+        ".": "https://esm.sh/@johnhenry/iteration@0.2.1"
       }
     },
     "@johnhenry/jth": {
@@ -1983,6 +1998,14 @@
       "jsdelivr": true,
       "esmsh": true
     },
+    "@johnhenry/combinatorics@0.1.1": {
+      "date": "2026-12-19",
+      "browsers": [
+        "chromium"
+      ],
+      "jsdelivr": true,
+      "esmsh": true
+    },
     "@johnhenry/constrain@0.3.1": {
       "date": "2026-12-15",
       "browsers": [
@@ -2098,8 +2121,8 @@
       "jsdelivr": true,
       "esmsh": true
     },
-    "@johnhenry/iteration@0.1.1": {
-      "date": "2026-12-15",
+    "@johnhenry/iteration@0.2.1": {
+      "date": "2026-12-19",
       "browsers": [
         "chromium"
       ],

@@ -99,7 +99,7 @@ tensor-autograd `trainer.fit`'s `Batch` shape.
 - The facade is curated and test-enforced: no `count*`, no raw
   `group`/`reduce*` re-exports (naming collisions with dataframe
   vocabulary). Power users can import
-  [`@johnhenry/iteration`](/math/iteration/) directly.
+  [`@johnhenry/iteration`](/iteration/) directly.
 
 ## scalar-types: the boundary, encoded
 

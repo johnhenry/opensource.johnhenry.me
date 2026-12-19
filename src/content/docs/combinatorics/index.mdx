@@ -1,0 +1,39 @@
+---
+title: "combinatorics"
+description: "Enumerate, count and index Cartesian products, permutations and combinations, power sets and multisets as plain generators in Python itertools order. Zero runtime dependencies."
+---
+
+import Install from '../../../components/Install.astro';
+
+**`@johnhenry/combinatorics`** enumerates Cartesian products, permutations and combinations
+(with and without replacement), power sets and multisets as plain generators, in Python
+`itertools` order. It is pure ESM with zero runtime dependencies, and `product` is typed as a
+tuple. It also counts selections exactly (as `bigint`) and finds the nth one without
+enumerating the rest.
+
+```js
+import { product, permutations, combinations } from '@johnhenry/combinatorics';
+
+[...product([1, 2], ['a', 'b'])];  // [[1,'a'],[1,'b'],[2,'a'],[2,'b']]
+[...permutations([1, 2, 3], 2)];   // [[1,2],[1,3],[2,1],[2,3],[3,1],[3,2]]
+[...combinations('ABC', 2)];       // [['A','B'],['A','C'],['B','C']]
+```
+
+## Install
+
+<Install pkg="@johnhenry/combinatorics" />
+
+Requires Node.js 26 or later. The latest published version is `0.1.1`.
+
+## What's here
+
+- [Guide and API](/combinatorics/guide/): the package README, with the full function table,
+  the rules every function shares, counts and random access, and how to migrate from the
+  `Combinatorics.*` statics that older `@johnhenry/math` releases exposed.
+
+The generators were previously exposed as `Combinatorics.*` on [`@johnhenry/math`](/math/math/)
+(removed in math 0.4.0); this package is their home now. For the rest of the `itertools` surface (`chain`, `cycle`,
+`groupby`, `tee` and more), see [`@johnhenry/iteration`](/iteration/).
+
+Source: [github.com/johnhenry/math/tree/main/packages/combinatorics](https://github.com/johnhenry/math/tree/main/packages/combinatorics)
+(the package ships from the `johnhenry/math` monorepo).
