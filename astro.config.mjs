@@ -31,6 +31,8 @@ export default defineConfig({
   // The standalone workbench app was retired on 2026-10-03; its page now points at the Orrery planet that replaced it.
   redirects: {
     '/workbench': '/orrery/#/workbench',
+    // iteration moved from a page under /math/ to its own section.
+    '/math/iteration': '/iteration/',
     // Hand-mirrored pages replaced by pages generated from the library docs
     // (scripts/docs-manifest.mjs); the old URLs keep working.
     '/constrain/models-and-lifecycle': '/constrain/model/',
@@ -63,6 +65,8 @@ export default defineConfig({
           { label: 'browsermesh', directory: 'browsermesh' },
           { label: 'agent-query', directory: 'agent-query' },
           { label: 'math', directory: 'math' },
+          { label: 'iteration', directory: 'iteration' },
+          { label: 'combinatorics', directory: 'combinatorics' },
           { label: 'laya-js', directory: 'laya-js' },
           { label: 'ecmanim', directory: 'ecmanim' },
           { label: 'http-fields', directory: 'http-fields' },

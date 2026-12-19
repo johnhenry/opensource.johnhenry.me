@@ -1,0 +1,40 @@
+---
+title: "iteration"
+description: "Sync and async iterator algebra for JavaScript: transducers, Python itertools parity, terminal consumers, bounded concurrency, cancellation and backpressure-aware channels."
+planet: iteration
+---
+
+import Install from '../../../components/Install.astro';
+
+**`@johnhenry/iteration`** is a set of building blocks for working with iterables, sync and
+async, in the shape of Python's `itertools` (and of APL, Haskell and SML before it). Every sync
+function has an async dual. JavaScript's native Iterator Helpers cover part of the sync side;
+there are no async iterator helpers yet, so the async half is where the library adds the most.
+Zero runtime dependencies; requires Node.js 26 or later.
+
+## Install
+
+<Install pkg="@johnhenry/iteration" />
+
+The latest published version is `0.2.0`. It has breaking changes from 0.1: see
+[Migrating from 0.1 to 0.2.0](/iteration/migrating-to-0-2-0/).
+
+## What's here
+
+- [Guide](/iteration/guide/): the package README. What it covers, which native Iterator Helpers
+  it does and does not replace, and what changed in each release.
+- [Installation and usage](/iteration/installation/): importing the package and its subpaths.
+- [Send output to several consumers with tee](/iteration/tee/): splitting one source into
+  independent iterators.
+- [Comparison with Python's itertools](/iteration/python-itertools/): how each `itertools`
+  function maps to this library.
+- [API reference](/iteration/reference/): every export, generated from the source's JSDoc.
+- [Migrating from 0.1 to 0.2.0](/iteration/migrating-to-0-2-0/): every breaking change, with
+  before and after.
+
+The `product`, `permutations` and `combinations` generators are not part of this package. They
+live in [`@johnhenry/combinatorics`](/combinatorics/). A hands-on walk-through of iteration
+lives in the [math tutorial](/math/tutorial/).
+
+Source: [github.com/johnhenry/math/tree/main/packages/iteration](https://github.com/johnhenry/math/tree/main/packages/iteration)
+(the package ships from the `johnhenry/math` monorepo).

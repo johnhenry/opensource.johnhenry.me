@@ -269,4 +269,30 @@ export const SYNCED = [
       { from: "docs/api/wisp.md", slug: "api/wisp", title: "@johnhenry/wsh/wisp API", order: 118 },
     ],
   },
+  {
+    section: 'iteration',
+    repo: 'johnhenry/math',
+    tag: '@johnhenry/iteration@0.2.0',
+    // The landing page stays on the site.
+    strict: true,
+    siteOwned: ['index'],
+    pages: [
+      { from: 'packages/iteration/docs/migration/0.2.0.md', slug: 'migrating-to-0-2-0', title: 'Migrating from 0.1 to 0.2.0', order: 1.5 },
+      { from: 'packages/iteration/readme.md', slug: 'guide', title: 'Guide', order: 2 },
+      { from: 'packages/iteration/docs/installation-usage.md', slug: 'installation', title: 'Installation and usage', order: 3 },
+      { from: 'packages/iteration/docs/tutorial/tee.md', slug: 'tee', title: 'Send output to several consumers with tee', order: 4 },
+      { from: 'packages/iteration/docs/discussion/python-itertools.md', slug: 'python-itertools', title: "Comparison with Python's itertools", order: 5 },
+      { from: 'packages/iteration/docs/reference.md', slug: 'reference', title: 'API reference', order: 100 },
+    ],
+  },
+  {
+    section: 'combinatorics',
+    repo: 'johnhenry/math',
+    tag: '@johnhenry/combinatorics@0.1.0',
+    strict: true,
+    siteOwned: ['index'],
+    pages: [
+      { from: 'packages/combinatorics/README.md', slug: 'guide', title: 'Guide and API', order: 2 },
+    ],
+  },
 ];

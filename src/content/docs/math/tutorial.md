@@ -89,11 +89,11 @@ Note that's the *input* order, not the order the delays would finish in (`5` fin
 ## What just happened
 
 - `transduceSync` composes `map`/`filter`/`take` into one function that walks the source iterable exactly once — the same idea as `Array.prototype.map().filter()` but without building an intermediate array at each step, and it works the same way over async iterables (`transduceAsync`, not shown here).
-- `pairwiseSync` is one of a full Python-`itertools`-parity set (`chain`, `cycle`, `islice`, `groupby`, `tee`, …; `product` and `permutations` are not part of it, they live in `@johnhenry/math`'s `Combinatorics.*` for now) available under `@johnhenry/iteration/itertools` for both sync and async iterables.
+- `pairwiseSync` is one of a full Python-`itertools`-parity set (`chain`, `cycle`, `islice`, `groupby`, `tee`, …; `product` and `permutations` are not part of it, they live in [`@johnhenry/combinatorics`](/combinatorics/)) available under `@johnhenry/iteration/itertools` for both sync and async iterables.
 - `mapConcurrentAsync` is the library's answer to "run N async things at once without unbounded fan-out" — a common hand-rolled pattern here handled correctly, including preserving input order under concurrency.
 
 ## Where to go next
 
-- [`@johnhenry/iteration`](/math/iteration/) — a short overview of the package. The full reference is its README and `docs/` on GitHub (below); this site does not carry one yet.
+- [`@johnhenry/iteration`](/iteration/) — the package's section: the [guide](/iteration/guide/), the [API reference](/iteration/reference/) and the [0.2.0 migration notes](/iteration/migrating-to-0-2-0/).
 - [`packages/iteration/docs/`](https://github.com/johnhenry/math/tree/main/packages/iteration/docs) — a full Diátaxis tree plus a 1100-line reference, including channels and cancellation, not covered here.
 - [Which package do I want?](https://github.com/johnhenry/math#which-package-do-i-want) — if you're actually here to do mathematics (complex numbers, symbolic calculus, linear algebra) rather than iterate over things, `@johnhenry/math` itself is the package you want; its own [`examples/`](https://github.com/johnhenry/math/tree/main/examples) are the next stop.

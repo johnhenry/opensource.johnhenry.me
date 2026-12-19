@@ -114,7 +114,8 @@ export const PKG_DOCS: Record<string, string> = {
   '@johnhenry/temporals': 'temporals',
   '@johnhenry/hashish': 'hashish',
   '@johnhenry/math': 'math',
-  '@johnhenry/iteration': 'math', // documented as a page under /math/, no top-level section of its own
+  '@johnhenry/iteration': 'iteration',
+  '@johnhenry/combinatorics': 'combinatorics',
   '@johnhenry/math-grapher': 'math',
   '@johnhenry/math-plus-*': 'math', // Tensor Bench's placeholder primary pkg
   '@johnhenry/math-plus-tensor-core': 'math',
