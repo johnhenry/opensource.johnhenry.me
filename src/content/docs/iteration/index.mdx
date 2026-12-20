@@ -16,7 +16,9 @@ Zero runtime dependencies; requires Node.js 26 or later.
 
 <Install pkg="@johnhenry/iteration" />
 
-The latest published version is `0.2.1`. It has breaking changes from 0.1: see
+The latest published version is `0.3.0`. It deprecates the size-first form of `chunkedSync` and
+`chunkedAsync` and changes `nth` for non-integer indexes: see
+[Migrating from 0.2 to 0.3.0](/iteration/migrating-to-0-3-0/). Coming from 0.1, see also
 [Migrating from 0.1 to 0.2.0](/iteration/migrating-to-0-2-0/).
 
 ## What's here
@@ -29,6 +31,8 @@ The latest published version is `0.2.1`. It has breaking changes from 0.1: see
 - [Comparison with Python's itertools](/iteration/python-itertools/): how each `itertools`
   function maps to this library.
 - [API reference](/iteration/reference/): every export, generated from the source's JSDoc.
+- [Migrating from 0.2 to 0.3.0](/iteration/migrating-to-0-3-0/): the `chunked*` argument order and
+  `nth` with non-integer indexes.
 - [Migrating from 0.1 to 0.2.0](/iteration/migrating-to-0-2-0/): every breaking change, with
   before and after.
 
