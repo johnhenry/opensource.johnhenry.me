@@ -185,6 +185,13 @@ export const PKG_DOCS: Record<string, string> = {
   '@johnhenry/apple-foundation-models': 'apple-foundation-models',
 };
 
+/** The planets for list views (cards, palette, settings): alphabetical by title.
+ *  `playgrounds` itself stays in orbit order (inner -> outer), which the home
+ *  orbits and the almanac depend on, so never sort that array in place. */
+export const byTitle = (a: PlaygroundEntry, b: PlaygroundEntry): number =>
+  a.title.localeCompare(b.title, 'en', { sensitivity: 'base' });
+export const playgroundsAlphabetical: PlaygroundEntry[] = [...playgrounds].sort(byTitle);
+
 /** Docs URL for a package chip, or undefined if it has no known real docs section
  *  (render those as an unlinked chip rather than guessing/linking to a 404). */
 export function pkgDocsUrl(pkg: string): string | undefined {

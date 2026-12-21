@@ -112,7 +112,10 @@ export default defineConfig({
           { label: 'inspectable', directory: 'inspectable' },
           { label: 'patchbay', directory: 'patchbay' },
           { label: 'obfo', directory: 'obfo' },
-        ].map(({ label, directory }) => ({
+        ]
+          // Alphabetical by label, whatever order they are listed in above.
+          .sort((a, b) => a.label.localeCompare(b.label, 'en', { sensitivity: 'base' }))
+          .map(({ label, directory }) => ({
           label,
           collapsed: true,
           items: [{ autogenerate: { directory } }],

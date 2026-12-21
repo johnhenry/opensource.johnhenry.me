@@ -22,7 +22,7 @@
  * both happen inside open()/close(), so the companion probe's fetch and the
  * theme-change subscription only run while the drawer is actually open.
  */
-import { playgrounds } from './registry';
+import { playgrounds, playgroundsAlphabetical } from './registry';
 import { getRoomTests } from './bus';
 import { roomCardHtml, wireRoomCardInteractions, applyBuildTimeFallback } from './home';
 import { renderSettings } from './settings';
@@ -95,7 +95,7 @@ export function openSiteDrawer(tab?: SiteDrawerTab): void {
       <div class="sdw-body">
         <div class="sdw-pane" data-tab="planets">
           <div class="rooms">
-            ${playgrounds.map(e => roomCardHtml(e, roomTests)).join('')}
+            ${playgroundsAlphabetical.map(e => roomCardHtml(e, roomTests)).join('')}
           </div>
         </div>
         <div class="sdw-pane settings-pane" data-tab="settings"></div>
