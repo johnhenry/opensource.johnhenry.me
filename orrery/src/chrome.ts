@@ -48,7 +48,7 @@ import { bindAttribute } from '@johnhenry/signalle/dom';
 import { createCommandPalette } from '@erisera-code/circuit/palette.js';
 import '@erisera-code/circuit/palette.css';
 import { getThemeChoice, setThemeChoice } from './theme';
-import { playgrounds, type PlaygroundEntry } from './registry';
+import { playgroundsAlphabetical, type PlaygroundEntry } from './registry';
 import { copyLink } from './state';
 import { openSiteDrawer, toggleSiteDrawer } from './site-drawer';
 import { probeCompanion } from './companion';
@@ -157,7 +157,7 @@ export function initChrome(opts: {
   const pages = [
     { title: 'Home orrery', path: 'all planets', href: '#/' },
     { title: 'Settings', path: 'companion server', href: '#/settings' },
-    ...playgrounds.map((p) => ({ title: p.title, path: p.pkg + (p.companion ? ' · ⚡ companion' : ''), href: `#/${p.id}` })),
+    ...playgroundsAlphabetical.map((p) => ({ title: p.title, path: p.pkg + (p.companion ? ' · ⚡ companion' : ''), href: `#/${p.id}` })),
   ];
   const palette = createCommandPalette({
     mount: document.body,

@@ -2,7 +2,7 @@ import { createSignals, pointer, scroll, date } from '@johnhenry/css-signals';
 import { getRoomTests, type RoomTests } from './bus';
 import { probeCompanion, hasDemo } from './companion';
 import { subscribeLiveCounts } from './signal-bus';
-import type { PlaygroundEntry } from './registry';
+import { byTitle, type PlaygroundEntry } from './registry';
 
 const esc = (s: string) =>
   s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
@@ -275,7 +275,7 @@ export function renderHome(app: HTMLElement, entries: PlaygroundEntry[]): () => 
     <section class="rooms-wrap" aria-label="All planets">
       <p class="rooms-title">All planets</p>
       <div class="rooms">
-        ${entries.map(e => roomCardHtml(e, roomTests)).join('')}
+        ${[...entries].sort(byTitle).map(e => roomCardHtml(e, roomTests)).join('')}
       </div>
     </section>`;
 

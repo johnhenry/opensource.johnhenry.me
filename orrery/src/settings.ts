@@ -1,5 +1,5 @@
 import { DEFAULT_COMPANION_URL, getCompanionUrl, setCompanionUrl, probeCompanion, type Companion } from './companion';
-import { playgrounds } from './registry';
+import { playgroundsAlphabetical } from './registry';
 import { getThemeChoice, setThemeChoice, onThemeChange, type ThemeChoice } from './theme';
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
@@ -22,7 +22,7 @@ const THEME_OPTIONS: { value: ThemeChoice; label: string }[] = [
 export function renderSettings(container: HTMLElement): () => void {
   const main = document.createElement('main');
   main.className = 'planet settings';
-  const companionRooms = playgrounds.filter((p) => p.companion);
+  const companionRooms = playgroundsAlphabetical.filter((p) => p.companion);
   main.innerHTML = `
     <div class="room-head"><h1>Settings</h1><p>Where ORRERY looks for the optional Node companion. Every planet works without it; these planets get a real server when it answers.</p></div>
     <div class="panel">
