@@ -106,7 +106,7 @@ const playground: Playground = {
   blurb: 'Cut an SVG into separate files along lines and curves. Text stays text and strokes stay strokes: each piece is the original document behind a clip.',
   docs: 'https://opensource.johnhenry.me/svgvs/',
   mount(host) {
-    const defaults = { art: 'sunset', cuts: [] as CutState[], sel: 0, overlap: 0, crop: false, gap: 28 };
+    const defaults = { art: 'sunset', cuts: [] as CutState[], sel: 0, overlap: 0, crop: false, reduce: '', gap: 28 };
     const st = readState(defaults);
     if (!(st.art in ART)) st.art = 'sunset';
     const offs: (() => void)[] = [];
@@ -152,6 +152,13 @@ const playground: Playground = {
           <label class="field">overlap (user units) <input type="number" data-overlap min="0" step="any"></label>
           <label class="field">separation <input type="range" data-gap min="0" max="80"></label>
           <label class="vs-check"><input type="checkbox" data-crop> crop each file to its piece</label>
+          <label class="field" title="What to do with the parts of the picture a piece does not show. Removing only touches what it can remove without changing how the piece looks.">hidden parts
+            <select data-reduce>
+              <option value="">keep, hidden by the clip</option>
+              <option value="prune">prune: remove elements outside</option>
+              <option value="cut">cut: remove, and trim shapes at straight cuts</option>
+            </select>
+          </label>
           <span data-downloads class="vs-actions" style="margin:0 0 0 auto"></span>
         </div>
         <pre class="code error" data-err hidden></pre>
@@ -174,7 +181,7 @@ const playground: Playground = {
 
       <section class="panel">
         <h3>What a piece looks like inside</h3>
-        <p class="hint">The start of the first piece's file. Only the highlighted part was added: one <code>&lt;clipPath&gt;</code> per cut and one clipped <code>&lt;g&gt;</code> per cut around the content. Everything after it is your document, unchanged.</p>
+        <p class="hint">The start of the first piece's file. Only the highlighted part was added: one <code>&lt;clipPath&gt;</code> per cut and one clipped <code>&lt;g&gt;</code> per cut around the content. Everything after it is your document, unchanged, unless <b>hidden parts</b> above is set to remove what the piece does not show.</p>
         <pre class="vs-inside" data-inside></pre>
       </section>
 
@@ -200,6 +207,7 @@ const playground: Playground = {
     const srcImg = $<HTMLImageElement>('[data-src]');
     const errBox = $('[data-err]');
     const overlapIn = $<HTMLInputElement>('[data-overlap]'), gapIn = $<HTMLInputElement>('[data-gap]'), cropIn = $<HTMLInputElement>('[data-crop]');
+    const reduceIn = $<HTMLSelectElement>('[data-reduce]');
 
     let text = ART[st.art].svg;
     let custom = false;
@@ -291,13 +299,14 @@ const playground: Playground = {
     const pctY = (y: number) => ((y - canvas.y) / canvas.height) * 100 + '%';
     const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
     const same = (p?: Pt, q?: Pt) => !!p && !!q && p[0] === q[0] && p[1] === q[1];
-    const options = () => ({ overlap: Math.max(0, +overlapIn.value || 0), crop: cropIn.checked });
+    const options = () => ({ overlap: Math.max(0, +overlapIn.value || 0), crop: cropIn.checked, prune: reduceIn.value === 'prune', cut: reduceIn.value === 'cut' });
 
     const save = () => {
       st.cuts = cuts.map((c) => ({ points: c.points.map((p): Pt => [round(p[0]), round(p[1])]), smooth: c.smooth }));
       st.sel = sel;
       st.overlap = options().overlap;
       st.crop = cropIn.checked;
+      st.reduce = reduceIn.value;
       st.gap = +gapIn.value;
       // Cuts are in the artwork's own units, so they only deep-link for the built-in artwork.
       writeState(custom ? { art: st.art } : st, { ...defaults, cuts: PRESETS.halves.cuts(getCanvas(ART[st.art].svg)) });
@@ -363,7 +372,7 @@ const playground: Playground = {
       const opts = options();
       let r;
       try {
-        r = splitSvg(preview, cuts, { overlap: opts.overlap, resolution: 96 });
+        r = splitSvg(preview, cuts, { ...opts, crop: false, resolution: 96 });
       } catch (e) {
         fail(String((e as Error).message ?? e));
         return;
@@ -389,29 +398,39 @@ const playground: Playground = {
       const shown = cuts.map((c) => (c.points.length === 2
         ? `  { x1: ${round(c.points[0][0])}, y1: ${round(c.points[0][1])}, x2: ${round(c.points[1][0])}, y2: ${round(c.points[1][1])} },`
         : `  { points: [${c.points.map((p) => `[${round(p[0])}, ${round(p[1])}]`).join(', ')}]${c.smooth ? '' : ', smooth: false'} },`));
-      const o = [opts.overlap ? `overlap: ${opts.overlap}` : '', opts.crop ? 'crop: true' : ''].filter(Boolean).join(', ');
+      const o = [opts.overlap ? `overlap: ${opts.overlap}` : '', opts.crop ? 'crop: true' : '', opts.prune ? 'prune: true' : '', opts.cut ? 'cut: true' : ''].filter(Boolean).join(', ');
       $('[data-call]').textContent = `splitSvg(svgText, [\n${shown.join('\n')}\n]${o ? `, { ${o} }` : ''})`;
       const exact = cuts.every((c) => c.points.length === 2);
       $('[data-how]').innerHTML = exact
         ? 'Every cut is a straight line, so the pieces and their bounds are <b>exact</b>.'
         : 'A cut has more than two points, so the pieces are found by <b>sampling</b> a grid (this preview uses <code>resolution: 96</code>; downloads use the default 256).';
-      $('[data-table]').innerHTML = '<tr><th>#</th><th>key</th><th>share of canvas</th><th>bounds (x, y, w, h)</th></tr>' + pieces.map((p, i) =>
-        `<tr><td>${i + 1}</td><td>${p.key}</td><td>${(p.area * 100).toFixed(1)}%</td><td>${[p.bounds.x, p.bounds.y, p.bounds.width, p.bounds.height].map(round).join(', ')}</td></tr>`).join('');
+      const reducing = opts.prune || opts.cut;
+      $('[data-table]').innerHTML = `<tr><th>#</th><th>key</th><th>share of canvas</th><th>bounds (x, y, w, h)</th>${reducing ? '<th>removed</th><th>trimmed</th>' : ''}</tr>` + pieces.map((p, i) =>
+        `<tr><td>${i + 1}</td><td>${p.key}</td><td>${(p.area * 100).toFixed(1)}%</td><td>${[p.bounds.x, p.bounds.y, p.bounds.width, p.bounds.height].map(round).join(', ')}</td>${reducing ? `<td>${p.removed ?? 0}</td><td>${p.trimmed ?? 0}</td>` : ''}</tr>`).join('');
 
       // The claim, checked on the real output for the document as loaded (not the preview copy).
-      const real = splitSvg(text, cuts, { overlap: opts.overlap, resolution: 96 }).pieces;
+      const clipped = splitSvg(text, cuts, { overlap: opts.overlap, resolution: 96 }).pieces;
+      const reducedRun = reducing ? splitSvg(text, cuts, { ...opts, crop: false, resolution: 96 }) : null;
+      const real = clipped;
       const hasNs = /<svg[^>]*\sxmlns=/.test(text);
       const untouched = hasNs && real.length > 0 && real.every((p) => unwrap(p.svg) === text);
       const added = real.length ? real[0].svg.length - text.length : 0;
-      $('[data-proof]').innerHTML = !hasNs
+      const total = (list: Piece[]) => list.reduce((t, p) => t + p.svg.length, 0);
+      const sum = (key: 'removed' | 'trimmed') => reducedRun!.pieces.reduce((t, p) => t + (p[key] ?? 0), 0);
+      $('[data-proof]').innerHTML = reducedRun && reducedRun.reduced && !reducedRun.reduced.applied
+        ? `<b data-reduced="no">Not reduced:</b> ${esc(reducedRun.reduced.reason ?? '')}. The pieces are clipped only.`
+        : reducedRun
+          ? `<b data-reduced="yes">Reduced:</b> ${sum('removed')} elements removed and ${sum('trimmed')} trimmed across the ${reducedRun.pieces.length} pieces. The files are ${Math.round((100 * total(reducedRun.pieces)) / total(clipped))}% of the size they would be clipped only${total(reducedRun.pieces) > total(clipped) ? ' (a trimmed shape is a path, which can take more text than the shape it replaces)' : ''}. What is kept is still your text, and the clip is still there.`
+          : !hasNs
         ? 'This SVG had no <code>xmlns</code>, so svgvs added one to make each file open on its own; the rest of the document is unchanged.'
         : untouched
           ? `<b data-untouched="yes">Untouched:</b> with the wrapper removed, all ${real.length} pieces equal the original, character for character. Each file is the original plus ${added.toLocaleString('en')} characters.`
           : '<b data-untouched="no">Changed:</b> a piece differs from the original beyond the wrapper. That is a bug; please report it.';
-      if (real.length) {
-        const s = real[0].svg;
+      const inside = reducedRun ? reducedRun.pieces : real;
+      if (inside.length) {
+        const s = inside[0].svg;
         const from = s.indexOf('<clipPath');
-        const wrapper = from < 0 ? null : /^(?:<clipPath id="[^"]*">[\s\S]*?<\/clipPath>)+(?:<g clip-path="url\(#[^)]*\)"(?: data-split-piece="\w+")?>)+/.exec(s.slice(from));
+        const wrapper = from < 0 ? null : /^(?:<clipPath id="[^"]*">[\s\S]*?<\/clipPath>)+(?:<(?:linear|radial)Gradient [^>]*\/>)*(?:<g clip-path="url\(#[^)]*\)"(?: data-split-piece="\w+")?>)+/.exec(s.slice(from));
         const to = wrapper ? from + wrapper[0].length : -1;
         const short = (t: string) => t.replace(/ d="([^"]{60})[^"]*"/g, ' d="$1…"');
         $('[data-inside]').innerHTML = wrapper
@@ -553,6 +572,7 @@ const playground: Playground = {
     on($('[data-smooth]'), 'click', () => { cuts[sel].smooth = !cuts[sel].smooth; render(); });
     on(overlapIn, 'input', render);
     on(cropIn, 'change', render);
+    on(reduceIn, 'change', render);
     on(gapIn, 'input', () => { layoutPieces(); save(); });
     on($('[data-copy]'), 'click', async (e: MouseEvent) => {
       const b = e.currentTarget as HTMLButtonElement; // read before the await: currentTarget is null afterwards
@@ -587,6 +607,7 @@ const playground: Playground = {
     overlapIn.value = String(Math.max(0, +st.overlap || 0));
     gapIn.value = String(clamp(+st.gap || 0, 0, 80));
     cropIn.checked = st.crop === true;
+    reduceIn.value = st.reduce === 'prune' || st.reduce === 'cut' ? st.reduce : '';
     sel = Math.max(0, Math.floor(+st.sel || 0));
     try {
       setDocument(text, false, validCuts(st.cuts));
