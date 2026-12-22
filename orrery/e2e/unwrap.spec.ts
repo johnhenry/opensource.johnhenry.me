@@ -98,6 +98,16 @@ test('it starts on the layer that matters, and offers only what applies to it', 
   await expect(page.locator('[data-out]')).toBeHidden();
 });
 
+test('a compressed layer shows what came out of it, not an empty box', async ({ page }) => {
+  await open(page);
+  for (const [id, kind, text] of [['login', 'gzip', '"return_to":"/orders/118"'], ['saml', 'deflate', '<samlp:AuthnRequest']]) {
+    await page.locator(`[data-sample="${id}"]`).click();
+    await page.locator(`.uw-name[data-kind="${kind}"]`).click();
+    await expect(page.locator('[data-raw]')).toContainText(text);
+    await expect(page.locator('[data-edit]')).toBeHidden();
+  }
+});
+
 test('the protobuf example uses its schema, and the next example does not', async ({ page }) => {
   await open(page, '#/unwrap?sample=protobuf');
   await expect(page.locator('[data-schema]')).toBeVisible();

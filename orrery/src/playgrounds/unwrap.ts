@@ -245,7 +245,9 @@ const playground: Playground = {
       editor.value = e?.text ?? '';
       $('[data-key-row]').hidden = !e?.signed;
       raw.hidden = !!e;
-      raw.textContent = e ? '' : n.jsonText ?? (n.json !== undefined ? JSON.stringify(n.json, null, 2) : n.text ?? n.hex ?? '');
+      // A compressed layer has no text of its own, so show what came out of it.
+      const inside = n.children.length === 1 && typeof n.children[0].input === 'string' ? n.children[0].input : '';
+      raw.textContent = e ? '' : n.jsonText ?? (n.json !== undefined ? JSON.stringify(n.json, null, 2) : n.text ?? n.hex ?? inside);
       if (!e) notes.textContent = 'This layer, or one around it, can be read but not edited.';
       else void wrapUp();
     }
