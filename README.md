@@ -59,47 +59,16 @@ hue (see `src/styles/circuit-bridge.css`).
 | constrain | `constrain/` | 310° — same fallback (no `package.json` dependency on or from any family section; window-algebra and ecmanim are named only as optional companions, with no import either way); splits the 300°(raijin)–320°(math/laya-js) gap ≈10°/10° |
 | iteration | `iteration/` | 330° — same fallback (no `package.json` dependency on or from any family section; ships from the math monorepo but is not a dependency of `@johnhenry/math`); splits the 320°(math/laya-js)–340°(wsh) gap ≈10°/10° |
 | combinatorics | `combinatorics/` | 330° — shares with iteration: sibling package in the same monorepo, and the home of the `product`/`permutations`/`combinations` generators; also no `package.json` dependency on a family section |
-| unwrap | `unwrap/` | 202° — no `package.json` dependency on or from any section, and no ordinary 20° gap left, so it splits the 195°(spintax)–208°(leserve) gap 7°/6°. Provisional: the first stop closer than 10° to its neighbours |
+| unwrap | `unwrap/` | 202° |
 
 This table must match `src/styles/circuit-bridge.css` exactly — that file is
 the source of truth for what actually renders (see `Head.astro`, which sets
 `data-tool` from the first URL path segment); this table exists so the
 registry can be read without digging through CSS.
 
-The registry is a 20°-spaced grid (the arc `[122°, 219°]`, once reserved
-for a closed product, is open). There are 17 grid stops with ≥20° spacing between them, and the wheel
-was genuinely full at that count — no further stop was ≥20° from every
-existing neighbor. Three sections added after the wheel filled (browsermesh,
-fileable, css-signals) each hue-shared an existing stop instead of repacking
-the whole grid tighter; see "when the registry is full" below for the policy
-that produced that choice. Two more (packfile, letterpress) followed the same
-hue-share policy, and one (leserve) had no existing section with a genuine
-technical link to share with, so it took that policy's other stated
-fallback — a new stop at ≈15° spacing instead of the grid's usual 20° —
-inside the `195°–220°` gap. Four more (servable, hostable, servant, dialback)
-also followed the hue-share policy: servable and hostable both join
-fileable/objectify's stop (servable via a real optional peerDependency on
-`@johnhenry/fileable`, hostable via a real hard dependency on
-`@johnhenry/servable` — chaining the whole `fileable → servable → hostable`
-lineage onto one hue), servant joins leserve/letterpress's stop (a real hard
-dependency on `@johnhenry/leserve`), and dialback joins browsermesh/wsh's
-stop (real optional peerDependencies on two browsermesh packages, consumed
-by its own `dialback/browsermesh` transport). 18 distinct hue values total
-across the family's first 25 sections — unchanged since leserve's addition,
-since every section added between leserve and dialback hue-shared rather
-than taken a new stop. Four more sections added together after that
-(domable, hashish, http-converter, signalle) broke that streak: none of
-the four carries a real `package.json` dependency (direct, dev, or
-optional peer) on any existing family section in either direction, so
-none had a genuine technical link to hue-share with. Each took its own new
-fallback stop instead — domable, hashish, and http-converter split the
-registry's three remaining 25°-wide gaps at ≈13°/12° (the same split
-leserve used), and signalle, once those three gaps were spoken for, split
-an ordinary 20° grid gap at ≈10°/10° instead. One more (aimatey-middleware-
-andbox) followed the ordinary hue-share policy: a real, stated peer
-dependency on `andbox`, so it joins andbox/packfile's stop rather than
-taking a new one. 22 distinct hue values total — unchanged by this last
-addition, since it shared rather than took a new stop.
+The reasons in the table that mention gaps, splits, shares and fallbacks come
+from the rule used before 2026-12-22. They are history, not guidance. The rule
+is now [Choosing a section's hue](#choosing-a-sections-hue).
 
 Styling comes from [`@erisera-code/circuit`](https://github.com/erisera-code/circuit)
 via `src/styles/circuit-bridge.css`, which maps Circuit's tokens onto Starlight's
@@ -127,114 +96,32 @@ Two ways content gets into `src/content/docs/<name>/`:
   Decision rule: a library with maintained `docs/` gets a manifest entry;
   one without is hand-authored.
 
-When the hue registry has no free arc left — no candidate hue is ≥20° from
-every existing stop, the spacing this table's 17 grid stops already use —
-don't repack the grid. The established policy (used for browsermesh,
-fileable, css-signals, packfile, letterpress, servable, hostable, servant,
-and dialback) is to hue-share with an existing section that has a genuine
-*technical* link to the new one, not just a thematic one, and to record that
-link as a one-line comment both in `circuit-bridge.css` next to the shared
-`--hue` rule and in this README's table. If no existing section has a real
-technical link to share with, that's the signal to fall back to the other
-stated option — relaxing grid spacing to ~15° — rather than forcing a
-thematically-flimsy hue-share. leserve took that fallback: it had no real
-dependency on, or wasn't depended on by, any existing section, so it took
-its own new ≈15°-spaced stop instead of piggybacking on an unrelated one.
-(letterpress then shared leserve's new stop, once leserve's real
-devDependency made that link genuine — the fallback stop a new section
-creates can itself become a future hue-share target the same way any other
-stop can; servant later joined the same stop for the same reason, a real
-hard dependency on `@johnhenry/leserve`.)
+### Choosing a section's hue
 
-servable, hostable, servant, and dialback are a good illustration that a
-hue-share arc isn't limited to two sections: servable and hostable both
-joined fileable/objectify's 70° stop (verified via real `package.json`
-dependencies, not guessed — servable's optional peerDependency on fileable,
-hostable's hard dependency on servable), and dialback joined browsermesh/
-wsh's 340° stop (real optional peerDependencies on `@johnhenry/
-browsermesh-netway`/`@johnhenry/browsermesh-primitives`, consumed by its own
-`dialback/browsermesh` transport module) — four sections now share the 70°
-stop (objectify, fileable, servable, hostable), three share 208° (leserve,
-letterpress, servant), and three share 340° (wsh, browsermesh, dialback);
-the registry never repacked.
+```bash
+npm run hue -- <section>
+```
 
-domable, hashish, http-converter, and signalle were added together and are
-the first case where *none* of a batch of new sections had a real
-technical link to share — each was checked individually (their own
-`package.json` files carry no `@johnhenry/*` dependency of any kind, and
-no existing section depends on any of them either), so each took its own
-independent fallback stop rather than forcing a share with an unrelated
-section. The registry's three remaining 25°-wide gaps (0°–25°, 45°–70°,
-70°–95° — every other gap was already at the standard 20° or tighter) each
-absorbed one new stop at the same ≈13°/12° split leserve used: domable at
-13°, hashish at 58°, http-converter at 83°. That used up every gap wider
-than 20°, so signalle — with the same "no real link" finding — had nowhere
-generous left to land, and instead splits an ordinary 20° grid gap
-(135°–155°) roughly in half, at 145°, a tighter ≈10°/10° squeeze than the
-policy's usual ~15° target. This is a new wrinkle worth naming explicitly:
-the ~15°-spacing fallback assumes a generous gap is available when it's
-needed; once every such gap is claimed, a later no-link addition must
-squeeze an ordinary grid gap instead, which is tighter than the fallback's
-original ~15° figure but still the honest, non-repacking choice — hues
-carry no rendered meaning beyond distinctness, so a ~10° gap is visually
-fine, just a smaller margin for whatever fallback stop needs to land
-between 135° and 155° next.
+Add the line it prints to `src/styles/circuit-bridge.css`, and a row to the
+table above.
 
-mport, window-algebra, and html-modules were added together and hit the
-same situation as signalle, three times at once. Every gap in the wheel
-was already 20° or less, so no candidate is ≥20° from every existing stop
-(verified by computing all 22 gaps), and none of the three has a genuine
-technical link to share with: no `package.json` dependency of any kind on
-an existing section in either direction, and none on each other either —
-their own READMEs' `## Family` sections say they compose only through a
-page's import map and custom elements, never a dependency. Each therefore
-splits an ordinary 20° grid gap ≈10°/10°, as signalle did, and the three
-gaps were picked far apart (165°, 230°, 290°) so the new sections sit
-≥60° from each other. 25 distinct hue values total. The next no-link
-addition has only 20° gaps left to split: nine of them (25°–45°, 95°–115°,
-115°–135°, 175°–195°, 240°–260°, 260°–280°, 300°–320°, 320°–340°,
-340°–360°), after which a real repack, or a policy change, is needed.
+1. **Sections share hues.** The stops in `scripts/hue.mjs` are the only hues in
+   use, and the list does not grow. Two sections with the same hue need no link
+   between them.
+2. **A new section takes the least-used stop.** If several are tied, it takes
+   the one furthest from the hues of its two neighbours in the sidebar, so the
+   colour changes when you move to the next section.
+3. **A section keeps its hue.** Adding one never moves another.
 
-dataflow, inspectable, and patchbay were added together (2026-10-09, built
-for a spatial-notebook application) and took the same fallback. safe-fragment
-had meanwhile taken 105° (95°–115°), leaving eight ordinary 20° gaps. None
-of the three carries a `package.json` dependency of any kind on an existing
-section, none is depended on, and they don't depend on each other: their
-READMEs' `## Family` sections describe how an app composes them (andbox
-holds the values, inspectable previews them, dataflow decides when cells
-run, patchbay draws the canvas), not a dependency. Each splits an ordinary
-20° gap ≈10°/10°, in gaps spread ≥100° from each other: inspectable 125°,
-dataflow 250°, patchbay 350°. Five ordinary 20° gaps remain (25°–45°,
-175°–195°, 260°–280°, 300°–320°, 320°–340°).
+`npm test` fails when a section has no hue, or one that is not on the list.
 
-obfo (adopted 2026-10-10 from the unscoped `obfo`, for an application's form panes)
-took the same fallback: it has no dependencies, nothing depends on it, and
-its `## Family` section (signalle, dataflow) describes composition in an
-app. It splits the 175°–195° gap at 185°. Four ordinary 20° gaps remain
-(25°–45°, 260°–280°, 300°–320°, 320°–340°).
+This works because a reader sees one section's hue at a time, and a hue carries
+no meaning. The rule before this wanted every hue to be distinct, or shared only
+with a package-level link. It ran out of room at the 35th hue
+([#119](https://github.com/johnhenry/opensource.johnhenry.me/issues/119)).
 
-sitefile (adopted 2026-11-06, a new package never published under any name)
-took the same fallback: it has no runtime dependencies, nothing depends on it,
-and its `## Family` section (fileable, packfile) describes the file formats
-they exchange. It splits the 25°–45° gap at 35°. Three ordinary 20° gaps
-remain (260°–280°, 300°–320°, 320°–340°).
-
-sigil (adopted 2026-11-07 from the unscoped `liedenticon`) took the
-same fallback: it has no dependencies, nothing depends on it, and its
-`## Family` section says it is a leaf. It splits the 260°–280° gap at 270°.
-Two ordinary 20° gaps remain (300°–320°, 320°–340°).
-
-constrain (2026-12, `@johnhenry/constrain` 0.1.0) took the same fallback: no
-dependency on or from any family section. It splits the 300°–320° gap at 310°.
-One ordinary 20° gap remains (320°–340°).
-
-iteration and combinatorics (2026-12) took that last gap at 330°.
-
-unwrap (2026-12, a new package never published under any name) has no
-dependencies, and nothing depends on it. No 20° gap was left, so it splits one
-of the four widest remaining gaps (195°–208°, 13° wide) at 202°. That is
-provisional: the registry now needs a repack or a policy change before the next
-section.
+A planet in the Orrery has its own `hue` in `orrery/src/registry.ts`. It may use
+its section's hue, but does not have to.
 
 ### Install blocks and package versions
 

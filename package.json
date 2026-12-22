@@ -12,6 +12,7 @@
     "dev": "astro dev",
     "prebuild": "node scripts/sync-circuit-assets.mjs && npm run build:orrery",
     "build": "astro build",
+    "hue": "node scripts/hue.mjs",
     "check:links": "node scripts/check-links.mjs",
     "port:docs": "node scripts/port-docs.mjs",
     "check:docs-sync": "node scripts/port-docs.mjs --check",

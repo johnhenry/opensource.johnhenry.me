@@ -64,26 +64,15 @@
   --sl-color-red-high: var(--error);
 }
 
-/* Hue registry. The arc ([122°,219°]) was reserved for a closed
-   product; it is open. The registry is a 20°-spaced grid — a new section
-   takes the next free grid stop (agent-query/ecmanim/math were nudged ≤10°
-   onto the grid during the 2026-08 expansion; theme hues carry no meaning,
-   so a small nudge is invisible). At 17 stops the wheel was full — an 18th
-   section needed a policy change (≈15° spacing, or hue-sharing); browsermesh,
-   fileable, css-signals, and (below) packfile, letterpress, servable,
-   hostable, servant, and dialback all hue-share an existing stop with a
-   genuine technical link, while leserve — no such link available — took
-   the ≈15°-spacing fallback instead of forcing a flimsy share. 18 distinct
-   hue values total from the family's first 25 sections, unchanged since
-   leserve's addition, since every section added between leserve and
-   dialback hue-shared rather than taken a new stop. domable, hashish,
-   http-converter, and signalle (below) broke that streak: none of the
-   four has a genuine technical link to any existing section, so each
-   took its own new fallback stop — three in the registry's remaining
-   25°-wide gaps (≈13°/12° splits, same as leserve's), one (signalle) in
-   an ordinary 20° gap split ≈10°/10° once the wide gaps ran out. 22
-   distinct hue values total as of that addition. */
-:root[data-tool='ai-matey']         { --hue: 25; }
+/* Hue registry. Sections share a fixed set of hues (STOPS in scripts/hue.mjs),
+   because only one section's hue is on screen at a time. For a new section run
+   `npm run hue -- <section>` and add the line it prints at the end. The rule is
+   in README.md, "Choosing a section's hue"; scripts/hue.test.mjs checks it.
+
+   The comments below that speak of gaps, splits and a full wheel record why
+   each hue was picked under the rule used before 2026-12-22, when a hue could
+   be shared only between sections with a package-level link. */
+:root[data-tool='aimatey']          { --hue: 25; }
 :root[data-tool='circuit']          { --hue: 45; }
 :root[data-tool='objectify']        { --hue: 70; }
 :root[data-tool='andbox']           { --hue: 95; }
@@ -344,11 +333,4 @@ header.header {
    ordinary 20 degree gaps remain: 300-320, 320-340. */
 :root[data-tool='sigil']      { --hue: 270; } /* splits the 260(jth)-280(ecmanim) gap */
 
-/* unwrap (2026-12; a new package, never published under any name): no
-   package-level link to an existing section (no runtime dependencies, nothing
-   in the family depends on it), and no ordinary 20 degree gap is left, since
-   iteration took 320-340. So it splits one of the four widest gaps, the 13
-   degrees between 195 and 208. PROVISIONAL: it is the first stop closer than
-   10 degrees to its neighbours, and the next section needs a repack or a
-   policy change. */
-:root[data-tool='unwrap']           { --hue: 202; } /* splits the 195(spintax)-208(leserve) gap 7/6 */
+:root[data-tool='unwrap']           { --hue: 202; }
