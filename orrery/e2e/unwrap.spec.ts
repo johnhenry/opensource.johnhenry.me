@@ -95,6 +95,7 @@ test('it starts on the layer that matters, and offers only what applies to it', 
   await expect(page.locator('[data-title]')).toContainText('X.509');
   await expect(page.locator('[data-edit]')).toBeHidden();
   await expect(page.locator('[data-notes]')).toContainText('can be read but not edited');
+  await expect(page.locator('[data-out]')).toBeHidden();
 });
 
 test('the protobuf example uses its schema, and the next example does not', async ({ page }) => {

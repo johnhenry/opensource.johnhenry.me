@@ -42,3 +42,4 @@
 .pg-unwrap .btn:disabled { opacity: .45; cursor: default; }
 .pg-unwrap .uw-schema { font-size: 13px; color: var(--ink-2); }
 .pg-unwrap .uw-schema summary { cursor: pointer; margin-bottom: 6px; }
+.pg-unwrap pre.code:empty { display: none; }

@@ -245,7 +245,7 @@ const playground: Playground = {
       editor.value = e?.text ?? '';
       $('[data-key-row]').hidden = !e?.signed;
       raw.hidden = !!e;
-      raw.textContent = e ? '' : n.jsonText ?? (n.json !== undefined ? JSON.stringify(n.json, null, 2) : n.text ?? n.hex ?? n.summary);
+      raw.textContent = e ? '' : n.jsonText ?? (n.json !== undefined ? JSON.stringify(n.json, null, 2) : n.text ?? n.hex ?? '');
       if (!e) notes.textContent = 'This layer, or one around it, can be read but not edited.';
       else void wrapUp();
     }
