@@ -145,6 +145,8 @@ html:not(.dark):not(.light) { color-scheme: light dark; }
 .companion-banner.live { border-color: var(--success); background: var(--success-soft); }
 .companion-banner.live .dot { background: var(--success); box-shadow: 0 0 10px var(--success); }
 .companion-banner code { font-size: 12px; background: var(--code-bg); color: var(--code-ink); padding: 1px 6px; border-radius: 4px; }
+.companion-banner .connect { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 8px; }
+.companion-banner .connect .note { flex: 1 1 260px; color: var(--ink-2); font-size: 13px; }
 .companion-banner .err { display: block; margin-top: 6px; color: var(--error); font-family: var(--f-mono); font-size: 12px; }
 
 /* ---- top bar on narrow screens: never cause horizontal page scroll ----

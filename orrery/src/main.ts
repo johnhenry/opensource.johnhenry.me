@@ -2,6 +2,7 @@ import './styles/base.css';
 import './styles/home.css';
 import { playgrounds, pkgDocsUrl, type PlaygroundEntry } from './registry';
 import { renderHome } from './home';
+import { COMPANION_EVENT, type CompanionEventDetail } from './companion';
 import { openSiteDrawer } from './site-drawer';
 // Site theme, bridged into the root docs site's own `starlight-theme`
 // mechanism (see src/theme.ts) -- applied first, before anything paints.
@@ -194,6 +195,12 @@ addEventListener('hashchange', () => {
   const id = location.hash.replace(/^#\/?/, '').split(/[/?]/)[0];
   if (id === currentRoom) return;
   currentRoom = id; route();
+});
+// A planet decides between the real server and its stand-in while mounting, so mount it again once the visitor connects.
+// aimatey has no ⚡ plug (it has no demo of its own) but uses the companion's Apple model.
+addEventListener(COMPANION_EVENT, (e) => {
+  if (!(e as CustomEvent<CompanionEventDetail>).detail.turnedOn) return;
+  if (currentRoom === 'aimatey' || playgrounds.find((p) => p.id === currentRoom)?.companion) void route();
 });
 let currentRoom = location.hash.replace(/^#\/?/, '').split(/[/?]/)[0];
 route();

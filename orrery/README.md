@@ -77,7 +77,9 @@ They work everywhere with a clearly labelled in-page stand-in. To use the real s
 npm run node      # http://localhost:7777, plus 7778 (leserve), 7779 (servant) and 7780 (wsh)
 ```
 
-Planets probe `GET /orrery.json` on mount and switch to live mode when it answers. Demos live in `server/demos/*.mjs`;
+Then press **Connect to companion** on a planet, or **Connect** in Settings. The site contacts no local address before that,
+because browsers ask the visitor to allow it. The connection lasts for the browser tab. On connect, a planet reads
+`GET /orrery.json` and switches to live mode when it answers. Demos live in `server/demos/*.mjs`;
 a demo that fails to mount is reported in the manifest and never takes the companion down. See `server/README.md`.
 
 ## Cross-room handoffs

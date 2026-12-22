@@ -413,8 +413,8 @@ const playground: Playground = {
       bannerBox.innerHTML = '';
       bannerBox.appendChild(companionBanner(c, 'switchboard', 'the A2A-ish lane runs entirely in this tab instead.'));
       runCompanionBtn.disabled = !live;
-      runCompanionBtn.title = live ? 'Round-trip to the real companion process' : 'Run `npm run node` in the repo, then reload, to enable this';
-      if (!live) { cardOut.className = 'code sb-card-out'; cardOut.textContent = c ? 'companion is up but the switchboard demo did not mount — see settings.' : 'companion not running. Start it with `npm run node` for a real second-process agent card + task endpoint.'; return; }
+      runCompanionBtn.title = live ? 'Round-trip to the real companion process' : 'Run `npm run node` in the repo, then connect, to enable this';
+      if (!live) { cardOut.className = 'code sb-card-out'; cardOut.textContent = c ? 'companion is up but the switchboard demo did not mount — see settings.' : 'companion not connected. Start it with `npm run node` and connect for a real second-process agent card + task endpoint.'; return; }
       try {
         const r = await fetch(`${c!.base}/switchboard/agent-card`);
         const card = await r.json();

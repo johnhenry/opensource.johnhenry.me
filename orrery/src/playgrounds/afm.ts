@@ -1,5 +1,5 @@
 import type { Playground } from '../registry';
-import { probeCompanion, hasDemo, companionBanner, type Companion } from '../companion';
+import { probeCompanion, connectCompanion, hasDemo, companionBanner, type Companion } from '../companion';
 import { readState, writeState, copyLink } from '../state';
 import './afm.css';
 
@@ -243,7 +243,7 @@ async function buildRoom(host: HTMLElement): Promise<() => void> {
     const demoUp = hasDemo(companion, 'afm');
     const modelUp = !!status?.available;
     const rows: string[] = [
-      row('companion reachable', companionUp, companionUp ? 'localhost:7777 is answering' : 'not running — start it with `npm run node`'),
+      row('companion reachable', companionUp, companionUp ? 'localhost:7777 is answering' : 'not connected — start it with `npm run node`, then press connect'),
       row(
         'afm demo mounted',
         demoUp,
@@ -290,9 +290,9 @@ async function buildRoom(host: HTMLElement): Promise<() => void> {
     return `<div class="pg-status-row"><span class="pg-status-dot ${ok ? 'ok' : 'off'}"></span><b>${escapeHtml(label)}</b><span class="pg-status-note">${escapeHtml(note)}</span></div>`;
   }
 
-  async function refreshStatus() {
+  async function refreshStatus(connect = false) {
     statusGrid.textContent = 'checking…';
-    companion = await probeCompanion(true);
+    companion = await (connect ? connectCompanion() : probeCompanion());
     status = null;
     if (hasDemo(companion, 'afm') && companion) {
       try {
@@ -455,7 +455,7 @@ async function buildRoom(host: HTMLElement): Promise<() => void> {
   maxTokensEl.addEventListener('change', onFieldChange);
   samplingEl.addEventListener('change', onFieldChange);
 
-  const onRecheck = () => void refreshStatus();
+  const onRecheck = () => void refreshStatus(true);
   recheckBtn.addEventListener('click', onRecheck);
 
   const onCopyLink = async () => {

@@ -1,6 +1,6 @@
 import { createSignals, pointer, scroll, date } from '@johnhenry/css-signals';
 import { getRoomTests, type RoomTests } from './bus';
-import { probeCompanion, hasDemo } from './companion';
+import { probeCompanion, hasDemo, COMPANION_EVENT, type Companion, type CompanionEventDetail } from './companion';
 import { subscribeLiveCounts } from './signal-bus';
 import { byTitle, type PlaygroundEntry } from './registry';
 
@@ -106,7 +106,7 @@ export function liveFor(id: string): string {
   return `<span class="live-chip" data-live-room="${esc(id)}" hidden><span class="dot"></span><span class="n"></span></span>`;
 }
 
-/** Plug icon for planets that can use the optional Node companion. Coloured once the probe answers. */
+/** Plug icon for planets that can use the optional Node companion. Coloured once the visitor has connected. */
 export function plugFor(e: PlaygroundEntry, compact: boolean): string {
   if (!e.companion) return '';
   const title = 'Uses the optional Node companion (npm run node) · click for settings';
@@ -128,7 +128,7 @@ export function roomCardHtml(e: PlaygroundEntry, roomTests: Record<string, RoomT
  * Wires the two interactive behaviours every room-card list needs, whether
  * it's the sidebar or (historically) the inline home-page grid:
  *  - test badges route to the Tester Console instead of the planet underneath them
- *  - companion plugs (⚡) get coloured once probeCompanion() answers
+ *  - companion plugs (⚡) get coloured once the visitor has connected (never contacts the companion itself)
  * `container` must contain the `.room-card`s (their `[data-run-tests]`/
  * `[data-open-settings]`/`.companion-plug` descendants specifically).
  */
@@ -154,16 +154,18 @@ export function wireRoomCardInteractions(container: HTMLElement, signal: AbortSi
     location.hash = '#/tester';
   }, { signal });
 
-  void probeCompanion().then((c) => {
+  const paintPlugs = (c: Companion | null) => {
     if (signal.aborted) return;
     container.querySelectorAll<HTMLElement>('.companion-plug').forEach((el) => {
       const id = el.dataset.companion || '';
       el.classList.remove('unknown', 'live', 'off', 'bad');
-      if (!c) { el.classList.add('off'); el.title = 'Optional Node companion not running — this planet uses its in-page stand-in · click for settings'; }
+      if (!c) { el.classList.add('off'); el.title = 'Optional Node companion not connected — this planet uses its in-page stand-in · click for settings'; }
       else if (hasDemo(c, id)) { el.classList.add('live'); el.title = `Live: Node companion at ${c.base} · click for settings`; }
       else { el.classList.add('bad'); el.title = 'Companion is up but this demo failed to mount · click for settings'; }
     });
-  });
+  };
+  void probeCompanion().then(paintPlugs);
+  window.addEventListener(COMPANION_EVENT, (e) => paintPlugs((e as CustomEvent<CompanionEventDetail>).detail.companion), { signal });
 
   // "live in N tabs" (ROADMAP 4.11, Signal Bus): cross-tab presence, kept
   // live for as long as this card list stays mounted.
