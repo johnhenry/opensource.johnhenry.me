@@ -472,7 +472,7 @@ const playground: Playground = {
   pkg: '@johnhenry/iteration',
   hue: 175,
   blurb: 'Transducers and iterator algebra, visualised as data flowing through pipes.',
-  docs: 'https://www.npmjs.com/package/@johnhenry/iteration',
+  docs: 'https://opensource.johnhenry.me/iteration/',
 
   mount(host: HTMLElement) {
     // -- deep-linked initial state -------------------------------------------

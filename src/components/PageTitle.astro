@@ -1,27 +1,33 @@
 ---
 import Default from '@astrojs/starlight/components/PageTitle.astro';
 import { LinkCard } from '@astrojs/starlight/components';
+import { planetsFor, planetById } from '../lib/planets.mjs';
 
-// orrery/ROADMAP.md P0.8: docs pages linked to /orrery/ generically instead
-// of the matching planet. Any page whose frontmatter sets `planet: <id>`
-// (see the `planet` field added to the docs schema in src/content.config.ts)
-// gets a deep link straight into that planet, rendered right under the page
-// title so it's the first thing a reader sees. The hash route itself is
-// orrery/src/state.ts's `#/<planet>?k=v` convention; orrery/vite.config.ts
-// notes the docs site builds the playground with `--base=/orrery/`, so a
-// root-relative href resolves to the deployed
-// https://opensource.johnhenry.me/orrery/#/<planet> URL.
-const { planet } = Astro.locals.starlightRoute.entry.data;
+// Links a docs page to the Orrery planets that use its library, right under the title.
+//   - A section's index page lists every such planet, worked out from orrery/src/registry.ts (see src/lib/planets.mjs).
+//   - Any page can name its main planet with `planet: <id>` in its frontmatter (src/content.config.ts).
+// The hash route is orrery/src/state.ts's `#/<planet>?k=v`; the site serves the Orrery under /orrery/.
+const { entry, id } = Astro.locals.starlightRoute;
+const isIndex = id !== '' && !id.includes('/');
+const { own, also } = isIndex ? planetsFor(id) : { own: [], also: [] };
+const main = planetById(entry.data.planet) ?? own[0] ?? also[0];
+const rest = [...own, ...also].filter((p) => p !== main);
+const href = (p: { id: string }) => `/orrery/#/${p.id}`;
 ---
 
 <Default><slot /></Default>
+{main && <LinkCard title={`Try it live in the Orrery: ${main.title}`} href={href(main)} description={main.blurb} />}
 {
-  planet && (
-    <LinkCard
-      title="Try it live in ORRERY →"
-      href={`/orrery/#/${planet}`}
-      description="Run the real npm package for this library in your browser, no install required."
-    />
+  rest.length > 0 && (
+    <p class="also-in-orrery">
+      Also used in{' '}
+      {rest.map((p, i) => (
+        <>
+          {i > 0 && ', '}
+          <a href={href(p)}>{p.title}</a>
+        </>
+      ))}
+    </p>
   )
 }
 
@@ -30,6 +36,15 @@ const { planet } = Astro.locals.starlightRoute.entry.data;
     :global(.sl-link-card) {
       margin-top: 0.5rem;
       margin-bottom: 1.5rem;
+    }
+    .also-in-orrery {
+      margin-top: -0.75rem;
+      margin-bottom: 1.5rem;
+      font-size: var(--sl-text-sm);
+      color: var(--sl-color-gray-2);
+    }
+    .also-in-orrery a {
+      color: var(--sl-color-text-accent);
     }
   }
 </style>
