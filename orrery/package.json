@@ -89,7 +89,7 @@
     "@johnhenry/servant": "^0.2.0",
     "@johnhenry/signalle": "^0.1.1",
     "@johnhenry/spintax": "^0.0.1",
-    "@johnhenry/svgvs": "0.0.0",
+    "@johnhenry/svgvs": "0.1.0",
     "@johnhenry/temporals": "^0.0.1",
     "@johnhenry/tester": "^0.0.1",
     "@johnhenry/unwrap": "0.2.0",

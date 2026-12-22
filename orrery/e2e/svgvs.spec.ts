@@ -109,6 +109,47 @@ test('the cuts, overlap and crop are deep-linked', async ({ page }) => {
   expect(mine(errors)).toEqual([]);
 });
 
+test('prune and cut remove what a piece does not show, and say how much', async ({ page }) => {
+  const errors = watch(page);
+  await open(page);
+  // Clipped only: the untouched check holds and the piece still has every element.
+  await expect(page.locator('[data-untouched]')).toHaveAttribute('data-untouched', 'yes');
+  await page.locator('[data-code="0"]').click();
+  const clipped = await page.locator('[data-out]').inputValue();
+
+  await page.locator('[data-reduce]').selectOption('prune');
+  await expect(page.locator('[data-reduced]')).toHaveAttribute('data-reduced', 'yes');
+  await expect(page.locator('[data-call]')).toContainText('prune: true');
+  await expect(page.locator('[data-table] th')).toContainText(['removed', 'trimmed']);
+  await expect(pieces(page)).toHaveCount(2);
+
+  await page.locator('[data-reduce]').selectOption('cut');
+  await expect(page.locator('[data-call]')).toContainText('cut: true');
+  await expect.poll(() => page.locator('[data-out]').inputValue()).not.toBe(clipped);
+  const cut = await page.locator('[data-out]').inputValue();
+  // The clip is still there, and at least one shape was trimmed into a path the input did not have.
+  expect(cut).toContain('data-split-piece="a"');
+  expect((cut.match(/<path/g) ?? []).length).toBeGreaterThan((clipped.match(/<path/g) ?? []).length);
+  const trimmed = await page.locator('[data-table] tr').nth(1).locator('td').nth(5).textContent();
+  expect(+trimmed!).toBeGreaterThan(0);
+
+  // The choice is deep-linked.
+  await expect.poll(() => page.url()).toContain('reduce=cut');
+  const url = page.url();
+  await page.goto('about:blank');
+  await page.goto(url);
+  await expect(page.locator('[data-reduce]')).toHaveValue('cut');
+  await expect(page.locator('[data-reduced]')).toHaveAttribute('data-reduced', 'yes');
+
+  // A document with a script is left clipped, and the reason is shown.
+  await page.locator('[data-code="in"]').click();
+  await page.locator('[data-own]').fill('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 50"><rect width="100" height="50" fill="teal"/><script>1</script></svg>');
+  await page.locator('[data-apply]').click();
+  await expect(page.locator('[data-reduced]')).toHaveAttribute('data-reduced', 'no');
+  await expect(page.locator('[data-proof]')).toContainText('script');
+  expect(mine(errors)).toEqual([]);
+});
+
 test('a download is a complete SVG file for that piece', async ({ page }) => {
   const errors = watch(page);
   await open(page);
