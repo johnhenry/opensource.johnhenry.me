@@ -28,7 +28,7 @@ npm run build    # static output in dist/
 | Signalle Loom | `@johnhenry/signalle` | Fine-grained signals shown as a live dependency graph. Watch exactly which nodes re-run. |
 | Domable Prism | `@johnhenry/domable` | HTML text, DOM nodes and React-shaped objects converted every direction, plus hyperscript (with 0.0.2's listener, `.prop`, style-object props) and custom elements. |
 | HTTP Converter | `@johnhenry/http-converter` | Raw HTTP, HAR, cURL and fetch() translated into each other with auto-detection. |
-| Unwrap Decoder | `@johnhenry/unwrap` | Paste an opaque string and see every layer inside it named and opened. Edit a buried value and the whole string is rebuilt, compression and signature included. Mask the secrets in a log, and list what it holds. |
+| Unwrap Decoder | `@johnhenry/unwrap` | Paste an opaque string and see every layer inside it named and opened. Edit a buried value and the whole string is rebuilt, compression and signature included. Twelve examples, from login links and SAML to certificates and stack traces. Mask the secrets in a log, and list what it holds. |
 | Optical Transport | `@johnhenry/oat-sender`, `oat-receiver` | Fountain-coded QR frames carry a signed artifact; loopback receiver decodes at 70% frame loss. |
 | Browsermesh Swarm | `@johnhenry/browsermesh-primitives`, `-pod` | Open two tabs: they discover each other, merge CRDTs, verify signed chat, enforce paint grants. |
 | Raijin Ledger | `@johnhenry/raijin-*` | 4–7 in-page PBFT validators, fee-ordered mempool, leader crashes, partitions and recovery. |

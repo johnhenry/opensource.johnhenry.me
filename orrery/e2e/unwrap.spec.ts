@@ -36,7 +36,7 @@ test('an edit rebuilds the whole link and signs the token again', async ({ page 
   const editor = page.locator('[data-editor]');
   await editor.fill((await editor.inputValue()).replace('"viewer"', '"admin"'));
   await expect(page.locator('[data-notes]')).toContainText('Signature is valid (HS256)');
-  await expect(page.locator('[data-out]')).toContainText('https://app.example/callback?state=');
+  await expect(page.locator('[data-out]')).toContainText('https://app.example.test/callback?state=');
   await page.locator('[data-use]').click();
   await expect(editor).toHaveValue(/"role": "admin"/);
 
@@ -52,6 +52,72 @@ test('without a key the token comes back unsigned', async ({ page }) => {
   const editor = page.locator('[data-editor]');
   await editor.fill((await editor.inputValue()).replace('grace', 'ada'));
   await expect(page.locator('[data-notes]')).toContainText('now unsigned');
+});
+
+/** Every example, with the layers it must open to. The first ten are the ones on unwrap.html, the library's own page. */
+const EXAMPLES: Record<string, string[]> = {
+  login: ['url', 'base64', 'gzip', 'json', 'jwt', 'url', 'uuid'],
+  certificate: ['pem', 'cert'],
+  log: ['text', 'date', 'ip', 'uuid', 'jwt', 'url'],
+  curl: ['curl', 'url', 'auth', 'jwt', 'url', 'json', 'date'],
+  protobuf: ['base64', 'protobuf'],
+  cron: ['cron'],
+  hidden: ['text'],
+  saml: ['url', 'base64', 'deflate', 'saml'],
+  stack: ['stacktrace'],
+  colour: ['color'],
+  token: ['jwt'],
+  several: ['list', 'uuid', 'ulid', 'timestamp'],
+};
+
+test('every example opens to its layers', async ({ page }) => {
+  const errors = watch(page);
+  await open(page);
+  expect(await page.locator('[data-sample]').evaluateAll((b) => b.map((x) => (x as HTMLElement).dataset.sample))).toEqual(Object.keys(EXAMPLES));
+  for (const [id, layers] of Object.entries(EXAMPLES)) {
+    await page.locator(`[data-sample="${id}"]`).click();
+    await expect.poll(() => kinds(page), { message: id }).toEqual(layers);
+    // Unedited, a layer that can be edited wraps back up to the very same string.
+    if (await page.locator('[data-edit]').isVisible()) await expect(page.locator('[data-notes]'), id).toContainText('Unchanged');
+  }
+  expect(mine(errors), mine(errors).join('\n')).toEqual([]);
+});
+
+test('it starts on the layer that matters, and offers only what applies to it', async ({ page }) => {
+  await open(page);
+  await expect(page.locator('[data-key-row]')).toBeVisible();
+  for (const [id, title] of [['certificate', 'X.509 certificate'], ['saml', 'SAML'], ['protobuf', 'Protocol Buffers'], ['colour', 'Colour']]) {
+    await page.locator(`[data-sample="${id}"]`).click();
+    await expect(page.locator('[data-title]')).toContainText(title);
+    await expect(page.locator('[data-key-row]')).toBeHidden();
+  }
+  await page.locator('[data-sample="certificate"]').click();
+  await expect(page.locator('[data-title]')).toContainText('X.509');
+  await expect(page.locator('[data-edit]')).toBeHidden();
+  await expect(page.locator('[data-notes]')).toContainText('can be read but not edited');
+  await expect(page.locator('[data-out]')).toBeHidden();
+});
+
+test('a compressed layer shows what came out of it, not an empty box', async ({ page }) => {
+  await open(page);
+  for (const [id, kind, text] of [['login', 'gzip', '"return_to":"/orders/118"'], ['saml', 'deflate', '<samlp:AuthnRequest']]) {
+    await page.locator(`[data-sample="${id}"]`).click();
+    await page.locator(`.uw-name[data-kind="${kind}"]`).click();
+    await expect(page.locator('[data-raw]')).toContainText(text);
+    await expect(page.locator('[data-edit]')).toBeHidden();
+  }
+});
+
+test('the protobuf example uses its schema, and the next example does not', async ({ page }) => {
+  await open(page, '#/unwrap?sample=protobuf');
+  await expect(page.locator('[data-schema]')).toBeVisible();
+  await expect(page.locator('[data-detail]')).toContainText('PAID');
+  await page.locator('[data-sample="cron"]').click();
+  await expect(page.locator('.uw-name[data-kind="cron"]')).toBeVisible();
+  await expect(page.locator('[data-schema]')).toBeHidden();
+  await page.locator('[data-input]').fill('CglvcmRfODgxMjMQARoFQS0xMTgaBUItMjA3');
+  await page.locator('.uw-name[data-kind="protobuf"]').click();
+  await expect(page.locator('[data-detail]')).not.toContainText('PAID');
 });
 
 test('samples are deep-linked; pasted text never reaches the URL', async ({ page }) => {
