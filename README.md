@@ -60,6 +60,7 @@ hue (see `src/styles/circuit-bridge.css`).
 | iteration | `iteration/` | 330° — same fallback (no `package.json` dependency on or from any family section; ships from the math monorepo but is not a dependency of `@johnhenry/math`); splits the 320°(math/laya-js)–340°(wsh) gap ≈10°/10° |
 | combinatorics | `combinatorics/` | 330° — shares with iteration: sibling package in the same monorepo, and the home of the `product`/`permutations`/`combinations` generators; also no `package.json` dependency on a family section |
 | unwrap | `unwrap/` | 202° |
+| svgvs | `svgvs/` | 0° |
 
 This table must match `src/styles/circuit-bridge.css` exactly — that file is
 the source of truth for what actually renders (see `Head.astro`, which sets

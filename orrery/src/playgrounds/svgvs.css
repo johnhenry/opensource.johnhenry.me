@@ -1,0 +1,38 @@
+.pg-svgvs { display: grid; gap: 16px; }
+.pg-svgvs h3 { margin: 0 0 10px; font-size: 16px; }
+.pg-svgvs .hint { color: var(--ink-2); font-size: 13px; margin: 4px 0 10px; }
+.pg-svgvs .vs-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 12px; }
+.pg-svgvs .vs-head h3 { margin: 0; flex: 1 1 260px; }
+.pg-svgvs .vs-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
+.pg-svgvs .btn[aria-pressed="true"] { background: var(--accent); color: #fff; border-color: transparent; }
+.pg-svgvs .btn:disabled { opacity: .45; cursor: default; }
+.pg-svgvs .vs-pane { min-width: 0; }
+.pg-svgvs .vs-pane > .stat { margin: 0 0 8px; }
+.pg-svgvs .vs-wrap { display: grid; place-items: center; padding: 34px; border: 1px dashed var(--accent-border); border-radius: 10px; background: var(--bg-inset); overflow: hidden; }
+.pg-svgvs .vs-stage { position: relative; --ar: 1.5; aspect-ratio: var(--ar); width: min(100%, calc(46vh * var(--ar))); }
+.pg-svgvs .vs-stage img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; user-select: none; -webkit-user-select: none; -webkit-user-drag: none; }
+.pg-svgvs .vs-source { cursor: crosshair; touch-action: none; outline: 1px solid var(--line); }
+.pg-svgvs .vs-overlay { position: absolute; inset: 0; width: 100%; height: 100%; overflow: hidden; pointer-events: none; }
+.pg-svgvs .vs-overlay path { vector-effect: non-scaling-stroke; fill: none; }
+.pg-svgvs .vs-overlay .under { stroke: #fff; stroke-width: 4; opacity: .8; }
+.pg-svgvs .vs-overlay .over { stroke: #888; stroke-width: 2; stroke-dasharray: 7 5; }
+.pg-svgvs .vs-overlay .over.sel { stroke: var(--accent); }
+.pg-svgvs .vs-handle { position: absolute; width: 20px; height: 20px; padding: 0; margin: -10px 0 0 -10px; border-radius: 50%; border: 2px solid #fff; background: #888; box-shadow: 0 1px 4px rgb(0 0 0 / .5); cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; color: var(--accent); font-size: 13px; font-weight: 700; line-height: 1; }
+.pg-svgvs .vs-handle.sel { background: var(--accent); }
+.pg-svgvs .vs-handle.mid { width: 16px; height: 16px; margin: -8px 0 0 -8px; background: #fff; border-color: var(--accent); opacity: .9; }
+.pg-svgvs .vs-badge { position: absolute; min-width: 22px; height: 22px; padding: 0 5px; transform: translate(-50%, -50%); border-radius: 6px; display: grid; place-items: center; font-family: var(--f-mono); font-size: 12px; font-weight: 700; color: #fff; background: var(--accent); pointer-events: none; box-shadow: 0 1px 3px rgb(0 0 0 / .45); }
+.pg-svgvs label.field { min-width: 0; }
+.pg-svgvs label.field input[type="number"] { width: 90px; }
+.pg-svgvs label.vs-check { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; }
+.pg-svgvs .vs-table { width: 100%; border-collapse: collapse; font-family: var(--f-mono); font-size: 12px; }
+.pg-svgvs .vs-table th, .pg-svgvs .vs-table td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--line); }
+.pg-svgvs .vs-table th { color: var(--ink-2); font-weight: 500; }
+.pg-svgvs .vs-proof { margin: 10px 0 0; font-size: 13px; }
+.pg-svgvs .vs-proof b { color: var(--accent); }
+.pg-svgvs pre.code { white-space: pre-wrap; word-break: break-all; max-height: 260px; }
+/* Styled like pre.code but not one: the site-wide highlighter rewrites every pre.code, which would drop the <mark>. */
+.pg-svgvs .vs-inside { font-family: var(--f-mono); font-size: 13px; line-height: 1.55; background: var(--code-bg); color: var(--code-ink); border: 1px solid var(--line); border-radius: 8px; padding: 12px; margin: 0 0 12px; white-space: pre-wrap; word-break: break-all; max-height: 260px; overflow: auto; }
+.pg-svgvs .vs-inside mark { background: var(--accent-soft); color: inherit; outline: 1px solid var(--accent-border); border-radius: 3px; }
+.pg-svgvs pre.code.error { color: var(--danger, #ff6b6b); }
+.pg-svgvs textarea.code { min-height: 220px; white-space: pre; overflow: auto; }
+.pg-svgvs [hidden] { display: none !important; }

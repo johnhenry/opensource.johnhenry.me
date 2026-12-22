@@ -1656,6 +1656,21 @@
         ".": "https://esm.sh/@johnhenry/sigil@0.0.0"
       }
     },
+    "@johnhenry/svgvs": {
+      "section": "svgvs",
+      "status": "ready",
+      "summary": "Plain ESM, no dependencies. Works on strings, so it needs no DOM.",
+      "npm": "0.0.0",
+      "jsr": null,
+      "importMap": {
+        "imports": {
+          "@johnhenry/svgvs": "https://cdn.jsdelivr.net/npm/@johnhenry/svgvs@0.0.0/src/index.js"
+        }
+      },
+      "esmSh": {
+        ".": "https://esm.sh/@johnhenry/svgvs@0.0.0"
+      }
+    },
     "@johnhenry/signalle": {
       "section": "signalle",
       "status": "ready",
@@ -2475,6 +2490,14 @@
     },
     "@johnhenry/wsh@0.67.3": {
       "date": "2026-12-15",
+      "browsers": [
+        "chromium"
+      ],
+      "jsdelivr": true,
+      "esmsh": true
+    },
+    "@johnhenry/svgvs@0.0.0": {
+      "date": "2026-12-22",
       "browsers": [
         "chromium"
       ],
