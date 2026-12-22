@@ -51,7 +51,7 @@ import { getThemeChoice, setThemeChoice } from './theme';
 import { playgroundsAlphabetical, type PlaygroundEntry } from './registry';
 import { copyLink } from './state';
 import { openSiteDrawer, toggleSiteDrawer } from './site-drawer';
-import { probeCompanion } from './companion';
+import { connectCompanion } from './companion';
 import './chrome.css';
 
 const TOPBAR_HTML = `<header class="topbar c-header">
@@ -177,10 +177,10 @@ export function initChrome(opts: {
         feedback: 'Link copied',
       },
       {
-        title: 'Probe companion server (npm run node)',
+        title: 'Connect to companion server (npm run node)',
         icon: '⚡',
         run: () => {
-          void probeCompanion(true).then((c) => {
+          void connectCompanion().then((c) => {
             toast(c ? `Companion is up: ${c.name} on ${c.platform}/${c.arch}, node ${c.node}` : 'Companion not reachable — run `npm run node` in the repo.', !!c);
           });
         },

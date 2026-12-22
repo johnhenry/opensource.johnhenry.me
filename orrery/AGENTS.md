@@ -49,7 +49,9 @@ that showcases the @johnhenry npm libraries by RUNNING them live in the browser.
 
 ## Phase 4 additions
 - **Optional Node companion** (`src/companion.ts`, `server/`): rooms that have a server side call
-  `const c = await probeCompanion()` at mount and `hasDemo(c, '<id>')`. Live → use `c.base` (http) / `c.wsBase` (ws).
+  `const c = await probeCompanion()` at mount and `hasDemo(c, '<id>')`. It contacts nothing until the visitor has pressed
+  a connect button; `connectCompanion()` does, so call that only from a click. Never request a local address on load
+  (`e2e/local-network.spec.ts` opens every page and fails if one does). Live → use `c.base` (http) / `c.wsBase` (ws).
   Not live → run the in-page stand-in and prepend `companionBanner(c, '<id>', '<what the stand-in is>')`.
   The room MUST be fully functional and impressive without the companion. Your server demo goes in
   `server/demos/<id>.mjs` exporting `{ id, describe, mount(app) }`; `app.route(method, pathOrRegex, (request, params) => Response)`

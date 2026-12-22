@@ -277,5 +277,6 @@ letterpress, Apple on-device). Run it locally with:
 npm run orrery:node     # http://localhost:7777 (+ :7778 leserve, :7779 servant)
 ```
 
-then open the Orrery and its Settings page (`/orrery/#/settings`) to point it at that URL. See `orrery/README.md`
+then open the Orrery and its Settings page (`/orrery/#/settings`) and press Connect (or Connect to companion on a planet). It never contacts the
+companion on its own. See `orrery/README.md`
 and `orrery/server/README.md`.

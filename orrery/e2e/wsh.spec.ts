@@ -28,6 +28,10 @@ const termText = (page: Page) => page.locator('.xterm-rows').first().innerText()
 async function connect(page: Page, mode: 'page' | 'live') {
   await page.goto(`./${PLANET}`);
   await page.reload();
+  if (mode === 'live') {
+    await page.click('[data-companion-connect]');
+    await expect(page.locator('.companion-banner.live')).toBeVisible();
+  }
   await page.click(`[data-m=${mode}]`);
   await page.click('[data-a=connect]');
   await expect(status(page)).toContainText(mode === 'live' ? 'authenticated · companion' : 'authenticated · in-page', { timeout: 20_000 });

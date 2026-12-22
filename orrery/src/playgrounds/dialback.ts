@@ -188,7 +188,7 @@ const playground: Playground = {
     const root = document.createElement('div');
     root.className = 'pg-dialback';
     host.appendChild(root);
-    root.innerHTML = `<div class="loading">probing for the Node companion…</div>`;
+    root.innerHTML = `<div class="loading">loading…</div>`;
 
     const c: Companion | null = await probeCompanion();
     if (dead) return;
@@ -284,7 +284,7 @@ const playground: Playground = {
           <li><b>Nothing reaches in.</b> "Knock on the tab directly" is an unsolicited inbound connection: the NAT has no mapping for it and drops it.
             Only replies on the connection the tab opened get through — that's the whole trick.</li>
         </ol>
-        ${live ? '' : `<p class="muted">Without the companion there's no port to <code>curl</code>, so the "public side" calls <code>server.fetch()</code> on the in-page Server directly. Run <code>npm run node</code> and reload to put the Server in Node and get a real URL.</p>`}
+        ${live ? '' : `<p class="muted">Without the companion there's no port to <code>curl</code>, so the "public side" calls <code>server.fetch()</code> on the in-page Server directly. Run <code>npm run node</code> and connect to put the Server in Node and get a real URL.</p>`}
       </section>`);
 
     const $ = <T extends Element = HTMLElement>(s: string) => root.querySelector(s) as unknown as T;

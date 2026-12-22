@@ -158,7 +158,7 @@ const flakyBackend = new MockBackend(
 /* ============================================================== 4th backend: Apple on-device (real, via companion) */
 
 const APPLE_REASON_TEXT: Record<string, string> = {
-  'no-companion': 'Node companion is not running — start it with `npm run node`.',
+  'no-companion': 'Node companion is not connected — start it with `npm run node`, then connect in settings.',
   'no-demo': 'companion is up, but the afm demo failed to mount.',
   deviceNotEligible: 'device not eligible (not Apple Silicon, or too old).',
   appleIntelligenceNotEnabled: 'Apple Intelligence is not turned on in System Settings.',
