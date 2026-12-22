@@ -16,12 +16,18 @@ on:
       - 'scripts/port-docs.mjs'
       - 'scripts/docs-manifest.mjs'
       - 'src/content/docs/**'
+      - 'scripts/hue*.mjs'
+      - 'src/styles/circuit-bridge.css'
+      - 'astro.config.mjs'
       - '.github/workflows/docs-sync.yml'
   pull_request:
     paths:
       - 'scripts/port-docs.mjs'
       - 'scripts/docs-manifest.mjs'
       - 'src/content/docs/**'
+      - 'scripts/hue*.mjs'
+      - 'src/styles/circuit-bridge.css'
+      - 'astro.config.mjs'
       - '.github/workflows/docs-sync.yml'
   workflow_dispatch: {}
 
@@ -42,5 +48,7 @@ jobs:
           node-version: '26'
       - name: Importer unit tests
         run: node --test scripts/port-docs.test.mjs
+      - name: Every section has a hue from the shared set
+        run: node --test scripts/hue.test.mjs
       - name: Generated pages match their pinned tags
         run: npm run check:docs-sync
