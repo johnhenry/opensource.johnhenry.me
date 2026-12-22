@@ -94,6 +94,7 @@ export default defineConfig({
           { label: 'semantic-chunker', directory: 'semantic-chunker' },
           { label: 'spintax', directory: 'spintax' },
           { label: 'sigil', directory: 'sigil' },
+          { label: 'svgvs', directory: 'svgvs' },
           { label: 'tester', directory: 'tester' },
           { label: 'domable', directory: 'domable' },
           { label: 'hashish', directory: 'hashish' },

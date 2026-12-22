@@ -334,3 +334,4 @@ header.header {
 :root[data-tool='sigil']      { --hue: 270; } /* splits the 260(jth)-280(ecmanim) gap */
 
 :root[data-tool='unwrap']           { --hue: 202; }
+:root[data-tool='svgvs']            { --hue: 0; }
