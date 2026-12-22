@@ -112,6 +112,7 @@ export default defineConfig({
           { label: 'inspectable', directory: 'inspectable' },
           { label: 'patchbay', directory: 'patchbay' },
           { label: 'obfo', directory: 'obfo' },
+          { label: 'unwrap', directory: 'unwrap' },
         ]
           // Alphabetical by label, whatever order they are listed in above.
           .sort((a, b) => a.label.localeCompare(b.label, 'en', { sensitivity: 'base' }))

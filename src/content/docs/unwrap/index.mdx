@@ -1,0 +1,79 @@
+---
+title: "unwrap"
+description: "Name an opaque string, open every layer inside it, change a buried value and wrap it back up, or mask the secrets before you share it."
+sidebar:
+  order: 0
+---
+
+import Install from '../../../components/Install.astro';
+
+**`@johnhenry/unwrap`** takes a string you can't read, says what it is, and opens every layer packed inside it: a token
+in JSON in gzip in base64 in a link. It can change a value at the bottom and rebuild everything around it, mask the
+secrets in a text, and list what a log or HAR file holds.
+
+Zero dependencies, plain ES modules with types, and no network requests. It runs in browsers and in Node 26 or newer, and
+comes with a command and an MCP server for agents. **[Try it in the Orrery](/orrery/#/unwrap)**.
+
+## Traps
+
+Read these before the API. None of them is visible from the type signatures.
+
+- **Masking is a help, not a promise.** `redact` finds secrets in a known format, or beside a name such as `password`. A
+  password in ordinary prose stays. Read the result, and look at `unchecked`.
+- **A reading is a best guess.** `1700000000` is a timestamp, a number and valid hex. Check `kind` before you use a layer;
+  the other readings are in `alts`.
+- **Editing a token removes its signature**, unless you pass `sign`. The result says so in `notes`.
+- **`verifyJwt` checks the signature and nothing else.** An expired token with a good signature gives `ok: true`.
+- **`setFormats`, `setSchemas` and `addDetector` change the whole program**, not one call.
+- **A tree is circular.** Layers point at their parent, so `JSON.stringify` throws. Use `toPlain`.
+- **`npx unwrap` runs someone else's package.** The plain name on npm is an unrelated tool.
+
+More in [Limits](/unwrap/limits/).
+
+## Install
+
+<Install pkg="@johnhenry/unwrap" />
+
+For the `unwrap` command, add `--global`.
+
+**Provenance:** a new package, never published under another name.
+
+## Quick start
+
+```js
+import { analyze, setValue, redact } from '@johnhenry/unwrap';
+
+const tree = await analyze('https://app.example/cb?state=eyJ1c2VyIjoiYWRhIn0%3D');
+tree.kind;                                  // 'url'
+tree.children[0].children[0].json;          // { user: 'ada' }
+
+const { value } = await setValue(tree, '$.user', 'grace');
+value; // 'https://app.example/cb?state=eyJ1c2VyIjoiZ3JhY2UifQ%3D%3D'
+
+(await redact('user=ada password=hunter2-Zebra')).value;
+// 'user=ada password=REDACTED-PASSWORD-1'
+```
+
+## The pages here
+
+- [Getting started](/unwrap/getting-started/): open a value, change it, mask it, and use it in a page.
+- [Hide and find secrets](/unwrap/redact-and-scan/): `redact` and `scan`, their results, and what they miss.
+- [Add your own formats](/unwrap/formats/): patterns, protobuf schemas and detectors.
+- [Command line and MCP](/unwrap/command-line/): every command, option and exit code, and the tools for agents.
+- [Limits](/unwrap/limits/): what it cannot recognise, edit or check.
+- [API reference](/unwrap/api/): every export.
+
+## Examples
+
+The [repository](https://github.com/johnhenry/unwrap)'s `examples/` directory holds five examples that check themselves:
+opening every layer, changing a claim with and without the key, masking a bug report, failing a build on a leaked secret,
+and teaching it a format. It also has the web page, the browser extension and the Mac menu bar app.
+
+## Family
+
+unwrap depends on no other package here, and none depends on it. The [Orrery](/orrery/#/unwrap) runs the published package
+in your browser.
+
+## Source
+
+[github.com/johnhenry/unwrap](https://github.com/johnhenry/unwrap), MIT.

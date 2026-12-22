@@ -1,0 +1,102 @@
+import { test, expect, type Page } from '@playwright/test';
+
+/**
+ * Unwrap Decoder planet (#/unwrap): @johnhenry/unwrap opening a login link layer by layer, rebuilding it around an edit with a
+ * fresh signature, and masking a log. Everything runs in the page.
+ */
+
+function watch(page: Page) {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(`console: ${m.text()}`); });
+  return errors;
+}
+/** Not counted: the favicon, fonts, and the probe for the optional Node companion. */
+const mine = (errors: string[]) => errors.filter((e) => !/favicon|fonts\.g|ERR_FAILED|net::|Failed to load resource|orrery\.json|Not allowed to request resource|downloadable font/i.test(e));
+
+async function open(page: Page, hash = '#/unwrap') {
+  await page.goto('about:blank');
+  await page.goto(`./${hash}`);
+  await expect(page.locator('.pg-unwrap .uw-name').first()).toBeVisible();
+}
+const kinds = (page: Page) => page.locator('.uw-name').evaluateAll((b) => b.map((x) => (x as HTMLElement).dataset.kind));
+
+test('a login link opens down to the token inside gzip', async ({ page }) => {
+  const errors = watch(page);
+  await open(page);
+  expect((await kinds(page)).slice(0, 5)).toEqual(['url', 'base64', 'gzip', 'json', 'jwt']);
+  await expect(page.locator('[data-title]')).toHaveText('JSON Web Token');
+  await expect(page.locator('[data-out]')).toHaveText(await page.locator('[data-input]').inputValue());
+  await expect(page.locator('[data-notes]')).toContainText('Unchanged');
+  expect(mine(errors), mine(errors).join('\n')).toEqual([]);
+});
+
+test('an edit rebuilds the whole link and signs the token again', async ({ page }) => {
+  await open(page);
+  const editor = page.locator('[data-editor]');
+  await editor.fill((await editor.inputValue()).replace('"viewer"', '"admin"'));
+  await expect(page.locator('[data-notes]')).toContainText('Signature is valid (HS256)');
+  await expect(page.locator('[data-out]')).toContainText('https://app.example/callback?state=');
+  await page.locator('[data-use]').click();
+  await expect(editor).toHaveValue(/"role": "admin"/);
+
+  await editor.fill('{ not json');
+  await expect(page.locator('[data-out]')).toHaveClass(/error/);
+  await expect(page.locator('[data-use]')).toBeDisabled();
+});
+
+test('without a key the token comes back unsigned', async ({ page }) => {
+  await open(page, '#/unwrap?sample=token');
+  await expect(page.locator('[data-warnings]')).toContainText('Expired');
+  await page.locator('[data-key]').fill('');
+  const editor = page.locator('[data-editor]');
+  await editor.fill((await editor.inputValue()).replace('grace', 'ada'));
+  await expect(page.locator('[data-notes]')).toContainText('now unsigned');
+});
+
+test('samples are deep-linked; pasted text never reaches the URL', async ({ page }) => {
+  await open(page);
+  await page.locator('[data-sample="cron"]').click();
+  await expect(page).toHaveURL(/sample=cron/);
+  await page.reload();
+  await expect(page.locator('.uw-name[data-kind="cron"]')).toBeVisible();
+
+  await page.locator('[data-input]').fill('password=zebra-private-7');
+  await expect(page.locator('.uw-name[data-kind="cron"]')).toHaveCount(0);
+  await expect(page).not.toHaveURL(/sample=/);
+  expect(page.url()).not.toContain('zebra');
+});
+
+test('another reading can be chosen, and markup in a value stays text', async ({ page }) => {
+  await open(page);
+  await page.locator('[data-input]').fill('1700000000');
+  await expect(page.locator('.uw-name[data-kind="timestamp"]')).toBeVisible();
+  await page.locator('[data-as="number"]').click();
+  await expect(page.locator('.uw-name[data-kind="number"]')).toBeVisible();
+
+  await page.locator('[data-input]').fill('{"a":"<img src=x onerror=window.pwned=1>"}');
+  await expect(page.locator('.uw-name[data-kind="json"]')).toBeVisible();
+  expect(await page.locator('.pg-unwrap img').count()).toBe(0);
+  expect(await page.evaluate(() => (window as unknown as { pwned?: number }).pwned)).toBeUndefined();
+});
+
+test('the log is masked in every layer and reported by line', async ({ page }) => {
+  await open(page);
+  const safe = page.locator('[data-safe]'), report = page.locator('[data-report]');
+  await expect(safe).toContainText('REDACTED-DB-PASSWORD-1');
+  await expect(safe).not.toContainText('hunter2');
+  await expect(safe).toContainText('ada@example.test');
+  const packed = (await safe.textContent())!.match(/state=(\S+)/)![1];
+  expect(JSON.parse(atob(packed)).password).toBe('REDACTED-DB-PASSWORD-1');
+  await expect(report).toContainText('lines 2, 3');
+  await expect(report).toContainText('Expired');
+  await expect(report).not.toContainText('hunter2');
+  await page.locator('[data-personal]').check();
+  await expect(safe).not.toContainText('ada@example.test');
+});
+
+test('it fits a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 800 });
+  await open(page);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+});

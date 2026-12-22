@@ -343,3 +343,12 @@ header.header {
    vendors an old copy). So it splits the ordinary 260-280 gap ~10/10. Two
    ordinary 20 degree gaps remain: 300-320, 320-340. */
 :root[data-tool='sigil']      { --hue: 270; } /* splits the 260(jth)-280(ecmanim) gap */
+
+/* unwrap (2026-12; a new package, never published under any name): no
+   package-level link to an existing section (no runtime dependencies, nothing
+   in the family depends on it), and no ordinary 20 degree gap is left, since
+   iteration took 320-340. So it splits one of the four widest gaps, the 13
+   degrees between 195 and 208. PROVISIONAL: it is the first stop closer than
+   10 degrees to its neighbours, and the next section needs a repack or a
+   policy change. */
+:root[data-tool='unwrap']           { --hue: 202; } /* splits the 195(spintax)-208(leserve) gap 7/6 */
