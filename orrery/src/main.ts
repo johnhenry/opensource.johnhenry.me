@@ -109,12 +109,11 @@ installVersionCheck();
 /** Raw source of every playground module, for the "view source" drawer. */
 const sources = import.meta.glob('./playgrounds/*.ts', { query: '?raw', import: 'default' }) as Record<string, () => Promise<string>>;
 
-const DOCS: Record<string, string> = {
-  signals: 'css-signals', chunker: 'semantic-chunker', fields: 'http-fields', converter: 'http-converter',
-  mesh: 'browsermesh', jj: 'isomorphic-jj', studio: 'servable', mcpq: 'agent-query', laya: 'laya-js', objectify: 'objectify', toolcode: 'aimatey-middleware-andbox', tensor: 'math', grapher: 'math', afm: 'apple-foundation-models', notebook: 'patchbay',
-  // iteration has its own top-level docs section (/iteration/) since 2026-12, so it needs no entry here.
-};
-export function docsUrl(id: string) { return `https://opensource.johnhenry.me/${DOCS[id] ?? id}/`; }
+/** The docs section of a planet's primary package, for the top-bar "docs ↗" link and the palette. */
+export function docsUrl(id: string) {
+  const pkg = playgrounds.find((p) => p.id === id)?.pkg;
+  return (pkg && pkgDocsUrl(pkg)) ?? 'https://opensource.johnhenry.me/';
+}
 
 /** Room-head chips: primary pkg first, then any secondaryPkgs, each linking to
  *  its real docs section (registry.ts's PKG_DOCS) when known, or an unlinked

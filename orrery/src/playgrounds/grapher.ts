@@ -443,7 +443,7 @@ const playground: Playground = {
   pkg: '@johnhenry/math-grapher',
   hue: 270,
   blurb: 'A headless reactive-cell runtime, driven from a notebook UI and an agent-style command line.',
-  docs: 'https://github.com/johnhenry/math-grapher#readme',
+  docs: 'https://opensource.johnhenry.me/math/math-grapher/',
   async mount(host) {
     const root = document.createElement('div');
     root.className = 'pg-grapher';

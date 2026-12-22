@@ -17,6 +17,10 @@ on:
       - 'scripts/docs-manifest.mjs'
       - 'src/content/docs/**'
       - 'scripts/hue*.mjs'
+      - 'scripts/orrery-links.test.mjs'
+      - 'src/lib/planets.mjs'
+      - 'orrery/src/registry.ts'
+      - 'orrery/src/playgrounds/**'
       - 'src/styles/circuit-bridge.css'
       - 'astro.config.mjs'
       - '.github/workflows/docs-sync.yml'
@@ -26,6 +30,10 @@ on:
       - 'scripts/docs-manifest.mjs'
       - 'src/content/docs/**'
       - 'scripts/hue*.mjs'
+      - 'scripts/orrery-links.test.mjs'
+      - 'src/lib/planets.mjs'
+      - 'orrery/src/registry.ts'
+      - 'orrery/src/playgrounds/**'
       - 'src/styles/circuit-bridge.css'
       - 'astro.config.mjs'
       - '.github/workflows/docs-sync.yml'
@@ -50,5 +58,7 @@ jobs:
         run: node --test scripts/port-docs.test.mjs
       - name: Every section has a hue from the shared set
         run: node --test scripts/hue.test.mjs
+      - name: Docs sections and Orrery planets link to each other
+        run: node --test scripts/orrery-links.test.mjs
       - name: Generated pages match their pinned tags
         run: npm run check:docs-sync

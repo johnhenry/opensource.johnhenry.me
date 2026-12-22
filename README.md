@@ -264,6 +264,12 @@ should be raised together with the Orrery's Node 26 requirement.
 `public/orrery/` (via `npm run build:orrery`), so it ships with the site at https://opensource.johnhenry.me/orrery/.
 It is hash-routed and built with `--base=/orrery/`, so no server rewrites are needed.
 
+Docs sections and planets link to each other from one list: each planet's `pkg` and `secondaryPkgs` in
+`orrery/src/registry.ts`. A planet's header links to the docs of every package listed, and the index page of each of those
+sections links back to the planet. `planet: <id>` in a page's frontmatter picks the main planet, on any page.
+`scripts/orrery-links.test.mjs` fails when a planet uses a package it doesn't list, or a section has no planet and isn't
+marked as having none.
+
 Six planets can also talk to an optional Node companion for real servers (leserve, servant, dialback, wsh,
 letterpress, Apple on-device). Run it locally with:
 
