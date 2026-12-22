@@ -296,4 +296,19 @@ export const SYNCED = [
       { from: 'packages/combinatorics/README.md', slug: 'guide', title: 'Guide and API', order: 2 },
     ],
   },
+  {
+    section: 'unwrap',
+    repo: 'johnhenry/unwrap',
+    tag: 'v0.2.0',
+    strict: true,
+    siteOwned: ['index'],
+    pages: [
+      { from: 'docs/getting-started.md', slug: 'getting-started', title: 'Getting started', order: 1, description: 'Install @johnhenry/unwrap, open a nested value, change something buried in it, and mask the secrets in a text.' },
+      { from: 'docs/redact-and-scan.md', slug: 'redact-and-scan', title: 'Hide and find secrets', order: 2, description: 'redact masks secrets in every layer of a text; scan lists what a log or HAR file holds. What they find, and what they cannot.' },
+      { from: 'docs/formats.md', slug: 'formats', title: 'Add your own formats', order: 3, description: 'Name your own IDs with a pattern, read protobuf with its schema, or write a detector.' },
+      { from: 'docs/command-line.md', slug: 'command-line', title: 'Command line and MCP', order: 4, description: 'Every command and option of unwrap, its exit codes, and the MCP server for agents.' },
+      { from: 'docs/limits.md', slug: 'limits', title: 'Limits', order: 5, description: 'What Unwrap cannot recognise, edit or check, and how far it opens a value.' },
+      { from: 'docs/api.md', slug: 'api', title: 'API reference', order: 100, description: 'Every export of @johnhenry/unwrap and @johnhenry/unwrap/render: options, results, and what throws.' },
+    ],
+  },
 ];

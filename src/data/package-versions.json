@@ -1723,6 +1723,17 @@
         ".": "https://esm.sh/@johnhenry/tester@0.0.1"
       }
     },
+    "@johnhenry/unwrap": {
+      "section": "unwrap",
+      "status": "ready",
+      "summary": "Plain ESM, no dependencies, Web APIs only. The unwrap command and its MCP server need Node.",
+      "entries": [
+        ".",
+        "./render"
+      ],
+      "npm": "0.2.0",
+      "jsr": null
+    },
     "@johnhenry/webwire": {
       "section": "webwire",
       "status": "node",

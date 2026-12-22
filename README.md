@@ -59,6 +59,7 @@ hue (see `src/styles/circuit-bridge.css`).
 | constrain | `constrain/` | 310° — same fallback (no `package.json` dependency on or from any family section; window-algebra and ecmanim are named only as optional companions, with no import either way); splits the 300°(raijin)–320°(math/laya-js) gap ≈10°/10° |
 | iteration | `iteration/` | 330° — same fallback (no `package.json` dependency on or from any family section; ships from the math monorepo but is not a dependency of `@johnhenry/math`); splits the 320°(math/laya-js)–340°(wsh) gap ≈10°/10° |
 | combinatorics | `combinatorics/` | 330° — shares with iteration: sibling package in the same monorepo, and the home of the `product`/`permutations`/`combinations` generators; also no `package.json` dependency on a family section |
+| unwrap | `unwrap/` | 202° — no `package.json` dependency on or from any section, and no ordinary 20° gap left, so it splits the 195°(spintax)–208°(leserve) gap 7°/6°. Provisional: the first stop closer than 10° to its neighbours |
 
 This table must match `src/styles/circuit-bridge.css` exactly — that file is
 the source of truth for what actually renders (see `Head.astro`, which sets
@@ -226,6 +227,14 @@ Two ordinary 20° gaps remain (300°–320°, 320°–340°).
 constrain (2026-12, `@johnhenry/constrain` 0.1.0) took the same fallback: no
 dependency on or from any family section. It splits the 300°–320° gap at 310°.
 One ordinary 20° gap remains (320°–340°).
+
+iteration and combinatorics (2026-12) took that last gap at 330°.
+
+unwrap (2026-12, a new package never published under any name) has no
+dependencies, and nothing depends on it. No 20° gap was left, so it splits one
+of the four widest remaining gaps (195°–208°, 13° wide) at 202°. That is
+provisional: the registry now needs a repack or a policy change before the next
+section.
 
 ### Install blocks and package versions
 
