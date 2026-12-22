@@ -1,5 +1,5 @@
 import type { Playground } from '../registry';
-import { analyze, editable, redact, rewrap, scan, places, signer, verifyJwt, type Layer } from '@johnhenry/unwrap';
+import { analyze, editable, redact, rewrap, scan, places, setSchemas, signer, verifyJwt, type Layer } from '@johnhenry/unwrap';
 import { readState, writeState, copyLink } from '../state';
 import './unwrap.css';
 
@@ -27,23 +27,67 @@ async function token(claims: object): Promise<string> {
 }
 const now = () => Math.floor(Date.now() / 1000);
 
-/** Every sample is packed when it is picked, by the browser, from the plain values you see here. */
-const SAMPLES: Record<string, { label: string; make: () => string | Promise<string> }> = {
+const deflate = async (s: string) => new Uint8Array(await new Response(new Blob([s]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer());
+const ago = (s: number) => new Date((now() - s) * 1000).toISOString();
+const session = () => token({ iss: 'https://auth.example.test', sub: 'user_4821', role: 'viewer', scope: 'read:orders', iat: now() - 600, exp: now() + 3000 });
+
+const ORDER_PROTO = `syntax = "proto3";
+message Order { string id = 1; Status status = 2; repeated string skus = 3; }
+enum Status { NEW = 0; PAID = 1; }`;
+
+/** Public, made for this example, and with no private key anywhere. */
+const CERTIFICATE = `-----BEGIN CERTIFICATE-----
+MIIBvDCCAWOgAwIBAgIUPgXvvyZCTJ+gZk2ctfJvjBfRulswCgYIKoZIzj0EAwIw
+LTEVMBMGA1UEAwwMZXhhbXBsZS50ZXN0MRQwEgYDVQQKDAtVbndyYXAgRGVtbzAe
+Fw0yNjEyMjIwOTQwNDVaFw0yOTAzMjYwOTQwNDVaMC0xFTATBgNVBAMMDGV4YW1w
+bGUudGVzdDEUMBIGA1UECgwLVW53cmFwIERlbW8wWTATBgcqhkjOPQIBBggqhkjO
+PQMBBwNCAAQB6i3u040qlIlWgWbHSSID8+x7AcRvL/7rQE8ccoYP+GT7DtGI+s0M
+OC06JhCgK5iSD9xepHBQVTWtO/La+BMxo2EwXzAdBgNVHQ4EFgQUIib0FdyODgXC
+TwBoX9A6kOCuN1cwDwYDVR0TAQH/BAUwAwEB/zAtBgNVHREEJjAkggxleGFtcGxl
+LnRlc3SCDiouZXhhbXBsZS50ZXN0hwR/AAABMAoGCCqGSM49BAMCA0cAMEQCIDSl
+UtOoyEC0FYn8KVHiG8yyZF69btkdlx8Dr6gvt+YjAiA++X3T4J5+cpF4tMSvnJ3G
+4k4TPdwx80t0gP0DKZ/SUQ==
+-----END CERTIFICATE-----`;
+
+interface Sample { label: string; make: () => string | Promise<string>; schema?: string }
+
+/**
+ * The examples of unwrap.html, the page the library ships, plus two more. All of it is invented. Everything packed or signed is
+ * made when it is picked, by the browser, from the plain values you see here.
+ */
+const SAMPLES: Record<string, Sample> = {
   login: {
     label: 'login link',
     make: async () => {
-      const session = await token({ sub: 'ada', role: 'viewer', iat: now() - 600, exp: now() + 3000 });
-      const state = text64(await gzip(JSON.stringify({ return_to: '/orders/42', session })));
-      return `https://app.example/callback?state=${encodeURIComponent(state)}&page=2`;
+      const state = text64(await gzip(JSON.stringify({ return_to: '/orders/118', token: await session(), trace: '0193e7a0-5b7c-7cc3-98c4-dc0c0c07398f' })));
+      return `https://app.example.test/callback?state=${encodeURIComponent(state)}&utm_source=newsletter`;
     },
   },
-  token: { label: 'expired token', make: () => token({ sub: 'grace', scope: 'orders:read', iat: 1700000000, exp: 1700003600 }) },
+  certificate: { label: 'certificate', make: () => CERTIFICATE },
+  log: { label: 'log line', make: async () => `${ago(5400)} WARN refresh failed ip=10.0.0.12 req=f47ac10b-58cc-4372-a567-0e02b2c3d479 token=${await session()}` },
   curl: {
     label: 'curl command',
-    make: () => `curl -X POST 'https://api.example/v1/orders?dry_run=true' -H 'Content-Type: application/json' -H 'Authorization: Basic ${btoa('ada:not-a-password')}' -d '{"items":[{"sku":"A-7","qty":2}]}'`,
+    make: async () => `curl -X POST 'https://api.example.test/v1/orders?limit=10' \\\n  -H 'Authorization: Bearer ${await session()}' \\\n  -H 'Content-Type: application/json' \\\n  -d '{"sku":"A-118","ship_after":"2027-01-04T09:00:00Z"}'`,
   },
-  protobuf: { label: 'protobuf bytes', make: () => 'CgNBLTcQ9AMaDUFkYSBMb3ZlbGFjZSABKICAsKoG' },
+  protobuf: { label: 'protobuf with a schema', schema: ORDER_PROTO, make: () => 'CglvcmRfODgxMjMQARoFQS0xMTgaBUItMjA3' },
   cron: { label: 'cron line', make: () => '30 9 * * 1-5' },
+  hidden: { label: 'hidden characters', make: () => 'pay\u200bpal.example.test' },
+  saml: {
+    label: 'SAML request',
+    make: async () => {
+      const xml = `<samlp:AuthnRequest xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol" xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion" ID="_8e8dc5f69a98cc4c" Version="2.0" IssueInstant="${ago(120)}" Destination="https://idp.example.test/sso" AssertionConsumerServiceURL="https://app.example.test/acs"><saml:Issuer>https://app.example.test</saml:Issuer></samlp:AuthnRequest>`;
+      return `https://idp.example.test/sso?SAMLRequest=${encodeURIComponent(text64(await deflate(xml)))}`;
+    },
+  },
+  stack: {
+    label: 'stack trace',
+    make: () => `TypeError: Cannot read properties of undefined (reading 'total')
+    at format (/srv/shop/node_modules/money/index.js:41:17)
+    at renderOrder (/srv/shop/src/orders.js:118:9)
+    at async handler (/srv/shop/src/server.js:27:5)`,
+  },
+  colour: { label: 'colour', make: () => '#14683f' },
+  token: { label: 'expired token', make: () => token({ sub: 'grace', scope: 'orders:read', iat: 1700000000, exp: 1700003600 }) },
   several: { label: 'several values', make: () => `3f2504e0-4f89-41d3-9a0c-0305e82c3301\n01ARZ3NDEKTSV4RRFFQ69G5FAV\n${now()}` },
 };
 
@@ -88,6 +132,7 @@ const playground: Playground = {
           <button class="btn" data-copy title="Copy a link to this sample">copy link</button>
           <span class="stat" data-stat aria-live="polite"></span>
         </div>
+        <details class="uw-schema" data-schema hidden><summary>This example is read with a schema</summary><pre class="code"></pre></details>
       </section>
 
       <div class="grid-2">
@@ -147,9 +192,10 @@ const playground: Playground = {
     /* ---------- layers ---------- */
     const count = (n: Layer): number => 1 + n.children.reduce((s, c) => s + count(c), 0);
     const deepest = (n: Layer): number => 1 + Math.max(0, ...n.children.map(deepest));
-    /** The innermost editable layer is the interesting one to start on; a token beats what is inside it. */
+    /** Where to start: the innermost layer that can be edited as JSON, else the end of the wrapping (each layer holding just one). */
     function start(n: Layer): Layer {
       let best = n, depth = -1;
+      while (best.children.length === 1) best = best.children[0];
       (function walk(x: Layer, d: number) {
         const e = editable(x);
         if (e?.format === 'json' && d > depth) { best = x; depth = d; }
@@ -251,6 +297,11 @@ const playground: Playground = {
       const mine = ++run.read;
       const text = await SAMPLES[id].make();
       if (gone || mine !== run.read) return;
+      // A schema is kept for the whole program, so each sample sets its own or clears the last one's.
+      const schema = SAMPLES[id].schema ?? '';
+      setSchemas(schema);
+      $('[data-schema]').hidden = !schema;
+      $('[data-schema] pre').textContent = schema;
       input.value = text;
       markSample(id);
       writeState({ sample: id }, defaults);
@@ -315,6 +366,7 @@ const playground: Playground = {
 
     return () => {
       gone = true;
+      setSchemas('');
       Object.values(timers).forEach((t) => clearTimeout(t));
     };
   },

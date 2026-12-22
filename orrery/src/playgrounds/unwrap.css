@@ -2,7 +2,7 @@
 .pg-unwrap > *, .pg-unwrap .grid-2 > * { min-width: 0; }
 .pg-unwrap h3 { margin: 0 0 6px; font-size: 16px; }
 .pg-unwrap .hint { color: var(--ink-2); font-size: 13px; margin: 0 0 10px; max-width: 80ch; }
-.pg-unwrap [hidden] { display: none; }
+.pg-unwrap [hidden] { display: none !important; } /* the flex and grid rules below would win otherwise */
 .pg-unwrap textarea.code { width: 100%; min-height: 96px; overflow-wrap: anywhere; }
 .pg-unwrap pre.code { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
 .pg-unwrap .uw-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; }
@@ -40,3 +40,5 @@
 .pg-unwrap .uw-report li { padding: 5px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
 .pg-unwrap .uw-report .secret b { color: var(--error); }
 .pg-unwrap .btn:disabled { opacity: .45; cursor: default; }
+.pg-unwrap .uw-schema { font-size: 13px; color: var(--ink-2); }
+.pg-unwrap .uw-schema summary { cursor: pointer; margin-bottom: 6px; }
