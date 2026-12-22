@@ -1619,7 +1619,8 @@ const playground: Playground = {
       return null;
     }
 
-    async function daRun() {
+    // celestia is a node on this machine: only the button may contact it (browsers ask before a site reaches the local network).
+    async function daRun(withCelestia: boolean) {
       if (daRunning) return;
       const src = daLatestBlock();
       if (!src) { daRenderNow(); return; }
@@ -1629,7 +1630,7 @@ const playground: Playground = {
         const payload = await encode(src.bytes);
         daResults = await Promise.all([
           daTry('local', daLocal, payload),
-          daTry('celestia', daCelestia, payload),
+          withCelestia ? daTry('celestia', daCelestia, payload) : { name: 'celestia', ok: false, error: 'Not tried yet. It needs a Celestia node at http://localhost:26658; the button above contacts it, and your browser may ask to allow access to your local network.' },
           daTry('eth-blobs', daEth, payload),
         ]);
         daSource = `${src.label} · ${payload.length} B encoded`;
@@ -1694,7 +1695,7 @@ const playground: Playground = {
       if (a === 'pause' && tl) { tl.paused = !tl.paused; tl.pausedAt = performance.now(); t.textContent = tl.paused ? 'resume' : 'pause'; return; }
       if (a === 'ct-send') { void ctSend(); return; }
       if (a === 'ct-fault') { ctToggleFault(); return; }
-      if (a === 'da-run') { void daRun(); return; }
+      if (a === 'da-run') { void daRun(true); return; }
       if (!m) return;
       if (a === 'send') {
         const from = Number(fromSel.value), to = Number(toSel.value);
@@ -1725,7 +1726,7 @@ const playground: Playground = {
     intervals.push(window.setInterval(() => {
       renderVals(); renderMempool(); renderBlocks(); renderNarr();
       ctRender();
-      if (!daAutoRan && daLatestBlock()) { daAutoRan = true; void daRun(); }
+      if (!daAutoRan && daLatestBlock()) { daAutoRan = true; void daRun(false); }
     }, 250));
     intervals.push(window.setInterval(watchdog, 1000));
     intervals.push(window.setInterval(() => {

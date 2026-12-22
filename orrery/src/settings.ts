@@ -1,4 +1,4 @@
-import { DEFAULT_COMPANION_URL, getCompanionUrl, setCompanionUrl, probeCompanion, type Companion } from './companion';
+import { DEFAULT_COMPANION_URL, getCompanionUrl, setCompanionUrl, probeCompanion, connectCompanion, CONNECT_HINT, type Companion } from './companion';
 import { playgroundsAlphabetical } from './registry';
 import { getThemeChoice, setThemeChoice, onThemeChange, type ThemeChoice } from './theme';
 
@@ -24,7 +24,7 @@ export function renderSettings(container: HTMLElement): () => void {
   main.className = 'planet settings';
   const companionRooms = playgroundsAlphabetical.filter((p) => p.companion);
   main.innerHTML = `
-    <div class="room-head"><h1>Settings</h1><p>Where ORRERY looks for the optional Node companion. Every planet works without it; these planets get a real server when it answers.</p></div>
+    <div class="room-head"><h1>Settings</h1><p>Where ORRERY looks for the optional Node companion. Every planet works without it, and the site contacts it only when you press a connect button.</p></div>
     <div class="panel">
       <strong>Appearance</strong>
       <p class="hint">Shared with the rest of <code>opensource.johnhenry.me</code> — changing it here changes the docs site too, and vice versa.</p>
@@ -40,12 +40,13 @@ export function renderSettings(container: HTMLElement): () => void {
           <input id="curl" type="url" placeholder="${DEFAULT_COMPANION_URL}" value="${esc(getCompanionUrl())}" spellcheck="false" />
         </label>
         <div class="settings-actions">
-          <button class="btn primary" type="submit">Save &amp; test</button>
+          <button class="btn primary" type="submit">Save &amp; connect</button>
           <button class="btn" type="button" id="creset">Reset to default</button>
-          <button class="btn" type="button" id="cprobe">Test again</button>
+          <button class="btn" type="button" id="cprobe">Connect</button>
         </div>
       </form>
-      <div id="cstatus" class="companion-banner"><span class="dot"></span>probing…</div>
+      <p class="hint">${CONNECT_HINT}</p>
+      <div id="cstatus" class="companion-banner" role="status"></div>
       <div id="cdemos"></div>
     </div>
     <div class="panel">
@@ -53,7 +54,7 @@ export function renderSettings(container: HTMLElement): () => void {
       <ul class="settings-rooms">
         ${companionRooms.map((r) => `<li><a href="#/${r.id}">${esc(r.title)}</a> <span class="pkg">${esc(r.pkg)}</span> <span class="companion-plug unknown" data-companion="${r.id}">⚡</span></li>`).join('')}
       </ul>
-      <p class="hint">On the home page these planets carry a ⚡ plug: green when the companion answers, dim when they're running their in-page stand-in.</p>
+      <p class="hint">On the home page these planets carry a ⚡ plug: green when you are connected to the companion, dim when they're running their in-page stand-in.</p>
     </div>
     <div class="panel">
       <strong>Running it</strong>
@@ -89,7 +90,7 @@ npm run dev         # the site, http://localhost:5173</pre>
     status.className = `companion-banner ${c ? 'live' : 'fallback'}`;
     status.innerHTML = c
       ? `<span class="dot"></span><b>Reachable</b> — ${esc(c.name)} at <code>${esc(c.base)}</code> · Node ${esc(c.node)} on ${esc(c.platform)}/${esc(c.arch)} · ${c.demos.filter((d) => d.ok).length}/${c.demos.length} demos mounted`
-      : `<span class="dot"></span><b>Not reachable</b> at <code>${esc(url)}</code> — planets use their in-page stand-ins. Start it with <code>npm run node</code>, then "Test again".`;
+      : `<span class="dot"></span><b>Not reachable</b> at <code>${esc(url)}</code> — planets use their in-page stand-ins. Start it with <code>npm run node</code>, then press Connect. If it is running, check that your browser allows this site to reach the local network.`;
     demos.innerHTML = c
       ? `<table class="settings-table"><thead><tr><th>demo</th><th>status</th><th>describe</th></tr></thead><tbody>${c.demos.map((d) =>
           `<tr class="${d.ok ? 'ok' : 'bad'}"><td><code>${esc(d.id)}</code></td><td>${d.ok ? '✓ mounted' : '✕ failed'}</td><td>${esc(d.describe || '')}${d.error ? `<div class="err">${esc(d.error.split('\n')[0])}</div>` : ''}</td></tr>`).join('')}</tbody></table>`
@@ -100,9 +101,15 @@ npm run dev         # the site, http://localhost:5173</pre>
       el.classList.add(!c ? 'off' : ok ? 'live' : 'bad');
     });
   };
-  const probe = async () => {
-    status.className = 'companion-banner'; status.innerHTML = '<span class="dot"></span>probing…';
-    const c = await probeCompanion(true);
+  const paintIdle = () => {
+    status.className = 'companion-banner';
+    status.innerHTML = '<span class="dot"></span><b>Not connected</b> — planets use their in-page stand-ins.';
+    demos.innerHTML = '';
+    main.querySelectorAll<HTMLElement>('.companion-plug').forEach((el) => { el.classList.remove('live', 'bad'); el.classList.add('off'); });
+  };
+  const connect = async () => {
+    status.className = 'companion-banner'; status.innerHTML = '<span class="dot"></span>Connecting… answer your browser if it asks about the local network.';
+    const c = await connectCompanion();
     if (!ac.signal.aborted) paint(c);
   };
 
@@ -111,11 +118,12 @@ npm run dev         # the site, http://localhost:5173</pre>
     let v = input.value.trim();
     if (v && !/^https?:\/\//.test(v)) v = 'http://' + v;
     try { if (v) v = new URL(v).origin; } catch { status.className = 'companion-banner fallback'; status.innerHTML = '<span class="dot"></span><b>That is not a valid URL.</b>'; return; }
-    setCompanionUrl(v); input.value = getCompanionUrl(); void probe();
+    setCompanionUrl(v); input.value = getCompanionUrl(); void connect();
   }, { signal: ac.signal });
-  main.querySelector('#creset')!.addEventListener('click', () => { setCompanionUrl(''); input.value = getCompanionUrl(); void probe(); }, { signal: ac.signal });
-  main.querySelector('#cprobe')!.addEventListener('click', () => { void probe(); }, { signal: ac.signal });
-  void probe();
+  main.querySelector('#creset')!.addEventListener('click', () => { setCompanionUrl(''); input.value = getCompanionUrl(); paintIdle(); }, { signal: ac.signal });
+  main.querySelector('#cprobe')!.addEventListener('click', () => { void connect(); }, { signal: ac.signal });
+  // Opening this tab contacts nothing: it only shows a connection already made in this browser tab.
+  void probeCompanion().then((c) => { if (!ac.signal.aborted) { if (c) paint(c); else paintIdle(); } });
 
   return () => { ac.abort(); unsubTheme(); main.remove(); };
 }
