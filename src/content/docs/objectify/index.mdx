@@ -2,9 +2,9 @@
 title: "objectify"
 description: "Turn TypeScript or Python classes into stateful, versioned CLI tools backed by SQLite — create, use, log, diff, rewind, fork, gc."
 planet: objectify
+sidebar:
+  order: 1
 ---
-
-import Install from '../../../components/Install.astro';
 
 Write a class. Drop it in a folder. Every method becomes a shell command. Every call takes JSON arguments. Every write is versioned. State is persistent, optional, and backed by SQLite. The whole thing is a single binary — no server, no SDK, no configuration.
 
@@ -14,13 +14,13 @@ It's also a pretty great way for humans to build CLI tools without all the argum
 
 ```sh
 objectify create "sprint tasks" --class=TaskList
-# → 3fa8
+# → "3fa8"
 
 objectify use 3fa8 add -p:title "write tests"
-# → {"id": "9a3f", "title": "write tests", "done": false, ...}
+# → {"id": "9a3f...", "title": "write tests", "done": false, ...}
 
 objectify use 3fa8 pending
-# → [{"id": "9a3f", "title": "write tests", "done": false}]
+# → [{"id": "9a3f...", "title": "write tests", "done": false, ...}]
 
 objectify log 3fa8
 # VERSION  METHOD    AT
@@ -32,26 +32,35 @@ objectify log 3fa8
 
 ## Installation
 
-The easiest way, if you have Node.js 26 or newer:
+objectify is published as two npm packages:
 
-<Install pkg="@johnhenry/objectify" global />
+| Package | What it is |
+|---|---|
+| `@johnhenry/objectify-cli` | The `objectify` command: a prebuilt Rust binary. Most of this section is about it. |
+| `@johnhenry/objectify` | A [JavaScript adapter](/objectify/javascript/) that reads and writes the same store from Node.js. It has no command. |
+
+Install the command with npm. You need Node.js 26 or newer:
+
+```sh
+npm install -g @johnhenry/objectify-cli
+```
 
 Or run it without installing:
 
 ```sh
-npx @johnhenry/objectify --help
+npx @johnhenry/objectify-cli --help
 ```
 
-This installs a small platform-detection shim plus a prebuilt binary for your
-OS/architecture — no Rust toolchain required. Prebuilt binaries currently
-ship for macOS (Apple Silicon and Intel), Linux (x64 and arm64, glibc), and
-Windows (x64); see the [CLI reference](/objectify/cli-reference/) for the
-full platform list and how the package works internally.
+This installs a small platform-detection shim and a prebuilt binary for your
+OS and architecture. No Rust toolchain is required. Binaries ship for macOS
+(Apple Silicon and Intel), Linux (x64 glibc, x64 musl, arm64 glibc) and Windows
+(x64). See the [CLI reference](/objectify/cli-reference/#how-the-npm-package-works)
+for the platform packages.
 
 Or build from source, if you have [Rust](https://rustup.rs) 1.70+:
 
 ```sh
-git clone <repo>
+git clone https://github.com/johnhenry/objectify.git
 cd objectify
 cargo build --release
 # binary at: target/release/objectify
@@ -77,7 +86,7 @@ brew install python
 apt install python3
 ```
 
-For schema extraction from typed Python classes, install Pydantic:
+For classes whose state is a Pydantic model, install Pydantic:
 
 ```sh
 pip install pydantic
@@ -96,14 +105,14 @@ objectify init --global
 
 # Create an untyped object
 objectify create "my config"
-# → a1b2
+# → "a1b2"
 
 # Write state (full replacement)
 objectify use a1b2 set '{"theme": "dark", "fontSize": 14}'
 
 # Read state
 objectify use a1b2 get
-# → {"theme": "dark", "fontSize": 14}
+# → {"fontSize": 14, "theme": "dark"}
 
 # See history
 objectify log a1b2
@@ -120,7 +129,7 @@ Every object gets a random 32-character hex ID at creation. You never need to ty
 
 ```sh
 objectify create "my thing"
-# → a3f1
+# → "a3f1"
 
 objectify use a3f1 get     # works
 objectify use a3 get       # works if unique
@@ -128,6 +137,13 @@ objectify use a get        # error if ambiguous
 ```
 
 Because IDs are fully random, even short prefixes are almost always unique. With a few hundred objects, 4 characters gives you 65,536 possible prefixes — collisions are rare.
+
+`create` and `fork` print the ID as a JSON string, with quotes. Strip them before you reuse the value in a script:
+
+```sh
+ID=$(objectify create "my thing" | jq -r .)    # or: | tr -d '"'
+objectify use "$ID" get
+```
 
 ---
 
@@ -137,29 +153,21 @@ Because IDs are fully random, even short prefixes are almost always unique. With
 
 Both TypeScript and Python classes live together in the same `classes/` directory:
 
-```
+```text
 .objectify/
   classes/
     TaskList.ts       ← TypeScript class (requires Deno)
     TaskList.py       ← Python class (requires python3; .ts takes precedence if both exist)
     Memory.ts
     Counter.py
-  deno.json           ← optional: Deno import map / npm package declarations
-  deno.lock
+  deno.json           ← written by `init`; class execution does not read it
   objectify.db        ← SQLite database; all objects + full event history
 ```
 
-## Status
-
-The Rust core is real and tested (73 tests). The `@johnhenry/objectify` npm
-distribution (platform-detection shim + per-platform prebuilt binaries) is
-built and verified but awaiting its first publish — until then, the
-`cargo build --release` path is the one that works today. The unscoped npm
-name `objectify` belongs to an unrelated 2012 package; this project was never
-published under it.
-
 ## Source
 
-[github.com/johnhenry/objectify](https://github.com/johnhenry/objectify).
+[github.com/johnhenry/objectify](https://github.com/johnhenry/objectify). The repository has a
+[changelog](https://github.com/johnhenry/objectify/blob/main/CHANGELOG.md) and
+[self-checking example scripts](https://github.com/johnhenry/objectify/tree/main/examples).
 
 ---
