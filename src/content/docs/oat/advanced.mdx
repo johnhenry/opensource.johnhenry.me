@@ -1,6 +1,8 @@
 ---
 title: Advanced
 description: The transport simulator for testing without a camera, and the bootstrap workflows that unlock a faster follow-on transport.
+sidebar:
+  order: 6
 ---
 
 import Install from '../../../components/Install.astro';
@@ -11,7 +13,34 @@ import Install from '../../../components/Install.astro';
 
 Encodes and decodes a full artifact through the same fountain-coded pipeline `<optical-send>`/`<optical-receive>` use, with **no camera and no display** — plus deliberate loss, duplication, reordering, and corruption injection, so you can test how your app handles a bad optical link without ever pointing a real camera at a real screen.
 
-This is the package to reach for in CI, or anywhere you need to exercise the receiver's error paths (`oat-rejected`, retries, partial-frame handling) deterministically.
+This is the package to reach for in CI, to check that your payload survives a lossy link and that corrupted deliveries fail verification. It runs in Node, needs no element and emits no events: it returns a result.
+
+```js
+import { simulateTransport } from '@johnhenry/oat-sim';
+
+const result = await simulateTransport({
+  artifact: { mediaType: 'text/plain', payload: new TextEncoder().encode('hello '.repeat(500)) },
+  blockSize: 128,
+  frameBudget: 500,
+  lateJoinOffset: 5,
+  impairments: { lossRate: 0.3, duplicateRate: 0.1, reorderWindow: 8 },
+  seed: 7,
+});
+
+console.log(result.delivered, result.packetsConsumedByReceiver, result.verification?.reasons);
+```
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `artifact` | required | Passed to `buildArtifact` |
+| `blockSize` | `128` | Source block size in bytes |
+| `frameBudget` | `500` | Frames the sender emits |
+| `lateJoinOffset` | `0` | Frames the receiver misses at the start |
+| `impairments` | none | `lossRate`, `duplicateRate`, `corruptionRate` (0 to 1) and `reorderWindow` |
+| `seed` | `1` | Makes a run repeatable |
+| `requireSignature` | `false` | Require a signature when verifying |
+
+The result is `{ delivered, packetsSent, packetsSurvivedChannel, packetsConsumedByReceiver, decoderProgress, verification, reconstructedArtifact }`. `verification` is `null` if the frame budget ran out first. `applyImpairments(packets, config, rand)` is exported for impairing your own packet list.
 
 ## `@johnhenry/oat-bootstrap` — a small transfer unlocks a bigger one
 
@@ -19,11 +48,78 @@ This is the package to reach for in CI, or anywhere you need to exercise the rec
 
 The idea: a small, easily-transferred signed artifact bootstraps a faster follow-on channel that wouldn't otherwise have a trust anchor. Two workflows ship:
 
-- **Verified release-manifest fetch** — `buildReleaseManifestArtifact`/`extractReleaseManifest`/`fetchAndVerifyManifest`: a digest-checked, mirror-fallback HTTPS download, gated on signature verification before the fetch happens at all (see [Security model](/oat/security/) — this function enforces its own check rather than trusting callers).
+- **Verified release-manifest fetch** — `buildReleaseManifestArtifact`/`extractReleaseManifest`/`fetchAndVerifyManifest`: a digest-checked, mirror-fallback HTTPS download. `extractReleaseManifest` refuses an artifact without a verified signature from a trusted sender (see [Security model](/oat/security/)). The fetch functions take a plain manifest object and check size and digest only, so give them only a manifest that came out of `extractReleaseManifest`.
 - **Real WebRTC offer/answer** — `createOfferArtifact`/`createAnswerArtifact`/`applyAnswerArtifact`: a genuine `RTCPeerConnection` with a live data channel, bootstrapped by exchanging the offer and answer as optical artifacts instead of a signaling server.
+
+### Release manifest
+
+```js
+import { generateSigningKey, computeDigest } from '@johnhenry/oat-protocol';
+import { verifyReceivedArtifact, toHex } from '@johnhenry/oat-receiver';
+import {
+  buildReleaseManifestArtifact,
+  extractReleaseManifest,
+  fetchAndVerifyManifest,
+} from '@johnhenry/oat-bootstrap';
+
+// publisher
+const { publicKey, secretKey } = generateSigningKey();
+const bytes = new TextEncoder().encode('the release file');
+const artifact = await buildReleaseManifestArtifact(
+  {
+    version: 1,
+    name: 'demo',
+    releaseId: '2026.1',
+    artifacts: [{
+      name: 'demo.txt',
+      mediaType: 'text/plain',
+      size: bytes.length,
+      digest: computeDigest(bytes),
+      urls: ['https://example.com/demo.txt', 'https://mirror.example.com/demo.txt'],
+    }],
+  },
+  { sign: { secretKey } },
+);
+// send it with sender.sendArtifact(artifact)
+
+// receiver, which already knows the publisher's public key
+const verification = verifyReceivedArtifact(artifact, {
+  requireSignature: true,
+  trustedPublicKeysHex: [toHex(publicKey)],
+});
+const manifest = await extractReleaseManifest(artifact, verification);
+const [download] = await fetchAndVerifyManifest(manifest);
+console.log(download.urlUsed, download.bytes.length);
+```
+
+Run the receiving half in a browser: `@johnhenry/oat-receiver` needs the DOM.
+
+`fetchAndVerifyReleaseArtifact(entry, options)` downloads a single entry. The options are `fetchImpl`, `maxBytes` (100 MiB) and `allowedUrlSchemes` (`['https:']`). `serializeManifest` and `deserializeManifest` convert to and from the payload bytes.
+
+### WebRTC offer and answer
+
+Each call takes an `RTCPeerConnection`. Send each returned artifact to the other device with `sender.sendArtifact()`, and verify it there with the other side's key on the trust list:
+
+```js
+import { createOfferArtifact, createAnswerArtifact, applyAnswerArtifact } from '@johnhenry/oat-bootstrap';
+
+// device A
+const a = new RTCPeerConnection();
+const channel = a.createDataChannel('files');
+const offer = await createOfferArtifact(a, { sign: { secretKey: keyA.secretKey } });
+
+// device B, after scanning the offer
+const b = new RTCPeerConnection();
+const answer = await createAnswerArtifact(b, offer, verifyFromA, { sign: { secretKey: keyB.secretKey } });
+
+// device A, after scanning the answer
+await applyAnswerArtifact(a, answer, verifyFromB);
+```
+
+`verifyFromA` and `verifyFromB` are `verifyReceivedArtifact()` results made with `trustedPublicKeysHex`, as above. ICE gathering waits up to 3 seconds (`iceTimeoutMs`); `gatherIceCandidates` is exported too.
 
 **Not implemented**: BitTorrent / content-addressed bootstrap was scoped as part of the original M5 milestone but never built. The pattern generalizes to it — the same "small signed artifact authorizes a bigger transfer" shape applies — it's just not shipped code.
 
 ## Everything together: the reference demo
 
-`examples/file-transfer` in the [repository](https://github.com/johnhenry/optical-artifact-transport) (not published — it's an app, not a library) wires sender and receiver together end to end: arbitrary file transfer with type-appropriate rendering, a declarative form UI proposal (`safe-view` kind `'form'` — typed field descriptors, no HTML at all), live switching between Safe/Strict/Permissive/Locked-down receiver policies, a capability grant with a real effect (downloading a generated `.ics` file, re-checked at submit time), and the full `ui.decision` round trip sent back optically through a second sender/receiver pair.
+`examples/file-transfer` in the [repository](https://github.com/johnhenry/optical-artifact-transport) (not published — it's an app, not a library) wires sender and receiver together end to end: arbitrary file transfer with type-appropriate rendering, a declarative form UI proposal (`safe-view` kind `'form'` — typed field descriptors, no HTML at all), live switching between Safe/Strict/Permissive/Locked-down receiver policies, a capability grant with a real effect (downloading a generated `.ics` file, re-checked at submit time), and the full `ui.decision` round trip sent back optically through a second sender/receiver pair. In a clone of the repository, `npm run dev:demo` starts it.
