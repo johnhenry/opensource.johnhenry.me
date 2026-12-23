@@ -1,11 +1,14 @@
 ---
 title: "Consensus"
 description: "@johnhenry/raijin-consensus — the PBFT engine and ValidatorSet: quorum math, the message flow, view changes, what is authenticated, and the byte-transport codec."
+sidebar:
+  order: 5
 ---
 
 import Install from '../../../components/Install.astro';
+import PkgVersion from '../../../components/PkgVersion.astro';
 
-**`@johnhenry/raijin-consensus`** (0.2.0) implements a simplified PBFT: leader broadcasts PRE-PREPARE with a block, validators answer PREPARE then COMMIT, and finalization happens at `quorumSize()` commits, after which the block is applied to the injected `StateMachine`. Leader rotation is round-robin per view; view changes evict a stalled leader. Transport and time are injected interfaces, which is what makes the engine testable and browser-portable. Every vote the engine acts on is signature-verified against a required, injected `verify` (`(publicKey, signature, message)` order) — see "What's authenticated" below before assuming otherwise.
+**`@johnhenry/raijin-consensus`** (<PkgVersion pkg="@johnhenry/raijin-consensus" />) implements a simplified PBFT: leader broadcasts PRE-PREPARE with a block, validators answer PREPARE then COMMIT, and finalization happens at `quorumSize()` commits, after which the block is applied to the injected `StateMachine`. Leader rotation is round-robin per view; view changes evict a stalled leader. Transport and time are injected interfaces, which is what makes the engine testable and browser-portable. Every vote the engine acts on is signature-verified against a required, injected `verify` (`(publicKey, signature, message)` order) — see "What's authenticated" below before assuming otherwise.
 
 <Install pkg="@johnhenry/raijin-consensus" />
 
@@ -58,6 +61,7 @@ if (consensus.isLeader) await consensus.propose(block)
 
 | Member | Behavior |
 | --- | --- |
+| `restore()` | Loads the `voteStore`; needed once before `start()` if there is one. See [Remembering votes](#remembering-votes). |
 | `start()` / `stop()` | Arm/clear timers; messages received while stopped are silently dropped. |
 | `propose(block)` | **Throws** unless `isLeader` and `phase === Idle` — one round in flight at a time. Broadcasts PRE-PREPARE plus the leader's own PREPARE, increments `currentSequence`. |
 | `onBlockFinalized(h)` | Fires after quorum COMMIT **and** `stateMachine.applyBlock()` — receipts included. |
@@ -68,7 +72,44 @@ if (consensus.isLeader) await consensus.propose(block)
 
 Round mechanics worth knowing: a replica accepts PRE-PREPARE only from the exact leader of the message's view, and only if the view matches its own and the block digest recomputes; PREPARE/COMMIT counting is per-digest with each node's own vote included, so a single-validator round completes inside `propose()`'s promise chain with no transport traffic at all.
 
-View changes: the view timer resets on any progress; on expiry a node broadcasts `view-change` for `view + 1`, and once `quorumSize()` validly-signed view-change messages from *distinct* senders accumulate, everyone rotates and the new leader takes over. A view change only ever moves forward — a message for a view at or below the current one is dropped, so a replayed quorum can't rewind a node. Carry-over across the rotation is **partial**: a new leader is blocked from proposing a *conflicting* block at a sequence that already reached a PREPARE quorum, but the original block isn't automatically re-proposed for you — full prepared-certificate carry-over (auto-re-proposing what was already prepared) is tracked as follow-up work in the repo, not shipped yet.
+## View changes
+
+The view timer resets on any progress. On expiry a node broadcasts `view-change` for `view + 1`, and once `quorumSize()` validly-signed view-change messages from *distinct* senders accumulate, everyone rotates and the new leader takes over. A view change only ever moves forward: a message for a view at or below the current one is dropped, so a replayed quorum can't rewind a node.
+
+A block that may have been finalized survives the change:
+
+- **Leaving a view is final.** Once a node has sent `view-change` it accepts no PRE-PREPARE, PREPARE or COMMIT for the view it is leaving, and `propose()` throws. A node that timed out alone stays silent until a quorum joins it in a later view, or it is brought up to date with `importSyncState`.
+- **`view-change` carries a prepared certificate** (`ViewChangeMessage.prepared`, a `PreparedCertificate` or `null`): the last block the sender saw reach a PREPARE quorum, with the signed PREPAREs as proof. A message whose certificate does not check out is dropped whole.
+- **The new leader re-proposes it.** It takes the certificate from the highest view for the next height and proposes that block itself; you don't call `propose()` for it.
+- **Followers verify that it did.** The first proposal of a new view carries the leader's quorum (`PrePrepareMessage.viewChanges`), and a follower refuses any other block at that height.
+
+The wire format for this arrived in 0.3.0; see [Upgrade notes](/raijin/upgrading/).
+
+## Remembering votes
+
+A validator that restarts must not contradict what it voted for before. Pass a `voteStore`, `{ load(): Promise<Uint8Array | null>, save(record): Promise<void> }`, and call `restore()` before `start()`. With a `voteStore`, `start()` throws if you have not.
+
+```js
+const consensus = new PBFTConsensus({ /* …config… */ voteStore })
+// if you resume from a final block, seed it first
+if (lastFinalBlock) await consensus.seedFinalized(lastFinalBlock)
+await consensus.restore()
+consensus.start()
+```
+
+The engine saves one record before every proposal and vote. `save` must not resolve until the record would survive a crash; if it rejects, the vote is not sent. Without a `voteStore`, or if the record is lost, a restarted validator counts toward the `f` faults: with four validators, two such restarts at one height can fork the chain. `ValidatorNode` does all of this when it has a [`checkpoint`](/raijin/operations/#restarts).
+
+## Sync and lifecycle
+
+| Member | Behavior |
+| --- | --- |
+| `exportSyncState()` | Returns a `ConsensusSyncState`: the view, the signed VIEW-CHANGE quorum behind it, the latest prepared certificate, and the signed votes of the round in flight. |
+| `importSyncState(state)` | Adopts a peer's `ConsensusSyncState`, verifying every signature again. Call `start()` first. It does not touch application state. |
+| `seedFinalized(block)` | Sets the chain tip from a block obtained some other way. It only moves forward. |
+| `whenIdle()` | Resolves when a block being applied is done. Await it before reading the state store for a snapshot. Never rejects. |
+| `running` | Whether the engine is started. |
+
+`ValidatorNode` wraps these as `exportSyncState`/`importSyncState`/`syncFrom`, which include the application state: see [Catching up](/raijin/operations/#catching-up).
 
 ## `ValidatorSet`
 
@@ -81,13 +122,17 @@ View changes: the view timer resets on any progress; on expiry a node broadcasts
 | `quorumSize()` / `maxFaults` | The table above. |
 | `size` / `all()` / `at(i)` | Inspection. |
 
-Every node must build its set with the **same keys in the same order** — leader election is positional, so a different order means nodes disagree about who may propose and nothing finalizes. Membership changes at runtime are your problem to coordinate (the repo's test harness exercises churn scenarios).
+Every node must build its set with the **same keys in the same order** — leader election is positional, so a different order means nodes disagree about who may propose and nothing finalizes. 
+
+A running engine does not use a change right away. It goes on with its old set until its next block is final (or `seedFinalized` gives it one), so votes and certificates of one height belong to one set. Every node must make the same change at the same height; see [Operations](/raijin/operations/#changing-the-validator-set).
 
 ## Types
 
-`PBFTConfig`, `PBFTPhase`, `NetworkTransport` (`broadcast` / `send` / `onMessage`), `ConsensusTimer` + `TimerHandle` (inject a mock for deterministic tests — the repo's `MockTimer` advances time manually), and the message union `ConsensusMessage` = `PrePrepareMessage | PrepareMessage | CommitMessage | ViewChangeMessage | NewViewMessage | TxGossipMessage | GenesisRequestMessage | GenesisResponseMessage`. The last three are not consensus votes: `PBFTConsensus` ignores them, and [`ValidatorNode`](/raijin/validator/) uses them for transaction gossip and genesis fetching.
+`PBFTConfig`, `VoteStore`, `ConsensusSyncState`, `PreparedCertificate`, `Vote`, `VotePhase`, `CodecTransportOptions` (`{ onError? }`), `PBFTPhase`, `NetworkTransport` (`broadcast` / `send` / `onMessage`), `ConsensusTimer` + `TimerHandle` (inject a mock for deterministic tests — the repo's `MockTimer` advances time manually), and the message union `ConsensusMessage` = `PrePrepareMessage | PrepareMessage | CommitMessage | ViewChangeMessage | NewViewMessage | TxGossipMessage | GenesisRequestMessage | GenesisResponseMessage`. The last three are not consensus votes: `PBFTConsensus` ignores them, and [`ValidatorNode`](/raijin/validator/) uses them for transaction gossip and genesis fetching.
 
 ## Transports and the wire
+
+[Running over a transport](/raijin/transport/) builds a complete one.
 
 `NetworkTransport` is typed over message **objects**, which carry `bigint` and `Uint8Array` and so cannot be `JSON.stringify`d. The contract:
 
@@ -97,7 +142,7 @@ Every node must build its set with the **same keys in the same order** — leade
 
 `encodeConsensusMessage(msg): Uint8Array` / `decodeConsensusMessage(bytes): ConsensusMessage` are the same codec plus a shape check (types, `bigint` views/sequences, `Uint8Array` digests/keys/signatures, well-formed `new-view`), covering every member of `ConsensusMessage`.
 
-## `voteDigest(vote)` / `NO_BLOCK_DIGEST`
+## `voteDigest(vote)` / `preparedDigest(prepared)` / `NO_BLOCK_DIGEST`
 
 The bytes a validator signs for one vote, exported so a transport, relay or test can construct and check a vote without re-deriving the layout:
 
@@ -105,6 +150,6 @@ The bytes a validator signs for one vote, exported so a transport, relay or test
 voteDigest({ phase, chainId, epoch, view, sequence, digest }): Promise<Uint8Array>
 ```
 
-`H(tag ‖ 0x00 ‖ chainId ‖ epoch ‖ view ‖ sequence ‖ digest)`, with integers LEB128 and `epoch`/`digest` length-prefixed, so every field is self-delimiting and no two distinct votes share an input. `phase` is `'pre-prepare' | 'prepare' | 'commit' | 'view-change'` and selects the domain tag; use `NO_BLOCK_DIGEST` (32 zero bytes) as the `digest` for VIEW-CHANGE, which commits to no block. It takes one object rather than positional arguments on purpose: four of the six fields are bigints or byte strings of similar shape, and a transposed pair would silently sign a valid-looking signature over the wrong scope.
+`H(tag ‖ 0x00 ‖ chainId ‖ epoch ‖ view ‖ sequence ‖ digest)`, with integers LEB128 and `epoch`/`digest` length-prefixed, so every field is self-delimiting and no two distinct votes share an input. `phase` is `'pre-prepare' | 'prepare' | 'commit' | 'view-change'` and selects the domain tag; for VIEW-CHANGE the `digest` is `await preparedDigest(prepared)`, which binds the certificate the message carries. With no certificate that is `NO_BLOCK_DIGEST` (32 zero bytes). It takes one object rather than positional arguments on purpose: four of the six fields are bigints or byte strings of similar shape, and a transposed pair would silently sign a valid-looking signature over the wrong scope.
 
 Runnable: `npm run example:05` prints the quorum table and drives a complete single-validator round from `propose()` through finalization.

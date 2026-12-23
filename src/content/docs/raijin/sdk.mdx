@@ -1,0 +1,38 @@
+---
+title: "SDK"
+description: "@johnhenry/raijin-sdk — Wallet, RaijinClient and ClientTransport, and the wire codec it re-exports."
+sidebar:
+  order: 3
+---
+
+import Install from '../../../components/Install.astro';
+import PkgVersion from '../../../components/PkgVersion.astro';
+
+**`@johnhenry/raijin-sdk`** (<PkgVersion pkg="@johnhenry/raijin-sdk" />) is the client side: keys, transaction building and a typed client over a transport you implement. It depends only on `raijin-core`. The package exports `Wallet`, `RaijinClient`, the types `ClientTransport`, `BuildTxOptions`, `GenerateOptions` and `ImportOptions`, and re-exports the wire codec from core (`encodeMessage`, `decodeMessage`, `WireFormatError`, `WireValue`). [Getting started](/raijin/getting-started/) drives it against a running node.
+
+<Install pkg="@johnhenry/raijin-sdk" />
+
+## `Wallet` — key management and tx building
+
+| Member | Signature | Notes |
+| --- | --- | --- |
+| `Wallet.generate(opts?)` | `({ extractable? }) → Promise<Wallet>` | New Ed25519 keypair. Throws where Web Crypto lacks Ed25519 (pre-20 Node, old browsers). **Non-extractable by default**; pass `{ extractable: true }` only if the key has to be exported. |
+| `Wallet.fromKey(pkcs8, opts?)` | `(Uint8Array, { extractable? }) → Promise<Wallet>` | Import a PKCS8 private key; public key is derived. **Non-extractable by default**, same as `generate()` — `fromKey` is the persistence path, so it is the one most likely to be handed to code that never asked for an exportable key. |
+| `wallet.publicKey` | `Uint8Array` | 32 raw bytes — this is the address everywhere in raijin. |
+| `wallet.sign(message)` | `→ Promise<Uint8Array>` | 64-byte deterministic Ed25519 signature. |
+| `wallet.buildTx(opts)` | `(BuildTxOptions) → Promise<Transaction>` | Builds and signs. `BuildTxOptions = { to, value, nonce, data?, chainId }`; **`chainId` is required** (no default), `data` defaults to empty. |
+| `wallet.exportPrivateKey()` | `→ Promise<Uint8Array>` | PKCS8; round-trips through `fromKey`. Throws unless the wallet was created with `{ extractable: true }`. |
+
+Three facts worth engraving:
+
+- The signature covers `encodeTx(tx)` — every field *except* the signature — so any post-`buildTx` mutation invalidates it.
+- `hash(encodeTxSigned(tx))` is the `txHash` receipts carry, the same id the block's `txRoot` leaves and the mempool's dedup key use, which is how you correlate submissions to results. Signature *verification* still runs over the unsigned `encodeTx(tx)` bytes, because that is what was signed.
+- **`chainId` is required** because it is the only field separating one deployment from another: a default would give every chain that never chose one the same id, and a signed transfer on either would be valid on the other. It is part of the signed bytes; the reference state machine does not additionally check it against a configured chain.
+
+The state machine reads `tx.data[0]` as the transaction type; empty `data` means plain transfer. **Private keys are non-extractable unless you ask**, on both `generate()` and `fromKey()` — in a browser that is the strongest guarantee WebCrypto offers.
+
+## `RaijinClient` — typed pass-through to your transport
+
+`submitTransaction(tx)`, `getAccount(address)` (unknown addresses return zero accounts, not errors), `getBlock(number)` (`null` if missing), and `subscribe(handler)` which returns its own unsubscribe function. All reliability semantics — timeouts, retries, which validator you're actually talking to — belong to your `ClientTransport`, not the client. A transport that talks to a remote node can send `encodeMessage(tx)` (re-exported from `raijin-core`'s [wire codec](/raijin/core/#wire-codec)) instead of inventing a JSON replacer.
+
+`ClientTransport` is four methods: `submitTransaction(tx) → Promise<TransactionReceipt>`, `getAccount(address)`, `getBlock(number)` and `onBlock(handler) → unsubscribe`. [Getting started](/raijin/getting-started/#3-a-transport-then-the-client) has an in-process one.

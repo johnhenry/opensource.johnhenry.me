@@ -1,0 +1,122 @@
+---
+title: "Running over a transport"
+description: "Wire several raijin validators together with a BytesTransport and codecTransport."
+sidebar:
+  order: 9
+---
+
+The packages ship no transport. This page builds one that carries consensus, transaction gossip and genesis messages between validators as bytes.
+
+## The contract
+
+A `BytesTransport` moves opaque bytes:
+
+| Method | Meaning |
+| --- | --- |
+| `broadcast(bytes)` | Send to every connected peer, not to yourself. |
+| `send(to, bytes)` | Send to the peer whose public key is `to`. Drop it if the peer is unknown. |
+| `onMessage(handler)` | Register the single inbound handler, `(from, bytes)`. |
+
+`from` must be the public key your transport **authenticated** for that connection, for example in a handshake. Never read it out of the payload. Delivery should be reliable and ordered per peer. The engine does not retry, so a lossy transport costs progress.
+
+## A transport over per-peer links
+
+Most channels (a `MessagePort`, a WebRTC data channel, a WebSocket) are one connection to one peer. This keeps one per peer. A "link" is anything with `send(bytes)` and `onBytes(callback)`.
+
+```js
+// transport.mjs
+import { toHex } from '@johnhenry/raijin-core'
+
+export function linkTransport() {
+  const links = new Map() // hex public key -> link
+  let handler = () => {}
+  return {
+    // Call once per peer, after you have authenticated that the link belongs to `key`.
+    connect(key, link) {
+      links.set(toHex(key), link)
+      link.onBytes((bytes) => handler(key, bytes))
+    },
+    disconnect(key) { links.delete(toHex(key)) },
+    broadcast(bytes) { for (const link of links.values()) link.send(bytes) },
+    send(to, bytes) { links.get(toHex(to))?.send(bytes) },
+    onMessage(h) { handler = h },
+  }
+}
+```
+
+Wrap it with `codecTransport` and give the result to the node. `codecTransport` encodes on send, decodes on receive, and drops anything that is not a consensus message.
+
+## Four validators
+
+This runs in Node and uses `MessageChannel` for the links, so each port belongs to exactly one peer.
+
+```js
+// cluster.mjs
+import { InMemoryStateStore, ed25519Verifier } from '@johnhenry/raijin-core'
+import { codecTransport } from '@johnhenry/raijin-consensus'
+import { ValidatorNode } from '@johnhenry/raijin-validator'
+import { Wallet } from '@johnhenry/raijin-sdk'
+import { linkTransport } from './transport.mjs'
+
+const wallets = await Promise.all([0, 1, 2, 3].map(() => Wallet.generate()))
+const validators = wallets.map((w) => w.publicKey)
+const user = await Wallet.generate()
+const genesis = { chainId: 1n, validators, accounts: [{ address: user.publicKey, balance: 1000n }] }
+
+const transports = wallets.map(() => linkTransport())
+const portLink = (port) => ({
+  send: (bytes) => port.postMessage(bytes),
+  onBytes: (callback) => { port.onmessage = (event) => callback(event.data) },
+})
+const ports = []
+for (let i = 0; i < 4; i++) {
+  for (let j = i + 1; j < 4; j++) {
+    const { port1, port2 } = new MessageChannel()
+    ports.push(port1, port2)
+    transports[i].connect(validators[j], portLink(port1))
+    transports[j].connect(validators[i], portLink(port2))
+  }
+}
+
+const nodes = []
+for (let i = 0; i < 4; i++) {
+  nodes.push(await ValidatorNode.create({
+    chainId: 1n,
+    identity: { publicKey: validators[i], sign: (m) => wallets[i].sign(m), verify: ed25519Verifier },
+    transport: codecTransport(transports[i], { onError: (e) => console.warn('dropped:', e.message) }),
+    timer: { set: (ms, cb) => setTimeout(cb, ms), clear: clearTimeout },
+    store: new InMemoryStateStore(),
+    genesis,
+    blockTime: 100,
+  }))
+}
+for (const node of nodes) node.start()
+
+// Submit to a follower: gossip carries it to the leader.
+await nodes[2].submitTransaction(
+  await user.buildTx({ to: validators[0], value: 1n, nonce: 0n, chainId: 1n }),
+)
+await new Promise((resolve) => setTimeout(resolve, 500))
+console.log(nodes.map((n) => n.latestBlock?.header.number)) // [ 1n, 1n, 1n, 1n ]
+
+for (const node of nodes) node.stop()
+for (const port of ports) port.close()
+```
+
+These nodes keep everything in memory. Before you let a validator restart, give it a durable store and a checkpoint: see [Operations](/raijin/operations/#restarts).
+
+## A WebRTC data channel as a link
+
+The link for an `RTCDataChannel` (your code still has to do the signalling and prove which key is on the other end):
+
+```js
+const channelLink = (channel) => {
+  channel.binaryType = 'arraybuffer'
+  return {
+    send: (bytes) => { if (channel.readyState === 'open') channel.send(bytes) },
+    onBytes: (callback) => { channel.onmessage = (event) => callback(new Uint8Array(event.data)) },
+  }
+}
+```
+
+A WebSocket client looks the same, with `WebSocket.OPEN` as the ready state.
