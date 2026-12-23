@@ -22,15 +22,12 @@
  *     If no tab answers within the worker's own timeout, the worker itself
  *     returns a clear 503 -- see public/edge-sw.js's `noOwningPageResponse`.
  *
- * Proof of generality: two demo handlers below (packfile, letterpress) wire
- * real library calls into the relay. They're built here rather than inside
- * src/playgrounds/packfile.ts or letterpress.ts because this item's file
- * ownership is exactly public/edge-sw.js, this file, and one hook in
- * main.ts -- src/playgrounds/* is off limits. A production version would
- * have each room call `registerEdgeHandler(id, theRoomsLiveHandler)` itself
- * (a one-line addition inside its own mount()); these two stand in for that,
- * using the exact same npm packages and route shapes those rooms already
- * use, gated on the hash route exactly like a real room would be.
+ * No planet calls `registerEdgeHandler()` yet. The two handlers at the foot
+ * of this file (packfile, letterpress) are registered from here instead,
+ * with the same npm packages and route shapes those planets use, and answer
+ * only while their planet is showing. A planet that wants its own live
+ * handler at a real URL calls `registerEdgeHandler(id, handler)` in its
+ * mount() and unregisters in its cleanup.
  * ========================================================================== */
 
 export type EdgeHandler = (request: Request) => Response | Promise<Response>;

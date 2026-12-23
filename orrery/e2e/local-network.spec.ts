@@ -4,6 +4,9 @@ import { readFileSync } from 'node:fs';
 /**
  * A request to a local address makes browsers ask "Allow this site to connect to devices on your local network?". So opening
  * any page must make none; only a button that says so may. The local addresses are stubbed, so no companion is needed.
+ *
+ * The sweep over every page is also the smoke test for every planet: it fails if a planet's module fails to load or its
+ * mount throws (the router then shows `#host.error`), or if the page throws an uncaught error while it settles.
  */
 test.use({ serviceWorkers: 'block' }); // WebKit hides a page's requests from page.route() while the Orrery's service worker is active
 
@@ -23,20 +26,29 @@ async function watchLocal(page: Page, own: string, manifest?: object) {
   await page.routeWebSocket(isLocal, (ws) => { hits.push(ws.url()); void ws.close(); });
   return hits;
 }
+// Not a planet's error: `serviceWorkers: 'block'` makes Playwright run `if (navigator.serviceWorker) ...` in every frame, and
+// reading that property throws in a sandboxed frame without allow-same-origin (the andbox and jth planets make one).
+const BLOCK_SCRIPT_IN_SANDBOX = /Failed to read the 'serviceWorker' property from 'Navigator'/;
 const manifest = { name: 'stub', port: 7777, node: 'v26', platform: 'test', arch: 'test', demos: [{ id: 'letterpress', describe: '', ok: true, error: null }] };
 
 test('the registry was read', () => expect(ids.length).toBeGreaterThan(40));
 
 for (const id of ['', 'settings', ...ids]) {
-  test(`opening ${id ? `#/${id}` : 'the home page'} contacts no local address`, async ({ page, baseURL, browserName }) => {
+  test(`opening ${id ? `#/${id}` : 'the home page'} mounts it and contacts no local address`, async ({ page, baseURL, browserName }) => {
     test.skip(browserName !== 'chromium', 'the same requests in every engine; one sweep of every page is enough');
     const hits = await watchLocal(page, baseURL!);
+    const thrown: string[] = [];
+    page.on('pageerror', (err) => { if (!BLOCK_SCRIPT_IN_SANDBOX.test(String(err))) thrown.push(String(err?.stack ?? err)); });
     await page.goto(`./#/${id}`);
     await expect(page.locator('#app > *').first()).toBeAttached();
     await expect(page.locator('#host.loading')).toHaveCount(0, { timeout: 30_000 });
     // Raijin posts its first block by itself; wait for that. Elsewhere, give late requests a moment.
     if (id === 'raijin') await expect(page.locator('.rj-da-card')).toHaveCount(3, { timeout: 30_000 });
     else await page.waitForTimeout(1500);
+    // The router turns #host into the error pane, with the stack as its text, when a planet fails to load or mount.
+    const failed = page.locator('#host.error');
+    expect((await failed.count()) ? await failed.innerText() : '', 'the planet failed to load').toBe('');
+    expect(thrown, 'uncaught errors on the page').toEqual([]);
     expect(hits).toEqual([]);
   });
 }

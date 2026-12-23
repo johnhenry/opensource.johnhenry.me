@@ -25,7 +25,7 @@ import { mountTelemetryDock } from './telemetry-dock';
 // ROADMAP 4.9: one key, many identities — a single Ed25519 keypair shown as
 // four real derived identities (wsh, browsermesh, dialback, OAT), with a
 // single "revoke" reacting across all four. See src/identity-panel.ts.
-import { mountIdentityPanel } from './identity-panel';
+// Fetched when its Dev tools page is first shown (it brings wsh, dialback, browsermesh-primitives and oat-protocol with it).
 
 // ROADMAP 4.11: Signal Bus — one createBroadcastSignal per planet mirroring
 // writeState()'s deep-link query across tabs, plus cross-tab presence for
@@ -35,24 +35,26 @@ import { mountSignalBus } from './signal-bus';
 // ROADMAP 4.10: Laya as a judge everywhere — guardQuestions() pre-passes MCP
 // tool-call arguments before approval and the results of an aimatey
 // Router.dispatchParallel(strategy:'all') call. See src/laya-judge.ts.
-import { mountLayaJudge } from './laya-judge';
+// Fetched when its Dev tools page is first shown.
 
 // ROADMAP 4.6: the top bar, the source drawer and the ⌘K palette are now one
 // site-wide "chrome" module — domable custom elements + Circuit's real
 // command palette, mounted once outside #app. See src/chrome.ts.
-import { initChrome } from './chrome';
+import { initChrome, REMOUNT_EVENT } from './chrome';
+import { cancelPendingWrite } from './state';
 
 // ROADMAP 4.7: the Orrery Almanac — recurrence rules over every planet's
 // orbit period, conjunction windows, .ics export, a scheduled Tester run.
-import { mountAlmanac } from './almanac';
+// Fetched when its Dev tools page is first shown.
 
 // ROADMAP 4.8: the jth Conductor — a persistent JthContext REPL with
 // spin/recur/dedupe/goto custom operators bridging spintax/temporals/hashish/bus.
-import { mountConductor } from './conductor';
+// Fetched when its Dev tools page is first shown.
+import { registerLazyDevTool } from './dev-drawer';
 
 // Site-wide syntax highlighting (JS/TS/JSX/TSX/HTML/CSS/JSON/YAML) for every
-// pre.code block and the source drawer. See src/code-highlight.ts.
-import { installCodeHighlighter } from './code-highlight';
+// pre.code block and the source drawer. See src/code-highlight.ts. Fetched after the first page is drawn: it scans the
+// whole document when it installs, so nothing is missed.
 
 // Proactive stale-deploy detection: tells a visitor a new deploy exists
 // (with a manual reload button) before they navigate into a room whose
@@ -95,15 +97,20 @@ window.addEventListener('vite:preloadError', (event) => {
 });
 
 const app = document.getElementById('app')!;
+// The skip link's href is for a page with scripts off. With hash routing "#app" would be read as a planet id, so move focus
+// here instead of following it.
+document.querySelector('.skip-link')?.addEventListener('click', (ev) => { ev.preventDefault(); app.focus(); });
 let cleanup: (() => void) | void;
 
+// The HAR recorder (above) and the telemetry dock start now: one patches fetch, the other owns the telemetry sink. The
+// signal bus tracks tabs from the start too. The other four pages do nothing until opened, so only their names are
+// registered here; ids, labels and icons match the registerDevTool() call in each module.
 mountTelemetryDock();
-mountIdentityPanel();
+registerLazyDevTool({ id: 'identity', label: 'Identity', icon: '🔑', load: () => import('./identity-panel').then((m) => m.mountIdentityPanel()) });
 mountSignalBus();
-mountLayaJudge();
-mountAlmanac();
-mountConductor();
-installCodeHighlighter();
+registerLazyDevTool({ id: 'laya-judge', label: 'Laya Judge', icon: '⚖️', load: () => import('./laya-judge').then((m) => m.mountLayaJudge()) });
+registerLazyDevTool({ id: 'almanac', label: 'Almanac', icon: '🪐', load: () => import('./almanac').then((m) => m.mountAlmanac()) });
+registerLazyDevTool({ id: 'conductor', label: 'Conductor', icon: '🎛', load: () => import('./conductor').then((m) => m.mountConductor()) });
 installVersionCheck();
 
 /** Raw source of every playground module, for the "view source" drawer. */
@@ -138,6 +145,7 @@ const siteChrome = initChrome({
 let routeToken = 0;
 async function route() {
   const token = ++routeToken;
+  cancelPendingWrite(); // a deep-link write the last planet had queued must not land on this one's URL
   if (cleanup) { try { cleanup(); } catch {} cleanup = undefined; }
   siteChrome.closePalette();
   siteChrome.closeSource();
@@ -201,5 +209,10 @@ addEventListener(COMPANION_EVENT, (e) => {
   if (!(e as CustomEvent<CompanionEventDetail>).detail.turnedOn) return;
   if (currentRoom === 'aimatey' || playgrounds.find((p) => p.id === currentRoom)?.companion) void route();
 });
+// The palette's "Run Tester suite now" asks for this when the Tester is already showing.
+addEventListener(REMOUNT_EVENT, () => { void route(); });
 let currentRoom = location.hash.replace(/^#\/?/, '').split(/[/?]/)[0];
-route();
+void route().finally(() => {
+  // Not needed to draw the first page, and it is the largest single import: fetch it once that page is up.
+  void import('./code-highlight').then((m) => m.installCodeHighlighter());
+});

@@ -13,9 +13,7 @@ const THEME_OPTIONS: { value: ThemeChoice; label: string }[] = [
 /**
  * The Settings tab of the site drawer (formerly the standalone #/settings
  * route -- see src/site-drawer.ts). Mounts a <main class="planet settings">
- * into whatever container it's given and returns a cleanup fn, the same
- * "mount into a provided container" shape planets-sidebar.ts's room cards
- * already used. All internal logic (companion URL form/probe, theme picker,
+ * into whatever container it's given and returns a cleanup fn. All internal logic (companion URL form/probe, theme picker,
  * companion-rooms list) is unchanged from the old #/settings route -- only
  * where it attaches to the DOM changed.
  */
