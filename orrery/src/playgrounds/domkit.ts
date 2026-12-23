@@ -10,7 +10,13 @@ import '@johnhenry/domkit/cyclable/attribute-cycler/global.mjs';
 import '@johnhenry/domkit/hot-key/global.mjs';
 import '@johnhenry/domkit/drill-menu/global.mjs';
 import '@johnhenry/domkit/swipe-input/global.mjs';
+import '@johnhenry/domkit/gamepad-input/global.mjs';
+import '@johnhenry/domkit/draw-svg/global.mjs';
+import '@johnhenry/domkit/frame-timer/global.mjs';
+import '@johnhenry/domkit/code-color/global.mjs';
+import '@johnhenry/domkit/matchable/query-container/global.mjs';
 import '@johnhenry/domkit/code-editor/index.css';
+import '@johnhenry/domkit/code-color/index.css';
 import '@johnhenry/domkit/tabbed-ui/index.css';
 import '@johnhenry/domkit/infinite-combo-box/index.css';
 import '@johnhenry/domkit/stylable-select/index.css';
@@ -21,6 +27,10 @@ import type InfiniteComboBox from '@johnhenry/domkit/infinite-combo-box';
 import type StylableSelect from '@johnhenry/domkit/stylable-select';
 import type AttributeCycler from '@johnhenry/domkit/cyclable/attribute-cycler';
 import type DrillMenu from '@johnhenry/domkit/drill-menu';
+import type DrawSvg from '@johnhenry/domkit/draw-svg';
+import type FrameTimer from '@johnhenry/domkit/frame-timer';
+import type CodeColor from '@johnhenry/domkit/code-color';
+import type QueryContainer from '@johnhenry/domkit/matchable/query-container';
 import './domkit.css';
 
 /**
@@ -56,6 +66,9 @@ function orbit(planet, { period = 1 } = {}) {
 `,
 };
 
+/** Every value the language menu offers. json and ts are aliases the element colors as js. */
+const LANGS = ['js', 'css', 'html', 'json', 'ts'];
+
 const LETTERS = [['α', 'Alpha'], ['β', 'Beta'], ['γ', 'Gamma'], ['δ', 'Delta'], ['ε', 'Epsilon'], ['ζ', 'Zeta'], ['η', 'Eta'], ['θ', 'Theta'], ['ι', 'Iota'], ['κ', 'Kappa'], ['λ', 'Lambda'], ['μ', 'Mu'], ['ν', 'Nu'], ['ξ', 'Xi'], ['ο', 'Omicron'], ['π', 'Pi'], ['ρ', 'Rho'], ['σ', 'Sigma'], ['τ', 'Tau'], ['υ', 'Upsilon'], ['φ', 'Phi'], ['χ', 'Chi'], ['ψ', 'Psi'], ['ω', 'Omega']];
 const CONSTELLATIONS = [['And', 'Andromedae'], ['Aql', 'Aquilae'], ['Aqr', 'Aquarii'], ['Ari', 'Arietis'], ['Aur', 'Aurigae'], ['Boo', 'Bootis'], ['Cnc', 'Cancri'], ['CMa', 'Canis Majoris'], ['Cap', 'Capricorni'], ['Car', 'Carinae'], ['Cas', 'Cassiopeiae'], ['Cen', 'Centauri'], ['Cep', 'Cephei'], ['Cet', 'Ceti'], ['Cyg', 'Cygni'], ['Dra', 'Draconis'], ['Eri', 'Eridani'], ['Gem', 'Geminorum'], ['Her', 'Herculis'], ['Hya', 'Hydrae'], ['Leo', 'Leonis'], ['Lib', 'Librae'], ['Lyr', 'Lyrae'], ['Oph', 'Ophiuchi'], ['Ori', 'Orionis'], ['Peg', 'Pegasi'], ['Per', 'Persei'], ['Psc', 'Piscium'], ['Sco', 'Scorpii'], ['Sgr', 'Sagittarii'], ['Tau', 'Tauri'], ['UMa', 'Ursae Majoris'], ['Vir', 'Virginis']];
 /** Every Greek letter × 33 constellations: 792 Bayer-style designations (generated, so not every one is a real star). */
@@ -86,12 +99,12 @@ const playground: Playground = {
   title: 'Domkit Workshop',
   pkg: '@johnhenry/domkit',
   hue: 13,
-  blurb: 'Custom elements that behave like native ones: a form-associated code editor, tabs, a paged combo box, a stylable select, a theme cycler, hot keys and swipes.',
+  blurb: 'Custom elements that behave like native ones: a form-associated code editor, tabs, a paged combo box, a stylable select, a theme cycler, hot keys, swipes, gamepad input, drill-down menus, self-drawing SVG and a frame clock.',
   docs: 'https://opensource.johnhenry.me/domkit/',
   mount(host) {
     const defaults = { tab: 0, lang: 'js', wrap: 'soft' };
     const st = readState(defaults);
-    if (!(st.lang in SAMPLES)) st.lang = 'js';
+    if (!LANGS.includes(st.lang)) st.lang = 'js';
     const offs: (() => void)[] = [];
     const on = (t: EventTarget, type: string, fn: (e: Event) => void) => { t.addEventListener(type, fn); offs.push(() => t.removeEventListener(type, fn)); };
 
@@ -103,6 +116,9 @@ const playground: Playground = {
     root.innerHTML = `
       <div class="dk-bar">
         <p class="hint">The tabs below are themselves a <code>&lt;tabbed-ui&gt;</code>: <kbd>←</kbd> <kbd>→</kbd> <kbd>Home</kbd> <kbd>End</kbd> move between them. Press <kbd>?</kbd> for this planet's shortcuts (a <code>&lt;hot-key&gt;</code>).</p>
+        <label class="dk-token">accent <input type="color" data-accent value="#c2410c"></label>
+        <label class="dk-token">radius <input type="range" min="0" max="20" value="8" data-radius></label>
+        <button class="btn" data-token-reset>reset theme</button>
         <button class="btn" data-copy>copy link</button>
       </div>
       <tabbed-ui class="dk-tabs" data-dk-main>
@@ -112,6 +128,8 @@ const playground: Playground = {
           <button data-tab="select">&lt;stylable-select&gt;</button>
           <button data-tab="cycler">&lt;attribute-cycler&gt;</button>
           <button data-tab="more">hot-key · drill-menu · swipe-input</button>
+          <button data-tab="graphics">draw-svg · frame-timer</button>
+          <button data-tab="display">code-color · query-container</button>
         </div>
 
         <section class="dk-panel" data-panel="code-editor">
@@ -287,9 +305,80 @@ const playground: Playground = {
               </tabbed-ui>
               <p class="hint">Swipe the card left or right (touch, pen or a mouse drag): each swipe sends <code>--next</code>/<code>--previous</code> to the tabs.</p>
               <ul class="dk-log" data-swipe-log></ul>
+              <gamepad-input commandfor="dk-moons" left="--previous" right="--next"></gamepad-input>
+              <p class="hint">A <code>&lt;gamepad-input&gt;</code> drives the same tabs: connect a controller, press a button so the browser exposes it, then use the d-pad or left stick.</p>
+              <ul class="dk-log" data-pad-log></ul>
             </div>
           </div>
           <p class="hint"><code>&lt;hot-key&gt;</code> shortcuts without a modifier don't fire while you type in a field. Its dialog stays fully native: <code>showModal()</code>, focus trapping and return, and <code>closedby="any"</code> light dismiss (polyfilled where missing).</p>
+        </section>
+
+        <section class="dk-panel" data-panel="graphics">
+          <div class="grid-2">
+            <div class="dk-stage">
+              <h4>&lt;draw-svg&gt;</h4>
+              <draw-svg id="dk-draw" class="dk-draw" start="visible" duration="1.5s" stagger="300ms">
+                <svg viewBox="0 0 200 120" role="img" aria-label="A planet with two orbits">
+                  <ellipse cx="100" cy="60" rx="90" ry="44" fill="none" stroke="currentColor" />
+                  <ellipse cx="100" cy="60" rx="56" ry="27" fill="none" stroke="currentColor" />
+                  <circle cx="100" cy="60" r="12" fill="none" stroke="currentColor" />
+                  <circle cx="190" cy="60" r="5" fill="none" stroke="currentColor" />
+                </svg>
+              </draw-svg>
+              <div class="dk-row">
+                <button type="button" class="btn" commandfor="dk-draw" command="--toggle">--toggle</button>
+                <button type="button" class="btn" commandfor="dk-draw" command="--restart">--restart</button>
+                <label class="field">stagger <select data-draw-stagger><option value="0">0</option><option value="300ms" selected>300ms</option><option value="1s">1s</option></select></label>
+              </div>
+              <div class="dk-checks">
+                <label><input type="checkbox" data-draw-erase> erase</label>
+                <label><input type="checkbox" data-draw-loop> iterations="infinite"</label>
+              </div>
+              <pre class="code dk-tag" data-draw-tag></pre>
+              <ul class="dk-log" data-draw-log></ul>
+              <p class="hint">With reduced motion turned on, nothing animates and the drawing is shown as written.</p>
+            </div>
+            <div class="dk-stage">
+              <h4>&lt;frame-timer&gt;</h4>
+              <div class="dk-orbit"><span data-orbit></span></div>
+              <frame-timer id="dk-clock" fps="30" paused></frame-timer>
+              <div class="dk-row">
+                <button type="button" class="btn primary" commandfor="dk-clock" command="--toggle">play / pause</button>
+                <label class="field">fps: <b data-fps-v>30</b><input type="range" min="1" max="60" value="30" data-fps></label>
+              </div>
+              <p class="stat">ticks <b data-ticks>0</b> · paused <b data-paused>true</b></p>
+              <p class="hint">The element renders nothing. This page moves the dot on each <code>tick</code>.</p>
+            </div>
+          </div>
+        </section>
+
+        <section class="dk-panel" data-panel="display">
+          <div class="grid-2">
+            <div class="dk-stage">
+              <h4>&lt;code-color&gt;</h4>
+              <code-color class="dk-cc" language="js"><pre><code>// The text is never changed, only painted
+const greet = (name) => \`Hello, \${name}\`;
+console.log(greet("orbit"), 42);</code></pre></code-color>
+              <div class="dk-row">
+                <label class="dk-token">keyword <input type="color" data-hl="keyword" value="#ff7b72"></label>
+                <label class="dk-token">string <input type="color" data-hl="string" value="#a5d6ff"></label>
+                <label class="dk-token">comment <input type="color" data-hl="comment" value="#8b949e"></label>
+              </div>
+              <style data-hl-style></style>
+              <pre class="code dk-tag" data-hl-css></pre>
+            </div>
+            <div class="dk-stage">
+              <h4>&lt;query-container container&gt;</h4>
+              <label class="field">box width: <b data-qc-width-v>100%</b><input type="range" min="30" max="100" value="100" data-qc-width></label>
+              <div class="dk-qbox" data-qbox>
+                <query-container container default="ul" query="[(min-width: 320px)] ol">
+                  <li>Mercury</li><li>Venus</li><li>Earth</li>
+                </query-container>
+              </div>
+              <p class="stat">wrapper <b data-qc-wrapper></b> · activeQueries <b data-qc-active></b></p>
+              <p class="hint">The same three <code>&lt;li&gt;</code>s are moved into an <code>&lt;ol&gt;</code> when the box is at least 320px wide, and into a <code>&lt;ul&gt;</code> below that. Drag the box's corner or use the slider.</p>
+            </div>
+          </div>
         </section>
       </tabbed-ui>
       <hot-key hotkey="?" data-help>
@@ -310,11 +399,23 @@ const playground: Playground = {
 
     const $ = <T extends Element = HTMLElement>(sel: string) => root.querySelector(sel) as T;
     const tabs = $<TabbedUI>('[data-dk-main]');
-    tabs.selectedIndex = Math.max(0, Math.min(4, Number(st.tab) || 0));
+    tabs.selectedIndex = Math.max(0, Math.min(6, Number(st.tab) || 0));
     on(tabs, 'change', () => { st.tab = tabs.selectedIndex; writeState(st, defaults); });
     on($('[data-copy]'), 'click', async (e) => {
       const b = e.currentTarget as HTMLButtonElement;
       await copyLink(); b.textContent = 'copied'; setTimeout(() => { b.textContent = 'copy link'; }, 1200);
+    });
+
+    /* ---------------- shared theme tokens ---------------- */
+    const accent = $<HTMLInputElement>('[data-accent]');
+    const radius = $<HTMLInputElement>('[data-radius]');
+    on(accent, 'input', () => root.style.setProperty('--domkit-accent', accent.value));
+    on(radius, 'input', () => root.style.setProperty('--domkit-radius', `${radius.value}px`));
+    on($('[data-token-reset]'), 'click', () => {
+      root.style.removeProperty('--domkit-accent');
+      root.style.removeProperty('--domkit-radius');
+      accent.value = accent.defaultValue;
+      radius.value = radius.defaultValue;
     });
 
     /* ---------------- code-editor ---------------- */
@@ -484,6 +585,60 @@ const playground: Playground = {
       const d = (e as CustomEvent<{ direction: string; distance: number }>).detail;
       swipeLog(`<b>swipe</b> ${esc(d.direction)} · ${Math.round(d.distance)}px`);
     });
+    const padLog = logger($('[data-pad-log]'), 5);
+    on($('gamepad-input'), 'gamepadpress', (e) => padLog(`<b>gamepadpress</b> ${esc((e as CustomEvent<{ button: string }>).detail.button)}`));
+
+    /* ---------------- draw-svg + frame-timer ---------------- */
+    const draw = $<DrawSvg>('#dk-draw');
+    const drawLog = logger($('[data-draw-log]'), 4);
+    const drawRefresh = () => { $('[data-draw-tag]').textContent = openingTag(draw); };
+    for (const type of ['play', 'pause', 'ended']) on(draw, type, () => { drawLog(`<b>${type}</b>`); drawRefresh(); });
+    on($('[data-draw-stagger]'), 'change', (e) => { draw.setAttribute('stagger', (e.target as HTMLSelectElement).value); draw.restart(); drawRefresh(); });
+    on($('[data-draw-erase]'), 'change', (e) => { draw.toggleAttribute('erase', (e.target as HTMLInputElement).checked); draw.restart(); drawRefresh(); });
+    on($('[data-draw-loop]'), 'change', (e) => {
+      if ((e.target as HTMLInputElement).checked) draw.setAttribute('iterations', 'infinite');
+      else draw.removeAttribute('iterations');
+      draw.restart();
+      drawRefresh();
+    });
+    drawRefresh();
+
+    const clock = $<FrameTimer>('#dk-clock');
+    const orbit = $('[data-orbit]');
+    const clockRefresh = () => {
+      $('[data-ticks]').textContent = String(clock.ticks);
+      $('[data-paused]').textContent = String(clock.paused);
+      orbit.style.transform = `rotate(${clock.ticks * 6}deg) translateX(46px)`;
+    };
+    for (const type of ['tick', 'play', 'pause']) on(clock, type, clockRefresh);
+    on($('[data-fps]'), 'input', (e) => { clock.fps = Number((e.target as HTMLInputElement).value); $('[data-fps-v]').textContent = String(clock.fps); });
+    clockRefresh();
+
+    /* ---------------- code-color + query-container ---------------- */
+    const cc = $<CodeColor>('.dk-cc');
+    const hlInputs = [...root.querySelectorAll<HTMLInputElement>('[data-hl]')];
+    function hlApply() {
+      const rules = hlInputs.map((i) => `::highlight(domkit-${i.dataset.hl}) { color: ${i.value}; }`);
+      // Scoped to this sample, so the editor keeps the default colors.
+      $('[data-hl-style]').textContent = rules.map((r) => `.pg-domkit .dk-cc code${r}`).join('\n');
+      $('[data-hl-css]').textContent = rules.join('\n');
+    }
+    for (const input of hlInputs) on(input, 'input', hlApply);
+    hlApply();
+    cc.dataset.tokens = String(Object.values(cc.tokens()).flat().length);
+
+    const qc = $<QueryContainer>('query-container');
+    const qcRefresh = () => {
+      $('[data-qc-wrapper]').textContent = qc.wrapper?.localName ?? 'none';
+      $('[data-qc-active]').textContent = JSON.stringify(qc.activeQueries);
+    };
+    on(qc, 'change', qcRefresh);
+    on($('[data-qc-width]'), 'input', (e) => {
+      const v = (e.target as HTMLInputElement).value;
+      $('[data-qbox]').style.width = `${v}%`;
+      $('[data-qc-width-v]').textContent = `${v}%`;
+    });
+    qcRefresh();
 
     return () => { for (const off of offs) { try { off(); } catch {} } root.remove(); };
   },

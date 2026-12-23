@@ -1,6 +1,6 @@
 ---
 title: "domkit"
-description: "Custom elements that behave like native HTML — tabs, stylable selects, autocomplete, drill-down menus, media-query containers, theme switches, syntax highlighting, and a code editor. One script tag each, no build step, no dependencies."
+description: "Custom elements that behave like native HTML — tabs, stylable selects, autocomplete, drill-down menus, media-query containers, theme switches, syntax highlighting, a code editor, gamepad, swipe and hot-key input, self-drawing SVG, and a frame clock. One script tag each, no build step, no dependencies."
 sidebar:
   order: 0
 ---
@@ -27,7 +27,10 @@ New here? Start with **[Getting started](/domkit/getting-started/)**, then
 browse the **[Recipes](/domkit/recipes/)**. The
 **[Reference](/domkit/reference/)** lists every attribute, property, and
 event, and **[Principles](/domkit/principles/)** explains the contract
-every element keeps.
+every element keeps. **[Theming](/domkit/theming/)** covers the stylesheets
+and custom properties, and
+**[Browser support](/domkit/browser-support/)** lists what depends on the
+browser.
 
 ## Install
 
@@ -45,7 +48,12 @@ domkit has no dependencies, so no import map is needed. It ships
 TypeScript declarations, a `custom-elements.json` manifest (which also
 says which module registers each tag, so page builders can load just the
 elements a page uses), and VS Code autocomplete data
-(`vscode.html-custom-data.json`).
+(`vscode.html-custom-data.json`). To turn on that autocomplete, add the
+data file to your VS Code settings:
+
+```json
+{ "html.customData": ["./node_modules/@johnhenry/domkit/vscode.html-custom-data.json"] }
+```
 
 ## Elements
 
@@ -89,7 +97,11 @@ elements a page uses), and VS Code autocomplete data
 [`mounts`](https://github.com/johnhenry/domkit/tree/main/src/hydratable/mounts)
 (app bootstrap), and the
 [`localstorage-cycler`](https://github.com/johnhenry/domkit/tree/main/src/cyclable/localstorage-cycler)
-engine behind `<attribute-cycler>`.
+engine behind `<attribute-cycler>`,
+[`localstorage-attribute-cycler`](https://github.com/johnhenry/domkit/tree/main/src/cyclable/localstorage-attribute-cycler)
+(the same switch as a function), and
+[`definetag`](https://github.com/johnhenry/domkit/tree/main/src/definable/definetag)
+(a curried `customElements.define`).
 
 ### Graphics
 
@@ -116,11 +128,31 @@ The repo's live gallery
 module, and [`examples/`](https://github.com/johnhenry/domkit/tree/main/examples)
 holds the recipes.
 
+### Names that changed in 0.1.0
+
+If you are upgrading from a 0.0.x release:
+
+| Before | Now |
+|---|---|
+| `<hotkey-dialog>` | [`<hot-key>`](https://github.com/johnhenry/domkit/tree/main/src/hot-key) |
+| `<class-cycler>`, with `classes` | `<attribute-cycler>`, with `values` |
+| `localstorage-class-cycler` | `localstorage-attribute-cycler` |
+| `<combo-box>` | `<infinite-combo-box>` |
+| `<define-component-by-content>` | `<define-component>` |
+| `frame-delay` | `delay({ fps })` |
+
+The changelog lists the other breaking changes, including the shared style
+tokens.
+
 ## Family
 
 - [`domable`](/domable/) converts between HTML text, DOM nodes, and
   React-element-shaped objects. domkit used to depend on it, and is now
   dependency-free.
+- [`canvas-fx`](/canvas-fx/) has the pixel effects that used to be in
+  domkit.
+- [`data-plot`](/data-plot/) has the plots and `<chernoff-face>` that used
+  to be in domkit.
 
 ## Source
 

@@ -98,3 +98,20 @@
 .pg-domkit .dk-dialog { border: 1px solid var(--line); border-radius: 12px; background: var(--bg-panel); color: var(--ink); max-width: min(480px, 92vw); }
 .pg-domkit .dk-dialog::backdrop { background: rgb(0 0 0 / .45); }
 .pg-domkit .dk-dialog ul { padding-left: 18px; font-size: 14px; line-height: 1.8; }
+
+/* Shared theme token pickers. */
+.pg-domkit .dk-token { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink-2); }
+.pg-domkit .dk-token input[type="color"] { width: 32px; height: 24px; padding: 0; border: 1px solid var(--line); background: none; }
+.pg-domkit .dk-token input[type="range"] { width: 90px; }
+
+/* draw-svg and the frame-timer orbit */
+.pg-domkit .dk-draw { display: block; color: var(--domkit-accent); }
+.pg-domkit .dk-draw svg { width: 100%; max-height: 180px; stroke-width: 2; }
+.pg-domkit .dk-orbit { display: grid; place-items: center; height: 120px; border: 1px solid var(--line); border-radius: var(--domkit-radius); background: var(--bg-inset); }
+.pg-domkit .dk-orbit span { width: 16px; height: 16px; border-radius: 50%; background: var(--domkit-accent); }
+
+/* code-color (dark, like the editor) and the query-container box */
+.pg-domkit .dk-cc { color-scheme: dark; background: var(--code-bg); color: var(--code-ink); border-radius: var(--domkit-radius); padding: 0 12px; font-size: 13px; }
+.pg-domkit .dk-cc pre { margin: 0; padding: 10px 0; overflow: auto; }
+.pg-domkit .dk-qbox { resize: horizontal; overflow: auto; min-width: 120px; max-width: 100%; border: 1px dashed var(--line); border-radius: var(--domkit-radius); padding: 4px 12px; }
+.pg-domkit .dk-qbox ul, .pg-domkit .dk-qbox ol { margin: 6px 0; padding-left: 24px; }
