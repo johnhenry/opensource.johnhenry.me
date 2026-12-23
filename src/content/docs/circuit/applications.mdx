@@ -1,0 +1,69 @@
+---
+title: Applications
+description: Circuit's tokens under a --circuit- prefix, as a stylesheet or as JavaScript data.
+sidebar:
+  order: 9
+---
+
+`tokens.css` puts short names such as `--bg` and `--accent` on `:root`. That suits a site that adopts Circuit as a whole. An application that already has its own custom properties can use the prefixed set instead, added in 0.2.0. Every name starts with `--circuit-`.
+
+## As a stylesheet
+
+```css
+@import '@erisera-code/circuit/namespaced.css';
+
+.panel {
+  background: var(--circuit-surface);
+  color: var(--circuit-text);
+  border: 1px solid var(--circuit-border);
+  border-radius: var(--circuit-r);
+  padding: var(--circuit-sp-4);
+}
+```
+
+## From JavaScript
+
+`@erisera-code/circuit/tokens` needs no CSS loader. It exports the data and a function that renders it.
+
+```js
+import { tokens, tokensCss, PREFIX } from '@erisera-code/circuit/tokens';
+
+const style = document.createElement('style');
+style.textContent = tokensCss(); // the same rules as namespaced.css
+document.head.append(style);
+
+PREFIX;              // 'circuit'
+tokens.shared.hue;   // '25'
+tokens.light.danger; // '#c4372b'
+tokens.dark.danger;  // '#f0665a'
+```
+
+`tokensCss({ selector: '#widget' })` scopes the properties to an element in place of `:root`.
+
+`components.css` is not part of this set: its `.c-*` classes use the short names, so they need `tokens.css`.
+
+## Names
+
+Most names are the `tokens.css` name with the prefix. These differ:
+
+| `tokens.css` | Prefixed |
+|---|---|
+| `--bg-panel` | `--circuit-surface` |
+| `--bg-inset` | `--circuit-inset` |
+| `--ink` | `--circuit-text` |
+| `--ink-2` | `--circuit-dim` |
+| `--ink-3` | `--circuit-faint` |
+| `--line` | `--circuit-border` |
+| `--error`, `--error-soft` | `--circuit-danger`, `--circuit-danger-soft` |
+
+The raw neutral steps (`--n-*`) have no prefixed form.
+
+## Theme and hue
+
+The prefixed set is light by default, follows `prefers-color-scheme`, and takes `data-theme="light"` or `data-theme="dark"` as an override. It does not read the `.dark` and `.light` classes.
+
+Set `--circuit-hue` on the element the tokens are declared on (`:root`, or your `selector`). The accent is computed there, so setting the hue on a descendant does not change it.
+
+## Browser support
+
+Since 0.3.0 the accent uses CSS relative colour syntax: Chrome and Edge 119 or later, Safari 16.4 or later, Firefox 128 or later.

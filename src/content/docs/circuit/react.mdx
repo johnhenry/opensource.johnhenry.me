@@ -1,0 +1,58 @@
+---
+title: React components
+description: "@erisera-code/circuit-react: Radix-based components, their CSS and the --ds- tokens."
+sidebar:
+  order: 11
+---
+
+`@erisera-code/circuit-react` is a separate package with React components built on Radix, such as buttons, form fields, dialogs, menus, tabs, popovers and toasts. It supports React 18 and 19.
+
+```sh
+npm install @erisera-code/circuit-react react react-dom
+```
+
+## Use
+
+Import the shared CSS once, then import components from `/react`.
+
+```jsx
+import '@erisera-code/circuit-react/css';
+import { Button, Badge, CopyButton } from '@erisera-code/circuit-react/react';
+
+export function Toolbar() {
+  return (
+    <>
+      <Button>Publish</Button>
+      <Badge>draft</Badge>
+      <CopyButton text="npm install @erisera-code/circuit-react">Copy</CopyButton>
+    </>
+  );
+}
+```
+
+The package needs a bundler. The components import their own CSS files, which plain Node cannot load.
+
+It has no `"use client"` directive. With React Server Components, import it from a client module of your own:
+
+```jsx
+'use client';
+
+export { Button, Badge } from '@erisera-code/circuit-react/react';
+```
+
+## Entry points
+
+| Import | Contents |
+|---|---|
+| `/react` | the components |
+| `/css` | all shared styles; `/css/tokens.css`, `/css/base.css`, `/css/components.css` and others can be imported one at a time |
+| `/tokens` | the `--ds-*` tokens |
+| `/tokens/semantic.css` | shadcn-style variable names mapped onto the `--ds-*` tokens |
+
+## Hue
+
+The tokens here are named `--ds-*` and are not the ones in `@erisera-code/circuit`. They share the hue: `--ds-primary-h` is `var(--hue, 25)`, so a `--hue` set on `:root`, by you or by a Circuit theme class, colours these components too.
+
+```css
+:root { --hue: 250; }
+```

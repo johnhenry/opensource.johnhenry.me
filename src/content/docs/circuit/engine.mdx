@@ -1,0 +1,70 @@
+---
+title: Design engine
+description: "@erisera-code/circuit-engine: class-free CSS for bare semantic HTML, with swappable designs."
+sidebar:
+  order: 10
+---
+
+`@erisera-code/circuit-engine` is a separate package. It styles plain semantic HTML by element and position, without classes, and can restyle the same markup in several designs.
+
+```sh
+npm install @erisera-code/circuit-engine
+```
+
+## Use
+
+Load the stylesheet and add `data-engine` to the element you want styled. Everything inside it is styled and everything outside is left alone.
+
+```html
+<link rel="stylesheet" href="https://unpkg.com/@erisera-code/circuit-engine@0.5.0/dist/engine.min.css">
+
+<body data-engine data-instance="editorial">
+  <header><h1>Release notes</h1></header>
+  <main><article><h2>A title</h2><p>Body text.</p></article></main>
+  <footer>…</footer>
+</body>
+```
+
+## Designs
+
+`data-instance` applies a whole design: `default`, `editorial`, `brutal`, `glass`, `terminal`, `zine`, `synthwave`, `blueprint`, `botanical`, `circuit`, `jjhub`, `noitroidvania` or `snake`.
+
+Each design is made of five facets, and each facet can be overridden on its own with `data-palette`, `data-type`, `data-shape`, `data-layout` and `data-fx`.
+
+```html
+<body data-engine data-instance="editorial" data-palette="synthwave" data-fx="none">
+```
+
+Region attributes work on the styled element or anything inside it: `data-theme` (`light`, `dark`, `auto`), `data-density` (`compact`, `cozy`, `comfortable`), `data-contrast` (`more`, `less`) and `data-motion` (`reduced`, `full`).
+
+## Entry points
+
+| Import | Contents |
+|---|---|
+| `@erisera-code/circuit-engine` or `/engine.min.css` | core and all the designs |
+| `/core.min.css` | core only |
+| `/instances/<name>.min.css` | one design, loaded after the core |
+| `/experimental.min.css` | opt-in modules that depend on newer CSS |
+| `/mount` | JavaScript that applies a design over an existing app |
+
+## Trying a design on an existing app
+
+`mountSkin` is for an app that already has its own stylesheets. It disables them (without removing them), keeps their layout rules, and applies the engine. Passing `null` undoes it. The app's markup has to be semantic in the way the engine expects.
+
+```js
+import { mountSkin, skinFromParam } from '@erisera-code/circuit-engine/mount';
+
+// ?skin=terminal, or ?skin=jjhub+snake for one design with another's effects
+const value = new URLSearchParams(location.search).get('skin');
+mountSkin(skinFromParam(value, '/vendor/engine.css'));
+```
+
+`href` is wherever you serve `engine.css` from. With no `theme` in the skin, the result is dark.
+
+## Browser support
+
+The core needs `:has()`, `@layer`, `light-dark()` and `color-mix()`: Chrome 123, Safari 17.5 and Firefox 120. Facet overrides also need `@scope` (Chrome 118, Safari 17.4, Firefox 144).
+
+The package declares `engines.node >= 26`, so npm may warn on older Node versions when installing it.
+
+More detail is in the package's [README](https://github.com/erisera-code/circuit/tree/main/packages/engine#readme) and its `docs/` folder.
