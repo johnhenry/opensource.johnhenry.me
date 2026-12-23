@@ -91,7 +91,7 @@ const SCENARIOS: Record<string, { label: string; blurb: string }> = {
 
 const playground: Playground = {
   id: 'jj', title: 'Jujutsu Timeline', pkg: '@johnhenry/isomorphic-jj', hue: 230,
-  blurb: 'Version control in the browser: stable change IDs survive rewrites and the op log makes anything undoable.',
+  blurb: 'Version control in the browser: stable change IDs survive rewrites and the op log lets you rewind the repo.',
   docs: 'https://opensource.johnhenry.me/isomorphic-jj/',
   async mount(host) {
     const defaults = { s: 'stack' };

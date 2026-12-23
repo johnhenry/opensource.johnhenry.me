@@ -483,7 +483,7 @@ const playground: Playground = {
   id: 'chunker',
   title: 'Chunker Scope',
   pkg: '@johnhenry/semantic-chunker',
-  hue: 90,
+  hue: 339,
   blurb: 'Split text at topic boundaries with a bring-your-own embedder. Eleven cut strategies.',
   docs: 'https://opensource.johnhenry.me/semantic-chunker/',
   mount(host) {

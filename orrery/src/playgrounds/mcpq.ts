@@ -347,7 +347,7 @@ const playground: Playground = {
   id: 'mcpq',
   title: 'Agent Query',
   pkg: '@johnhenry/mcp-query',
-  hue: 205,
+  hue: 250,
   blurb: 'A reactive, cached MCP client with a policy gate, inspected live against an in-page server.',
   docs: 'https://opensource.johnhenry.me/agent-query/',
   async mount(host) {

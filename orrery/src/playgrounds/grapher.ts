@@ -441,7 +441,7 @@ const playground: Playground = {
   id: 'grapher',
   title: 'Grapher Cells',
   pkg: '@johnhenry/math-grapher',
-  hue: 270,
+  hue: 4,
   blurb: 'A headless reactive-cell runtime, driven from a notebook UI and an agent-style command line.',
   docs: 'https://opensource.johnhenry.me/math/math-grapher/',
   async mount(host) {

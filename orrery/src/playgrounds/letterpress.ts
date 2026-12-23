@@ -304,7 +304,7 @@ const playground: Playground = {
   id: 'letterpress',
   title: 'Letterpress Press',
   pkg: '@johnhenry/letterpress',
-  hue: 15,
+  hue: 324,
   blurb: 'Routes as tagged template literals: method, path and body in one string. Fire requests and watch them match.',
   docs: 'https://opensource.johnhenry.me/letterpress/',
 

@@ -193,7 +193,7 @@ const playground: Playground = {
   id: 'packfile',
   title: 'Packfile Vault',
   pkg: '@johnhenry/packfile',
-  hue: 75,
+  hue: 318,
   blurb: 'A directory becomes one gzipped web bundle, then serves itself as (Request) => Response.',
   docs: 'https://opensource.johnhenry.me/packfile/',
   mount(host) {

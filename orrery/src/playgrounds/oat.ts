@@ -126,7 +126,7 @@ const playground: Playground = {
   id: 'oat',
   title: 'Optical Transport',
   pkg: '@johnhenry/oat-sender',
-  hue: 60,
+  hue: 222,
   blurb: 'Fountain-coded QR frames carry a signed artifact from one screen to a camera. Air-gapped, zero setup.',
   docs: 'https://opensource.johnhenry.me/oat/',
 

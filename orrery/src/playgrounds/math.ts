@@ -1566,7 +1566,7 @@ const playground: Playground = {
   id: 'math',
   title: 'Math Observatory',
   pkg: '@johnhenry/math',
-  hue: 260,
+  hue: 345,
   blurb: 'Complex numbers, rotors and linear algebra rendered as living fractals and fields.',
   docs: 'https://opensource.johnhenry.me/math/',
   mount(host) {

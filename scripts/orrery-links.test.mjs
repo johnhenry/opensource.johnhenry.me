@@ -40,11 +40,14 @@ function imports(file, seen = new Set(), found = new Set()) {
 }
 
 test('every package a planet imports is listed on it', () => {
+  // A package the Orrery does not depend on cannot be imported: the match is text in a code sample the planet shows.
+  const manifest = JSON.parse(readFileSync('orrery/package.json', 'utf8'));
+  const installed = new Set(Object.keys({ ...manifest.dependencies, ...manifest.optionalDependencies }));
   const gaps = {};
   for (const p of playgrounds) {
     if (p.id === 'tester') continue; // runs a suite against nearly every library, which is not a demo of each
     const listed = [p.pkg, ...(p.secondaryPkgs ?? []), ...TYPES_ONLY];
-    const missing = [...imports(`orrery/src/playgrounds/${p.id}.ts`)].filter((k) => !listed.includes(k));
+    const missing = [...imports(`orrery/src/playgrounds/${p.id}.ts`)].filter((k) => installed.has(k) && !listed.includes(k));
     if (missing.length) gaps[p.id] = missing;
   }
   assert.deepEqual(gaps, {}, 'add these to the planet\'s secondaryPkgs in orrery/src/registry.ts');
@@ -55,5 +58,21 @@ test('every planet named in the docs exists', () => {
     const text = readFileSync(f, 'utf8');
     const named = [/^---\n[\s\S]*?^planet:\s*(\S+)[\s\S]*?\n---/m.exec(text)?.[1], ...[...text.matchAll(/\/orrery\/#\/([\w-]+)/g)].map((m) => m[1])];
     for (const id of named.filter(Boolean)) assert.ok(ids.has(id) || id === 'settings', `${f}: no planet "${id}"`);
+  }
+});
+
+// main.ts and home.ts take title, package, hue and blurb from the registry. Each planet file repeats them (the Playground
+// type requires it), so the copy must not drift.
+test('each planet file repeats its registry entry', () => {
+  const field = (head, name) => new RegExp(`\\b${name}:\\s*(?:(\\d+)|(['"\`])((?:\\\\.|(?!\\2).)*)\\2)`).exec(head);
+  for (const p of playgrounds) {
+    const src = readFileSync(`orrery/src/playgrounds/${p.id}.ts`, 'utf8');
+    const at = src.search(new RegExp(`\\bid:\\s*(?:['"]${p.id}['"]|ID),\\s*title:`));
+    assert.ok(at >= 0, `${p.id}: no \`id: '${p.id}'\` (or \`id: ID\`) in its planet file`);
+    const head = src.slice(at, at + 1500);
+    assert.equal(Number(field(head, 'hue')?.[1]), p.hue, `${p.id}: hue differs from orrery/src/registry.ts`);
+    assert.equal(field(head, 'pkg')?.[3], p.pkg, `${p.id}: pkg differs from orrery/src/registry.ts`);
+    assert.equal(field(head, 'title')?.[3], p.title, `${p.id}: title differs from orrery/src/registry.ts`);
+    assert.equal(field(head, 'blurb')?.[3].replace(/\\(['"\`])/g, '$1'), p.blurb, `${p.id}: blurb differs from orrery/src/registry.ts`);
   }
 });

@@ -1382,7 +1382,7 @@ const playground: Playground = {
   id: 'tester',
   title: 'Tester Console',
   pkg: '@johnhenry/tester',
-  hue: 120,
+  hue: 5,
   blurb: 'Generator-function tests emitting TAP, executed in the browser against this very site.',
   docs: 'https://opensource.johnhenry.me/tester/',
   mount(host) {

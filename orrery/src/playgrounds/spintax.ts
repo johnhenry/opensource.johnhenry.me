@@ -342,7 +342,7 @@ const playground: Playground = {
   id: 'spintax',
   title: 'Spintax Forge',
   pkg: '@johnhenry/spintax',
-  hue: 300,
+  hue: 354,
   blurb: 'Expand {red|green|blue} templates into millions of variants, lazily.',
   docs: 'https://opensource.johnhenry.me/spintax/',
 

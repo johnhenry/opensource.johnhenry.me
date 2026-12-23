@@ -400,7 +400,7 @@ const playground: Playground = {
   id: 'wsh',
   title: 'Web Shell',
   pkg: '@johnhenry/wsh',
-  hue: 100,
+  hue: 341,
   blurb: 'A browser-native remote shell: Ed25519 auth, CBOR over QMux, file transfer and asciicast recording.',
   docs: 'https://opensource.johnhenry.me/wsh/',
   async mount(host) {

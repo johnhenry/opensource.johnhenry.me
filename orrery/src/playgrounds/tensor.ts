@@ -1221,7 +1221,7 @@ const playground: Playground = {
   id: 'tensor',
   title: 'Tensor Bench',
   pkg: '@johnhenry/math-plus-*',
-  hue: 250,
+  hue: 329,
   blurb: 'Autograd, FFT, signals, image kernels and units from the twenty-two math-plus packages.',
   docs: 'https://opensource.johnhenry.me/math/',
   mount(host) {

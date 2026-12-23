@@ -367,7 +367,7 @@ const playground: Playground = {
   id: 'signalle',
   title: 'Signalle Loom',
   pkg: '@johnhenry/signalle',
-  hue: 280,
+  hue: 346,
   blurb: 'Fine-grained signals with optional DOM bindings. Only what changed re-runs, and you can watch it.',
   docs: 'https://opensource.johnhenry.me/signalle/',
 

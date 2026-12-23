@@ -167,7 +167,7 @@ export default {
   id: 'hashish',
   title: 'Hashish Lab',
   pkg: '@johnhenry/hashish',
-  hue: 150,
+  hue: 47,
   blurb: 'MinHash + LSH banding finds near-duplicate text without comparing every pair.',
   docs: 'https://opensource.johnhenry.me/hashish/',
 

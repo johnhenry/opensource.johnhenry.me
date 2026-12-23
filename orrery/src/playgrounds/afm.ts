@@ -96,7 +96,7 @@ const playground: Playground = {
   id: 'afm',
   title: 'Apple On-Device',
   pkg: '@johnhenry/apple-foundation-models',
-  hue: 0,
+  hue: 331,
   blurb: "Apple's on-device language model from JavaScript, when the companion runs on macOS 26 Apple Silicon.",
   docs: 'https://opensource.johnhenry.me/apple-foundation-models/',
   async mount(host) {

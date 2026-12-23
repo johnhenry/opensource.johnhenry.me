@@ -459,7 +459,7 @@ const playground: Playground = {
   id: 'converter',
   title: 'HTTP Converter',
   pkg: '@johnhenry/http-converter',
-  hue: 35,
+  hue: 309,
   blurb: 'Raw HTTP, HAR, cURL and fetch() calls translated into each other, with auto-detection.',
   docs: 'https://opensource.johnhenry.me/http-converter/',
   mount(host) {

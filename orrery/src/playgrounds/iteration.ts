@@ -457,7 +457,7 @@ const playground: Playground = {
   id: 'iteration',
   title: 'Iteration Pipes',
   pkg: '@johnhenry/iteration',
-  hue: 175,
+  hue: 46,
   blurb: 'Transducers and iterator algebra, visualised as data flowing through pipes.',
   docs: 'https://opensource.johnhenry.me/iteration/',
 

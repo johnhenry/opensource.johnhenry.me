@@ -346,7 +346,7 @@ const playground: Playground = {
   id: 'servant',
   title: 'Servant Hall',
   pkg: '@johnhenry/servant',
-  hue: 40,
+  hue: 313,
   blurb: 'A batteries-included Node server with a service-worker fetch API, middleware and WebSockets.',
   docs: 'https://opensource.johnhenry.me/servant/',
 

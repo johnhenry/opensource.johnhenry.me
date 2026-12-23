@@ -591,7 +591,7 @@ const playground: Playground = {
   id: 'temporals',
   title: 'Temporal Loom',
   pkg: '@johnhenry/temporals',
-  hue: 200,
+  hue: 49,
   blurb: '"Every second Tuesday" as a lazy, re-iterable sequence of Temporal objects.',
   docs: 'https://opensource.johnhenry.me/temporals/',
   mount(host) {

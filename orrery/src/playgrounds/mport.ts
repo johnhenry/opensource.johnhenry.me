@@ -1195,7 +1195,7 @@ const playground: Playground = {
   title: 'Import Router',
   pkg: '@johnhenry/mport',
   hue: 230,
-  blurb: 'Route imports across CDNs, compile an import map, hash it for a strict CSP, and run an app with no bundler.',
+  blurb: 'Route imports across CDNs, compile an import map, hash it for a strict CSP, and run an app with no bundler. Outages, races and tampered mirrors, simulated or live.',
   docs: 'https://opensource.johnhenry.me/mport/',
   async mount(host) {
     try {

@@ -2321,7 +2321,7 @@ const playground: Playground = {
   id: 'studio',
   title: 'JSX Studio',
   pkg: '@johnhenry/servable',
-  hue: 165,
+  hue: 306,
   blurb: 'Fileable, servable and hostable: JSX that compiles to files, to a dispatcher, and to a gateway. Run it here.',
   docs: 'https://opensource.johnhenry.me/servable/',
   async mount(host) {

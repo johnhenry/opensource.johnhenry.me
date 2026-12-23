@@ -272,7 +272,7 @@ const playground: Playground = {
   id: 'andbox',
   title: 'Andbox Cell',
   pkg: '@johnhenry/andbox',
-  hue: 330,
+  hue: 95,
   blurb: 'Run code in a Worker with host capabilities over RPC, rate limits and a kill switch.',
   docs: 'https://opensource.johnhenry.me/andbox/',
   mount(host) {

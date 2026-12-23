@@ -412,7 +412,7 @@ const playground: Playground = {
   id: 'domable',
   title: 'Domable Prism',
   pkg: '@johnhenry/domable',
-  hue: 190,
+  hue: 311,
   blurb: 'HTML text, live DOM nodes and React-shaped objects, converted every direction, plus hyperscript and custom elements.',
   docs: 'https://opensource.johnhenry.me/domable/',
   mount(host) {

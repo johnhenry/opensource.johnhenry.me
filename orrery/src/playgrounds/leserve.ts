@@ -403,7 +403,7 @@ const playground: Playground = {
   id: 'leserve',
   title: 'Leserve Wire',
   pkg: '@johnhenry/leserve',
-  hue: 190,
+  hue: 223,
   blurb: 'One API: serve(). A plain (Request) => Response handler, Deno-shaped, on real Node when the companion runs.',
   docs: 'https://opensource.johnhenry.me/leserve/',
 
