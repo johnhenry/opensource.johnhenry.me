@@ -1,9 +1,12 @@
 ---
 title: '@johnhenry/mcp-query'
 description: A reactive, cached, embeddable MCP client for non-agentic apps — query keys, cache tags, and LSP-style lifecycle on top of the official MCP SDK.
+sidebar:
+  order: 3
 ---
 
 import Install from '../../../components/Install.astro';
+import PkgVersion from '../../../components/PkgVersion.astro';
 
 <Install pkg="@johnhenry/mcp-query" />
 
@@ -26,7 +29,7 @@ await client.connect();
 client.listTools('fs'); // a synchronous cache read once connected
 ```
 
-The current release is **0.8.0**, which declares `engines.node >=26.0.0`.
+The current release is **<PkgVersion pkg="@johnhenry/mcp-query" />**, which declares `engines.node >=26.0.0`. New to it? Start with [your first MCP client](/agent-query/mcp-getting-started/).
 
 ## SDK dependency
 
@@ -79,6 +82,62 @@ The broker comes from the shared `@johnhenry/agent-query-core` engine, and its r
 
 A note learned the hard way: servers gate each elicitation mode on its own sub-capability. Advertising a bare `{}` only works for form mode via a backwards-compatibility transform in the SDK's schema — declaring `url` requires declaring `form` explicitly too, or form-mode elicitation breaks with *"Client does not support form elicitation."*
 
+## Client options
+
+`new MCPClient(config)` takes `servers` and `versions` (above), and among others: `handlers` (your `sampling`, `elicitation` and `roots` handlers; registering one is what advertises the capability), `interactions` (the broker), `interceptors`, `retry`, `schemeMap` (URI scheme to server name), `cacheStore` (a shared second-level cache), `devtools`, `onCall` (an audit entry per operation), `clientInfo`, `taskPollMs`, `defaultRequestOptions` and `skillApproval`.
+
+Beyond tools, resources and prompts, the client has methods for skills (`listSkills`, `getSkill`, `readSkillFile`), events (`listEvents`, `events`), tasks (`callToolTask`, `getTask`, `cancelTask`) and topology (`addServer`, `removeServer`). The [API reference in the repository](https://github.com/johnhenry/mcp-query/blob/main/packages/mcp-query/docs/api.md) has each one with an example.
+
+## React
+
+```tsx
+import { MCPClient } from "@johnhenry/mcp-query";
+import { StreamableHTTPClientTransport } from "@johnhenry/mcp-query/transports";
+import { MCPProvider, useInteractions, useTool, useTools } from "@johnhenry/mcp-query/react";
+
+const client = new MCPClient({
+  servers: { api: { transport: () => new StreamableHTTPClientTransport(new URL("https://example.com/mcp")) } },
+});
+await client.connect();
+
+function Tools() {
+  const { tools } = useTools({ server: "api" }); // re-renders on tools/list_changed
+  const [search, { isPending }] = useTool("api.search");
+  return (
+    <>
+      <ul>{tools.map((t) => <li key={t.name}>{t.name}</li>)}</ul>
+      <button disabled={isPending} onClick={() => search({ q: "mcp" })}>Search</button>
+    </>
+  );
+}
+
+function Approvals() {
+  const { interactions, resolve } = useInteractions();
+  return <>{interactions.map((i) => (
+    <button key={i.id} onClick={() => resolve(i.id, { action: "approve" })}>Approve {i.type} from {i.peer}</button>
+  ))}</>;
+}
+
+export function App() {
+  return (
+    <MCPProvider client={client}>
+      <Tools />
+      <Approvals />
+    </MCPProvider>
+  );
+}
+```
+
+`/react` also has `useResource`, `useToolResult`, `useToolTask`, `useTask`, `usePrompt`, `usePromptList`, `useResourceList`, `useResourceTemplates`, `useSkills`, `useSkill`, `useEventTypes`, `useEvents`, `useServerState`, `useAuditLog`, `useMCPClient` and `createTypedHooks`.
+
+## Discovery, server and testing entries
+
+`@johnhenry/mcp-query/discovery` reads Server Cards and AI Catalogs: `discoverFromDomain`, `discoverFromCatalogUrl`, `fetchServerCard`, `parseServerCard`, `selectRemote`, `resolveRemote`, `connectableRemoteUrl`, `compareCardToLive`, and the hardened `safeFetchJson`.
+
+`@johnhenry/mcp-query/server` is for code that sits between a client and servers: the interceptors `authorize`, `denyDestructiveUnless`, `circuitBreaker`, `rateLimit` and `x402Interceptor`; the gateway builders `createGateway` and `createGatewayHandler`; `listFilter`, `applyInboundAuth`, `InteractionRelay` and `verifyEventWebhook`. [`mcp-gate`](/agent-query/mcp-gate/) is assembled from these.
+
+`@johnhenry/mcp-query/testing` has `MockMCPServer` (a server from the official SDK, run in process), `MockEventSource` and `MockUploadSink`.
+
 ## Subpath exports
 
 - `@johnhenry/mcp-query/transports` — stdio, Streamable HTTP, and SSE client transports
@@ -92,7 +151,7 @@ A note learned the hard way: servers gate each elicitation mode on its own sub-c
 - `@johnhenry/mcp-query/redis` — a Redis-backed L2 cache store for multi-node setups
 - `@johnhenry/mcp-query/otel` — an OpenTelemetry tracing interceptor
 - `@johnhenry/mcp-query/discovery` — Server Card and AI Catalog discovery: hardened fetches, card parsing, and a comparison of a card against the live server
-- `@johnhenry/mcp-query/browser-bundle` — one self-contained ES module with the MCP SDK client, `zod`, and `agent-query-core` inlined, for hosts that vendor their dependencies
+- `@johnhenry/mcp-query/browser-bundle` — one self-contained ES module with the MCP SDK client, `zod`, `agent-query-core` and the browser parts of `mcp-gate` inlined, for hosts that vendor their dependencies
 
 ## Binaries
 
@@ -102,6 +161,20 @@ npx -p @johnhenry/mcp-query mcp-query-inspect   # inspect a server
 ```
 
 Both need 0.8.0 or later: in earlier releases they exit without printing anything when run from an install.
+
+## Environment variables
+
+`MCP_QUERY_SILENCE_DEPRECATIONS=1` silences the development warnings for features MCP 2026-07-28 deprecates (`silenceDeprecationWarnings()` does the same in code).
+
+## Limitations
+
+- `readResource` and `queryTool` are imperative: each call sends a request (identical calls in flight share one). `staleTime` sets when the cached entry counts as stale for observers. To read without a request, use `client.cache.getSnapshot(key)` or the React hooks.
+- There is no normalized cache: MCP results carry no object identity. Entity tags (`providesTags`, `entityTag()`) are opt-in.
+- Types for a server's tools come from codegen, not from inference.
+- Some features depend on the SDK version: tasks on a 2026-07-28 connection need `@modelcontextprotocol/client` 2.3.0 or newer, and skills need 2.4.0 or newer.
+- Events support is Beta and delivers by polling. The files extension is experimental.
+
+[Changelog](https://github.com/johnhenry/mcp-query/blob/main/packages/mcp-query/CHANGELOG.md).
 
 ## What else is in the repository
 

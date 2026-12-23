@@ -1,9 +1,12 @@
 ---
 title: '@johnhenry/mcp-query-ui'
 description: An MCP Apps host for mcp-query — mount a server's ui:// app in a sandboxed iframe, with every app-initiated call routed through your MCPClient.
+sidebar:
+  order: 5
 ---
 
 import Install from '../../../components/Install.astro';
+import PkgVersion from '../../../components/PkgVersion.astro';
 
 <Install pkg="@johnhenry/mcp-query-ui" peers="@johnhenry/mcp-query @modelcontextprotocol/client" />
 
@@ -18,7 +21,7 @@ import Install from '../../../components/Install.astro';
 - `@modelcontextprotocol/ext-apps` (`^2.0.3`) is a regular dependency and installs with the package.
 - A **sandbox proxy page served from a different origin** than your app. The spec requires it, and you host it; see [Sandbox rules](#sandbox-rules).
 
-The current release is **3.0.0**, which declares `engines.node >=26.0.0`. The library itself runs in the browser.
+The current release is **<PkgVersion pkg="@johnhenry/mcp-query-ui" />**, which declares `engines.node >=26.0.0`. The library itself runs in the browser.
 
 ## Quick start
 
@@ -173,3 +176,5 @@ useMcpApp(host, options) / useAppSession(session) / useAppSessions(host)
 - [`mcp-query`](/agent-query/mcp-query/) — the client every app call runs through.
 - [`mcp-gate`](/agent-query/mcp-gate/) — policy, approval and audit for that traffic.
 - Source: [`packages/mcp-query-ui`](https://github.com/johnhenry/mcp-query/tree/main/packages/mcp-query-ui) in the `mcp-query` monorepo.
+
+[Changelog](https://github.com/johnhenry/mcp-query/blob/main/packages/mcp-query-ui/CHANGELOG.md).

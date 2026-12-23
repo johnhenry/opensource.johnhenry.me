@@ -907,13 +907,14 @@ const playground: Playground = {
       $('.mq-live-body').innerHTML = `
     <p class="muted small">math-plus-mcp's tools take structured JSON in, JSON out — no expression is ever <code>eval</code>'d. Pick a preset, then run it below with <code>callTool()</code>.</p>
     <div class="mq-preset-btns">${MATH_PRESETS.map(([lbl, tool]) => `<button class="mini" data-tool="${esc(tool)}">${esc(lbl)}</button>`).join('')}</div>`;
-      $('.mq-live-body').addEventListener('click', (e) => {
-        const b = (e.target as HTMLElement).closest('[data-tool]') as HTMLElement | null;
-        if (!b) return;
-        selectTool(b.dataset.tool!, true, structuredClone(MATH_EXAMPLES[b.dataset.tool!]));
-        $('.mq-call-panel')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-      });
     }
+    // Delegated once: .mq-live-body outlives every session, so adding this per render would stack listeners.
+    $('.mq-live-body').addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest('[data-tool]') as HTMLElement | null;
+      if (!b) return;
+      selectTool(b.dataset.tool!, true, structuredClone(MATH_EXAMPLES[b.dataset.tool!]));
+      $('.mq-call-panel')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    });
 
     /* ── server switcher: tears the current session down, boots the requested one ── */
     async function teardownSession() {
@@ -963,9 +964,11 @@ const playground: Playground = {
           try {
             mathMod ??= await import('@johnhenry/math-plus-mcp');
           } catch (e) {
+            // Release the guard first, or the fallback boot returns at once and the room stays torn down.
+            switching = false;
+            await bootSession('demo');
             out.className = 'code mq-out err';
             out.textContent = `failed to load @johnhenry/math-plus-mcp: ${(e as Error).message}`;
-            await bootSession('demo');
             return;
           }
           if (dead) return;
@@ -1096,7 +1099,7 @@ const TEMPLATE = `
     <div class="mq-matrix"></div>
     <textarea class="code mq-policy" spellcheck="false"></textarea>
     <div class="mq-policy-err"></div>
-    <p class="muted small"><code>allow</code> / <code>deny</code> / <code>denyDestructive</code> compile with mcp-gate's <code>compilePolicy</code> into mcp-query's <code>authorize()</code> interceptor; <code>redact</code> is mcp-gate's DLP interceptor. mcp-gate verdicts are strictly allow/deny, so <code>approve</code> is <b>this planet's addition</b>, not an mcp-gate feature: a human-in-the-loop interceptor chained after mcp-gate's. Both mcp-gate pieces come straight from the package's browser entry (<code>import { compilePolicy, redact } from '@johnhenry/mcp-gate'</code>) — and this same chain runs whichever server tab is active.</p>
+    <p class="muted small"><code>allow</code> / <code>deny</code> / <code>denyDestructive</code> compile with mcp-gate's <code>compilePolicy</code> into mcp-query's <code>authorize()</code> interceptor; <code>redact</code> is mcp-gate's DLP interceptor. mcp-gate also has <code>approve</code> rules. This room does not use mcp-gate's approval step: it keeps <code>approve</code> out of what it hands to <code>compilePolicy</code> and holds those calls with its own interceptor, chained after mcp-gate's. Both mcp-gate pieces come straight from the package's browser entry (<code>import { compilePolicy, redact } from '@johnhenry/mcp-gate'</code>) — and this same chain runs whichever server tab is active.</p>
     <h4>Waiting for approval</h4>
     <div class="mq-approvals"></div>
   </section>

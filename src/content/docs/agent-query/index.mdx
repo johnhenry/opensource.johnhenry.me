@@ -2,7 +2,12 @@
 title: agent-query
 description: Reactive, cached, embeddable clients for MCP, A2A, and ACP — built for apps that aren't agents.
 planet: mcpq
+sidebar:
+  order: 0
 ---
+
+import Install from '../../../components/Install.astro';
+import PkgVersion from '../../../components/PkgVersion.astro';
 
 A family of data-layer clients for agent protocols, plus a policy gate.
 
@@ -19,10 +24,29 @@ The premise: most code that talks to an MCP or A2A server **is not itself an age
 | [`@johnhenry/a2a-query`](/agent-query/a2a-query/) | Reactive A2A client — multi-agent registry, task-handle store, approval broker, on the official A2A SDK |
 | [`@johnhenry/a2a-query-tanstack`](/agent-query/a2a-query-tanstack/) | TanStack Query bridge for a2a-query |
 | [`@johnhenry/acp-query`](/agent-query/acp-query/) | Reactive session/turn store and permission broker for the Agent Client Protocol |
+| [`@johnhenry/agent-query-core`](/agent-query/agent-query-core/) | The protocol-agnostic engine the clients are built on: cache, approval broker, interceptors, devtools |
+
+## Which package do I need?
+
+| You want to | Start with |
+|---|---|
+| Call an MCP server from an app | [Your first MCP client](/agent-query/mcp-getting-started/) |
+| Call an A2A agent | [Tutorial: your first A2A client](/agent-query/tutorial/) |
+| Host a coding agent over ACP | [`acp-query`](/agent-query/acp-query/) |
+| Put policy and approval in front of MCP servers | [`mcp-gate`](/agent-query/mcp-gate/) |
+| Build your own protocol client on the same engine | [`agent-query-core`](/agent-query/agent-query-core/) |
+
+## Install
+
+For the MCP client:
+
+<Install pkg="@johnhenry/mcp-query" peers="@modelcontextprotocol/client @modelcontextprotocol/server" />
+
+Each package page has its own install command and peers.
 
 ## The wider family
 
-All three clients share a protocol-agnostic engine, `@johnhenry/agent-query-core` — a reactive cache, a human-in-the-loop broker (`InteractionBroker`), and instrumentation. Wiring one `InteractionBroker` instance into clients for more than one protocol in the same app unifies approvals, policy, and audit across them.
+All three clients share a protocol-agnostic engine, `@johnhenry/agent-query-core` — a reactive cache, a human-in-the-loop broker (`InteractionBroker`), and instrumentation. Passing one broker instance to clients for more than one protocol in the same app unifies approvals, policy, and audit across them. If MCP is one of them, create the broker with `InteractionBroker` from `@johnhenry/mcp-query`: `MCPClient` needs that subclass. See [sharing one broker](/agent-query/agent-query-core/#sharing-one-broker) for the type-checking limits.
 
 - **`@johnhenry/mcp-query`** — Model Context Protocol
 - **`@johnhenry/a2a-query`** — Agent2Agent: agent-card registry, task-handle store, approvals
@@ -48,7 +72,22 @@ The rename went deeper than the package name: CLI binaries, cache namespaces, st
 
 ## Versions
 
-The renamed packages restarted at `0.0.0` and have since moved on. Current npm releases: `@johnhenry/mcp-query` **0.8.0**, `@johnhenry/mcp-gate` **0.10.0** (which continues its original line), `@johnhenry/mcp-query-tanstack` **2.1.0**, `@johnhenry/mcp-query-ui` **3.0.0**, `@johnhenry/mcp-contract` **0.2.0**, `@johnhenry/mcp-record` **0.2.0**, `@johnhenry/a2a-query` **0.1.0**, `@johnhenry/a2a-query-tanstack` **0.1.1**, `@johnhenry/acp-query` **0.1.0**, and `@johnhenry/agent-query-core` **0.3.0**. The `mcp-*` packages declare `engines.node >=26.0.0`.
+The renamed packages restarted at `0.0.0` and have since moved on. `mcp-gate` continues its original line. Current npm releases:
+
+| Package | Latest on npm |
+|---|---|
+| `@johnhenry/mcp-query` | <PkgVersion pkg="@johnhenry/mcp-query" /> |
+| `@johnhenry/mcp-gate` | <PkgVersion pkg="@johnhenry/mcp-gate" /> |
+| `@johnhenry/mcp-query-tanstack` | <PkgVersion pkg="@johnhenry/mcp-query-tanstack" /> |
+| `@johnhenry/mcp-query-ui` | <PkgVersion pkg="@johnhenry/mcp-query-ui" /> |
+| `@johnhenry/mcp-contract` | <PkgVersion pkg="@johnhenry/mcp-contract" /> |
+| `@johnhenry/mcp-record` | <PkgVersion pkg="@johnhenry/mcp-record" /> |
+| `@johnhenry/a2a-query` | <PkgVersion pkg="@johnhenry/a2a-query" /> |
+| `@johnhenry/a2a-query-tanstack` | <PkgVersion pkg="@johnhenry/a2a-query-tanstack" /> |
+| `@johnhenry/acp-query` | <PkgVersion pkg="@johnhenry/acp-query" /> |
+| `@johnhenry/agent-query-core` | <PkgVersion pkg="@johnhenry/agent-query-core" /> |
+
+The `mcp-*` packages declare `engines.node >=26.0.0`, as do `a2a-query`, `a2a-query-tanstack`, `acp-query` and `agent-query-core`.
 
 Both `a2a-query` and `acp-query` published early releases before the rename that recommended installing via an `@rc` dist-tag — that dist-tag and those versions no longer exist. Plain `npm install @johnhenry/a2a-query` / `acp-query` gets the current code; ignore any `@rc` instruction you find in an older cached copy of either README.
 

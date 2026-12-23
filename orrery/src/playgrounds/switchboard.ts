@@ -15,11 +15,10 @@ import './switchboard.css';
  *                 server ever sees them.
  *  · A2A-ish lane — mcp-query ships an MCP client, not an A2A one, and this
  *                 build has neither `@johnhenry/a2a-query` nor
- *                 `@johnhenry/acp-query` installed (ROADMAP 2.1 itself flags
- *                 that both would pull in a SECOND, incompatible copy of
- *                 `@johnhenry/agent-query-core` — 0.1.0-rc.4 vs 0.1.0 — which
- *                 would break the single-broker promise this room exists to
- *                 demonstrate). So this lane is an honest, hand-rolled stand-in
+ *                 `@johnhenry/acp-query` installed. a2a-query 0.1.0 depends on
+ *                 the same `@johnhenry/agent-query-core` release as mcp-query
+ *                 (0.1.0-rc.4); only acp-query 0.1.0 uses a different one
+ *                 (0.1.0). So this lane is an honest, hand-rolled stand-in
  *                 for A2A's task lifecycle (submitted → working →
  *                 input-required → completed/failed) and agent-card shape.
  *                 It can run two ways: entirely in this tab ("local"), or,
@@ -51,6 +50,9 @@ const short = (v: unknown, n = 90) => { const s = typeof v === 'string' ? v : JS
 
 /* ───────────────────────────── in-page MCP server ───────────────────────────── */
 
+// The other protocols this room knows about (what list_peers reports).
+const PEERS = ['mcp:switchboard-demo', 'a2a-ish:orrery-companion-agent'];
+
 interface ToolDef { name: string; description: string; inputSchema: Json; annotations?: { destructiveHint?: boolean; readOnlyHint?: boolean }; run: (a: Json) => Promise<Json> }
 class RpcError extends Error { constructor(public code: number, msg: string) { super(msg); } }
 
@@ -65,10 +67,10 @@ class SwitchboardServer {
       { name: 'ping', description: 'Round-trip check. Read-only, never gated.', inputSchema: { type: 'object', properties: {} }, annotations: { readOnlyHint: true },
         run: async () => ({ content: [{ type: 'text', text: 'pong' }] }) },
       { name: 'list_peers', description: "List the other protocols this switchboard knows about. Read-only.", inputSchema: { type: 'object', properties: {} }, annotations: { readOnlyHint: true },
-        run: async () => ({ content: [{ type: 'text', text: JSON.stringify(['mcp:switchboard-demo', 'a2a-ish:orrery-companion-agent']) }] }) },
+        run: async () => ({ content: [{ type: 'text', text: JSON.stringify(PEERS) }] }) },
       { name: 'broadcast_alert', description: 'Push a message to every connected agent. Destructive — the shared broker gates this before the server sees it.', annotations: { destructiveHint: true },
         inputSchema: { type: 'object', properties: { message: { type: 'string', default: 'zero-day patch rolling out to all agents' } }, required: ['message'] },
-        run: async (a) => { const m = String(a.message ?? ''); this.broadcasts.push(m); return { content: [{ type: 'text', text: `broadcast sent to ${1 + this.broadcasts.length} peers: ${m}` }] }; } },
+        run: async (a) => { const m = String(a.message ?? ''); this.broadcasts.push(m); return { content: [{ type: 'text', text: `broadcast #${this.broadcasts.length} sent to ${PEERS.length} peers: ${m}` }] }; } },
     ];
   }
 
@@ -244,6 +246,8 @@ const playground: Playground = {
     function renderInbox() {
       const items = broker.list();
       const box = $('.sb-pending');
+      // The inbox is rebuilt on every broker change: keep what has been typed.
+      const typed = new Map([...box.querySelectorAll<HTMLInputElement>('[data-city]')].map((i) => [i.dataset.city, i.value]));
       box.innerHTML = items.length
         ? items.map((it: Interaction) => `
           <div class="sb-pend" data-id="${it.id}">
@@ -251,6 +255,7 @@ const playground: Playground = {
             <span class="ptype">${esc(it.type)}</span>
             <code class="ppayload">${esc(short(it.payload))}</code>
             <span class="spacer"></span>
+            ${(it.type as string) === 'task-input' ? `<input class="sb-city" data-city="${it.id}" aria-label="city" placeholder="city" value="${esc(typed.get(String(it.id)) ?? 'Tokyo')}">` : ''}
             <button class="btn primary mini" data-ok="${it.id}">Approve</button>
             <button class="btn mini" data-no="${it.id}">Deny</button>
           </div>`).join('')
@@ -259,7 +264,8 @@ const playground: Playground = {
     $('.sb-pending').addEventListener('click', (e) => {
       const el = e.target as HTMLElement;
       const okId = el.dataset.ok, noId = el.dataset.no;
-      if (okId) broker.resolve(Number(okId), { action: 'approve', content: { city: 'Tokyo' } } as any);
+      const city = $('.sb-pending').querySelector<HTMLInputElement>(`[data-city="${okId}"]`)?.value.trim() || 'Tokyo';
+      if (okId) broker.resolve(Number(okId), { action: 'approve', content: { city } } as any);
       else if (noId) broker.resolve(Number(noId), { action: 'deny', reason: 'rejected by human reviewer' } as any);
     });
 

@@ -1,6 +1,8 @@
 ---
 title: '@johnhenry/mcp-record'
 description: Record real MCP server traffic to a cassette and replay it offline as a deterministic mock — VCR for the Model Context Protocol.
+sidebar:
+  order: 8
 ---
 
 import Install from '../../../components/Install.astro';
@@ -16,7 +18,7 @@ npx @johnhenry/mcp-record --help   # run it without installing
 ## Requirements
 
 - **Node >= 26** (`engines.node`).
-- [`@johnhenry/mcp-query`](/agent-query/mcp-query/) `^0.8.0`, [`@johnhenry/mcp-contract`](/agent-query/mcp-contract/) `^0.2.0` (the CLI's connector), the official MCP SDK (`@modelcontextprotocol/client` and `@modelcontextprotocol/server`, `^2.0.0`), and `zod` `^4.2.0` are regular dependencies and install with the package. If your own code imports the SDK, as the examples below do, list `@modelcontextprotocol/client` in your own `package.json` too.
+- [`@johnhenry/mcp-query`](/agent-query/mcp-query/), [`@johnhenry/mcp-contract`](/agent-query/mcp-contract/) (the CLI's connector), the official MCP SDK (`@modelcontextprotocol/client` and `@modelcontextprotocol/server`, `^2.0.0`), and `zod` `^4.2.0` are regular dependencies and install with the package. If your own code imports the SDK, as the examples below do, list `@modelcontextprotocol/client` in your own `package.json` too.
 - Modern-era task sequences (see [Cassette format 2](#cassette-format-2)) need `@modelcontextprotocol/client` >= 2.3.0.
 
 The package is pre-1.0: the cassette format is versioned and older versions are read compatibly, but the library API may still change in minor releases.
@@ -207,3 +209,5 @@ Limits in 0.2.0:
 - [`mcp-contract`](/agent-query/mcp-contract/) — pins a server's shape and fails CI on drift; the CLI connector `mcp-record` uses comes from it.
 - [`mcp-gate`](/agent-query/mcp-gate/) — the runtime policy proxy for MCP servers; record and contract cover the testing side.
 - Source: [`packages/mcp-record`](https://github.com/johnhenry/mcp-query/tree/main/packages/mcp-record) in the `mcp-query` monorepo.
+
+[Changelog](https://github.com/johnhenry/mcp-query/blob/main/packages/mcp-record/CHANGELOG.md).

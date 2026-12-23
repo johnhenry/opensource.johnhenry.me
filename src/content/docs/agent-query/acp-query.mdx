@@ -1,11 +1,15 @@
 ---
 title: '@johnhenry/acp-query'
 description: A reactive session/turn store and permission broker for the Agent Client Protocol — for web UIs, notebooks, dashboards, and editors hosting coding agents.
+sidebar:
+  order: 11
 ---
 
 import Install from '../../../components/Install.astro';
 
-<Install pkg="@johnhenry/acp-query" />
+<Install pkg="@johnhenry/acp-query" peers="@agentclientprotocol/sdk@1.3.0" />
+
+Needs Node 26 or later (`engines.node`). `@agentclientprotocol/sdk` is a required peer pinned to an exact version (see below). `react` is an optional peer for the `/react` entry.
 
 The official [`@agentclientprotocol/sdk`](https://github.com/agentclientprotocol/typescript-sdk) gives you the wire: a fluent `client()` builder, typed handlers, stdio/HTTP/SSE/WebSocket transports. `acp-query` adds the state stratum an embedding app needs on top.
 
@@ -30,6 +34,19 @@ await q.prompt(sid, 'refactor the auth module');
 - **In-process mock agent** (`@johnhenry/acp-query/testing`) — the SDK's own `agent()` builder wired straight to the client (`connect(mockAcpAgent(...))`): real protocol, no transport, with `say`/`toolCall`/`askPermission` turn helpers.
 - **Cancellation honors the full ACP contract** — `cancel(sessionId)` sends `session/cancel` *and* resolves that session's pending permission requests with `{outcome: "cancelled"}`, so a turn blocked on an unanswered permission finishes with `stopReason: "cancelled"` instead of hanging forever.
 
+## Sessions, permissions and limits
+
+| Method | What it does |
+|---|---|
+| `listSessions({ cwd?, force? })` | `session/list`, cached per `cwd`; `newSession()` invalidates it |
+| `loadSession(sessionId, cwd?)` | `session/load`; replaces the session's state with the replayed history |
+| `commands(sessionId)`, `subscribeCommands(sessionId, fn)` | the session's slash commands as their own cache entry |
+| `cancel(sessionId)` | cancels the turn and answers that session's pending permission requests as cancelled |
+
+You answer a queued permission request on the broker: `broker.resolve(id, { action: 'approve', optionId })`. Without an `optionId`, `approve` picks the first `allow_*` option and `deny` the first `reject_*` option. There is no default timeout on a queued request.
+
+Config besides `interactions`, `fs`, `terminal` and `gateWrites`: `name` (client identity), `status` (a shared `StatusStore`), `devtools`, `listStaleTime` (default 30 s), `maxUpdates` (default 10,000; sets `updatesCapped` when reached) and `maxMessageTextLength` (default 5,000,000; sets `messageTextCapped`).
+
 ## Wire protocol version — v1 only, deliberately
 
 acp-query supports **ACP wire protocol v1 only**. v2 (schema alpha as of this writing) is explicitly out of scope until it stabilizes ([issue #5](https://github.com/johnhenry/acp-query/issues/5)).
@@ -47,3 +64,5 @@ acp-query supports **ACP wire protocol v1 only**. v2 (schema alpha as of this wr
 - `@johnhenry/acp-query/react` — `useSession`, `useToolCalls`, `usePermissions`, the re-exported core hooks, and `<AgentQueryDevtools>`
 
 Also: a devtools wire tap (`instrumentAcpStream`), `session/list`/`session/load`/slash-command caching, and `AcpSessionHandle` (`attach()`/`newAttachedSession()`) for bound-session ergonomics with a `states()` async-iterable over folded snapshots.
+
+[Changelog](https://github.com/johnhenry/acp-query/blob/main/CHANGELOG.md).

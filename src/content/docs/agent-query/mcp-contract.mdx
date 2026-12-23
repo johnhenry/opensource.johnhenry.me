@@ -1,6 +1,8 @@
 ---
 title: '@johnhenry/mcp-contract'
 description: Contract testing and breaking-change detection for MCP servers — pin a server's tools, resources, and prompts to a file, then fail CI when a live server drifts incompatibly.
+sidebar:
+  order: 7
 ---
 
 import Install from '../../../components/Install.astro';
@@ -18,7 +20,7 @@ npx @johnhenry/mcp-contract --help   # run it without installing
 ## Requirements
 
 - **Node >= 26** (`engines.node`).
-- [`@johnhenry/mcp-query`](/agent-query/mcp-query/) `^0.8.0` and the official MCP SDK (`@modelcontextprotocol/client` and `@modelcontextprotocol/server`, `^2.0.0`) are regular dependencies and install with the package. If your own code imports the SDK, as the examples below do, list `@modelcontextprotocol/client` in your own `package.json` too.
+- [`@johnhenry/mcp-query`](/agent-query/mcp-query/) and the official MCP SDK (`@modelcontextprotocol/client` and `@modelcontextprotocol/server`, `^2.0.0`) are regular dependencies and install with the package. If your own code imports the SDK, as the examples below do, list `@modelcontextprotocol/client` in your own `package.json` too.
 - `--dpop` (OAuth sender-constrained tokens) additionally needs `@modelcontextprotocol/client` >= 2.1.0; on an older SDK it stops with an error rather than sending bearer tokens.
 
 The package is pre-1.0: the contract file format is versioned and read compatibly across versions, but the library API may still change in minor releases.
@@ -31,7 +33,7 @@ Use a contract to assert that a server's **surface** has not drifted. If your te
 
 ## CLI
 
-The binary is `mcp-contract`. This is what `mcp-contract --help` prints in 0.2.0:
+The binary is `mcp-contract`. This is what `mcp-contract --help` prints:
 
 ```text
 mcp-contract: pin, verify, diff and mock an MCP server's capability surface
@@ -92,7 +94,7 @@ The source also accepts `--config FILE`, which reads the registry from that file
 
 ### Which handshake a capture uses
 
-Since 0.2.0, `snapshot`, `verify`, and `diff` capture with `--era auto`: they probe `server/discover` first (bounded, 5 seconds by default) and fall back to `initialize`. Against a server that speaks 2026-07-28, the contract gains the supported protocol versions and cache hints; a 2025-era server is captured as before. `--era legacy` keeps the 0.1.0 capture, and a registry entry can pin `"era": "legacy"` for one server (the flag wins over the pin). A stdio server is started one extra time for the probe.
+Since 0.2.0, `snapshot`, `verify`, and `diff` capture with `--era auto`: they probe `server/discover` first (bounded, 5 seconds by default; `MCPQ_ERA_PROBE_TIMEOUT_MS` changes it) and fall back to `initialize`. Against a server that speaks 2026-07-28, the contract gains the supported protocol versions and cache hints; a 2025-era server is captured as before. `--era legacy` keeps the 0.1.0 capture, and a registry entry can pin `"era": "legacy"` for one server (the flag wins over the pin). A stdio server is started one extra time for the probe.
 
 ### Consumer-driven scoping
 
@@ -114,7 +116,7 @@ mcp-contract auth --url https://host/mcp [--scope "a b c"]
 mcp-contract verify --url https://host/mcp --contract api.contract.json
 ```
 
-`auth` runs the OAuth 2.1 flow itself and never sees your password. The token is cached per host under `~/.mcp-query/oauth/` and refreshed automatically by later `snapshot`, `verify`, and `diff` runs. The flags the source accepts for `auth` are `--scope`, `--out`, `--open false` (do not launch a browser), `--port` (fix the callback port, useful behind an SSH tunnel), `--dpop`, `--client-metadata-url <url|off>`, and `--expected-issuer <iss>` (refuse any other authorization server before registering).
+`auth` runs the OAuth 2.1 flow itself and never sees your password. The token is cached per host under `~/.mcp-query/oauth/` and refreshed automatically by later `snapshot`, `verify`, and `diff` runs. The flags the source accepts for `auth` are `--scope`, `--out`, `--open false` (do not launch a browser), `--port` (fix the callback port, useful behind an SSH tunnel), `--dpop`, `--client-metadata-url <url|off>` (also the `MCPQ_CLIENT_METADATA_URL` environment variable), and `--expected-issuer <iss>` (refuse any other authorization server before registering).
 
 ## Library API
 
@@ -188,7 +190,7 @@ A `diff` reports `breaking`, `compatible`, and `drift` counts. **Drift** is cont
 - per tool: `title`, `icons`, and `_meta`;
 - `cacheHints`: the `ttlMs` and `cacheScope` seen on `server/discover` and on each list call;
 - `skills` and `events`, when the server advertises the `io.modelcontextprotocol/skills` or `io.modelcontextprotocol/events` extension. Skills are pinned as identity plus a file manifest with digests; they are fetched with a raw `skills/list` request, and a failure just leaves the field out;
-- `card`: an optional server card (name plus the endpoints it lists, with their supported protocol versions). It is supplied by the caller — `captureContract(client, { card })` — and nothing is fetched on your behalf. The `snapshot` command has no flag for it. It is compared only when both the pinned and the candidate contract have one: a removed endpoint or a dropped protocol version is breaking, a changed name is drift, an added endpoint or version is compatible.
+- `card`: an optional server card (name plus the endpoints it lists, with their supported protocol versions). It is supplied by the caller — `captureContract(client, { card })` — and nothing is fetched on your behalf. On the command line, `--card <url|auto>` pins it with `snapshot` and compares it with `verify` and `diff` (`auto` reads `<url>/server-card`). It is compared only when both the pinned and the candidate contract have one: a removed endpoint or a dropped protocol version is breaking, a changed name is drift, an added endpoint or version is compatible.
 
 v1 contracts keep working. Every reader (`verify`, `diff`, `mock`) upgrades them in memory, leaving the v2-only fields absent. **Absent means "not captured"**, so diffing a v1 pin against a live capture reports none of those fields as changes; re-run `snapshot` to start pinning them. A file with any other `version` is rejected with an error.
 
@@ -198,3 +200,4 @@ v1 contracts keep working. Every reader (`verify`, `diff`, `mock`) upgrades them
 - [`mcp-gate`](/agent-query/mcp-gate/) — governs the same servers at runtime; a contract tells you when the policy you wrote no longer matches the server.
 - [`mcp-record`](/agent-query/mcp-record/) — freezes real traffic as offline fixtures, where a contract pins only the shape.
 - Source: [`packages/mcp-contract`](https://github.com/johnhenry/mcp-query/tree/main/packages/mcp-contract) in the `mcp-query` monorepo.
+- [Changelog](https://github.com/johnhenry/mcp-query/blob/main/packages/mcp-contract/CHANGELOG.md).

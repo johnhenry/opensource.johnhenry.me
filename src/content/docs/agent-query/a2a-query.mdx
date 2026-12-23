@@ -1,17 +1,58 @@
 ---
 title: '@johnhenry/a2a-query'
 description: A reactive, cached, embeddable A2A client for non-agentic apps — a multi-agent registry, task-handle store, and approval broker on top of the official A2A SDK.
+sidebar:
+  order: 9
 ---
 
 import Install from '../../../components/Install.astro';
 
-<Install pkg="@johnhenry/a2a-query" />
+<Install pkg="@johnhenry/a2a-query" peers="@a2a-js/sdk@1.0.1" />
+
+Needs Node 26 or later (`engines.node`). `@a2a-js/sdk` is a required peer pinned to an exact version. `react` is an optional peer for the `/react` entry.
 
 The official [`@a2a-js/sdk`](https://github.com/a2aproject/a2a-js) gives you transports, wire codecs, and a single-endpoint client. `a2a-query` adds the stratum apps need on top — the same [TanStack-Query-of-A2A](https://github.com/johnhenry/mcp-query) move `mcp-query` makes for MCP.
 
 ```ts
 import { A2AQuery, InteractionBroker } from '@johnhenry/a2a-query';
 ```
+
+## Example
+
+The mock agent from `/testing` pauses for input before it finishes. The broker sees the pause, and the approved message resumes the task.
+
+```ts
+import { A2AQuery, InteractionBroker, textPart, type InputDecision, type TaskHandle } from "@johnhenry/a2a-query";
+import { MockA2AAgent, askThenEchoExecutor } from "@johnhenry/a2a-query/testing";
+import { Role, type Message } from "@a2a-js/sdk";
+
+const mock = new MockA2AAgent(askThenEchoExecutor(), { name: "asker" });
+const broker = new InteractionBroker<InputDecision>();
+const q = new A2AQuery({
+  agents: { asker: { url: mock.url, fetchImpl: mock.fetchImpl } },
+  interactions: broker,
+  taskPollMs: 25,
+});
+
+const say = (text: string) => ({ messageId: crypto.randomUUID(), role: Role.ROLE_USER, parts: [textPart(text)] }) as unknown as Message;
+
+// Answer each pause. A UI would render broker.list() instead.
+broker.subscribe(() => {
+  for (const item of broker.list()) {
+    broker.resolve(item.id, { action: "approve", message: say("Lisbon") });
+  }
+});
+
+const reply = await q.sendMessage("asker", say("book a flight"));
+if ("result" in reply) {
+  const handle = reply as TaskHandle;
+  const task = await handle.result();
+  console.log("state:", task.status?.state); // 3 is TaskState.TASK_STATE_COMPLETED
+  console.log("artifacts:", handle.artifactText()); // got: Lisbon
+}
+```
+
+The [tutorial](/agent-query/tutorial/) walks through a smaller version.
 
 ## The pieces
 
@@ -26,19 +67,50 @@ import { A2AQuery, InteractionBroker } from '@johnhenry/a2a-query';
 
 ## Human-in-the-loop is the same broker as MCP and ACP
 
-`InteractionBroker` isn't reimplemented per protocol — a2a-query, mcp-query, and acp-query all route their pause points through the one shared instance from `@johnhenry/agent-query-core`. Wire one broker into all three clients in an app that talks to multiple protocols, and approvals, policy, and audit are unified across them.
+`InteractionBroker` isn't reimplemented per protocol — a2a-query, mcp-query, and acp-query all route their pause points through the broker from `@johnhenry/agent-query-core`. Pass one instance to several clients and approvals, policy, and audit are unified across them. If MCP is one of them, create it with `InteractionBroker` from `@johnhenry/mcp-query`, which `MCPClient` requires and `A2AQuery` accepts. Passing it to `AcpQuery` works at runtime but does not type-check today: see [sharing one broker](/agent-query/agent-query-core/#sharing-one-broker).
+
+## Configuration
+
+`new A2AQuery(config)` takes `agents` (`{ url, cardPath?, fetchImpl? }` per name) and:
+
+| Field | Meaning |
+|---|---|
+| `interactions` | the `InteractionBroker` that gates `INPUT_REQUIRED` / `AUTH_REQUIRED` resumes |
+| `interceptors` | wrap send, resume, poll, cancel and stream reattach; can observe, deny or short-circuit, not rewrite arguments |
+| `taskPollMs` | task poll cadence in ms, default 150 |
+| `cardStaleTime` | agent card freshness in ms, default 5 minutes |
+| `streaming` | `'auto'` (default) streams when the card advertises it, else polls; `false` always polls |
+| `retry` | retry policy for sends, polls and card fetches; absent means one attempt |
+| `status` | a `StatusStore` for per-agent connectivity; inject one to share it across clients |
+| `devtools`, `devtoolsWire` | a devtools sink, and (opt-in) `a2a:wire` events that summarize each fetch without bodies |
+| `detachArtifacts` | keep artifacts only in their own cache entries, not inline in task snapshots |
+| `maxArtifactParts`, `maxArtifactBytes` | caps on what appended streaming artifacts can grow to, default 10,000 parts and 50 MB |
+| `x402` | opt-in HTTP 402 pay-and-retry, simulation only: it never signs or moves money |
+
+Helpers exported beside the client: `textPart`, `skillMessage` and `sendSkill` build and send messages; `partText`, `artifactText` and `artifactsText` read artifacts; `x402Fetch`, `x402Interceptor` and `parseX402Challenge` handle 402 challenges; `createWebhookHandler` receives push notifications.
 
 ## Subpath exports
 
-- `@johnhenry/a2a-query/testing` — an in-process mock agent using the SDK's own server stack (`DefaultRequestHandler` + `JsonRpcTransportHandler` + `InMemoryTaskStore`) behind an injected `fetch`, so tests exercise the real wire with no sockets
+- `@johnhenry/a2a-query/testing` — an in-process mock agent using the SDK's own server stack (`DefaultRequestHandler` + `JsonRpcTransportHandler` + `InMemoryTaskStore`) behind an injected `fetch`, so tests exercise the real wire with no sockets. Besides `MockA2AAgent` it exports the executors `echoExecutor`, `askThenEchoExecutor`, `askAuthThenEchoExecutor`, `pacedStreamingExecutor`, `failingExecutor` and `rejectingExecutor`, and the fetch wrappers `flakyFetchImpl` and `droppingStreamFetchImpl`
+- `@johnhenry/a2a-query/testing/http` — `serveMockAgent` puts a mock agent on a local HTTP server, and `browserLikeFetch` applies browser CORS rules to it (Node)
 - `@johnhenry/a2a-query/react` — `useAgentCard`, `useTask`/`useTaskStatus`/`useTaskArtifacts`, `usePendingInput`, `useSkillTask`, plus the re-exported core hooks
 
 ## Binary
 
+The package ships `a2a-query-codegen`. It takes an agent card URL or file, and the options `-o out.ts`, `--hooks`, `--import-from <spec>` and `--react-import-from <spec>`:
+
 ```bash
-npx @johnhenry/a2a-query a2a-query-codegen
+npx -p @johnhenry/a2a-query a2a-query-codegen <card-url-or-file>
+```
+
+In 0.1.0 that command, like any run through the installed bin, exits 0 without doing anything. Until a fixed release, run the script directly from a project that has the package installed:
+
+```bash
+node node_modules/@johnhenry/a2a-query/dist/codegen/cli.js card.json -o skills.ts --hooks
 ```
 
 ## TanStack bridge
 
 [`@johnhenry/a2a-query-tanstack`](/agent-query/a2a-query-tanstack/) syncs this package's cache into TanStack Query's with zero extra refetches.
+
+[Changelog](https://github.com/johnhenry/a2a-query/blob/main/CHANGELOG.md).

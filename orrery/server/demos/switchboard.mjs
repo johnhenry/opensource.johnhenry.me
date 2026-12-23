@@ -2,8 +2,8 @@ export const id = 'switchboard';
 export const describe = 'agent-card probe + a two-turn task endpoint (submitted -> input-required -> completed) for the Agent Protocols Switchboard room';
 
 // The switchboard room's A2A-ish lane is a hand-rolled stand-in when this companion isn't
-// running (no @johnhenry/a2a-query / @agentclientprotocol/sdk installed in this build — see
-// ROADMAP.md 2.1's own risk note about two agent-query-core copies). When the companion IS
+// running (this build installs neither @johnhenry/a2a-query nor
+// @johnhenry/acp-query). When the companion IS
 // running, "run via companion" round-trips to this real second process instead, which is the
 // honest thing an A2A-style agent card + task lifecycle actually looks like: a server the
 // browser doesn't control, reached over HTTP.
