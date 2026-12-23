@@ -49,18 +49,29 @@
 .pg-jj .jj-dots i.cur { background: var(--ink); box-shadow: 0 0 0 3px var(--accent-border); }
 
 /* toolbar */
-.pg-jj .jj-bar { display: flex; flex-wrap: nowrap; overflow-x: auto; gap: 6px; margin-bottom: 8px; padding-bottom: 2px; }
+.pg-jj .jj-bar { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
 .pg-jj .jj-bar .btn { flex: 0 0 auto; white-space: nowrap; }
 .pg-jj .jj-bar .jj-spacer { flex: 1 0 8px; }
 @media (max-width: 480px) {
-  /* nowrap + overflow-x:auto with no scroll hint left "rebase"/"abandon"/
-     "undo"/"redo" half-cut at the edge (issue #42 P2, M2). Wrap into a
-     multi-row grid instead: new/describe/edit/squash/rebase/abandon wrap
-     onto as many rows as needed, then the spacer forces undo/redo onto
-     their own trailing row. */
-  .pg-jj .jj-bar { flex-wrap: wrap; overflow-x: visible; }
+  /* force undo/redo onto their own row (issue #42 P2, M2) */
   .pg-jj .jj-bar .jj-spacer { flex-basis: 100%; height: 0; }
 }
+.pg-jj .jj-ref { display: flex; gap: 6px; align-items: center; margin-bottom: 8px; }
+.pg-jj .jj-ref[hidden] { display: none; }
+.pg-jj .jj-ref input, .pg-jj .jj-revset input { flex: 1; min-width: 0; padding: 6px 9px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg-inset); font: 13px var(--f-mono); }
+.pg-jj .jj-revset { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 8px; }
+.pg-jj .jj-chips { display: flex; flex-wrap: wrap; gap: 4px; flex-basis: 100%; }
+.pg-jj .jj-chips .chip { font: 11px var(--f-mono); cursor: pointer; }
+.pg-jj .jj-revout { flex-basis: 100%; font-size: 11px; }
+.pg-jj .jj-revout:empty { display: none; }
+.pg-jj .card.dim { opacity: .35; }
+.pg-jj .card.match .bg { stroke: var(--ok); stroke-width: 2.2; }
+.pg-jj .refs { font: 11px var(--f-mono); fill: var(--ok); }
+.pg-jj .jj-diff { margin-top: 10px; display: grid; gap: 8px; }
+.pg-jj .jj-diff .df b { font: 600 12px var(--f-mono); }
+.pg-jj .jj-diff pre { margin: 4px 0 0; padding: 6px 8px; max-height: 180px; overflow: auto; background: var(--code-bg); color: var(--code-ink); border: 1px solid var(--line); border-radius: 6px; font: 11.5px/1.5 var(--f-mono); }
+.pg-jj .jj-diff ins { text-decoration: none; color: var(--ok); }
+.pg-jj .jj-diff del { text-decoration: none; color: var(--cf); }
 .pg-jj .jj-describe, .pg-jj .jj-pick { display: flex; gap: 6px; align-items: center; margin-bottom: 8px; font-size: 13px; }
 .pg-jj .jj-describe[hidden], .pg-jj .jj-pick[hidden] { display: none; }
 .pg-jj .jj-describe input { flex: 1; min-width: 0; padding: 6px 9px; border-radius: 8px; border: 1px solid var(--accent-border); background: var(--bg-inset); font: 13px var(--f-mono); }
