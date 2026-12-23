@@ -20,7 +20,8 @@ Node ≥ 26 (`engines.node`) for the pure core in Node. In the browser, use it t
   {
     "imports": {
       "@johnhenry/window-algebra": "/node_modules/@johnhenry/window-algebra/src/index.mjs",
-      "@johnhenry/window-algebra/browser": "/node_modules/@johnhenry/window-algebra/src/browser/index.mjs"
+      "@johnhenry/window-algebra/browser": "/node_modules/@johnhenry/window-algebra/src/browser/index.mjs",
+      "@johnhenry/window-algebra/element": "/node_modules/@johnhenry/window-algebra/src/bindings/element.mjs"
     }
   }
 </script>
@@ -34,7 +35,7 @@ Entry points: `@johnhenry/window-algebra` (everything pure, plus the manager), `
 
 **Upgrading from 0.3.x:** 0.4.0 changes only the `category` of some failures (geometry and query failures gain `missing`, `limit-exceeded` is now `conflict`, `future-version` is now `invalid`); no command, event or state shape changes. See [Migrating to 0.4.0](/window-algebra/migrating-to-0-4-0/).
 
-**TypeScript:** every entry point ships declarations (a `types` condition on each export), with `Command` and `Event` as discriminated unions keyed by `type` and exact payloads for all 69 commands. No build step and no `@types` package. See [TypeScript types](/window-algebra/api/types/).
+**TypeScript:** every entry point ships declarations (a `types` condition on each export), with `Command` and `Event` as discriminated unions keyed by `type` and exact payloads for all 70 commands. No build step and no `@types` package. See [TypeScript types](/window-algebra/api/types/).
 
 ## Quick start
 

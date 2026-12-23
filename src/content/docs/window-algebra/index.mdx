@@ -5,11 +5,13 @@ sidebar:
   order: 0
 ---
 
+import Install from '../../../components/Install.astro';
+
 **`@johnhenry/window-algebra`** is a functional window manager for browser applications.
 It is not a drop-in desktop replacement. It is a small set of parts you can put together
 into a floating, tiling, tabbed, docking or hybrid window manager.
 
-```
+```text
 command → update (pure) → state → derive (pure) → layout tree → compile (pure) → render tree → DOM
 ```
 
@@ -28,6 +30,8 @@ command → update (pure) → state → derive (pure) → layout tree → compil
 
 Zero dependencies. ESM only. The core runs in Node, workers and browsers. Every entry
 point ships TypeScript declarations.
+
+<Install pkg="@johnhenry/window-algebra" />
 
 ```js
 import { createState, update, derive, compile, presentationContext, toHTML } from "@johnhenry/window-algebra";
@@ -61,6 +65,9 @@ const html = toHTML(compile(tree, presentationContext(state))); // flex: 0.6 1 0
   `category` per reason, matching the [shared contract](/constrain/shared-contract/).
 - [State, commands and events](/window-algebra/state-commands-events/): the
   `{ state, events, effects }` protocol and the 70 built-in commands.
+- [Transactions, edit sessions and explain](/window-algebra/editing-and-explaining/):
+  command results, one-step transactions, `beginEdit`, geometry policies, extension data,
+  `explain` and undo checkpoints.
 - [Layouts, modifiers and drag-and-drop](/window-algebra/layouts-and-drag-and-drop/):
   layout specs, resizable splits, modifiers, and structural drops.
 - [Policy at a glance](/window-algebra/policy/): the window-manager policy borrowed from
@@ -86,7 +93,7 @@ const html = toHTML(compile(tree, presentationContext(state))); // flex: 0.6 1 0
 - [Keeping commands out of undo](/window-algebra/api/manager/#keeping-commands-out-of-undo):
   `history: { limit, ignore }` and a per-command `history: false`, so selecting a window
   is not what Cmd+Z undoes (0.1.3).
-- [Examples](/window-algebra/examples/): seven self-verifying Node scripts, nineteen
+- [Examples](/window-algebra/examples/): twelve self-verifying Node scripts, nineteen
   browser demo pages, the browser test suite and the benchmark.
 - [Limitations and traps](/window-algebra/limitations/): read this before shipping.
 - [Adding a new layout](/window-algebra/adding-a-layout/).
@@ -113,8 +120,16 @@ Source: [github.com/johnhenry/window-algebra](https://github.com/johnhenry/windo
 
 ## Family
 
-window-algebra is one of the family's browser-first libraries. None of them depends on
-another. They fit together at the page level:
+window-algebra is one of the family's browser-first libraries. It depends on none of
+the others. They fit together at the page level:
+
+- **[Constrain](/constrain/window-algebra/)**: links between floating windows (equal
+  widths, aligned edges, a fixed gap) through `@johnhenry/constrain/window-algebra`. The
+  links live in window-algebra's extension-data slot, so they are saved and undone with
+  the windows. Constrain lists window-algebra as an optional peer.
+- **[patchbay](/patchbay/)**: a pan and zoom viewport whose `coordinates` plug into
+  window-algebra's renderer and input adapter, so floating windows work on a zoomed,
+  unbounded canvas.
 
 - **[html-modules](/html-modules/)**: declarative HTML modules.
   `<html-import src="./ui.html" as="ui">` turns each `<html-export>` in an ordinary HTML
@@ -141,4 +156,11 @@ another. They fit together at the page level:
   windows that may pop out: the rendered content moves with the element into the pop-out
   document (`scope="shadow"` is not isolation, and its content does not receive the copied
   page stylesheets). Neither package depends on the other.
-- **[Untrusted Desk](/orrery/#/workbench)**: the Orrery planet whose desk is window-algebra, with html-modules components and safe-fragment notes.
+
+## Live demos
+
+Three [Orrery](/orrery/) planets run window-algebra in the page:
+
+- **[Untrusted Desk](/orrery/#/workbench)**: a desk of windows with html-modules components and safe-fragment notes.
+- **[Trio Desk](/orrery/#/trio)**: floating windows that each host an ecmanim scene, linked by Constrain.
+- **[Patchbay Notebook](/orrery/#/notebook)**: floating windows on a pannable, zoomable canvas.
