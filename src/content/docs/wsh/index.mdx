@@ -47,11 +47,22 @@ The login signature can also be bound to the connection
 (`requireChannelBinding`), so a signature relayed by an intermediary is
 useless.
 
+The two kinds of sealing are answered by different hosts. Per-session
+encryption, a key exchange with `initiateE2E()` followed by `enableE2E()`, is
+answered only by a reverse host (`createReverseHost`): `createWshServer` ignores
+the exchange and the client times out. For a direct connection, use
+`sealSession` instead. The host needs a `hostKey`, `sealSession: 'offer'` or
+`'require'`, and a connection without client-opened data streams, which on
+`createWshServer` means a socket you hand to
+`server.accept(socket, { dataStreams: false })` rather than its own listener.
+See [sealed sessions](/wsh/server/#sealed-sessions).
+
 A parallel **Rust implementation** (`crates/`: `wsh-core`, `wsh-client`,
 `wsh-cli`, `wsh-server`) speaks the same wire protocol and ships a `wsh`
-CLI binary (`wsh user@host command`, `connect`, `scp`, `sftp`, `ls`,
-`reverse`, `reverse-connect`, `agent`, `copy-id`, `mcp`, `objects`,
-`pipe-relay`, and OpenSSH-style `-L` / `-R` / `-N` forwards). It is released
+CLI binary (`wsh user@host command`, `connect`, `targets`, `sessions`,
+`attach`, `detach`, `scp`, `sftp`, `ls`, `keygen`, `keys`, `copy-id`,
+`reverse`, `reverse-connect`, `peers`, `agent`, `check`, `tools`, `mcp`,
+`objects`, `pipe-relay`, and OpenSSH-style `-L` / `-R` / `-N` forwards). It is released
 separately, as `rust-vX.Y.Z` tags with prebuilt binaries, and is not
 feature-identical to the Node server. See [Rust CLI and server](/wsh/rust/)
 for what it does and where it differs.
@@ -74,9 +85,9 @@ Crypto Ed25519 support (roughly Safari 17+, Chrome/Edge 137+, Firefox 130+).
 WebTransport is optional: it needs roughly Chrome/Edge 97+, Firefox 114+ or Safari 26+,
 and the WebSocket transport works everywhere and presents the same API. The
 library has zero required runtime dependencies. For the hybrid post-quantum
-key exchange it prefers native WebCrypto ML-KEM-768 (Node 24.7+) and falls
-back to the optional `@noble/post-quantum` dependency where native support is
-absent; no browser tested has native ML-KEM yet, so on the web the fallback is
+key exchange it prefers native WebCrypto ML-KEM-768, which Node.js 26 has, and
+falls back to the optional `@noble/post-quantum` dependency where native support
+is absent; no browser tested has native ML-KEM yet, so on the web the fallback is
 what runs.
 
 `@johnhenry/wsh/server` additionally needs the optional peer `ws`
@@ -85,6 +96,14 @@ what runs.
 `@fails-components/webtransport-transport-http3-quiche`. Two more optional
 peers are loaded only by what uses them: `@modelcontextprotocol/sdk` (the MCP
 adapters and `wsh-mcp`) and `@mercuryworkshop/wisp-js` (the Wisp relay).
+
+The `wsh` command is a native binary and is not on npm. On macOS and Linux,
+this script installs it from the newest `rust-v*` release into `~/.local/bin`
+(set `WSH_SERVER=1` to get `wsh-server` too):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/johnhenry/wsh/main/scripts/install.sh | sh
+```
 
 ## Entry points
 
@@ -159,6 +178,7 @@ await client.connect('wss://shell.example.com', {
 - [Compatibility policy](/wsh/compatibility/) and the [examples](/wsh/examples/)
 
 Source: [github.com/johnhenry/wsh](https://github.com/johnhenry/wsh) ·
+[Changelog](https://github.com/johnhenry/wsh/blob/main/CHANGELOG.md) ·
 Runnable examples in [`examples/`](https://github.com/johnhenry/wsh/tree/main/examples) —
 each named for the behavior it proves (frames surviving a fragmented
 transport, a tampered challenge failing auth, …). The
