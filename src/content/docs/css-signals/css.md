@@ -13,7 +13,7 @@ createSignals({ prefix: "" });     // --pointer-x
 createSignals();                   // --sig-pointer-x   (default)
 ```
 
-A prefix must be empty or a CSS identifier fragment (`[A-Za-z_][A-Za-z0-9_-]*`); anything else throws a `TypeError`. Two instances with different prefixes coexist in one document, and the same prefix twice is harmless.
+A prefix must be empty or a CSS identifier fragment (`[A-Za-z_][A-Za-z0-9_-]*`); anything else throws a `TypeError`. Two instances with different prefixes coexist in one document. Two that share a prefix and a target write the same properties: disposing one removes values the other had written, and the other does not write a value again until it changes. Use a prefix per instance unless their sources publish different keys.
 
 Everything derived from the prefix — property names, `@property` registrations, keyframe names, function names — is generated at runtime, because CSS cannot compute a custom property's name.
 
@@ -25,7 +25,18 @@ To get the `@property` rules and the native scroll CSS without running any JS:
 node node_modules/@johnhenry/css-signals/scripts/build-css.mjs --prefix app --out public/signals.css
 ```
 
+The command writes two files: the stylesheet at `--out` (default `css/signals.css`) and the `@function` helpers at `--utils-out`. `--utils-out` defaults to `css/utils.css` **in the current directory**, not next to `--out`, and overwrites a file already there, so pass both:
+
+```sh
+node node_modules/@johnhenry/css-signals/scripts/build-css.mjs \
+  --prefix app --out public/signals.css --utils-out public/signals-utils.css
+```
+
+`--prefix ""` gives unprefixed names, and `--raw` adds the `scroll({ raw: true })` properties.
+
 `@johnhenry/css-signals/signals.css` is the same file for the default `sig` prefix. It covers scroll progress (pure CSS) but not pointer, viewport and the rest, which need JS. Only properties whose names are known ahead of time are emitted; key codes, pad buttons, input and cycle names are registered by the runtime.
+
+The scroll rule sits inside `@supports (animation-timeline: scroll())`. With no JS, a browser without scroll timelines (stable Firefox, per [browser support](/css-signals/browser-support/)) leaves scroll progress at 0.
 
 ## Helpers and the `@supports` gate
 
@@ -63,3 +74,6 @@ Honour `prefers-reduced-motion` yourself for these.
 
 - A number becomes text with `counter-set: n var(--sig-x); content: counter(n)` (integers only).
 - A quoted string from `input()` works directly in `content: var(--sig-input-name)`.
+- In JS, there is no getter: read with `getComputedStyle` ([recipe](/css-signals/recipes/#read-a-value-in-js)).
+
+More complete examples are in [Recipes](/css-signals/recipes/).
