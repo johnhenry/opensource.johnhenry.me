@@ -5,9 +5,10 @@ sidebar:
   order: 111
 ---
 
-```
+```text
 mport build   [specifier...] [--config file] [--out importmap.json] [--lock mport.lock.json] [--relock] [--conflicts error|scope]
               [--graph [--max-files N] [--max-depth N]] [--dependencies [--dependency-depth N]]
+              [--html url...] [--manifest integrity.json]
 mport resolve <specifier> [--config file] [--trace] [--lock mport.lock.json] [--relock]
 mport outdated [name...] [--config file] [--lock mport.lock.json] [--json]
 mport update   [name...] [--config file] [--lock mport.lock.json] [--json]
@@ -28,6 +29,8 @@ global `fetch` (Node 18+; the package declares Node >= 26).
 | `--max-files`, `--max-depth` | | 500, 20 | the graph bounds; imply `--graph` |
 | `--dependencies` | | `false` (or config's `dependencies`) | `build`: also add each raw-CDN package's manifest `dependencies` (see [Including dependencies](/mport/api/router/#including-dependencies-dependencies)); prints each addition and a warning per skipped or too-deep dependency |
 | `--dependency-depth` | | 5 | how many levels of dependencies to follow; implies `--dependencies` |
+| `--html` | | config's `html` | `build`: an HTML module URL to hash with its whole graph (repeatable; see [HTML module graphs](/mport/api/router/#html-module-graphs-html)). With it, no specifiers are needed. Needs the optional peer `@johnhenry/html-modules` |
+| `--manifest` | | none | `build`: also write the integrity manifest (URL → hash, the import map's `integrity`) to this file |
 | `--json` | | `false` | `outdated` and `update` print JSON |
 | `--trace` | | `false` | `resolve` prints the trace too |
 | `--help` | `-h` | | print usage |
@@ -43,6 +46,7 @@ global `fetch` (Node 18+; the package declares Node >= 26).
 | `specifiers` | `[]` | what `build` resolves when none are given on the command line |
 | `scopes` | none | passed to `build` |
 | `graph` | off | `true` or `GraphOptions`, passed to `build` |
+| `html` | off | HTML module URLs, or `{ roots, … }`, passed to `build` (`--html` replaces the roots) |
 | `conflicts` | `"error"` | passed to `build` (the `--conflicts` flag overrides it) |
 | `dependencies`, `dependencyDepth` | off, `5` | passed to `build` (the flags override them) |
 
@@ -61,13 +65,14 @@ flags never influenced.
 
 **`build`** resolves the specifiers, writes the import map and the lockfile (both as
 two-space JSON with a trailing newline), and prints
-`mport: wrote importmap.json (N imports) and mport.lock.json`. It fails if there are no
-specifiers. **`resolve`** prints the Resolution as JSON without `module` and, unless
+`mport: wrote importmap.json (N imports) and mport.lock.json` (with a count of hashed files
+for `--graph` and `--html`, and the manifest's name for `--manifest`). It fails if there are
+no specifiers and no HTML roots. **`resolve`** prints the Resolution as JSON without `module` and, unless
 `--trace`, without `trace`; an unroutable specifier prints `{}`.
 
-### `mport outdated` and `mport update`
+## `mport outdated` and `mport update`
 
-```
+```text
 mport outdated [name...] [--config file] [--lock mport.lock.json] [--json]
 mport update   [name...] [--config file] [--lock mport.lock.json] [--json]
 ```
@@ -97,6 +102,8 @@ and prints `mport: <specifier>: <from> -> <to>` per moved entry. Notes:
 - A lockfile with `files` (graph hashes) gets its graph re-walked and **all** its file
   hashes re-recorded, not only the selected packages': the files of one entry cannot be told
   from another's.
+- `update` takes HTML module roots from the config's `html` field, not from an earlier
+  `--html` flag. If you use `update`, list your roots in the config.
 - `--relock` is an error (it is what `update` without names does); a prebuilt-router
   config is an error, as for `build`.
 - `--json` prints `{ "updated": [{ key, specifier, name, from, to }], "checked": N, "lockfile", "written": bool }`.

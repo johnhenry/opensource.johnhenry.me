@@ -1,6 +1,6 @@
 ---
 title: "Examples"
-description: "Twenty self-verifying Node examples, one behaviour each, plus three browser pages against the real CDNs, and the cross-browser tests and benchmarks."
+description: "Twenty-one self-verifying Node examples, one behaviour each, plus three browser pages against the real CDNs, and the cross-browser tests and benchmarks."
 sidebar:
   order: 10
 ---
@@ -35,6 +35,7 @@ network. The browser pages under the second table talk to the real CDNs.
 | `18-csp-hash-for-a-static-sites-import-map.mjs` | A static site can't use a CSP nonce, so the inline import map is allowed by hash: `renderImportMapCsp()` returns the `<script>` HTML and its `'sha256-…'` from the same string, equal byte for byte to `node:crypto`'s hash of the text between the tags (and to what real browsers compute under a strict policy, in `test/browser/csp.spec.mjs`); `importMapHash()` alone, other algorithms. |
 | `19-dependencies-of-a-raw-cdn-package-join-the-map.mjs` | `build(specs, { dependencies: true })` reads each raw-CDN package's manifest and routes its `dependencies` too (`safe-fragment` → `dompurify` → `trusted-types`), reporting what it added, what it skipped (a `file:` range) and what `dependencyDepth` cut off; the added entries are locked; esm.sh, which rewrites imports itself, is not expanded. |
 | `20-app-owned-prefix-needs-no-registry.mjs` | The app-owned prefix recipe: `"components/*": custom("/components/{path}", { name: "app", build: "app" })` maps your own directory (files and the `components/` prefix) with no registry lookup, beside CDN packages; the lockfile records build `app`. |
+| `21-integrity-manifest-for-an-html-modules-graph.mjs` | `htmlGraph()` follows `<html-import src>` and `<html-export src>` and hashes every file of an html-modules graph; `build({ html })` writes the same hashes into the import map's `integrity` and the lockfile's `files`; `integrityManifest()` extracts them; a tampered file rejects the next build with `IntegrityError`. See [HTML module graphs](/mport/api/router/#html-module-graphs-html). |
 
 Browser pages, demos and support files (not part of `npm run examples`):
 
