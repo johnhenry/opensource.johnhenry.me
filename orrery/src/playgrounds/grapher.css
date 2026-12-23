@@ -190,3 +190,7 @@
 .pg-grapher .gc-le .err { color: var(--error); }
 .pg-grapher .gc-le .det { display: none; grid-column: 2; color: var(--ink-3); padding: 4px 0 2px 10px; border-left: 1px solid var(--line); }
 .pg-grapher .gc-le.open .det { display: block; }
+
+/* Resource guards panel */
+.pg-grapher .gc-guards { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+.pg-grapher .gc-guard-out { white-space: pre-wrap; overflow-wrap: anywhere; }

@@ -488,6 +488,15 @@ const playground: Playground = {
           <pre class="code gc-setup"></pre>
           <div class="gc-log"></div>
         </div>
+      </div>
+      <div class="panel gc-guard-panel">
+        <div class="gc-h"><b>Resource guards</b><span class="stat">trips each of <code>DEFAULT_LIMITS</code> on a throwaway server, not your notebook</span></div>
+        <div class="gc-guards">
+          <button class="btn" data-guard="cells">one cell too many</button>
+          <button class="btn" data-guard="payload">oversized value</button>
+          <button class="btn" data-guard="sessions">one session too many</button>
+        </div>
+        <pre class="code gc-guard-out">maxCells ${DEFAULT_LIMITS.maxCells} · maxSessions ${DEFAULT_LIMITS.maxSessions} · maxPayloadBytes ${DEFAULT_LIMITS.maxPayloadBytes} · evalBudgetMs ${DEFAULT_LIMITS.evalBudgetMs}</pre>
       </div>`;
     const $ = <T extends Element = HTMLElement>(sel: string) => root.querySelector(sel) as T;
     const nbEl = $('.gc-nb'), graphEl = $('.gc-graph'), statsEl = $('.gc-stats'), explainEl = $('.gc-explain');
@@ -522,6 +531,46 @@ const playground: Playground = {
       root.innerHTML = `<pre class="code">Could not start the math-grapher runtime in the page:\n${esc(msg(e))}</pre>`;
       return () => root.remove();
     }
+
+    /* ── resource guards: a separate SessionTable, so the notebook's session is never touched ── */
+    const guardOut = $('.gc-guard-out');
+    async function tripGuard(which: string) {
+      const guardServer = buildServer(new SessionTable(DEFAULT_LIMITS));
+      const [a, b] = InMemoryTransport.createLinkedPair();
+      const guardClient = new Client({ name: 'orrery-grapher-guards', version: '1.0.0' });
+      try {
+        await guardServer.connect(a);
+        await guardClient.connect(b);
+        const run = async (name: string, args: Record<string, Json>) => (await guardClient.callTool({ name, arguments: args })) as { isError?: boolean; content: Array<{ text: string }> };
+        const open = () => run('session_open', { kind: 'generic' });
+        if (which === 'sessions') {
+          let n = 0;
+          let r = await open();
+          while (!r.isError && n <= DEFAULT_LIMITS.maxSessions) { n++; r = await open(); }
+          guardOut.textContent = `session_open × ${n} succeeded, then:\n${r.content[0].text}`;
+          return;
+        }
+        const sid = JSON.parse((await open()).content[0].text).sessionId as string;
+        if (which === 'payload') {
+          const r = await run('session_set_cell', { sessionId: sid, cell: 'big', value: 'x'.repeat(DEFAULT_LIMITS.maxPayloadBytes + 1) });
+          guardOut.textContent = `session_set_cell with a ${DEFAULT_LIMITS.maxPayloadBytes + 1}-character string:\n${r.content[0].text}`;
+          return;
+        }
+        let n = 0;
+        let r = await run('session_set_cell', { sessionId: sid, cell: 'c0', value: 0 });
+        while (!r.isError && n <= DEFAULT_LIMITS.maxCells) { n++; r = await run('session_set_cell', { sessionId: sid, cell: `c${n}`, value: n }); }
+        guardOut.textContent = `session_set_cell × ${n} succeeded, then:\n${r.content[0].text}`;
+      } catch (e) {
+        guardOut.textContent = msg(e);
+      } finally {
+        await guardClient.close().catch(() => {});
+        await guardServer.close().catch(() => {});
+      }
+    }
+    on($('.gc-guards'), 'click', (e: MouseEvent) => {
+      const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-guard]');
+      if (b) void tripGuard(b.dataset.guard!);
+    });
 
     let sessionId = '';
     const cells: NbCell[] = [];
