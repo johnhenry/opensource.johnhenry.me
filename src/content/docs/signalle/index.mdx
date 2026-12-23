@@ -1,12 +1,14 @@
 ---
 title: "signalle"
-description: "A beautiful, modern JavaScript signals library with optional DOM integration — fine-grained reactivity with a simple API, plus server-side streaming, scoped isolation, and cross-tab broadcast signals."
+description: "A beautiful, modern JavaScript signals library with optional DOM integration — fine-grained reactivity with a simple API, plus server-side streaming, scoped isolation, and cross-tab broadcast signals, and async iterables."
 planet: signalle
+sidebar:
+  order: 0
 ---
 
 import Install from '../../../components/Install.astro';
 
-**`signalle`** is a JavaScript signals library with optional DOM
+**`@johnhenry/signalle`** is a JavaScript signals library with optional DOM
 integration. It provides fine-grained reactivity — only what changed
 re-runs, not entire components — with a simple, intuitive API.
 
@@ -15,11 +17,14 @@ re-runs, not entire components — with a simple, intuitive API.
 - **Framework agnostic**: works anywhere JavaScript runs
 - **Optional DOM integration**: direct DOM bindings when you need them
 - **Small footprint**, linked-list-based dependency tracking
-- **TypeScript support**: full type definitions included
+- **TypeScript support**: type definitions included (with
+  [some gaps](/signalle/limitations/#types))
 
 ## Install
 
 <Install pkg="@johnhenry/signalle" />
+
+The package declares Node 26 or newer (`engines`).
 
 ## Quick start
 
@@ -34,29 +39,54 @@ const doubled = computed(count, async (value) => value * 2);
 
 // React to signal changes
 effect(doubled, (value) => {
-  console.log(`Doubled value: ${value}`);
+  console.log(`Doubled value: ${value}`); // Logs: "Doubled value: 0" once it settles
 });
+await doubled.ready;
 
 // Update the signal
-count.value = 5; // Logs: "Doubled value: 10"
+count.value = 5; // Logs: "Doubled value: 10" shortly after
 ```
 
 ## The pages here
 
 - [API](/signalle/api/) — core signals API, DOM bindings,
-  server-side streaming, scoped signals, and cross-tab broadcast signals
+  server-side streaming, scoped signals, cross-tab broadcast signals, and
+  async iterables
+- [Timing](/signalle/timing/) — when subscribers and effects run
+- [Limitations](/signalle/limitations/) — what it does not do, and what to
+  work around
+- [Choosing](/signalle/choosing/) — signalle, dataflow or css-signals
 - [Security model](/signalle/security/) — the real, unclosed risk in
   `generateWorkerCode()`, stated plainly
+
+The repository's
+[`examples/`](https://github.com/johnhenry/signalle/tree/main/examples)
+hold a todo app, DOM bindings and cross-context broadcast pages. Changes per
+release are in the
+[changelog](https://github.com/johnhenry/signalle/blob/main/CHANGELOG.md).
 
 ## Architecture
 
 Signalle is built with performance and simplicity in mind:
 
-- **Linked lists for dependencies** — more efficient than Set-based
-  approaches
+- **Linked lists for dependencies** — subscribers and dependents are kept in
+  doubly linked lists, in subscription order
 - **Automatic dependency tracking** — optional auto-tracking for effects
 - **Batching support** — prevent glitches with proper update batching
-- **Lazy evaluation** — only recompute values when needed
+- **Equality cut-off** — computeds are eager (they recompute when a
+  dependency changes, read or not), and an `Object.is`-equal result notifies
+  nothing downstream
+
+## Family
+
+None of these is a dependency; they meet in the app.
+
+- **[dataflow](/dataflow/)**: an async scheduler for graphs whose values live
+  somewhere else, with cancellation and per-node run states.
+- **[obfo](/obfo/)**: its `observe(form, callback)` can write a form's value
+  into a signal.
+- **[andbox](/andbox/)**: a sandbox for code you do not trust (see the
+  [security model](/signalle/security/)).
 
 ## License
 
