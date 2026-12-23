@@ -1,13 +1,15 @@
 import type { Playground } from '../registry';
-import { analyze, editable, redact, rewrap, scan, places, setSchemas, signer, verifyJwt, type Layer } from '@johnhenry/unwrap';
+import { analyze, compareTrees, editable, harRequests, places, redact, rewrap, scan, scanTitle, setFormats, setSchemas, setValue, signer, verifyChain, verifyHash, verifyJwt, type Layer } from '@johnhenry/unwrap';
+import { renderDiff, renderTree, toPlain } from '@johnhenry/unwrap/render';
 import { readState, writeState, copyLink } from '../state';
 import './unwrap.css';
 
 /**
  * Unwrap Decoder: @johnhenry/unwrap, live.
  *
- * `analyze()` names the text and opens every layer inside it, `rewrap()` puts an edited layer back and rebuilds the rest,
- * and `redact()` / `scan()` run on a log. Nothing here decodes anything itself.
+ * `analyze()` names the text and opens every layer inside it, `rewrap()` and `setValue()` rebuild it around an edit,
+ * `verifyJwt()` / `verifyChain()` / `verifyHash()` check it, `redact()` / `scan()` run on a log, and `compareTrees()` compares
+ * two values. Nothing here decodes anything itself.
  *
  * What people paste can be secret, so only the name of a built-in sample ever goes into the URL.
  */
@@ -98,8 +100,22 @@ const LOG = async () => {
 2026-01-01T09:00:02Z connect db_password=hunter2-Zebra
 2026-01-01T09:00:03Z retry state=${packed}
 2026-01-01T09:00:04Z 401 for ${old}
-2026-01-01T09:00:05Z client 203.0.113.9 mail=ada@example.test`;
+2026-01-01T09:00:05Z client 203.0.113.9 mail=ada@example.test
+2026-01-01T09:00:06Z upload ref Zq8vR2nXw7LpT4mKe9bHs3dYcF6gJ1aU5oN0 stored`;
 };
+
+const HAR = async () => JSON.stringify({ log: { version: '1.2', creator: { name: 'example', version: '1' }, entries: [
+  {
+    startedDateTime: '2026-01-01T09:00:00.000Z',
+    request: { method: 'POST', url: 'https://api.example.test/login', headers: [{ name: 'Content-Type', value: 'application/json' }], postData: { mimeType: 'application/json', text: JSON.stringify({ user: 'ada', password: 'hunter2-Zebra' }) } },
+    response: { status: 200, headers: [{ name: 'Set-Cookie', value: 'session=s3cr3tSessionValue91; HttpOnly' }], content: { mimeType: 'application/json', text: '{"ok":true}' } },
+  },
+  {
+    startedDateTime: '2026-01-01T09:00:01.000Z',
+    request: { method: 'GET', url: 'https://api.example.test/v1/orders?limit=10', headers: [{ name: 'Authorization', value: `Bearer ${await token({ sub: 'grace', exp: 1700003600 })}` }] },
+    response: { status: 401, headers: [], content: { mimeType: 'application/json', text: '{"error":"expired"}' } },
+  },
+] } }, null, 2);
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = ''): HTMLElementTagNameMap[K] => {
   const n = document.createElement(tag);
@@ -114,7 +130,7 @@ const playground: Playground = {
   title: 'Unwrap Decoder',
   pkg: '@johnhenry/unwrap',
   hue: 202,
-  blurb: 'Paste an opaque string: every layer inside is named and opened. Change a buried value and the whole string is rebuilt around it.',
+  blurb: 'Paste an opaque string: every layer inside is named and opened. Change a buried value and the whole string is rebuilt around it, or mask the secrets in a log or HAR file.',
   docs: 'https://opensource.johnhenry.me/unwrap/',
   mount(host) {
     const defaults = { sample: 'login' };
@@ -140,6 +156,13 @@ const playground: Playground = {
           <h3>2 · Its layers</h3>
           <p class="hint">Each box was found inside the one around it. Pick one to look into it.</p>
           <div data-tree></div>
+          <details class="uw-more" data-view><summary>The same, as terminal text or JSON</summary>
+            <div class="uw-actions" role="group" aria-label="Format">
+              <button class="btn" type="button" data-format="text" aria-pressed="true">renderTree()</button>
+              <button class="btn" type="button" data-format="json" aria-pressed="false">toPlain()</button>
+            </div>
+            <pre class="code uw-raw" data-view-out></pre>
+          </details>
         </section>
         <section class="panel" data-detail>
           <h3 data-title></h3>
@@ -149,7 +172,24 @@ const playground: Playground = {
           <div class="uw-actions" data-alts></div>
           <label class="uw-edit" data-edit><span data-edit-label></span><textarea class="code" data-editor spellcheck="false"></textarea></label>
           <pre class="code uw-raw" data-raw hidden></pre>
-          <label class="uw-key" data-key-row hidden>Key to sign with <input data-key value="${KEY}" autocomplete="off" spellcheck="false"></label>
+          <label class="uw-key" data-key-row hidden>Key to sign with <input data-key placeholder="empty: the token is left unsigned" autocomplete="off" spellcheck="false"></label>
+          <div class="uw-verify" data-jwt-row hidden>
+            <label>Key to check with: shared secret, public key, certificate, JWK or JWKS
+              <textarea class="code" data-check-key rows="1" autocomplete="off" spellcheck="false"></textarea></label>
+            <button class="btn" data-check-sig type="button">check signature</button>
+            <p class="hint">The samples come with their demo key. <code>verifyJwt()</code> checks the signature only, not the dates.</p>
+          </div>
+          <div class="uw-verify" data-chain-row hidden>
+            <label class="uw-key">Host name <input data-host placeholder="example.test" autocomplete="off" spellcheck="false"></label>
+            <button class="btn" data-check-chain type="button">check certificate</button>
+          </div>
+          <ul class="uw-report" data-verdict aria-live="polite"></ul>
+          <details class="uw-more" data-hash-box><summary>Compare with a SHA hash</summary>
+            <p class="hint"><code>verifyHash()</code> hashes this layer: its bytes, or its text without the space around it.</p>
+            <label class="uw-key">Expected hash <input data-hash placeholder="sha256:…" autocomplete="off" spellcheck="false"></label>
+            <button class="btn" data-check-hash type="button">compare</button>
+            <p class="stat" data-hash-result aria-live="polite"></p>
+          </details>
         </section>
       </div>
 
@@ -159,20 +199,55 @@ const playground: Playground = {
         <pre class="code uw-out" data-out aria-live="polite"></pre>
         <p class="stat" data-notes></p>
         <div class="uw-actions"><button class="btn primary" data-use disabled>unwrap the result</button></div>
+        <p class="hint">Or change one value by its path with <code>setValue()</code>, without picking a layer. It starts from the text in box 1.</p>
+        <div class="uw-actions">
+          <label class="uw-key">Path <input data-path value="$.role" autocomplete="off" spellcheck="false"></label>
+          <label class="uw-key">New value <input data-value value="admin" autocomplete="off" spellcheck="false"></label>
+          <button class="btn" data-set type="button">set by path</button>
+        </div>
       </section>
 
       <section class="panel">
         <h3>4 · Before you share a log</h3>
         <p class="hint"><code>redact()</code> masks secrets in every layer: the third line hides the same password in base64. <code>scan()</code> lists what is in there. <b>Neither recognises every secret</b>, so read the result first. <a href="https://opensource.johnhenry.me/unwrap/redact-and-scan/" target="_blank" rel="noopener">what they look for ↗</a></p>
+        <div class="uw-actions" role="group" aria-label="Log samples">
+          <button class="btn" type="button" data-log-sample="log" aria-pressed="true">log lines</button>
+          <button class="btn" type="button" data-log-sample="har" aria-pressed="false">HAR file</button>
+        </div>
         <div class="grid-2">
           <div>
             <textarea class="code" data-log spellcheck="false" autocomplete="off" aria-label="Log to check"></textarea>
             <label class="uw-check"><input type="checkbox" data-personal> also mask email, IPv4 and card numbers</label>
+            <label class="uw-check"><input type="checkbox" data-strict> strict: also mask long values that cannot be identified</label>
           </div>
           <div>
             <pre class="code uw-safe" data-safe aria-live="polite"></pre>
             <ul class="uw-report" data-report></ul>
           </div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <h3>5 · What differs?</h3>
+        <p class="hint"><code>compareTrees()</code> compares two values layer by layer. It starts with a viewer token and an admin token.</p>
+        <div class="grid-2">
+          <textarea class="code" data-a spellcheck="false" autocomplete="off" aria-label="First value"></textarea>
+          <textarea class="code" data-b spellcheck="false" autocomplete="off" aria-label="Second value"></textarea>
+        </div>
+        <pre class="code uw-raw" data-diff aria-live="polite"></pre>
+      </section>
+
+      <section class="panel">
+        <h3>6 · Your own formats and .proto</h3>
+        <p class="hint"><code>setFormats()</code> takes a JSON list of patterns, and <code>setSchemas()</code> takes .proto text. Both change how everything on this page is read. What you enter stays in this page.</p>
+        <div class="grid-2">
+          <textarea class="code" data-formats spellcheck="false" autocomplete="off" aria-label="Formats as JSON" placeholder='[{ "name": "...", "pattern": "..." }]'></textarea>
+          <textarea class="code" data-proto spellcheck="false" autocomplete="off" aria-label=".proto text" placeholder="message Order { string id = 1; }"></textarea>
+        </div>
+        <div class="uw-actions">
+          <button class="btn primary" type="button" data-apply>use them</button>
+          <button class="btn" type="button" data-example>fill in a format example</button>
+          <span class="stat" data-ext-stat aria-live="polite"></span>
         </div>
       </section>`;
     host.appendChild(root);
@@ -180,12 +255,17 @@ const playground: Playground = {
     const $ = <T extends Element = HTMLElement>(s: string) => root.querySelector(s) as T;
     const input = $<HTMLTextAreaElement>('[data-input]'), editor = $<HTMLTextAreaElement>('[data-editor]');
     const log = $<HTMLTextAreaElement>('[data-log]'), personal = $<HTMLInputElement>('[data-personal]'), keyBox = $<HTMLInputElement>('[data-key]');
+    const strict = $<HTMLInputElement>('[data-strict]'), checkKey = $<HTMLTextAreaElement>('[data-check-key]');
+    const formats = $<HTMLTextAreaElement>('[data-formats]'), proto = $<HTMLTextAreaElement>('[data-proto]');
+    const left = $<HTMLTextAreaElement>('[data-a]'), right = $<HTMLTextAreaElement>('[data-b]');
     const out = $('[data-out]'), notes = $('[data-notes]'), use = $<HTMLButtonElement>('[data-use]'), treeBox = $('[data-tree]');
 
     let gone = false;
     let tree: Layer | null = null, picked: Layer | null = null, result = '';
+    // setSchemas() is for the whole program: a sample's own schema wins, else the one entered in panel 6.
+    let sampleSchema = '', userSchema = '', format = 'text', logSample = 'log';
     // Work is async and typing is fast: only the newest run of each kind may draw.
-    const run = { read: 0, wrap: 0, log: 0 };
+    const run = { read: 0, wrap: 0, log: 0, check: 0, diff: 0 };
     const timers: Record<string, number | undefined> = {};
     const later = (name: string, fn: () => void) => { clearTimeout(timers[name]); timers[name] = window.setTimeout(fn, DEBOUNCE); };
 
@@ -224,6 +304,7 @@ const playground: Playground = {
       const n = picked;
       run.wrap++;
       $('[data-detail]').hidden = !n;
+      clearChecks();
       result = ''; out.textContent = ''; notes.textContent = ''; use.disabled = true;
       if (!n) return;
       $('[data-title]').textContent = n.label;
@@ -244,6 +325,8 @@ const playground: Playground = {
       $('[data-edit-label]').textContent = e?.format === 'json' ? 'Edit it as JSON' : 'Edit it';
       editor.value = e?.text ?? '';
       $('[data-key-row]').hidden = !e?.signed;
+      $('[data-jwt-row]').hidden = n.kind !== 'jwt';
+      $('[data-chain-row]').hidden = !pemOf(n);
       raw.hidden = !!e;
       // A compressed layer has no text of its own, so show what came out of it.
       const inside = n.children.length === 1 && typeof n.children[0].input === 'string' ? n.children[0].input : '';
@@ -266,7 +349,7 @@ const playground: Playground = {
         const jwt = again && find(again);
         if (key && jwt?.input) check = (await verifyJwt(jwt.input, key).catch((e: Error) => ({ detail: e.message }))).detail;
         if (gone || id !== run.wrap) return;
-        const same = value === input.value.trim();
+        const same = value.trim() === input.value.trim(); // rewrap() keeps surrounding space
         result = value;
         out.textContent = value;
         out.classList.remove('error');
@@ -281,6 +364,127 @@ const playground: Playground = {
       }
     }
 
+    /* ---------- checks ---------- */
+    const pemOf = (n: Layer): string => {
+      if (n.kind !== 'cert' && n.kind !== 'pem') return '';
+      for (let x: Layer | undefined = n; x; x = x.parent) if (x.input?.includes('-----BEGIN CERTIFICATE-----')) return x.input;
+      return '';
+    };
+    const line = (cls: string, a: string, b: string) => { const li = el('li', cls); li.append(el('b', '', a), ` ${b}`); return li; };
+    function clearChecks() {
+      run.check++;
+      $('[data-verdict]').replaceChildren();
+      $('[data-hash-result]').textContent = '';
+    }
+    async function check<T>(work: () => Promise<T>, show: (r: T) => void, fail: (message: string) => void) {
+      clearChecks();
+      const id = run.check;
+      try {
+        const r = await work();
+        if (!gone && id === run.check) show(r);
+      } catch (e) {
+        if (!gone && id === run.check) fail((e as Error).message);
+      }
+    }
+    const verdict = (...items: HTMLElement[]) => $('[data-verdict]').replaceChildren(...items);
+    const mark = (ok: boolean | null) => (ok === null ? 'note' : ok ? 'pass' : 'fail');
+    $('[data-check-sig]').addEventListener('click', () => {
+      const n = picked;
+      if (n?.input) void check(() => verifyJwt(n.input!, checkKey.value), (r) => verdict(line('', mark(r.ok), r.detail)), (m) => verdict(line('', 'error', m)));
+    });
+    $('[data-check-chain]').addEventListener('click', () => {
+      const pem = picked && pemOf(picked);
+      const hostName = $<HTMLInputElement>('[data-host]').value.trim();
+      if (pem) void check(() => verifyChain(pem, hostName ? { host: hostName } : {}), (r) => verdict(...r.steps.map((s) => line('', mark(s.ok), s.detail))), (m) => verdict(line('', 'error', m)));
+    });
+    $('[data-check-hash]').addEventListener('click', () => {
+      const n = picked, expected = $<HTMLInputElement>('[data-hash]').value;
+      const data = n?.bytes ?? n?.input ?? n?.text;
+      const say = (t: string) => { $('[data-hash-result]').textContent = t; };
+      if (data === undefined) { clearChecks(); say('This layer has no bytes or text of its own to hash.'); return; }
+      void check(() => verifyHash(data, expected), (r) => say(r.detail), say);
+    });
+
+    /* ---------- the tree as text ---------- */
+    function view() {
+      if (!$<HTMLDetailsElement>('[data-view]').open) return;
+      $('[data-view-out]').textContent = !tree ? '' : format === 'json' ? JSON.stringify(toPlain(tree), null, 2) : renderTree(tree, { width: 80 });
+    }
+    $('[data-view]').addEventListener('toggle', view);
+    root.querySelectorAll<HTMLElement>('[data-format]').forEach((b) => b.addEventListener('click', () => {
+      format = b.dataset.format!;
+      root.querySelectorAll<HTMLElement>('[data-format]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+      view();
+    }));
+
+    /* ---------- set by path ---------- */
+    $('[data-set]').addEventListener('click', async () => {
+      const id = ++run.wrap, from = tree, path = $<HTMLInputElement>('[data-path]').value.trim();
+      const key = keyBox.value;
+      result = ''; use.disabled = true; out.textContent = ''; notes.textContent = '';
+      out.classList.remove('error');
+      try {
+        if (!from) throw new Error('There is nothing in box 1.');
+        if (!path) throw new Error('Enter a path, such as $.role or ?state.');
+        const r = await setValue(from, path, $<HTMLInputElement>('[data-value]').value, key ? { sign: signer(key) } : {});
+        if (gone || id !== run.wrap) return;
+        result = typeof r.value === 'string' ? r.value : text64(r.value);
+        out.textContent = result;
+        use.disabled = result.trim() === input.value.trim();
+        notes.textContent = [`Changed ${path} in the ${r.layer} layer.`, ...r.notes].join(' ');
+      } catch (e) {
+        if (gone || id !== run.wrap) return;
+        out.classList.add('error');
+        out.textContent = (e as Error).message;
+      }
+    });
+
+    /* ---------- compare ---------- */
+    async function compare() {
+      const id = ++run.diff, box = $('[data-diff]');
+      try {
+        const [a, b] = await Promise.all([analyze(left.value), analyze(right.value)]);
+        if (gone || id !== run.diff) return;
+        box.textContent = a && b ? renderDiff(compareTrees(a, b)) : 'Enter a value in both boxes.';
+      } catch (e) {
+        if (!gone && id === run.diff) box.textContent = (e as Error).message;
+      }
+    }
+
+    /* ---------- your own formats and schemas ---------- */
+    function useSchema(text: string) {
+      sampleSchema = text;
+      setSchemas(sampleSchema || userSchema);
+      $('[data-schema]').hidden = !sampleSchema;
+      $('[data-schema] pre').textContent = sampleSchema;
+    }
+    function apply() {
+      const said: string[] = [];
+      try {
+        const list = formats.value.trim() ? JSON.parse(formats.value) : [];
+        setFormats(list);
+        said.push(`${list.length} format${list.length === 1 ? '' : 's'}`);
+        const names = setSchemas(proto.value);
+        userSchema = proto.value;
+        said.push(names.length ? `messages: ${names.join(', ')}` : 'no .proto');
+        useSchema('');
+        $('[data-ext-stat]').textContent = `In use: ${said.join('; ')}.`;
+      } catch (e) {
+        $('[data-ext-stat]').textContent = (e as Error).message;
+        return;
+      }
+      run.read++; // a sample still being packed must not undo this
+      void read();
+      void checkLog();
+      void compare();
+    }
+    $('[data-apply]').addEventListener('click', apply);
+    $('[data-example]').addEventListener('click', () => {
+      formats.value = JSON.stringify([{ name: 'Order ID', pattern: '^ord_(?<region>[a-z]{2})_(?<created>\\d{10})$', description: 'An order in our shop' }], null, 2);
+      typed('ord_eu_1700000000');
+      apply();
+    });
+
     async function read(as?: string) {
       const id = ++run.read, t0 = performance.now();
       const next = await analyze(input.value, as ? { as } : {});
@@ -291,6 +495,18 @@ const playground: Playground = {
       const stat = $('[data-stat]');
       stat.textContent = tree ? `${tree.label}: ${count(tree)} layer${count(tree) === 1 ? '' : 's'}, ${deepest(tree)} deep, in ${Math.max(1, Math.round(performance.now() - t0))} ms` : '';
       detail();
+      view();
+    }
+
+    /** Text that is not a sample gets neither the sample's demo key nor its schema. */
+    function typed(text?: string) {
+      run.read++; // a sample still being packed must not replace what is typed
+      if (text !== undefined) input.value = text;
+      if (keyBox.value === KEY) keyBox.value = '';
+      if (checkKey.value === KEY) checkKey.value = '';
+      useSchema('');
+      markSample('');
+      writeState({ sample: defaults.sample }, defaults);
     }
 
     /* ---------- samples ---------- */
@@ -300,10 +516,8 @@ const playground: Playground = {
       const text = await SAMPLES[id].make();
       if (gone || mine !== run.read) return;
       // A schema is kept for the whole program, so each sample sets its own or clears the last one's.
-      const schema = SAMPLES[id].schema ?? '';
-      setSchemas(schema);
-      $('[data-schema]').hidden = !schema;
-      $('[data-schema] pre').textContent = schema;
+      useSchema(SAMPLES[id].schema ?? '');
+      keyBox.value = checkKey.value = KEY;
       input.value = text;
       markSample(id);
       writeState({ sample: id }, defaults);
@@ -319,17 +533,20 @@ const playground: Playground = {
 
     /* ---------- the log ---------- */
     async function checkLog() {
-      const id = ++run.log, options = { personal: personal.checked };
+      const id = ++run.log, options = { personal: personal.checked }, masking = { ...options, strict: strict.checked };
       const safe = $('[data-safe]'), report = $('[data-report]');
       try {
-        const [r, s] = await Promise.all([redact(log.value, options), scan(log.value, options)]);
+        const [r, s] = await Promise.all([redact(log.value, masking), scan(log.value, options)]);
         if (gone || id !== run.log) return;
         safe.textContent = r.value;
-        const line = (cls: string, a: string, b: string) => { const li = el('li', cls); li.append(el('b', '', a), ` ${b}`); return li; };
+        // The requests are listed from the masked text, so that no secret in a path shows.
+        const requests = s.kind === 'har' ? harRequests(r.value) ?? [] : [];
         report.replaceChildren(
+          el('li', 'title', scanTitle(s)),
+          ...requests.map((q) => line('', `request ${q.n}`, `${q.method} ${cut(q.where, 80)} → ${q.status}`)),
           ...s.attention.map((a) => line(a.level, a.what, [a.detail, places(a.at, s.unit)].filter(Boolean).join(' · '))),
           ...s.ids.map((g) => line('', g.kind, `${g.distinct} different`)),
-          ...(r.unchecked.length ? [line('problem', 'Not identified', `${r.unchecked.length}, left as is`)] : []),
+          ...r.unchecked.map((u) => line('problem', 'Not identified', `${u.start}…: ${u.why}, left as is`)),
           ...(s.attention.length || s.ids.length || r.unchecked.length ? [] : [el('li', '', 'Nothing was recognised. That does not mean nothing is there.')]),
         );
       } catch (e) {
@@ -340,15 +557,24 @@ const playground: Playground = {
     }
 
     input.addEventListener('input', () => {
-      run.read++; // a sample still being packed must not replace what is typed
-      markSample('');
-      writeState({ sample: defaults.sample }, defaults);
+      typed();
       later('read', () => void read());
     });
     editor.addEventListener('input', () => later('wrap', () => void wrapUp()));
     keyBox.addEventListener('input', () => later('wrap', () => void wrapUp()));
     log.addEventListener('input', () => later('log', () => void checkLog()));
     personal.addEventListener('change', () => void checkLog());
+    strict.addEventListener('change', () => void checkLog());
+    root.querySelectorAll<HTMLElement>('[data-log-sample]').forEach((b) => b.addEventListener('click', async () => {
+      logSample = b.dataset.logSample!;
+      root.querySelectorAll<HTMLElement>('[data-log-sample]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+      const t = logSample === 'har' ? await HAR() : await LOG();
+      if (gone || logSample !== b.dataset.logSample) return;
+      log.value = t;
+      void checkLog();
+    }));
+    left.addEventListener('input', () => later('diff', () => void compare()));
+    right.addEventListener('input', () => later('diff', () => void compare()));
     use.addEventListener('click', () => {
       if (!result) return;
       input.value = result;
@@ -365,10 +591,17 @@ const playground: Playground = {
 
     void load(st.sample);
     void LOG().then((t) => { if (!gone && !log.value) { log.value = t; void checkLog(); } });
+    void Promise.all([session(), token({ iss: 'https://auth.example.test', sub: 'user_4821', role: 'admin', scope: 'read:orders write:orders', iat: now() - 600, exp: now() + 3000 })]).then(([a, b]) => {
+      if (gone || left.value || right.value) return;
+      left.value = a;
+      right.value = b;
+      void compare();
+    });
 
     return () => {
       gone = true;
       setSchemas('');
+      setFormats([]);
       Object.values(timers).forEach((t) => clearTimeout(t));
     };
   },
