@@ -1,6 +1,8 @@
 ---
 title: "Packages"
 description: "Which of the nine @johnhenry/jth-* packages you want, what each one does, and how they depend on each other."
+sidebar:
+  order: 3
 ---
 
 jth ships as nine packages from one monorepo, all under the `@johnhenry` npm
@@ -12,7 +14,7 @@ was previously published unscoped at 0.4.0).
 | `@johnhenry/jth` | `packages/jth-cli` | The CLI (binary `jth`): run, compile, bundle, launch the REPL |
 | `@johnhenry/jth-compiler` | `packages/jth-compiler` | `lex` → `parse` → `generate` pipeline; `transform()` for one-shot source-to-JS |
 | `@johnhenry/jth-runtime` | `packages/jth-runtime` | `Stack`, `processN`, the `op()`/`variadic()` builders, metadata annotations, the global operator `registry` |
-| `@johnhenry/jth-stdlib` | `packages/jth-stdlib` | The ~110 standard operators; importing registers them globally |
+| `@johnhenry/jth-stdlib` | `packages/jth-stdlib` | The standard operators; importing registers them globally |
 | `@johnhenry/jth-eval` | `packages/jth-eval` | Embeddable evaluation: `evalJth()`, `JthContext`, `ScopedRegistry`, sandbox modes, timeouts |
 | `@johnhenry/jth-repl` | `packages/jth-repl` | The interactive REPL (`startRepl()`) and an embeddable `createEvaluator()` |
 | `@johnhenry/jth-html` | `packages/jth-html` | Opt-in HTML DSL: `h-tag`, `h-text`, `h-render`, dynamic `h-<tag>` shorthand |
@@ -52,9 +54,10 @@ only auto-loads the stdlib.
 a JavaScript-only helper library. It registers **no** operator names in the
 jth registry, and `::import "@johnhenry/jth-ai";` does nothing — network
 access is deliberately kept out of the default jth vocabulary. Its exports are
-factories (`createInfer`, `conversation`, `extractContent`) that produce stack
-operators for you to drive from JS via `processN`. Requires the `ollama` peer
-dependency and a running Ollama instance.
+factories and operators (`createInfer`, `conversation`, `extractContent`) for
+you to drive from JS via `processN`. You install the `ollama` package yourself
+(it is not a declared dependency) and need a running Ollama instance. See the
+[API page](/jth/api/#jth-ai).
 
 **Building tooling over jth's AST or errors** — `@johnhenry/jth-types`. Token
 types, AST node constructors and interfaces, and the `JthError` hierarchy
@@ -71,10 +74,11 @@ jth-types            (no dependencies)
   └─ jth-runtime
        ├─ jth-stdlib
        ├─ jth-compiler
-       └─ jth-html
-jth (CLI) ── compiler + runtime + stdlib + types + repl (+ esbuild for bundling)
-jth-eval  ── compiler pipeline + stdlib
-jth-ai    ── runtime-level helpers (peer: ollama)
+       ├─ jth-html
+       └─ jth-ai
+jth-eval  ── compiler + runtime + stdlib + types
+jth-repl  ── eval + compiler + runtime + stdlib + types
+jth (CLI) ── repl + compiler + runtime + stdlib + types (+ esbuild for bundling)
 ```
 
 Two registry side effects worth knowing when composing packages yourself:
@@ -87,7 +91,7 @@ Two registry side effects worth knowing when composing packages yourself:
 
 ## Versions
 
-The family restarted at `0.0.0` and is now on the `0.1.x` line: `jth` and most of the supporting
-packages are at `0.1.0`, while `jth-compiler`, `jth-runtime` and `jth-stdlib` are at `0.1.1` and
-`jth-ai` is at `0.0.1`. The internal ranges are `^0.1.0` or `^0.1.1`. Under npm's pre-1.0 caret rules
-`^0.1.0` follows the `0.1.x` releases but not `0.2.0`, so install matching versions and upgrade them together.
+The family restarted at `0.0.0` on the move to the `@johnhenry` scope. Most packages are now on the
+`0.1.x` line; `jth-ai` is still on `0.0.x`. The packages depend on each other with `^0.1.x` ranges.
+Under npm's pre-1.0 caret rules such a range follows `0.1.x` releases but not `0.2.0`, so install
+matching versions and upgrade them together. `npm view <package> version` shows the latest release.

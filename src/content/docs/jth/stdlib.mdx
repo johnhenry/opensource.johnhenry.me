@@ -1,12 +1,14 @@
 ---
 title: "Stdlib"
-description: "@johnhenry/jth-stdlib — the ~110 standard operators as a package: how it loads, what it registers, and the category map."
+description: "@johnhenry/jth-stdlib — the standard operators as a package: how it loads, what it registers, and the category map."
+sidebar:
+  order: 6
 ---
 
 import Install from '../../../components/Install.astro';
 
 **`@johnhenry/jth-stdlib`** is the standard library of the jth language — the
-~110 operators covered operator-by-operator in the
+150 operator names (aliases included) covered operator-by-operator in the
 [operator reference](/jth/operators/). This page is about the *package*: how
 it loads, what it does to the registry, and when you need to touch it at all.
 
@@ -44,6 +46,9 @@ registry from `@johnhenry/jth-runtime`. Consequences worth knowing:
   registers both: named operators like `map`, and pattern factories that make
   `3+`, `10log`, `***` work without pre-registering every numeral.
 
+`registry.info(name)` returns an operator's name, arity, and description, and
+`stdlibOpNames()` from this package lists every name it registers.
+
 ## Category map
 
 Full tables with examples live in the [operator reference](/jth/operators/);
@@ -53,7 +58,7 @@ this is the shape of the library:
 |------------------|----------------------------------------------------|
 | Arithmetic | `+`, `-`, `*`, `/`, `%`, `**`, `++`, `--`, `abs`, `sqrt` |
 | Variadic math | `Σ`, `Π`, `min`, `max` |
-| Stack | `swap`, `dupe`, `drop`, `over`, `rot`, `peek`, `clear`, `collect` |
+| Stack | `swap`, `dupe`, `drop`, `over`, `rot`, `peek`, `clear`, `collect`, `spread`, `keepN`, `retrieve`, `dig`, `bury` |
 | Comparison | `=`, `==`, `!=`, `<`, `>`, `<=`, `>=`, `<=>` (aliases `eq?`, `lt?`, …) |
 | Logic | `&&`, `\|\|`, `~~`/`not`, `xor`, `nand`, `nor` |
 | Control flow | `if`, `elseif`, `else`, `times`, `while`, `until`, `break`, `when` |
@@ -69,7 +74,7 @@ this is the shape of the library:
 | Iterator | `iter`, `next`, `..` |
 | Sequences | `fibonacci` |
 | Statistics | `mean`, `median`, `mode`, `modes` |
-| Hyperoperations | `***` (tetration), `****` (pentation) |
+| Hyperoperations | `***` (tetration), `****` (pentation), and further |
 | Dynamic patterns | `2+`, `3*`, `10log`, … |
 
 ## What the stdlib deliberately leaves out

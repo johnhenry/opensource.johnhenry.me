@@ -1,10 +1,14 @@
 ---
 title: "Operator reference"
 description: "Every jth operator, grouped by category — arithmetic, stack, comparison, control flow, arrays, objects, combinators, async, and the dynamic patterns."
+sidebar:
+  order: 2
 ---
 
-The complete operator vocabulary of `@johnhenry/jth-stdlib` (~110 operators),
-as registered by the compiler's default preamble. Three reading notes first:
+The complete operator vocabulary of `@johnhenry/jth-stdlib` (150 names,
+aliases included), as registered by the compiler's default preamble. `jth help
+<op>` prints one operator's description and `jth help --ops` lists them all.
+Three reading notes first:
 
 - **Arguments pop in push order.** `10 3 -` is `10 - 3`. Examples below show
   the stack as you'd write it.
@@ -26,6 +30,7 @@ as registered by the compiler's default preamble. Three reading notes first:
 | `++` | Increment | `5 ++` => `6` |
 | `--` | Decrement | `5 --` => `4` |
 | `abs` | Absolute value | `-5 abs` => `5` |
+| `\|𝑥\|` | Alias of `abs`; registered, but the lexer rejects the name in source | |
 | `sqrt` / `√` | Square root | `16 sqrt` => `4` |
 | `floor` | Floor | `3.7 floor` => `3` |
 | `ceil` | Ceiling | `3.2 ceil` => `4` |
@@ -52,7 +57,11 @@ All of these consume the whole stack.
 |----------|-------------|---------|
 | `noop` / `∅` | Do nothing | `5 noop` => stack unchanged |
 | `clear` | Clear the stack | `1 2 3 clear` => `[]` |
-| `...` | Spread (array to stack) | `[1 2 3] ...` => `1 2 3` on stack |
+| `...` / `spread` | Spread (array to stack) | `[1 2 3] ...` => `1 2 3` on stack |
+| `keepN(N)` | Keep only the bottom N items | `1 2 3 4 keepN(2)` => `[1, 2]` |
+| `retrieve(I)` | Replace the stack with the item I below the top (0 = top) | `1 2 3 retrieve(1)` => `[2]` |
+| `dig(N)` | Pull the item N below the top up to the top | `1 2 3 dig(2)` => `[2, 3, 1]` |
+| `bury(N)` | Move the top item N positions down | `1 2 3 bury(2)` => `[3, 1, 2]` |
 | `drop` | Remove top | `1 2 drop` => `[1]` |
 | `dupe` / `dup` | Duplicate top | `5 dupe` => `[5, 5]` |
 | `copy` | Duplicate entire stack | `1 2 copy` => `[1, 2, 1, 2]` |
@@ -109,6 +118,8 @@ loose.
 | `until` | Loop until condition truthy | `#[ cond ] #[ body ] until` |
 | `break` | Exit current loop | `break` |
 
+`while` and `until` stop after 1,000,000 iterations without raising an error.
+
 In the 3-argument `if`, remember the source order: false-block, true-block,
 condition. See the [tutorial](/jth/tutorial/#control-flow).
 
@@ -155,7 +166,7 @@ condition. See the [tutorial](/jth/tutorial/#control-flow).
 | `pop` | Remove last (pushes array, then item) | `[1 2 3] pop` => `[1,2]` and `3` |
 | `shift` | Remove first (pushes array, then item) | `[1 2 3] shift` => `[2,3]` and `1` |
 | `unshift` | Prepend to array | `[2 3] 1 unshift` => `[1,2,3]` |
-| `suppose` | Add to collection | `[1 2] 3 suppose` => `[1,2,3]` |
+| `suppose` | Add an item to an array or `Set` | `[1 2] 3 suppose` => `[1,2,3]` |
 | `flatten` | Flatten all stack values (variadic) | `[1] [2 3] flatten` => `1 2 3` on stack |
 | `map` | Apply block to each element | `[1 2 3] #[ 2 * ] map` => `[2,4,6]` |
 | `filter` | Keep elements where block is truthy | `[1 2 3 4] #[ 2 % 0 = ] filter` => `[2,4]` |
@@ -200,7 +211,7 @@ the unambiguous `into-`/`from-` pairs in new code.
 |----------|-------------|---------|
 | `apply` / `exec` | Execute block | `#[ 2 3 + ] apply` => `5` |
 | `$` | Execute block (legacy) | `#[ 2 3 + ] $` => `5` |
-| `$$` | Execute and spread | `#[ 2 3 + ] $$` |
+| `$$` | Run the items of an array against the stack (takes an array, not a block) | `[2 3 +] $$` => `5` |
 | `<<-` | Rewind all | Moves pointer to start |
 | `->>` | Skip all | Moves pointer to end |
 
@@ -219,7 +230,7 @@ the unambiguous `into-`/`from-` pairs in new code.
 |----------|-------------|---------|
 | `iter` | Create iterator | `[1 2 3] iter` |
 | `next` | Get next value | `iterator next` |
-| `..` | Exhaust to array | `iterator ..` |
+| `..` | Exhaust to array. Registered, but cannot be written in source: the lexer reads `..` as two `.` operators | |
 
 ## Sequences
 
@@ -243,7 +254,7 @@ All statistics operators are variadic — they consume the entire stack.
 | Operator | Description | Example |
 |----------|-------------|---------|
 | `***` | Tetration | `2 3 ***` |
-| `****` | Pentation | `2 3 ****` |
+| `****` | Pentation; each further `*` is the next level | `2 3 ****` => `65536` |
 
 ## Dynamic operator patterns
 
