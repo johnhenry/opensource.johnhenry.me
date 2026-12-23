@@ -1593,33 +1593,58 @@ const playground: Playground = {
       ctRender();
     }
 
+    // ctRender() runs four times a second. It writes only the parts whose HTML changed, and builds the compose form once:
+    // a form rebuilt on every pass would put the visitor's from/to/amount back to the defaults and swap the button out
+    // from under the pointer.
+    let ctView = '';
+    const ctWritten = new WeakMap<Element, string>();
+    const ctSet = (el: Element, html: string) => {
+      if (ctWritten.get(el) === html) return;
+      ctWritten.set(el, html);
+      el.innerHTML = html;
+    };
+    const ctWhole = (html: string) => { ctView = ''; ctSet(ctBody, html); };
+
     function ctRender() {
       if (!ct.enabled) { ctBody.hidden = true; return; }
       ctBody.hidden = false;
       if (!ct.locked) {
         const rows = [...ct.roster.keys()].sort()
           .map((pk) => `<li>${short(pk, 12)}${pk === ct.selfHex ? ' <b>(you)</b>' : ''}</li>`).join('');
-        ctBody.innerHTML = `
+        ctWhole(`
           <div class="rj-ct-lobby">
             <p>waiting for <b>${ct.targetN}</b> validators in room <code>${esc(ct.room)}</code> — <b>${ct.roster.size}/${ct.targetN}</b> joined${ct.roster.size >= ct.targetN ? ' <span class="rj-dim">(locking…)</span>' : ''}</p>
             <ul class="rj-ct-roster">${rows || '<li class="rj-dim">nobody else here yet — open this URL in another tab and enable cross-tab mode there</li>'}</ul>
           </div>
-          <ol class="rj-log">${ct.log.slice(0, 10).join('</li><li>').replace(/^/, ct.log.length ? '<li>' : '').replace(/$/, ct.log.length ? '</li>' : '')}</ol>`;
+          <ol class="rj-log">${ct.log.slice(0, 10).join('</li><li>').replace(/^/, ct.log.length ? '<li>' : '').replace(/$/, ct.log.length ? '</li>' : '')}</ol>`);
         return;
       }
       if (ct.idx === -1) {
-        ctBody.innerHTML = `<p class="warn">spectator — room "${esc(ct.room)}" already locked its ${ct.targetN} validators before this tab joined. Try a different room name or a fresh one.</p>`;
+        ctWhole(`<p class="warn">spectator — room "${esc(ct.room)}" already locked its ${ct.targetN} validators before this tab joined. Try a different room name or a fresh one.</p>`);
         return;
       }
       const node = ct.node;
-      if (!node) { ctBody.innerHTML = `<p class="rj-dim">starting this tab's validator…</p>`; return; }
+      if (!node) { ctWhole(`<p class="rj-dim">starting this tab's validator…</p>`); return; }
+      if (ctView !== 'running') {
+        ctView = 'running';
+        ctBody.innerHTML = `
+        <div class="rj-ct-status"></div>
+        <div class="rj-ct-compose">
+          <label class="field">from <select data-i="ctFrom">${ACCOUNTS.map((a, i) => `<option value="${i}">${a}</option>`).join('')}</select></label>
+          <label class="field">to <select data-i="ctTo">${ACCOUNTS.map((a, i) => `<option value="${i}"${i === 1 ? ' selected' : ''}>${a}</option>`).join('')}</select></label>
+          <label class="field">amount <input type="number" min="1" max="1000" value="10" data-i="ctAmount"></label>
+          <button class="btn primary" data-a="ct-send">sign &amp; submit</button>
+        </div>
+        <div class="rj-blist"></div>
+        <ol class="rj-log"></ol>`;
+        ctWritten.delete(ctBody);
+      }
       const c = node.consensus;
       const leader = Number(c.currentView % BigInt(ct.participants.length));
       const blocksHtml = ct.blocks.length
         ? ct.blocks.map((b) => `<div class="rj-blk"><span class="rj-bh">#${b.h}</span><span>${b.block.transactions.length} tx <span class="rj-dim">(${b.ok}✓${b.rev ? ` <span class="rj-rev">${b.rev}✗</span>` : ''})</span></span><span class="rj-dim">by #${b.proposer}</span><span class="rj-root">${short(b.root, 10)}</span></div>`).join('')
         : '<div class="rj-empty">no blocks finalized yet</div>';
-      ctBody.innerHTML = `
-        <div class="rj-ct-status">
+      ctSet(ctBody.querySelector('.rj-ct-status')!, `
           <span class="stat">you are <b>#${ct.idx}</b> / ${ct.participants.length}</span>
           <span class="stat">view <b>${c.currentView}</b></span>
           <span class="stat">leader <b>#${leader}${leader === ct.idx ? ' (you)' : ''}</b></span>
@@ -1628,16 +1653,9 @@ const playground: Playground = {
           <span class="stat">height <b>${node.latestBlock?.header.number ?? 0n}</b></span>
           <span class="stat">mempool <b>${node.mempool.size}</b></span>
           <span class="stat">running <b>${node.running ? 'yes' : 'no'}</b></span>
-          <button class="tb-btn" data-a="ct-fault">${node.running ? 'stop this validator' : 'restart this validator'}</button>
-        </div>
-        <div class="rj-ct-compose">
-          <label class="field">from <select data-i="ctFrom">${ACCOUNTS.map((a, i) => `<option value="${i}">${a}</option>`).join('')}</select></label>
-          <label class="field">to <select data-i="ctTo">${ACCOUNTS.map((a, i) => `<option value="${i}"${i === 1 ? ' selected' : ''}>${a}</option>`).join('')}</select></label>
-          <label class="field">amount <input type="number" min="1" max="1000" value="10" data-i="ctAmount"></label>
-          <button class="btn primary" data-a="ct-send">sign &amp; submit</button>
-        </div>
-        <div class="rj-blist">${blocksHtml}</div>
-        <ol class="rj-log">${ct.log.slice(0, 10).map((l) => `<li>${l}</li>`).join('')}</ol>`;
+          <button class="tb-btn" data-a="ct-fault">${node.running ? 'stop this validator' : 'restart this validator'}</button>`);
+      ctSet(ctBody.querySelector('.rj-blist')!, blocksHtml);
+      ctSet(ctBody.querySelector('.rj-log')!, ct.log.slice(0, 10).map((l) => `<li>${l}</li>`).join(''));
     }
 
     /* ── DA panel: LocalDA vs CelestiaDA vs EthBlobDA ─────────────────────── */

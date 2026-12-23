@@ -47,11 +47,16 @@ test('cross-tab: a tx submitted in either tab reaches the leader by gossip', asy
   for (const tab of tabs) await tab.goto('./#/raijin?auto=false&ct=true&ctN=2&ctRoom=e2e');
   for (const tab of tabs) await expect(tab.locator('[data-a="ct-send"]')).toBeVisible({ timeout: 30_000 });
   // One of the two is a follower, so its transaction is only included if gossip carries it to the leader.
+  const block = (tab: Page, height: number) =>
+    tab.locator('.rj-ct-body .rj-blk', { has: tab.locator('.rj-bh', { hasText: new RegExp(`^#${height}$`) }) });
   let height = 1;
   for (const tab of tabs) {
     await tab.bringToFront();
+    // A tab signs with the nonce its own validator has, so it has to have finalized the block before: the tab that
+    // submitted it shows that block a moment earlier than the other one does.
+    if (height > 1) await expect(block(tab, height - 1)).toBeVisible({ timeout: 40_000 });
     await tab.locator('[data-a="ct-send"]').click();
-    await expect(tab.locator('.rj-ct-body .rj-blk', { hasText: `#${height}` })).toContainText('1 tx', { timeout: 40_000 });
+    await expect(block(tab, height)).toContainText('1 tx', { timeout: 40_000 });
     height++;
   }
 });
