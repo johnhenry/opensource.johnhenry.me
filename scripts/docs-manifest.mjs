@@ -31,7 +31,7 @@ export const SYNCED = [
     tag: 'v0.4.0',
     strict: true,
     siteOwned: [
-      'index', 'getting-started', 'layout-algebra', 'state-commands-events', 'layouts-and-drag-and-drop', 'policy', 'compile-and-the-browser', 'examples', 'limitations', 'adding-a-layout', 'palette', 'theming', 'window-chrome', 'rtl', 'touch', 'sync',
+      'index', 'getting-started', 'layout-algebra', 'state-commands-events', 'layouts-and-drag-and-drop', 'policy', 'compile-and-the-browser', 'examples', 'limitations', 'adding-a-layout', 'palette', 'theming', 'window-chrome', 'rtl', 'touch', 'sync', 'editing-and-explaining',
     ],
     pages: [
       { from: "docs/api/README.md", slug: "api/index", title: "API reference", order: 100, description: "Every public export of @johnhenry/window-algebra, organised by area: the pages, the entry points, and the conventions used throughout." },
@@ -65,7 +65,7 @@ export const SYNCED = [
     repo: 'johnhenry/constrain',
     tag: 'v0.3.1',
     strict: true,
-    siteOwned: ['index', 'getting-started', 'geometry'],
+    siteOwned: ['index', 'getting-started', 'geometry', 'examples', 'limitations'],
     pages: [
       { from: "docs/README.md", slug: "learn", title: "Learn Constrain", order: 1 },
       { from: "docs/migration/0.2.0.md", slug: "migrating-to-0-2-0", title: "Migrating from 0.1.0 to 0.2.0", order: 1.5 },
@@ -101,7 +101,7 @@ export const SYNCED = [
   {
     section: 'ecmanim',
     repo: 'johnhenry/ecmanim',
-    tag: '@johnhenry/ecmanim@0.18.0',
+    tag: '@johnhenry/ecmanim@0.20.0',
     // The landing page carries the live demo and logo patches; it stays here.
     strict: true,
     siteOwned: ['index'],
@@ -118,6 +118,7 @@ export const SYNCED = [
       { from: "docs/flex-group.md", slug: "guides/flex-group", title: "FlexGroup — opt-in Yoga-backed Flexbox layout", order: 90 },
       { from: "docs/geometry-figures.md", slug: "guides/geometry-figures", title: "Geometry figures (GeometryFigure)", order: 100 },
       { from: "docs/interchange.md", slug: "guides/interchange", title: "Interchange & fidelity (OTIO · Lottie · watermark · real-TeX)", order: 110 },
+      { from: "docs/mcp.md", slug: "guides/mcp", title: "MCP server: ecmanim for agents over stdio", order: 115 },
       { from: "docs/measurement.md", slug: "guides/measurement", title: "Measurement, bounds, spaces, safe areas and frame inspection", order: 120 },
       { from: "docs/measurement-comparison.md", slug: "guides/measurement-comparison", title: "Native versus constrained placement", order: 130 },
       { from: "docs/placement.md", slug: "guides/placement", title: "Placement, text reflow and motion checks", order: 140 },
@@ -142,7 +143,7 @@ export const SYNCED = [
     // release run points at the same commit, so any of them names the same docs.
     // Bump it after each "version packages" merge in the browsermesh repo, then
     // run `npm run port:docs` (see README "Generated documentation sections").
-    tag: '@johnhenry/browsermesh-core@0.14.2',
+    tag: '@johnhenry/browsermesh-core@0.14.3',
     strict: true,
     siteOwned: ['index'],
     pages: [
@@ -210,7 +211,7 @@ export const SYNCED = [
     // every push to main and the workflow tags the release itself. Bump it after
     // a release, then run `npm run port:docs` and `npm run sync:versions`
     // (see README "Generated documentation sections").
-    tag: 'v0.67.3',
+    tag: 'v0.68.0',
     strict: true,
     // The landing page is data-driven (versions, entry-point table) and links the pages below.
     siteOwned: ['index'],
@@ -291,7 +292,7 @@ export const SYNCED = [
     repo: 'johnhenry/math',
     tag: '@johnhenry/combinatorics@0.1.2',
     strict: true,
-    siteOwned: ['index'],
+    siteOwned: ['index', 'recipes'],
     pages: [
       { from: 'packages/combinatorics/README.md', slug: 'guide', title: 'Guide and API', order: 2 },
     ],
