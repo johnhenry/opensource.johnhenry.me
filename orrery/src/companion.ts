@@ -19,8 +19,6 @@ export function setCompanionUrl(url: string): void {
   cached = null;
   setOn(false);
 }
-/** Kept for callers that referenced the old constant; prefer getCompanionUrl(). */
-export const COMPANION_URL = DEFAULT_COMPANION_URL;
 
 // Set once the visitor has connected in this tab. sessionStorage on purpose: a reload keeps the connection, a new visit
 // starts quiet again.
