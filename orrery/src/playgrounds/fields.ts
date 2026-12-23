@@ -101,11 +101,48 @@ const PRESETS: Preset[] = [
   {
     name: 'Display String example (RFC 9651)',
     header: 'x-greeting',
-    value: '%"Caffè Bene, 東京へようこそ"',
+    value: '%"Caff%c3%a8 Bene, %e6%9d%b1%e4%ba%ac%e3%81%b8%e3%82%88%e3%81%86%e3%81%93%e3%81%9d"',
     type: 'item',
     note: 'RFC 9651 adds Display String: Unicode text, percent-encoded as UTF-8 on the wire, decoded back to a JS string on parse.',
   },
+  {
+    name: 'Whole-number Decimal',
+    header: 'x-ratio',
+    value: '1.0',
+    type: 'item',
+    note: 'A Decimal with no fraction parses to {type: "decimal", value: 1}, so it serializes as 1.0 again and not as the Integer 1.',
+  },
+  {
+    name: 'Byte Sequence',
+    header: 'x-nonce',
+    value: ':SGVsbG8=:',
+    type: 'item',
+    note: 'Base64 between colons. The parsed value keeps the base64 text and adds a decoded byte string.',
+  },
+  {
+    name: 'Invalid field (trailing comma)',
+    header: 'x-broken',
+    value: 'alpha, beta,',
+    type: 'list',
+    note: 'Strict parsing: one mistake fails the whole field. There is no partial result.',
+  },
 ];
+
+/** Top-level types of headers whose specification fixes one, so auto-detect does not have to guess from punctuation. */
+const HEADER_TYPES: ReadonlyMap<string, FType> = new Map<string, FType>([
+  ['priority', 'dictionary'],
+  ['cache-status', 'list'],
+  ['accept-ch', 'list'],
+  ['sec-ch-ua', 'list'],
+  ['sec-ch-ua-full-version-list', 'list'],
+  ['sec-ch-ua-mobile', 'item'],
+  ['sec-ch-ua-platform', 'item'],
+  ['no-vary-search', 'dictionary'],
+  ['signature', 'dictionary'],
+  ['signature-input', 'dictionary'],
+  ['content-digest', 'dictionary'],
+  ['repr-digest', 'dictionary'],
+]);
 
 /** Scan top-level (outside quotes/binary/inner-lists) for "=" and "," to steer auto-detect order. */
 function scanTopLevel(s: string): { hasEquals: boolean; hasComma: boolean } {
@@ -141,11 +178,13 @@ export type ParseAttempt =
   | { ok: false; type: FType; error: unknown };
 
 /**
- * Try the chosen type, or cascade through a heuristic order when "auto".
+ * Try the chosen type. When "auto", use the type the header's specification fixes if `headerName` is a known one,
+ * and otherwise cascade through a heuristic order.
  * Exported so other planets (the HTTP Converter's structured-headers panel)
  * can run the same Item/List/Dictionary cascade this planet uses.
  */
-export function attemptParse(value: string, chosen: FType | 'auto'): ParseAttempt {
+export function attemptParse(value: string, requested: FType | 'auto', headerName = ''): ParseAttempt {
+  const chosen = requested === 'auto' ? HEADER_TYPES.get(headerName.trim().toLowerCase()) ?? 'auto' : requested;
   if (chosen !== 'auto') {
     try {
       return { ok: true, type: chosen, parsed: parseAny(value, chosen) };
@@ -426,19 +465,36 @@ function renderDiff(container: HTMLElement, before: string, after: string): bool
   return before !== after;
 }
 
-/** Deep-walk a plain-JSON tree and turn `{type:'date', value:<iso string>}` back into a real Date. */
-function reviveDates(node: unknown): unknown {
+/** Every Date `seconds` in a parsed tree. */
+function dateSeconds(node: unknown, found = new Set<number>()): Set<number> {
+  if (node && typeof node === 'object') {
+    const rec = node as Record<string, unknown>;
+    if (rec.type === 'date' && typeof rec.seconds === 'number') found.add(rec.seconds);
+    Object.values(rec).forEach((child) => dateSeconds(child, found));
+  }
+  return found;
+}
+
+/**
+ * Deep-walk a plain-JSON tree and turn `{type:'date', value:<iso string>}` back into a real Date. The serializer prefers
+ * `seconds` over `value`, so where `value` was edited and `seconds` was left as parsed, `seconds` is dropped.
+ */
+function reviveDates(node: unknown, parsedSeconds: Set<number>): unknown {
   if (Array.isArray(node)) {
-    node.forEach(reviveDates);
+    node.forEach((child) => reviveDates(child, parsedSeconds));
     return node;
   }
   if (node && typeof node === 'object') {
     const rec = node as Record<string, unknown>;
     if (rec.type === 'date' && typeof rec.value === 'string') {
-      rec.value = new Date(rec.value);
+      const value = new Date(rec.value);
+      rec.value = value;
+      if (typeof rec.seconds === 'number' && parsedSeconds.has(rec.seconds) && Math.floor(value.getTime() / 1000) !== rec.seconds) {
+        delete rec.seconds;
+      }
       return node;
     }
-    for (const k of Object.keys(rec)) reviveDates(rec[k]);
+    for (const k of Object.keys(rec)) reviveDates(rec[k], parsedSeconds);
   }
   return node;
 }
@@ -452,8 +508,8 @@ const playground: Playground = {
   id: 'fields',
   title: 'Header Fields',
   pkg: '@johnhenry/http-fields',
-  hue: 215,
-  blurb: 'RFC 8941 Structured Field Values: parse, inspect, and serialize modern HTTP headers.',
+  hue: 224,
+  blurb: 'RFC 8941 / 9651 Structured Field Values: parse, inspect, and serialize modern HTTP headers.',
   docs: 'https://opensource.johnhenry.me/http-fields/',
   mount(host) {
     const root = document.createElement('div');
@@ -507,6 +563,14 @@ const playground: Playground = {
         <h3>Typed decode <span class="chip">@johnhenry/http-fields/headers</span></h3>
         <p class="fld-note">Named headers (Priority, Cache-Status, Accept-CH, Sec-CH-UA, No-Vary-Search) also get a typed
         JS shape from the <code>/headers</code> subpath — no generic Item/List/Dictionary wrapper, just plain values.</p>
+        <div class="fld-priority" hidden>
+          <label class="field">
+            <span>Urgency <b class="fld-urgency-echo mono">3</b></span>
+            <input class="fld-urgency" type="range" min="0" max="7" step="1" value="3">
+          </label>
+          <label class="fld-check"><input class="fld-incremental" type="checkbox"> Incremental</label>
+          <span class="chip">serializePriority → header value</span>
+        </div>
         <pre class="code fld-typed-out"></pre>
       </div>
 
@@ -557,6 +621,10 @@ const playground: Playground = {
     const editorResetBtn = $<HTMLButtonElement>('.fld-editor-reset');
     const editorOut = $<HTMLPreElement>('.fld-editor-out');
     const copyLinkBtn = $<HTMLButtonElement>('.fld-copy-link');
+    const priorityEl = $<HTMLDivElement>('.fld-priority');
+    const urgencyIn = $<HTMLInputElement>('.fld-urgency');
+    const urgencyEcho = $<HTMLElement>('.fld-urgency-echo');
+    const incrementalIn = $<HTMLInputElement>('.fld-incremental');
 
     const listeners: Array<() => void> = [];
     const on = (el: EventTarget, ev: string, fn: EventListener) => {
@@ -582,7 +650,7 @@ const playground: Playground = {
       nameEcho.textContent = nameIn.value.trim() || '(header)';
       const value = valueTa.value;
       const chosen = typeSel.value as FType | 'auto';
-      const result = attemptParse(value, chosen);
+      const result = attemptParse(value, chosen, nameIn.value);
       detectedChip.textContent = `type: ${result.type}`;
       writeState({ name: nameIn.value, value, type: chosen }, linkDefaults);
 
@@ -620,6 +688,7 @@ const playground: Playground = {
 
     function renderTyped(headerName: string, value: string) {
       const helper = typedHelperFor(headerName);
+      priorityEl.hidden = helper?.label !== 'parsePriority';
       if (!helper) {
         typedOutEl.classList.remove('fld-error-text');
         typedOutEl.textContent = `(no typed helper for "${headerName.trim() || '(header)'}" — try priority, cache-status, accept-ch, sec-ch-ua, or no-vary-search)`;
@@ -629,10 +698,39 @@ const playground: Playground = {
         const out = helper.fn(value);
         typedOutEl.classList.remove('fld-error-text');
         typedOutEl.textContent = `${helper.label}(${JSON.stringify(value)}) →\n\n${JSON.stringify(out, null, 2)}`;
+        if (helper.label === 'parsePriority') {
+          const priority = out as HTTPHeaders.Priority;
+          urgencyIn.value = String(priority.urgency);
+          urgencyEcho.textContent = urgencyIn.value;
+          incrementalIn.checked = priority.incremental;
+          appendRoundTrip('serializePriority', () => HTTPHeaders.serializePriority(priority));
+        } else if (helper.label === 'parseCacheStatus') {
+          appendRoundTrip('serializeCacheStatus', () => HTTPHeaders.serializeCacheStatus(out as HTTPHeaders.CacheStatusEntry[]));
+        }
       } catch (e) {
         typedOutEl.classList.add('fld-error-text');
         typedOutEl.textContent = `${helper.label}() threw:\n${e instanceof Error ? `${e.name}: ${e.message}` : String(e)}`;
       }
+    }
+
+    /** Adds the header value the matching serializer writes from the typed result. */
+    function appendRoundTrip(label: string, serialize: () => string) {
+      let out: string;
+      try {
+        const text = serialize();
+        out = text === '' ? '"" (every field has its default, so there is nothing to send)' : text;
+      } catch (e) {
+        out = `threw: ${e instanceof Error ? e.message : String(e)}`;
+      }
+      typedOutEl.textContent += `\n\n${label}(result) →\n\n${out}`;
+    }
+
+    function buildPriority() {
+      typeSel.value = 'dictionary';
+      valueTa.value = HTTPHeaders.serializePriority({ urgency: Number(urgencyIn.value), incremental: incrementalIn.checked });
+      noteEl.textContent = 'Built with serializePriority(). Urgency 3 and incremental false are the defaults, so they are left out.';
+      editorDirty = false;
+      update();
     }
 
     function applyPreset(i: number) {
@@ -650,10 +748,12 @@ const playground: Playground = {
     on(valueTa, 'input', update);
     on(typeSel, 'change', update);
     on(editorTa, 'input', () => { editorDirty = true; });
+    on(urgencyIn, 'input', buildPriority);
+    on(incrementalIn, 'change', buildPriority);
 
     on(editorRunBtn, 'click', () => {
       try {
-        const obj = reviveDates(JSON.parse(editorTa.value));
+        const obj = reviveDates(JSON.parse(editorTa.value), dateSeconds(lastParsed));
         const out = serializeAny(obj, lastType);
         editorOut.classList.remove('fld-error-text');
         editorOut.textContent = out;
