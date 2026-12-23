@@ -2,6 +2,8 @@
 title: "domable"
 description: "Convert between HTML text, real DOM nodes, and React-element-shaped objects; build DOM directly with a createElement()-style hyperscript API; turn HTML strings (or DOM nodes) into Custom Element classes."
 planet: domable
+sidebar:
+  order: 0
 ---
 
 import Install from '../../../components/Install.astro';
@@ -32,6 +34,10 @@ implementation ([jsdom](https://github.com/jsdom/jsdom), not a mock).
 
 <Install pkg="@johnhenry/domable" />
 
+TypeScript declarations ship with the package, for the root and every
+subpath. Release notes are in the
+[changelog](https://github.com/johnhenry/domable/blob/main/CHANGELOG.md).
+
 ## The conversion matrix
 
 Three representations — **Text** (an HTML string), **DOM** (a real
@@ -39,7 +45,7 @@ Three representations — **Text** (an HTML string), **DOM** (a real
 `React.createElement()`'s own output) — and a function for every arrow
 between them:
 
-```
+```text
             -> Text        -> DOM              -> React
 Text        (itself)       textToDom            textToReact
 DOM         domToText      (itself)              domToReact
@@ -60,17 +66,23 @@ const react = domToReact(frag.firstChild);  // -> {$$typeof, type: "div", props:
 reactToDom(react).outerHTML;                // -> '<div>hi</div>'
 ```
 
-React itself is never imported or required — `domToReact`/`reactToDom`
-produce and consume plain objects matching the real shape
-`React.createElement()` returns (`$$typeof: Symbol.for("react.element")`,
-etc.), so the result is usable anywhere a real React element is (passed to
-`ReactDOM.render()`, diffed by React itself, …) without this package ever
-depending on React.
+React itself is never imported or required. `domToReact` returns, and
+`reactToDom` consumes, plain objects in the shape React 18 gives its
+elements (`$$typeof: Symbol.for("react.element")`, `type`, `props`). Do not
+count on handing them to React to render:
+
+- React 19 rejects them ("Objects are not valid as a React child").
+- React 18 renders simple trees, but throws on a `style` attribute (it stays
+  a string) and on void elements such as `<br>` or `<input>` (they get an
+  empty `children` array).
+- Only `class` is renamed (to `className`); `for`, `tabindex` and other
+  attributes keep their HTML names.
 
 ## The pages here
 
 - [API](/domable/api/) — `createElement`/hyperscript, per-tag shorthands,
-  `domToText`, `simple-element`, and `dom-to-hyperscript`
+  the six conversion functions, `simple-element`, `dom-to-hyperscript`,
+  use outside a browser, and what is not sanitized
 - [Bugs found while merging](/domable/bugs-found-while-merging/) — real
   defects the six original modules had, undetected until they were tested
   together

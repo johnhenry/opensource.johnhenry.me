@@ -1,7 +1,14 @@
 ---
 title: "API"
 description: "createElement()/hyperscript (attributes, properties, listeners, style objects, flattened children), per-tag shorthands, domToText, simple-element, and dom-to-hyperscript."
+sidebar:
+  order: 1
 ---
+
+**None of these functions sanitizes.** Do not pass untrusted markup, or
+objects built from it, to `reactToDom`, `reactToText`, `createElement` or
+`simple-element`. Sanitize it first, for example with
+[safe-fragment](/safe-fragment/).
 
 ## `createElement` — a hyperscript DOM builder
 
@@ -105,6 +112,12 @@ createSVGElement("circle", { r: "5" }).namespaceURI === SVG_NAMESPACE; // true
 createMathMLElement("mrow").namespaceURI === MATHML_NAMESPACE; // true
 ```
 
+`createElementNS(namespace)` returns a factory with the same signature as
+`createElement` for any XML namespace (`null`, the default, means plain
+`document.createElement`); `createSVGElement` and `createMathMLElement` are
+two such factories. `fromString` is `textToDom` re-exported from
+`create-element`, so a parsed string can sit next to hand-built elements.
+
 `reactToDom` (below) is namespace-aware too: a React-element-shaped `<svg>`
 or `<math>` node, and everything nested inside it, is built in the correct
 namespace automatically — you don't need `createSVGElement`/
@@ -172,6 +185,47 @@ reserved words; hyphenated SVG tag names (`color-profile`, `font-face`, …)
 are exported with underscores in place of hyphens (`color_profile`,
 `font_face`).
 
+## The conversion functions
+
+Each is the default export of its own subpath and a named export of the root.
+
+| Function | Takes | Returns |
+| --- | --- | --- |
+| `textToDom(string)` | HTML text | A `DocumentFragment` (parsed as `<template>` content, so `<style>` and `<script>` are kept) |
+| `domToText(...nodes)` | Any number of `Node`s | A string; several nodes are joined with `"\n"` |
+| `domToReact(node)` | A `Node` | An element-shaped object, a string for a text node, or `null` for a comment |
+| `reactToDom(element)` | An element-shaped object | A `Node` |
+| `textToReact(string)` | HTML text | `domToReact(textToDom(string))` |
+| `reactToText(element)` | An element-shaped object | `domToText(reactToDom(element))` |
+
+```javascript
+import { textToReact, reactToText } from "@johnhenry/domable";
+
+const one = textToReact('<p class="a">x</p>');
+one.type;              // "p" (a fragment of one node collapses to that node)
+one.props.className;   // "a"
+reactToText(one);      // '<p class="a">x</p>'
+
+typeof textToReact("<a></a><b></b>").type; // "symbol" (Symbol.for("react.fragment"))
+```
+
+Limits of the object side in 0.0.2:
+
+- `reactToDom` and `reactToText` keep string and element children. Number
+  children and nested arrays (the usual `items.map(...)` next to other
+  children) are dropped; convert numbers with `String()` and flatten arrays
+  first.
+- A bare string is not converted: `textToReact("hello")` is `"hello"`, but
+  `reactToText("hello")` is `""`.
+- Only `className` is translated. Names such as `htmlFor` or `strokeWidth`
+  are written as they are, and function components are not supported.
+- `reactToDom` does not switch back to HTML inside `<foreignObject>`; build
+  that content with `createElement` or the `/html` shorthands.
+- `domToReact` and `domToHyperscript` lowercase tag names, so camel-case SVG
+  tags such as `linearGradient` and `clipPath` do not survive a conversion.
+  `domToText` lowercases the elements you pass it, and, where `getHTML()` is
+  missing, their descendants too.
+
 ## `domToText` — serializing DOM back to HTML, including shadow DOM
 
 ```javascript
@@ -183,12 +237,20 @@ Writes its own serializer rather than just joining `.outerHTML` strings,
 specifically so it can round-trip what `simple-element` (below) builds:
 `.outerHTML` never descends into shadow trees, so a shadow-DOM custom
 element serialized that way would silently lose its entire contents.
-`domToText`/`domToSource` (see `dom-to-hyperscript`, below) walk
-`element.shadowRoot` and emit
+`domToText` emits
 [Declarative Shadow DOM](https://web.dev/articles/declarative-shadow-dom)
-syntax (`<template shadowrootmode="open">...</template>`) instead. Uses the
-native `Element#getHTML({serializableShadowRoots})` where available (newer
-browsers), falling back to a manual walker everywhere else.
+syntax (`<template shadowrootmode="open">...</template>`) instead. Which
+roots it includes depends on where it runs:
+
+- Where `Element#getHTML()` exists (current browsers), only shadow roots
+  attached with `serializable: true` are included. Open roots made by
+  `simple-element` are; one you attach yourself with
+  `attachShadow({ mode: "open" })` is left out.
+- Elsewhere (jsdom, older browsers) a manual walker includes every open
+  root, but not the contents of a `<template>` element.
+
+`domToSource` and `domToHyperscript` (see `dom-to-hyperscript`, below) do not
+serialize shadow roots at all.
 
 **Known limitation, not a bug**: a `mode: 'closed'` shadow root is
 invisible to `element.shadowRoot` by design — there is no way for *any*
@@ -213,9 +275,12 @@ register("sample-element", {})`<div>I am HTML</div>`;
 - **`shadowClosed`** — inaccessible shadow root (`element.shadowRoot`
   returns `null`).
 - **`light`** — no shadow root at all; children go straight into light DOM.
-- **`register(tagname, options, ...rest)`** — builds the class *and* calls
-  `customElements.define()` in one step. `rest` is forwarded to `define()`
-  after the class.
+- **`register(tagname, options, ...rest)`** — returns a function that takes
+  the HTML (or a `Node`), builds the class *and* calls
+  `customElements.define()` in one step. `options` are
+  `{ shadowMode: "open" | "closed", useShadow: boolean, baseElement }`
+  (defaults: `"open"`, `true`, `HTMLElement`). `rest` is forwarded to
+  `define()` after the class.
 - **`constructSuperclass({HTML, shadowHTML, shadowMode, baseElement})`** —
   lower-level: independently control light-DOM and shadow-DOM content on
   the same element (e.g. a `<style>`-bearing shadow tree *and* light-DOM
@@ -251,7 +316,12 @@ the original six modules converted a DOM tree back *out* into that same
 call shape — useful for devtools/codegen ("show me the `createElement()`
 source that would rebuild this node").
 
+The emitted calls are for HTML trees. For SVG or MathML they call the same
+`createElement`, which builds HTML-namespace elements, and tag names are
+lowercased.
+
 ```javascript
+import createElement from "@johnhenry/domable/create-element";
 import domToHyperscript, { hyperscriptToSource, domToSource } from "@johnhenry/domable/dom-to-hyperscript";
 
 const el = createElement("div", { id: "foo" }, createElement("span", {}, "hi"));
@@ -271,11 +341,37 @@ Note: `domToHyperscript`'s `props` keeps `class` as `class` (targets
 translates it to `className` (targets React's convention). These are
 deliberately different, matching what each conversion actually feeds into.
 
+## Outside a browser
+
+The package needs DOM globals. In Node (26 or later), provide them with a DOM
+implementation such as [jsdom](https://github.com/jsdom/jsdom), and set them
+**before** domable is imported: `simple-element` captures `HTMLElement` when
+it loads.
+
+```javascript
+import { JSDOM } from "jsdom";
+
+const { window } = new JSDOM("<!doctype html>");
+for (const name of ["document", "Node", "DocumentFragment", "HTMLElement", "customElements"]) {
+  globalThis[name] = window[name];
+}
+
+const { createElement, domToText } = await import("@johnhenry/domable");
+domToText(createElement("p", {}, "hi")); // '<p>hi</p>'
+```
+
+## TypeScript
+
+Declarations ship for every subpath. The root also exports the types `Child`,
+`ElementProps`, `ElementFactory`, `ListenerSpec`, `StyleObject`, `ClassValue`,
+`ReactElementLike` and `HyperscriptNode`. The element factories are typed as
+returning `Element | DocumentFragment`, so cast when you passed a tag name.
+
 ## Exports
 
 | Export | Description |
 |--------|-------------|
-| `@johnhenry/domable` | The conversion matrix: `textToDom`, `domToText`, `domToReact`, `reactToDom`, `textToReact`, `reactToText` |
+| `@johnhenry/domable` | Everything below except the `/html` and `/svg` shorthands: 22 names |
 | `@johnhenry/domable/create-element` | `createElement`, `_`, `createElementNS`, `createSVGElement`, `SVG_NAMESPACE`, `createMathMLElement`, `MATHML_NAMESPACE`, `fromString` |
 | `@johnhenry/domable/html` | Per-tag shorthand functions for every HTML element |
 | `@johnhenry/domable/svg` | Per-tag shorthand functions for every SVG element |
