@@ -43,6 +43,25 @@ function fromBase64(b64: string): Uint8Array {
   return bytes;
 }
 
+/** Chunked: spreading a large file into one String.fromCharCode() call overflows the stack. */
+function toBase64(bytes: Uint8Array): string {
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+
+const IMAGE_TYPES: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml' };
+
+/** This planet builds its map by hand, so it has to refuse unsafe names itself:
+ *  toArchive() would quietly store `../x.txt` as `x.txt`. */
+function pathProblem(path: string): string {
+  if (path.startsWith('/')) return 'it starts with "/"';
+  if (path.includes('\\')) return 'it contains a backslash';
+  if (/[\u0000-\u001f\u007f]/.test(path)) return 'it contains a control character';
+  if (path.split('/').some((seg) => seg === '' || seg === '.' || seg === '..')) return 'it has an empty, "." or ".." segment';
+  return '';
+}
+
 /* ---- a tiny deterministic-ish PNG, drawn on a real canvas ---- */
 function makePng(seed: number, size = 48): Uint8Array {
   const c = document.createElement('canvas');
@@ -149,8 +168,24 @@ h1 { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; font-size:
       { path: 'assets/logo.png', kind: 'binary', data: makePng(7) },
     ],
   },
+  links: {
+    label: 'cross links',
+    root: 'pages/index.html',
+    make: () => [
+      textFile('pages/index.html', `<!doctype html>
+<html><head><meta charset="utf-8"><title>Links</title></head>
+<body style="font:15px/1.6 system-ui;background:#0e1420;color:#e7ecf5;padding:clamp(14px, 6vw, 40px)">
+  <h1 style="font-size:clamp(18px, 5.5vw, 24px)">Pages that link to each other</h1>
+  <p><a style="color:#7ad1ff" href="about.html">about</a></p>
+  <img src="missing.png" alt="a picture that is not in the tree">
+</body></html>`),
+      textFile('pages/about.html', `<!doctype html>
+<html><head><meta charset="utf-8"><title>About</title></head>
+<body><p><a href="index.html">home</a></p></body></html>`),
+    ],
+  },
 };
-const DEFAULTS = { preset: 'site', path: '/', alias: 'index.html' };
+const DEFAULTS = { preset: 'site', path: '/', alias: 'index.html', ext: '', cache: '', fallback: '' };
 
 /* ------------------------------------------------------------------ */
 
@@ -162,7 +197,7 @@ const playground: Playground = {
   blurb: 'A directory becomes one gzipped web bundle, then serves itself as (Request) => Response.',
   docs: 'https://opensource.johnhenry.me/packfile/',
   mount(host) {
-    const state = readState<{ preset: string; path: string; alias: string }>(DEFAULTS);
+    const state = readState<typeof DEFAULTS>(DEFAULTS);
     if (!PRESETS[state.preset]) state.preset = 'site';
     const persist = () => writeState(state, DEFAULTS);
 
@@ -203,6 +238,7 @@ const playground: Playground = {
     let lastFiles: FilesMap | null = null;
     let router: RouteHandler | null = null;
     let preview: BlobPreview | null = null;
+    let lastEtag = '';
 
     const root = document.createElement('div');
     root.className = 'pg-packfile';
@@ -219,6 +255,7 @@ const playground: Playground = {
             <button class="btn ghost" data-act="add-text" type="button" title="add a text file">+ text</button>
             <button class="btn ghost" data-act="add-png" type="button" title="add a generated PNG">+ png</button>
           </div>
+          <div class="pv-adderr" role="alert"></div>
           <ul class="pv-files"></ul>
           <div class="pv-editor"></div>
         </section>
@@ -237,12 +274,17 @@ const playground: Playground = {
           <div class="pv-req">
             <label class="field">alias "/" →<input class="pv-alias" type="text" spellcheck="false"></label>
             <label class="field">request path<input class="pv-path" type="text" spellcheck="false"></label>
+            <label class="field">tryExtensions<input class="pv-ext" type="text" spellcheck="false" placeholder=".html, index.html"></label>
+            <label class="field">cacheControl<input class="pv-cache" type="text" spellcheck="false" placeholder="max-age=3600"></label>
+            <label class="pv-check"><input class="pv-fallback" type="checkbox"> fallback handler for unmatched paths</label>
             <div class="pv-reqrow"><button class="btn pv-send" type="button">Send request</button><button class="btn ghost pv-copylink" type="button">🔗 copy link</button></div>
+            <button class="btn ghost pv-revalidate" type="button" disabled>Send again with If-None-Match</button>
           </div>
           <div class="pv-resp"></div>
           <div class="pv-previewwrap">
             <div class="pv-previewhead">live preview <span class="stat">createBlobPreview()</span></div>
             <iframe class="pv-iframe" sandbox="allow-scripts allow-same-origin" title="served preview"></iframe>
+            <ul class="pv-unresolved" aria-label="unresolved references"></ul>
           </div>
         </section>
       </div>
@@ -274,9 +316,18 @@ const playground: Playground = {
     const respBox = $<HTMLDivElement>('.pv-resp');
     const iframe = $<HTMLIFrameElement>('.pv-iframe');
     const newPathIn = $<HTMLInputElement>('.pv-newpath');
+    const addErr = $<HTMLDivElement>('.pv-adderr');
+    const extIn = $<HTMLInputElement>('.pv-ext');
+    const cacheIn = $<HTMLInputElement>('.pv-cache');
+    const fallbackIn = $<HTMLInputElement>('.pv-fallback');
+    const revalidateBtn = $<HTMLButtonElement>('.pv-revalidate');
+    const unresolvedList = $<HTMLUListElement>('.pv-unresolved');
 
     aliasIn.value = state.alias;
     pathIn.value = state.path;
+    extIn.value = state.ext;
+    cacheIn.value = state.cache;
+    fallbackIn.checked = state.fallback === '1';
 
     function totalBytes(): number { let n = 0; for (const f of files.values()) n += bytesOf(f).byteLength; return n; }
 
@@ -306,10 +357,11 @@ const playground: Playground = {
           renderFiles();
         });
       } else {
-        const durl = `data:image/png;base64,${btoa(String.fromCharCode(...(f.data ?? [])))}`;
-        editorBox.innerHTML = `<div class="pv-ehead"><code>${esc(f.path)}</code><span class="stat">${fmtBytes((f.data ?? new Uint8Array()).byteLength)}</span></div>
-          <div class="pv-bin"><img src="${durl}" alt=""><button class="btn ghost" data-act="regen" type="button">↻ regenerate</button></div>`;
-        $<HTMLButtonElement>('[data-act=regen]', editorBox).addEventListener('click', () => {
+        const type = IMAGE_TYPES[f.path.split('.').pop()!.toLowerCase()];
+        const data = f.data ?? new Uint8Array();
+        editorBox.innerHTML = `<div class="pv-ehead"><code>${esc(f.path)}</code><span class="stat">${fmtBytes(data.byteLength)}</span></div>
+          <div class="pv-bin">${type ? `<img src="data:${type};base64,${toBase64(data)}" alt="">` : '<span class="stat">binary file, no preview</span>'}${type === 'image/png' ? '<button class="btn ghost" data-act="regen" type="button">↻ regenerate</button>' : ''}</div>`;
+        editorBox.querySelector('[data-act=regen]')?.addEventListener('click', () => {
           pngSeed += 1;
           f.data = makePng(pngSeed);
           renderFiles();
@@ -350,9 +402,15 @@ const playground: Playground = {
       if (li) { sel = li.dataset.path!; renderFiles(); renderEditor(); }
     });
 
+    function rejectPath(path: string): boolean {
+      const why = pathProblem(path);
+      addErr.textContent = why ? `not added: "${path}" is unsafe, ${why}` : '';
+      return why !== '';
+    }
+
     $<HTMLButtonElement>('[data-act=add-text]').addEventListener('click', () => {
       const p = newPathIn.value.trim();
-      if (!p) return;
+      if (!p || rejectPath(p)) return;
       files.set(p, textFile(p, ''));
       sel = p;
       newPathIn.value = '';
@@ -362,6 +420,7 @@ const playground: Playground = {
     $<HTMLButtonElement>('[data-act=add-png]').addEventListener('click', () => {
       let p = newPathIn.value.trim() || `assets/image-${files.size + 1}.png`;
       if (!/\.png$/i.test(p)) p += '.png';
+      if (rejectPath(p)) return;
       pngSeed += 1;
       files.set(p, { path: p, kind: 'binary', data: makePng(pngSeed) });
       sel = p;
@@ -391,6 +450,8 @@ const playground: Playground = {
     async function buildMap(): Promise<Map<string, FileEntry>> {
       const map = new Map<string, FileEntry>();
       for (const [path, f] of files) {
+        const why = pathProblem(path);
+        if (why) throw new Error(`cannot pack "${path}": ${why}`);
         const data = bytesOf(f);
         map.set(path, { data, size: data.byteLength, hash: await sha256Hex(data) });
       }
@@ -462,10 +523,18 @@ const playground: Playground = {
 
     async function rebuildPreview() {
       if (preview) { preview.dispose(); preview = null; }
+      unresolvedList.innerHTML = '';
       if (!lastFiles) { iframe.removeAttribute('src'); return; }
       try {
         const rootPath = lastFiles.has(state.alias) ? state.alias : [...lastFiles.keys()][0];
-        preview = await createBlobPreview(lastFiles, { rootPath });
+        preview = await createBlobPreview(lastFiles, {
+          rootPath,
+          onUnresolvedReference: ({ reason, targetPath, fromPath }) => {
+            const li = document.createElement('li');
+            li.textContent = `${reason}: ${fromPath} → ${targetPath} (left unrewritten)`;
+            unresolvedList.appendChild(li);
+          },
+        });
         // P2: the iframe was a flat 260px regardless of what the preset
         // actually rendered, so taller pages (or the same page once the
         // preset CSS above got more breathing room on narrow widths) just
@@ -486,22 +555,25 @@ const playground: Playground = {
       }
     }
 
-    async function sendRequest() {
+    async function sendRequest(ifNoneMatch = '') {
       if (!router) return;
+      lastEtag = '';
+      revalidateBtn.disabled = true;
       try {
         const path = pathIn.value.trim() || '/';
         state.path = path;
         persist();
-        const req = new Request(new URL(path, 'https://packfile.local/').toString());
+        const req = new Request(new URL(path, 'https://packfile.local/').toString(), ifNoneMatch ? { headers: { 'If-None-Match': ifNoneMatch } } : {});
         const res = await router(req);
         const clone = res.clone();
+        lastEtag = res.headers.get('etag') ?? '';
+        revalidateBtn.disabled = !lastEtag;
         const ct = res.headers.get('content-type') ?? '';
         const headerRows = [...res.headers.entries()].map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join('');
         let bodyHtml: string;
         if (ct.startsWith('image/')) {
           const buf = await clone.arrayBuffer();
-          const b64 = btoa(String.fromCharCode(...new Uint8Array(buf)));
-          bodyHtml = `<img class="pv-respimg" src="data:${ct};base64,${b64}" alt="">`;
+          bodyHtml = `<img class="pv-respimg" src="data:${esc(ct)};base64,${toBase64(new Uint8Array(buf))}" alt="">`;
         } else if (ct.startsWith('text/') || ct.includes('json') || ct.includes('javascript') || ct.includes('xml')) {
           const text = await clone.text();
           bodyHtml = `<pre class="code">${esc(text.slice(0, 4000))}${text.length > 4000 ? '\n… truncated' : ''}</pre>`;
@@ -509,12 +581,32 @@ const playground: Playground = {
           const buf = await clone.arrayBuffer();
           bodyHtml = `<div class="stat">[${fmtBytes(buf.byteLength)} binary body]</div>`;
         }
-        respBox.innerHTML = `<div class="pv-status ${res.ok ? 'ok' : 'bad'}">${res.status} ${esc(res.statusText || (res.ok ? 'OK' : ''))}</div>
+        if (res.status === 304) bodyHtml = '<div class="stat">no body: the ETag matched</div>';
+        respBox.innerHTML = `<div class="pv-status ${res.ok || res.status === 304 ? 'ok' : 'bad'}">${res.status} ${esc(res.statusText || (res.ok ? 'OK' : ''))}</div>
           <table class="pv-headtable"><tbody>${headerRows}</tbody></table>
           <div class="pv-body">${bodyHtml}</div>`;
       } catch (e) {
         showErr(e, respBox);
       }
+    }
+
+    function buildRouter() {
+      if (!lastFiles) return;
+      state.ext = extIn.value.trim();
+      state.cache = cacheIn.value.trim();
+      state.fallback = fallbackIn.checked ? '1' : '';
+      persist();
+      router = createRouter(lastFiles, {
+        alias: { '/': state.alias },
+        tryExtensions: state.ext.split(',').map((x) => x.trim()).filter(Boolean),
+        ...(state.cache ? { cacheControl: state.cache } : {}),
+        ...(state.fallback ? {
+          fallback: (input: string | Request) => new Response(
+            `fallback: no file for ${typeof input === 'string' ? input : new URL(input.url).pathname}`,
+            { status: 404, headers: { 'Content-Type': 'text/plain' } },
+          ),
+        } : {}),
+      });
     }
 
     async function unpackAndServe() {
@@ -523,7 +615,7 @@ const playground: Playground = {
         lastFiles = await fromArchive(lastGz);
         state.alias = aliasIn.value.trim() || DEFAULTS.alias;
         persist();
-        router = createRouter(lastFiles, { alias: { '/': state.alias } });
+        buildRouter();
         await rebuildPreview();
         await sendRequest();
       } catch (e) {
@@ -532,7 +624,11 @@ const playground: Playground = {
     }
 
     $<HTMLButtonElement>('.pv-pack').addEventListener('click', pack);
-    $<HTMLButtonElement>('.pv-send').addEventListener('click', sendRequest);
+    $<HTMLButtonElement>('.pv-send').addEventListener('click', () => { void sendRequest(); });
+    revalidateBtn.addEventListener('click', () => { void sendRequest(lastEtag); });
+    for (const el of [extIn, cacheIn, fallbackIn]) {
+      el.addEventListener('change', () => { buildRouter(); void sendRequest(); });
+    }
     aliasIn.addEventListener('change', () => { void unpackAndServe(); });
     pathIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') void sendRequest(); });
     $<HTMLButtonElement>('.pv-copylink').addEventListener('click', async () => {

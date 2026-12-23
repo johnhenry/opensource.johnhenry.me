@@ -1,6 +1,8 @@
 ---
 title: "Blob preview"
 description: "Host a packfile FilesMap inside a browser tab or iframe with no server at all, by minting one blob: URL per file and rewriting cross-references to match."
+sidebar:
+  order: 4
 ---
 
 ```js
@@ -16,11 +18,14 @@ point an `<iframe>` at it and have it render, entirely client-side.
 
 It mints one `blob:` URL per file and rewrites HTML (`href`, `src`,
 `srcset`, `poster`, `formaction`) and CSS (`url(...)`, `@import`) references
-so they resolve to the right file's blob URL instead of 404ing. JS module
-resolution (`import`/`import()` between `.js`/`.mjs` files) is delegated to
-the sibling [andbox](/andbox/) package's `createVirtualModuleRegistry()`
-rather than reimplemented here — packfile has a real npm dependency on
-`@johnhenry/andbox` for exactly this.
+so they resolve to the right file's blob URL instead of 404ing.
+
+In `.js`, `.mjs` and `.cjs` files it also rewrites ES module specifiers that
+are relative (`./x.js`, `../x.js`) or root-relative (`/x.js`): static
+`import`, `export ... from`, side-effect `import` and `import()` with a string
+literal. The JS blobs are minted through the sibling [andbox](/andbox/)
+package's `createVirtualModuleRegistry()`, exposed as `preview.registry` —
+packfile has a real npm dependency on `@johnhenry/andbox` for exactly this.
 
 ```js
 import { fromDirectory } from '@johnhenry/packfile';
@@ -44,7 +49,7 @@ function createBlobPreview(
     rootPath?: string; // default: "index.html"
     strict?: boolean;  // throw instead of warning on an unresolved reference
     onUnresolvedReference?: (info: {
-      reason: "missing" | "cycle";
+      reason: "missing" | "cycle" | "unparseable";
       targetPath: string;
       fromPath: string;
     }) => void; // called instead of the default console.warn
@@ -81,24 +86,25 @@ free.
 `blob:` URLs themselves, not implementation gaps:
 
 - Absolute-path references *constructed at runtime* (e.g. `fetch('/api/data')`
-  inside a script) — JS source is never rewritten by this module.
+  inside a script) — only module specifiers are rewritten in JS.
 - `pushState`-based client-side routing — there is no real origin for the
   router to reason about.
 - Service-Worker registration from within the served content — a `blob:`
   document has no meaningful scope to register one against.
 
-A real Service-Worker-based hosting mode ("Approach A" in the design this
-was compared against) is deferred and tracked as
-[`andbox#14`](https://github.com/johnhenry/andbox/issues/14) for anyone who
-needs real isolation or full HTTP-shaped semantics.
+If you need a real origin, andbox has a
+[Service Worker mode](/andbox/api/#service-worker-mode)
+(`createSandbox({ mode: 'service-worker' })`) that serves a path-to-content
+map with HTTP-shaped fetch and navigation. packfile does not use it: install a
+current `@johnhenry/andbox` yourself.
 
-A few smaller boundaries: inline `<script>`/`<style>` block *contents* are
-left untouched (only attribute references and standalone `.css`/`.js` files
-are rewritten). A `<script src="...">` pointing at a `.js` file loads that
-file's original, unmodified source — nested relative `import`s inside it
-are not rewritten, because `blob:` URLs can't be used as a relative-
-resolution base at all (`new URL("./x.js", blobUrl)` throws `Invalid URL`),
-so a raw multi-file ESM graph loaded this way won't resolve its own imports
-in a real browser. `registry.resolveSpecifier()` is exposed for callers who
-want to do their own resolution; otherwise, pre-bundle multi-file JS into
-one file before packaging with packfile.
+A few smaller boundaries:
+
+- Inline `<script>` and `<style>` block *contents* are left untouched (only
+  attribute references and standalone `.css`/`.js` files are rewritten).
+- Module cycles cannot fully load. The import that closes the cycle is left as
+  written and reported with `reason: "cycle"`.
+- Bare specifiers (`'react'`), absolute URLs, computed `import(expr)` and
+  `new URL('./x', import.meta.url)` are left as written. Use an import map.
+- A JS file that cannot be parsed is left as it is and reported with
+  `reason: "unparseable"`.

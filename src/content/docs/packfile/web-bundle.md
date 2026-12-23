@@ -1,14 +1,16 @@
 ---
 title: "Web Bundle / IWA primitives"
 description: "Lower-level Web Bundle control: a real baseURL, custom per-file headers, Isolated Web App signing, and a router that serves a bundle's own headers verbatim."
+sidebar:
+  order: 5
 ---
 
 `toArchive()`/`fromArchive()` at the main `.` entrypoint (and
 `createRouter()`) already use `application/webbundle` under the hood — see
 [API](/packfile/api/). This subpath, `./web-bundle`, is for callers who want
 the lower-level control those two deliberately hide: a real, resolvable
-`baseURL` (rather than the fixed internal one `toArchive`/`fromArchive`
-use), custom per-file `headers()`, signing via `wbn-sign` for actual
+`baseURL` when writing (rather than the fixed internal one `toArchive`
+uses), custom per-file `headers()`, signing via `wbn-sign` for actual
 Isolated Web App deployment, and a router that serves a bundle's own real
 headers verbatim.
 
@@ -24,6 +26,21 @@ const bundle = toWebBundle(files, { baseURL: 'https://example.com/' });
 const recovered = fromWebBundle(bundle, { baseURL: 'https://example.com/' });
 // back to a FilesMap, e.g. to hand to a different consumer.
 ```
+
+**`toWebBundle(map, options)`**
+
+- `baseURL` (required): each path is resolved against it.
+- `primaryURL` (default `baseURL`).
+- `formatVersion`: `"b2"` (default) or `"b1"`.
+- `mimeTypes`: extra or replacement types, keyed by extension without the dot.
+- `headers(path)`: extra response headers for each file.
+
+**`fromWebBundle(buffer, options?)`**
+
+- `baseURL`: entry URLs are made relative to it, and entries outside it or
+  with an unsafe path are skipped. Without it, the map is keyed by each
+  entry's full URL.
+- `onSkip({ url, reason })`: called for each skipped entry.
 
 ## Serving a bundle
 
@@ -55,6 +72,10 @@ const bundle = new wbn.Bundle(bytes); // parse once, reuse across requests —
 const router = createWebBundleRouter(bundle, { baseURL: 'https://example.com/' });
 const response = await router('index.html'); // Cache-Control is the real, baked-in header
 ```
+
+Paths are matched decoded on both sides: a `Request`'s pathname is decoded as
+`createRouter()` does it, and so is each entry's URL under `baseURL`. A request
+for `/docs/ünï/page.html` or `/a@b.txt` matches however the bundle encoded it.
 
 ## Why this exists
 

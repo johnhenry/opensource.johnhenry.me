@@ -2,6 +2,8 @@
 title: "packfile"
 description: "Static file compiler and server. Compresses a directory into a gzip(application/webbundle) archive — the format Chrome's Isolated Web Apps are built on — and serves it back as HTTP responses."
 planet: packfile
+sidebar:
+  order: 0
 ---
 
 import Install from '../../../components/Install.astro';
@@ -53,24 +55,20 @@ another's router:
   same `wbn` package packfile itself depends on — not via a dependency on
   packfile. The resulting `.wbn` is directly readable by this package's own
   `fromArchive()` and servable via `createRouter()`, no unpacking to disk
-  needed. File names containing `#`, `?` or `%` don't survive that trip yet
-  ([fileable#20](https://github.com/johnhenry/fileable/issues/20)), and an
-  empty `<Dir>` isn't kept.
+  needed. File names containing `#`, `?` or `%` need fileable 0.2.0 or later,
+  and an empty `<Dir>` isn't kept.
 - **[sitefile](/sitefile/)** — sitefile's `EXPORT / AS wbn BASE <url>`
   writes a plain (not gzipped) Web Bundle. `fromWebBundle(buffer, { baseURL })`
   from [`./web-bundle`](/packfile/web-bundle/) reads it back into exactly the
-  exported files, and `createRouter()` serves it. Fixed on main, in the next
-  release: `fromArchive(buffer, { baseURL })` (or, without `baseURL`, the
-  origin of the bundle's primary URL) reads bundles built for a real site
-  ([packfile#18](https://github.com/johnhenry/packfile/issues/18)), so a
+  exported files, and `createRouter()` serves it.
+  `fromArchive(buffer, { baseURL })` (or, without `baseURL`, the origin of the
+  bundle's primary URL) also reads bundles built for a real site, so a
   sitefile `EXPORT … AS wbn COMPRESSION gzip` reads with plain
   `fromArchive()`, and sitefile's HEADER values and exact-path REDIRECTs are
-  in the bundle's responses for `createWebBundleRouter()`. For a non-ASCII path, pass
-  `createRouter()` the path as a string rather than a `Request`
-  ([packfile#20](https://github.com/johnhenry/packfile/issues/20)). The full
+  in the bundle's responses for `createWebBundleRouter()`. The full
   table of what works between the three packages, and the open gaps, is on
   [sitefile's Family page](/sitefile/family/).
-- **[`@johnhenry/servable`](https://github.com/johnhenry/servable)** —
+- **[servable](/servable/)** —
   `createRouter()` returns a `(Request | path, ctx?) => Response` handler
   (aliased as `.fetch`), the exact shape servable's `Route`'s `handler` prop
   accepts. Mounting a packfile-served directory inside a servable app is
@@ -85,8 +83,11 @@ another's router:
 ## The pages here
 
 - [API](/packfile/api/) — `fromDirectory`, `toArchive`, `fromArchive`,
-  `createRouter`, hashing, caching middleware, browser usage
-- [CLI](/packfile/cli/) — `compress`, `decompress`, `serve`
+  `createRouter`, hashing, caching middleware, the hardened browser reader,
+  security
+- [CLI](/packfile/cli/) — `compress`, `decompress`, `serve`, `export`
+- [Build export](/packfile/build/) — package a Vite, Rollup or Rolldown build
+  as one `.wbn`
 - [Blob preview](/packfile/blob-preview/) — host packaged content in a
   browser tab/iframe with no server at all
 - [Web Bundle / IWA primitives](/packfile/web-bundle/) — the lower-level
