@@ -1,13 +1,15 @@
 ---
 title: '@johnhenry/math-prototype-patch'
 description: An opt-in, collision-checked Number.prototype patch adding math's ComplexNumber fluent arithmetic to plain numbers.
+sidebar:
+  order: 4
 ---
 
 import Install from '../../../components/Install.astro';
 
 <Install pkg="@johnhenry/math-prototype-patch" />
 
-An **opt-in** patch of `Number.prototype` with [`@johnhenry/math`](/math/)'s `ComplexNumber` fluent arithmetic/trig methods, so a plain JS number can participate directly in complex arithmetic:
+An **opt-in** patch of `Number.prototype` with [`@johnhenry/math`](/math/math/)'s `ComplexNumber` fluent arithmetic/trig methods, so a plain JS number can participate directly in complex arithmetic. It needs Node.js 26 or later.
 
 ```ts
 import { ComplexNumber } from '@johnhenry/math';

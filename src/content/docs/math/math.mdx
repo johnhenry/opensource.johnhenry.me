@@ -1,38 +1,119 @@
 ---
 title: '@johnhenry/math'
-description: Advanced college-level mathematics for TypeScript — geometry, linear algebra, complex numbers, intervals, and rotors.
+description: Advanced college-level mathematics for TypeScript — number types, symbolic calculus, linear algebra, statistics, geometry, graphs and 4D rotors.
+sidebar:
+  order: 2
 ---
 
 import Install from '../../../components/Install.astro';
 
 <Install pkg="@johnhenry/math" />
 
-A broad mathematics library in modern TypeScript, originally ported from an ActionScript 3 library and since extended well past it.
+A broad mathematics library in modern TypeScript, originally ported from an ActionScript 3 library and since extended well past it. It is ESM only and needs Node.js 26 or later; `require()` also works, because no module uses top-level `await`.
+
+## A first example
+
+```js
+import { ComplexNumber, Rational, Decimal, Interval, Symbolic } from '@johnhenry/math';
+
+String(new ComplexNumber(3, 4).multiply(new ComplexNumber(3, 4))); // '-7+24*i'
+
+// 0.1 + 0.2 in floats is 0.30000000000000004
+String(new Rational(1n, 10n).add(new Rational(2n, 10n))); // '3/10'
+String(Decimal.fromString('0.1').add(Decimal.fromString('0.2'))); // '0.3'
+String(Interval.point(0.1).add(Interval.point(0.2))); // '[0.3, 0.3000000000000001]'
+
+const f = Symbolic.parse('x^2 * sin(x)');
+Symbolic.toString(Symbolic.differentiate(f, 'x')); // '2*(sin(x)*x) + cos(x)*x^2'
+Symbolic.integrateDefinite(f, 0, 1, 'x'); // 0.22324427548393277
+```
 
 ## What's in it
 
-**Numbers** — `ComplexNumber`, `Rational` (exact fractions), `Decimal` (arbitrary precision), and `Interval`.
+| Area | Exports |
+|---|---|
+| Number types | `ComplexNumber`, `Rational` (exact fractions), `Decimal` (arbitrary precision), `Interval`, `Quaternion`, `DualNumber` (forward-mode autodiff) |
+| Symbolic | `Symbolic`, `CellGraph` |
+| Linear algebra | `MatrixMath` (solve, LU, QR, Cholesky, eigen, SVD, least squares), `Structure` (linear algebra over any ring or field), `PolynomialRing`, `Vector`, `VectorUtils`, `VectorCalculus` |
+| 4D geometric algebra | `Vec4`, `Bivector4`, `Rotor4` (`exp`, `log`, `inverse`, `slerp`, `factor`, `renormalize`) |
+| Probability and statistics | `Statistics`, `Distributions`, `HypothesisTests`, `Regression`, `MonteCarlo`, `Rng`, `SpecialFunctions` |
+| Discrete | `Combinatorics` (counting), `NumberTheory`, `GroupTheory`, `Graph`, `Permutation`, `Cycle` |
+| Numerical and signal | `Numerical` (root finding, quadrature, ODE steps), `FFT` |
+| Geometry | `Geometry` (orientation, distances, convex hull, segment intersection, area, centroid, point-in-polygon), `Transform2D`, `Polygon`, hex and triangle lattice neighbours |
 
-**Geometry** — points, lines, circles, polygons, angle computation, transforms, and constraint solving.
+A point is a plain `[x, y]` tuple and a matrix is an array of rows; there are no `Point`, `Line`, `Circle` or `Matrix` classes, and there is no geometric constraint solver (see [`@johnhenry/constrain`](/constrain/) for layout constraints). The [Cookbook](https://github.com/johnhenry/math/blob/main/packages/math/docs/COOKBOOK.md) has task-by-task recipes for each area.
 
-**Linear algebra** — `Vector` and `Matrix` with decompositions, plus `Rotor4` for 4-dimensional rotation (`exp`, `log`, `inverse`, `slerp`, `factor`, `renormalize`).
+### Symbolic
 
-**Symbolic** — expression parsing and evaluation, differentiation, and simplification.
+`Symbolic` is a parser over a fixed grammar (no `eval`) plus operations on the parsed tree: `differentiate`, `simplify`, `integrate` and `integrateDefinite`, `limit`, `taylor`, `sumSeries`, `solve`, `solveSystem`, `factor`, `expand`, `substitute`, two ODE solvers, LaTeX in both directions (`toLatex`, `fromLatex`) and shader output (`toGLSL`, `toWGSL`).
 
-**Reactive** — `CellGraph`, a pull-based dependency graph with `set`/`define`/`get`/`hasValue`/`subscribeAll`/`transaction` and cycle detection via `CircularDependencyError`. It's the engine behind [`math-grapher`](/math/math-grapher/).
+```js
+import { Symbolic } from '@johnhenry/math';
+
+Symbolic.limit('sin(x)/x', 'x', 0); // 1
+Symbolic.solve('x^2 - 5*x + 6', 'x').map((r) => Symbolic.evaluate(r)); // [ 3, 2 ]
+
+// dy/dx = x*y with y(0) = 1
+const ode = Symbolic.solveOdeClosedForm('x*y', 0, 1);
+ode.explicit && Symbolic.toString(ode.y); // 'exp(x^2/2)'
+
+Symbolic.toString(Symbolic.fromLatex('\\frac{x}{2}+\\sqrt{x}')); // 'x/2 + sqrt(x)'
+Symbolic.toWGSL('x^2 + sin(x)', { functionName: 'f' }).source;
+// fn f(x: f32) -> f32 {
+//   return ((x * x) + sin(x));
+// }
+```
+
+The shader compiler allows only the variables you list (default `x`) and refuses functions with no shader form, such as `erf`, with a `ShaderUnsupportedError`.
+
+### Statistics and graphs
+
+```js
+import { Distributions, Regression, Graph } from '@johnhenry/math';
+
+Distributions.normal(0, 1).pdf(0); // 0.3989422804014327
+Distributions.binomial(10, 0.5).pmf(5); // 0.24609374999999936
+
+const fit = Regression.curveFit((x, [a, b, c]) => a * Math.exp(-b * x) + c, [0, 1, 2, 3, 4, 5], [3, 1.7, 1.1, 0.8, 0.6, 0.55], [1, 1, 0]);
+fit.params; // about [ 2.52, 0.71, 0.47 ]
+
+const g = new Graph(false).addEdge('a', 'b', 4).addEdge('b', 'c', 1).addEdge('a', 'c', 2);
+g.mst().totalWeight; // 3
+
+const d = new Graph(true).addEdge('a', 'b').addEdge('b', 'a').addEdge('b', 'c');
+d.scc(); // [ [ 'c' ], [ 'b', 'a' ] ]
+```
+
+### Reactive cells
+
+`CellGraph` is a pull-based dependency graph with `set`, `define`, `get`, `hasValue`, `subscribeAll`, `transaction` and cycle detection via `CircularDependencyError`. A compute function reads other cells through `graph.get`, which is how dependencies are recorded. It is the engine behind [`math-grapher`](/math/math-grapher/).
+
+```js
+import { CellGraph } from '@johnhenry/math';
+
+const graph = new CellGraph();
+graph.set('a', 2);
+graph.define('b', () => graph.get('a') * 21);
+graph.get('b'); // 42
+graph.set('a', 3);
+graph.get('b'); // 63
+```
 
 ## Interval arithmetic rounds outward
 
 `Interval` is not a convenience wrapper around two numbers. Every non-exact operation widens the result by roughly one unit-in-the-last-place per side, using `nextUp`/`nextafter`-style bit manipulation on the float representation.
 
-That means a computed interval is a genuine enclosure: the true real-valued result is guaranteed to lie inside it, even after a long chain of operations accumulates rounding error. The bounds get looser than a naive implementation's — that looseness is the correctness.
+That means a computed interval is a genuine enclosure: the true real-valued result of the operations on the given endpoints is guaranteed to lie inside it, even after a long chain of operations accumulates rounding error. The bounds get looser than a naive implementation's — that looseness is the correctness.
 
-## Angles beyond 180°
+## Limitations
 
-`interiorAngleRadians(a, vertex, c, mode)` takes an `AngleMode` of `"shorter" | "clickOrder" | "reflex"`, unified through `angleSweepRadians(theta1, theta2, mode)`.
-
-The default `"shorter"` gives the conventional ≤180° interior angle. `"clickOrder"` sweeps from the first argument to the second in the order given, which can exceed 180°. `"reflex"` always takes the larger sweep. If you're measuring a reflex angle in a polygon, the default will quietly give you its complement.
+- `Rational.fromNumber` approximates a float with a bounded denominator, and very small values come out as `0` (`Rational.fromNumber(1e-7)` is `0`). Build exact fractions from integers: `new Rational(1n, 10_000_000n)`.
+- `solveOdeClosedForm` covers a set of structural patterns. It throws `NotSeparableError` or `NoClosedFormError` otherwise, and can return an implicit relation (`explicit: false`) whose constants are not usable.
+- `Symbolic.limit` is numeric.
+- The enumeration functions (`product`, `permutations`, `combinations`, …) were removed in 0.4.0; use [`@johnhenry/combinatorics`](/combinatorics/). The counting functions stay on `Combinatorics`.
 
 ## Related
 
-`@johnhenry/math-prototype-patch` adds `ComplexNumber` fluent arithmetic onto `Number.prototype`. It is **opt-in, collision-checked, and deliberately never merged into core** — read its README before reaching for it.
+- [`@johnhenry/math-sample`](/math/math-sample/) samples functions for plotting.
+- [`@johnhenry/math-prototype-patch`](/math/math-prototype-patch/) adds `ComplexNumber` fluent arithmetic onto `Number.prototype`. It is **opt-in, collision-checked, and deliberately never merged into core** — read its page before reaching for it.
+- [`@johnhenry/math-plus-adapter-math`](/math/math-plus-bridges/#adapter-math-math-values-and-symbolic-on-tensors) connects matrices and `Symbolic` expressions to the tensor packages.
