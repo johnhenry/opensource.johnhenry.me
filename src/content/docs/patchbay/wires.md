@@ -9,8 +9,10 @@ sidebar:
 | --- | --- |
 | `wirePath(a, b, { from = "right", to = "left", curvature = 0.5, minHandle = 30 })` | SVG path data for a cubic from `a` to `b`, leaving `a` in direction `from` and arriving at `b` from side `to` (`right`, `left`, `up`, `down`). Pure. |
 | `createWires({ svg, resolve, schedule })` | A keyed set of `<path>`s in a world-space `<svg>`. `resolve(endpoint)` maps an endpoint (a port id, an element, anything) to a world point; `undefined` hides the wire. Methods: `set(id, { from, to, className, shape, title })`, `delete`, `has`, `ids`, `element(id)`, `retain(ids)`, `update()` (now), `schedule()` (next frame, coalesced), `clear()`. |
-| `connectDrag({ svg, event, from, toWorld, hitTest, onConnect, onDrop, onCancel, onHover, shape })` | Draws a pending wire from `from` to the pointer until release. Over a target (`hitTest` truthy): `onConnect(target, point)`; over empty space: `onDrop(point)`; Escape or pointercancel: `onCancel()`. `onHover(target)` fires as the target under the pointer changes. Returns `{ cancel }`. |
+| `connectDrag({ svg, event, from, toWorld, hitTest, onConnect, onDrop, onCancel, onHover, shape, className })` | Draws a pending wire from `from` to the pointer until release. Over a target (`hitTest` truthy): `onConnect(target, point)`; over empty space: `onDrop(point)`; Escape or pointercancel: `onCancel()`. `onHover(target)` fires as the target under the pointer changes. Returns `{ cancel }`. |
 | `anchorOf(element, toWorld, { side, offset })` | A world point on a side of an element, measured from its client rect. |
+
+`set`, `delete`, `retain`, `update`, `schedule` and `clear` return the wires object, so calls chain.
 
 ## `wirePath(a, b, shape)`
 
