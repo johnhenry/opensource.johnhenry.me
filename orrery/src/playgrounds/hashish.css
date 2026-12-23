@@ -213,3 +213,14 @@
 .pg-hashish .qb { display: inline-flex; align-items: center; gap: 4px; font: 10px var(--f-mono); padding: 2px 5px; border-radius: 5px; border: 1px dashed var(--line); color: var(--ink-3); min-width: 26px; justify-content: center; }
 .pg-hashish .qb.hit { border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 25%, transparent); color: var(--ink); }
 .pg-hashish .qb-ids { color: var(--accent); }
+
+.pg-hashish .hh-results { margin-top: 12px; }
+.pg-hashish .hh-results-controls { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+.pg-hashish .hh-results-controls input { width: 90px; }
+.pg-hashish .hh-curve { width: 100%; max-width: 640px; height: auto; font-size: 10px; }
+.pg-hashish .hh-curve text { fill: var(--ink-3); }
+.pg-hashish .hh-axis { stroke: var(--line); }
+.pg-hashish .hh-threshold { stroke: var(--ink-3); stroke-dasharray: 4 4; }
+.pg-hashish .hh-line { stroke: var(--accent); stroke-width: 2; fill: none; }
+.pg-hashish .hh-dot { fill: none; stroke: var(--ink-2); }
+.pg-hashish .hh-dot.hit { fill: var(--accent); stroke: var(--accent); }
