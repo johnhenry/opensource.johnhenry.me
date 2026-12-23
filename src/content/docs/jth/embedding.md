@@ -1,6 +1,8 @@
 ---
 title: "Embedding"
 description: "Using jth from JavaScript hosts: jth-eval for evaluation with sandboxing, jth-runtime for driving the stack machine directly, jth-html for the HTML DSL."
+sidebar:
+  order: 5
 ---
 
 Three layers, from highest to lowest:
@@ -13,6 +15,8 @@ Three layers, from highest to lowest:
 | Compile jth source to JS text yourself | `@johnhenry/jth-compiler` |
 | Generate HTML on the stack | `@johnhenry/jth-html` |
 
+The [JavaScript API](/jth/api/) page lists what each package exports.
+
 ## jth-eval: one-shot evaluation
 
 ```ts
@@ -23,16 +27,16 @@ const r = await evalJth("x y +;", { values: { x: 10, y: 20 } });  // 30
 ```
 
 `evalJth(code, options?)` returns `{ value, stack, output }` — top of stack,
-the full stack array, and captured `console.log` output (from `peek` etc.).
+the full stack array, and the output of `peek`/`peek-all`.
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
 | `values` | `Record<string, unknown>` | `{}` | Injected as zero-arity operators |
 | `operators` | `Record<string, StackOperator>` | `{}` | Custom operators — build with `op(arity)(fn)` from jth-runtime |
 | `stack` | `unknown[]` | `[]` | Pre-load the stack |
-| `timeout` | `number` | `5000` | Max execution time in ms (rejects on expiry) |
+| `timeout` | `number` | `5000` | Rejects a program still waiting on async work after this many ms; does not stop synchronous code |
 | `sandbox` | `boolean \| "restricted" \| string[]` | `false` | See below |
-| `captureOutput` | `boolean` | `true` | Capture `console.log` into `result.output` |
+| `captureOutput` | `boolean` | `true` | Collect what `peek`/`peek-all` print into `result.output` instead of logging it. Inline-JS `console.log` calls are never captured |
 
 Importing `@johnhenry/jth-eval` loads `@johnhenry/jth-stdlib` — the standard
 library gets registered in the global registry as a side effect.
@@ -44,12 +48,29 @@ Four modes, from open to closed:
 | `sandbox` value | Meaning |
 |-------|---------|
 | `false` | Everything: all registered operators, inline JS allowed |
-| `"restricted"` | All statically registered pure ops; side-effecting ops blocked (in the default stdlib: `peek`/`peek-all`) |
+| `"restricted"` | The jth-stdlib operators except `peek`/`peek-all` |
 | `string[]` | Explicit allowlist of operator names |
 | `true` | Bare mode: only your injected `values`/`operators` resolve |
 
 Blocked operators throw `JthRuntimeError` with `code: "OP_NOT_ALLOWED"`;
-unknown names throw `code: "UNKNOWN_OPERATOR"`.
+unknown names throw `code: "UNKNOWN_OPERATOR"`. A blocked operator throws when
+execution reaches it, so earlier statements have already run. Definitions made
+by the program itself (`:name`) are allowed.
+
+A value that is none of the four, such as `"Restricted"`, throws
+`code: "INVALID_SANDBOX"`. A typo never falls back to an unsandboxed run.
+
+`"restricted"` admits only jth-stdlib operators. Operators from other packages,
+including jth-html's `h-*`, must be listed:
+
+```ts
+import "@johnhenry/jth-html";
+import { stdlibOpNames } from "@johnhenry/jth-stdlib";
+
+await evalJth('"a" h-text h-render;', {
+  sandbox: [...stdlibOpNames(), "h-text", "h-render"],
+});
+```
 
 Two rules that surprise people:
 
@@ -65,8 +86,9 @@ Two rules that surprise people:
 
 Don't mistake the sandbox for OS-level isolation: it restricts which
 *operators* a program may call. Evaluation still runs in-process with host JS
-semantics — no memory limits, and the timeout (a `Promise.race`) can only cut
-off a hot synchronous loop at statement boundaries.
+semantics — no memory limits, and the timeout (a `Promise.race`) does not
+interrupt synchronous code: a long loop runs to the end and `evalJth` resolves
+normally. See [Limitations and security](/jth/limitations/).
 
 ## jth-eval: persistent contexts
 
@@ -89,6 +111,22 @@ Definitions made inside evaluated code (`:name`) go into the context's
 `ScopedRegistry` overlay — writes stay local, reads fall back to the global
 registry — so contexts don't pollute each other.
 
+### Errors
+
+Errors from the runtime are `JthRuntimeError`s with a `code`:
+
+| `code` | Raised when |
+|---|---|
+| `OP_NOT_ALLOWED` | The sandbox blocks an operator, inline JS, or `::name` |
+| `UNKNOWN_OPERATOR` | A name is not registered |
+| `INVALID_SANDBOX` | The `sandbox` option is not a recognised value |
+| `STACK_UNDERFLOW` | An operator needs more items than the stack holds (`StackUnderflowError`, with `expected`, `actual`, `operator`) |
+| `TYPE_ERROR` | An operator got the wrong kind of value, such as `apply` without a block |
+| `ITERATION_LIMIT` | `bend` passed 1,000,000 iterations |
+| `CONTEXT_DISPOSED` | A `JthContext` was used after `dispose()` |
+
+A timeout rejects with a plain `Error` (`Evaluation timed out after ...ms`).
+
 ## jth-runtime: the machine itself
 
 No jth syntax at this layer. You feed `processN` an array of items:
@@ -97,7 +135,7 @@ builds fixed-arity operators; `variadic(fn)` builds whole-stack ones.
 
 ```ts
 import { Stack, processN, op, registry } from "@johnhenry/jth-runtime";
-import "@johnhenry/jth-stdlib"; // registers the ~110 standard ops globally
+import "@johnhenry/jth-stdlib"; // registers the standard ops globally
 
 const stack = new Stack();
 await processN(stack, [2, 3, registry.resolve("+")]);
@@ -127,7 +165,8 @@ effect (or call `registerHTML()` explicitly), and the package also exports a
 direct node-building API — `render`, `createElement`, `createText`,
 `createRaw`, `createFragment`, `escapeHtml` — if you want the HTML tree
 machinery without the stack. Text and attribute values are HTML-escaped on
-render; `h-raw` output is not.
+render; `h-raw` output is not. The [HTML DSL](/jth/html/) page lists the
+operators.
 
 ## jth-repl: an embeddable evaluator
 
@@ -155,13 +194,12 @@ pipeline:
 ```js
 const ev = createEvaluator({ sandbox: "restricted" });
 await ev.evaluate("1 2 +;");         // ok
-await ev.evaluate("((s) => {}));");  // rejected: OP_NOT_ALLOWED
+await ev.evaluate("((s) => {});");   // rejected: OP_NOT_ALLOWED
 ```
 
 Each `createEvaluator()` instance gets its own isolated operator registry
 regardless of sandbox mode — `:name` definitions in one evaluator are never
-visible to another in the same process. There is currently no CLI flag to
-put the interactive `jth repl`/`jth run -c` itself into sandboxed mode —
-`sandbox` is only reachable when embedding `createEvaluator()`
-programmatically. If you need timeouts or injected operators, use
+visible to another in the same process. From the command line, the same
+modes are the [`--sandbox` flag](/jth/cli/#sandbox) of `jth run` and
+`jth repl`. If you need your own timeout or injected operators, use
 `@johnhenry/jth-eval` directly instead.
