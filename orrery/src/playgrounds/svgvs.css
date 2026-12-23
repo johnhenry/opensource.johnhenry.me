@@ -36,3 +36,6 @@
 .pg-svgvs pre.code.error { color: var(--danger, #ff6b6b); }
 .pg-svgvs textarea.code { min-height: 220px; white-space: pre; overflow: auto; }
 .pg-svgvs [hidden] { display: none !important; }
+.pg-svgvs .vs-grid { display: inline-flex; align-items: center; gap: 6px; }
+.pg-svgvs .vs-grid input { width: 52px; }
+.pg-svgvs .vs-seambg { background: #ff00c8; }
