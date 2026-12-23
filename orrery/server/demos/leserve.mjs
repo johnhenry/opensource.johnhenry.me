@@ -11,7 +11,7 @@
  * restart. GET reads the current source back (used by the planet to confirm
  * what's live).
  */
-import serve from '@johnhenry/leserve/serve';
+import serve, { onWebSocket } from '@johnhenry/leserve/serve';
 
 const PORT = 7778;
 
@@ -25,12 +25,24 @@ const DEFAULT_SRC = `(request) => {
   });
 }`;
 
-const CORS = {
-  'access-control-allow-origin': '*',
-  'access-control-allow-headers': '*',
+// Same browser origins as the companion itself (../index.mjs): localhost on any port, the docs site, and
+// ORRERY_ALLOWED_ORIGINS. A request with no Origin (curl) is allowed.
+const ALLOWED_ORIGINS = [
+  /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/,
+  /^https:\/\/opensource\.johnhenry\.me$/,
+  ...(process.env.ORRERY_ALLOWED_ORIGINS || '').split(',').map((o) => o.trim()).filter(Boolean)
+    .map((o) => new RegExp('^' + o.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace('\\*', '.*') + '$')),
+];
+
+const corsFor = (origin) => !origin ? {} : {
+  'access-control-allow-origin': origin,
+  // `*` does not cover Authorization, so it is named; without expose-headers the page sees only the safelisted ones.
+  'access-control-allow-headers': '*, authorization',
+  'access-control-expose-headers': '*',
   'access-control-allow-methods': '*',
   'access-control-allow-private-network': 'true',
   'access-control-max-age': '600',
+  vary: 'Origin',
 };
 
 function compile(src) {
@@ -48,15 +60,17 @@ let server;
 export function mount(app) {
   // The real leserve server. Wraps whatever handler is currently live so
   // hot-swapping is just reassigning `currentHandler`, and tags every
-  // response (including a thrown-handler's 500) with permissive CORS so
-  // the browser — served from Vite on a different origin — can read it.
-  server = serve(async (request, context) => {
-    if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
+  // response (including a thrown-handler's 500) with CORS headers so the
+  // browser — served from Vite on a different origin — can read it.
+  // onWebSocket() echoes upgrade requests; everything else reaches `dispatch`.
+  const dispatch = async (request, context) => {
+    const cors = corsFor(request.headers.get('origin'));
+    if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
     try {
       const res = await currentHandler(request, context);
       if (!(res instanceof Response)) throw new Error('handler did not return a Response');
       const headers = new Headers(res.headers);
-      for (const [k, v] of Object.entries(CORS)) headers.set(k, v);
+      for (const [k, v] of Object.entries(cors)) headers.set(k, v);
       return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
     } catch (err) {
       // Mirrors leserve's own serve() catch: tagged status if the error
@@ -65,9 +79,21 @@ export function mount(app) {
       console.error('[leserve demo] handler threw:', err);
       return new Response(status === 500 ? 'Internal Server Error' : (err.message || 'Error'), {
         status,
-        headers: { ...CORS, 'content-type': 'text/plain' },
+        headers: { ...cors, 'content-type': 'text/plain' },
       });
     }
+  };
+  const withEcho = onWebSocket((ws) => {
+    ws.on('error', (err) => console.error('[leserve demo] socket error:', err.message));
+    ws.on('message', (message) => ws.send(`echo: ${message}`));
+  })(dispatch);
+
+  server = serve(async (request, context) => {
+    const origin = request.headers.get('origin');
+    if (origin && !ALLOWED_ORIGINS.some((re) => re.test(origin))) {
+      return new Response(`origin ${origin} is not allowed to use this demo server`, { status: 403 });
+    }
+    return withEcho(request, context);
   }, { port: PORT, hostname: process.env.ORRERY_HOST || '127.0.0.1' });
 
   app.route('POST', '/leserve/handler', async (request) => {
