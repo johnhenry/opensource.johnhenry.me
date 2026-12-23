@@ -18,7 +18,7 @@
 // already was, unconditionally, on every load.
 //
 // What IS real here: object creation, versioning, get/set of raw JSON
-// state, log, diff, rewind and fork — the actual value proposition of the
+// state, log, diff, rewind, fork, expiry and gc — the actual value proposition of the
 // npm package — all running against a real SQLite file via better-sqlite3,
 // no Deno/Rust CLI/store-init step required (Objectify() with an explicit
 // `dir` just opens-or-creates the SQLite file and schema, see dist/db.js
@@ -37,7 +37,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 export const id = 'objectify';
-export const describe = 'real @johnhenry/objectify SQLite store — create/list/inspect/destroy/get/set/log/diff/rewind/fork; class-method execution stays in-page (see comment)';
+export const describe = 'real @johnhenry/objectify SQLite store — create/list/inspect/destroy/gc/get/set/log/diff/rewind/fork; class-method execution stays in-page (see comment)';
 
 let store;
 
@@ -58,13 +58,17 @@ export function mount(app) {
     let body = {};
     try { body = await request.json(); } catch { /* empty body is fine, all fields optional */ }
     try {
-      const id = store.create({ description: body?.description, class: body?.class });
+      const id = store.create({ description: body?.description, class: body?.class, expire: body?.expire });
       return json({ id });
     } catch (err) { return fail(err); }
   });
 
   app.route('GET', '/objectify/objects', () => {
-    try { return json(store.list()); } catch (err) { return fail(err); }
+    try { return json(store.list({ expired: true })); } catch (err) { return fail(err); }
+  });
+
+  app.route('POST', '/objectify/gc', () => {
+    try { return json({ deleted: store.gc() }); } catch (err) { return fail(err); }
   });
 
   app.route('GET', /^\/objectify\/objects\/(?<id>[^/]+)$/, (_request, params) => {
@@ -104,16 +108,13 @@ export function mount(app) {
       const v1 = Number(url.searchParams.get('v1'));
       const v2 = Number(url.searchParams.get('v2'));
       if (!Number.isFinite(v1) || !Number.isFinite(v2)) return fail('query params v1 and v2 (version numbers) are required');
-      return json(store.use(params.id).diff(v1, v2));
-    } catch (err) {
-      // A version-1 "create" event has null state; fast-json-patch's compare()
-      // throws a raw TypeError comparing null against an object rather than a
-      // clean Error — translate it into an honest message instead of a 500.
-      const msg = err instanceof TypeError
-        ? 'no diff available: version 1 ("create") has no state yet — diff from version 2 onward'
-        : err;
-      return fail(msg);
-    }
+      const ref = store.use(params.id);
+      // Version 1 has null state, which the package's diff() cannot compare: report it as the CLI does, a root replace.
+      const from = ref.get(v1);
+      const to = ref.get(v2);
+      if (from === null || to === null) return json(from === to ? [] : [{ op: 'replace', path: '', value: to }]);
+      return json(ref.diff(v1, v2));
+    } catch (err) { return fail(err); }
   });
 
   app.route('POST', /^\/objectify\/objects\/(?<id>[^/]+)\/rewind$/, async (request, params) => {

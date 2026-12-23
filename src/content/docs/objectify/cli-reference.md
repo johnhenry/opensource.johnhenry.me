@@ -1,6 +1,8 @@
 ---
 title: "CLI reference"
-description: "Every objectify command with arguments, formats, and examples — plus how the @johnhenry/objectify npm package delivers the Rust binary."
+description: "Every objectify command with arguments, formats, and examples — plus how the @johnhenry/objectify-cli npm package delivers the Rust binary."
+sidebar:
+  order: 2
 ---
 
 ## CLI reference
@@ -9,26 +11,32 @@ Run `objectify --help` or `objectify <command> --help` for built-in documentatio
 
 ### How the npm package works
 
-`npm install -g @johnhenry/objectify` does not compile anything — objectify
-is a Rust binary, and `@johnhenry/objectify` is a thin Node.js shim
-(`bin/objectify.js`) that detects your OS/CPU at install time and delegates
-to a prebuilt binary shipped in one of five tiny per-platform packages,
+`npm install -g @johnhenry/objectify-cli` does not compile anything — objectify
+is a Rust binary, and `@johnhenry/objectify-cli` is a thin Node.js shim
+(`bin/objectify.js`) that detects your OS/CPU when it runs and delegates
+to a prebuilt binary shipped in one of six tiny per-platform packages,
 installed automatically as `optionalDependencies` (the same pattern used by
 `esbuild`, `@swc/core`, and `turbo`):
 
 | Platform | Package |
 |---|---|
-| macOS, Apple Silicon | `@johnhenry/objectify-darwin-arm64` |
-| macOS, Intel | `@johnhenry/objectify-darwin-x64` |
-| Linux, x64 (glibc) | `@johnhenry/objectify-linux-x64` |
-| Linux, arm64 (glibc) | `@johnhenry/objectify-linux-arm64` |
-| Windows, x64 | `@johnhenry/objectify-win32-x64` |
+| macOS, Apple Silicon | `@johnhenry/objectify-cli-darwin-arm64` |
+| macOS, Intel | `@johnhenry/objectify-cli-darwin-x64` |
+| Linux, x64 (glibc) | `@johnhenry/objectify-cli-linux-x64` |
+| Linux, x64 (musl, e.g. Alpine) | `@johnhenry/objectify-cli-linux-x64-musl` |
+| Linux, arm64 (glibc) | `@johnhenry/objectify-cli-linux-arm64` |
+| Windows, x64 | `@johnhenry/objectify-cli-win32-x64` |
 
 No postinstall script runs and no binary is downloaded over the network at
 install time — npm's own `os`/`cpu`-based optional-dependency filtering picks
 the right package, and the compiled binary ships inside its tarball like any
-other npm package asset. There is currently no `musl` build (e.g. for
-Alpine-based Docker images); if you need one, open an issue on the repo.
+other npm package asset. There is no arm64 musl build yet
+([issue #22](https://github.com/johnhenry/objectify/issues/22)).
+
+Before it runs the binary, the shim compares its SHA-256 with the value in the
+package's `checksums.json` and refuses to run it if they differ. Set
+`OBJECTIFY_BINARY_PATH` to run a binary you built yourself; that path is not
+checksummed.
 
 If you'd rather build from source or need a platform not listed above, see
 [Installation](/objectify/#installation) for the `cargo build --release`
@@ -52,6 +60,9 @@ path.
 | `rewind` | Restore to a previous version (non-destructive) |
 | `fork` | Copy an object into a new independent object |
 | `gc` | Delete all expired objects |
+| `skill install` | Write the objectify agent skill (`SKILL.md`) to a skills directory |
+
+There is no `--version` flag. Use `npm ls -g @johnhenry/objectify-cli` to see the installed version.
 
 ### `objectify init`
 
@@ -63,23 +74,25 @@ objectify init --global    # creates ~/.objectify/
 ### `objectify create`
 
 ```sh
-objectify create [description] [--class=ClassName] [--expire=<duration>]
+objectify create [description] [--class=ClassName] [--expire=<duration>] [--allow-unsandboxed-python]
 ```
 
-Creates a new object and prints its short ID.
+Creates a new object and prints its short ID as a JSON string.
 
 ```sh
 objectify create
-# → a1b2
+# → "a1b2"
 
 objectify create "sprint tasks" --class=TaskList
-# → 3fa8
+# → "3fa8"
 
 objectify create "temp flags" --expire=7d
-# → cc01
+# → "cc01"
 ```
 
 Expiry format: `s`, `m`, `h`, `d`, `w` — e.g. `30s`, `15m`, `2h`, `7d`, `2w`.
+
+`create` does not check that the class exists: a misspelled `--class` name still creates an object. An object with a Python class needs `--allow-unsandboxed-python`.
 
 ### `objectify destroy`
 
@@ -124,7 +137,7 @@ objectify list [options]
 
 When stdout is a TTY, outputs a human-readable table. Otherwise (pipe, redirect, `--json`), outputs a JSON array.
 
-```
+```text
 ID      CLASS       DESCRIPTION            VER  CREATED          EXPIRES
 3fa8    TaskList    sprint tasks           4    2 hours ago      never
 cc01    -           temp flags             1    5 mins ago       in 7 days
@@ -137,11 +150,11 @@ a1b2    Memory      project memory         12   3 days ago       never
 objectify use <id> get [--at=<version>]
 ```
 
-Returns the current state as JSON. `--at` accepts a version number.
+Returns the current state as JSON. `--at` accepts a version number. Write it with the equals sign: `--at 2`, with a space, is ignored and returns the latest state.
 
 ```sh
 objectify use 3fa8 get
-# → {"tasks": [{"id": "9a3f", "title": "write tests", "done": false}]}
+# → {"tasks": [{"id": "9a3f...", "title": "write tests", "done": false, ...}]}
 
 objectify use 3fa8 get --at=1
 # → null
@@ -153,7 +166,7 @@ objectify use 3fa8 get --at=1
 objectify use <id> set <json>
 ```
 
-Full replacement. Validates against the class schema if one is stored. Writes a new version on success.
+Full replacement. Writes a new version and prints `{"ok": true}`. It validates against the class schema if one is stored; see [Schema validation](#schema-validation).
 
 ```sh
 objectify use a1b2 set '{"count": 42}'
@@ -167,7 +180,11 @@ objectify use a1b2 set '{"count": 42}'
 objectify use <id> <method> [input]
 ```
 
-Calls a method defined on the object's class. Requires Deno (TypeScript) or Python 3 (Python).
+Calls a method defined on the object's class. Requires Deno (TypeScript) or Python 3 (Python). For a Python class, add `--allow-unsandboxed-python` before the method name:
+
+```sh
+objectify use <id> --allow-unsandboxed-python <method> [input]
+```
 
 Input can be provided in any of the following forms — all produce the same result:
 
@@ -191,7 +208,7 @@ Values in `-p:key VALUE` are JSON-parsed first — numbers, booleans, arrays, an
 
 ```sh
 objectify use 3fa8 pending
-# → [{"id": "9a3f", "title": "write tests", "done": false}]
+# → [{"id": "9a3f...", "title": "write tests", "done": false, ...}]
 ```
 
 ### `objectify log`
@@ -200,7 +217,7 @@ objectify use 3fa8 pending
 objectify log <id>
 ```
 
-```
+```text
 VERSION  METHOD    AT
 1        create    3 days ago
 2        add       2 days ago
@@ -219,8 +236,8 @@ objectify diff <id> <v1> <v2>
 RFC 6902 JSON Patch output between two versions.
 
 ```sh
-objectify diff 3fa8 1 3
-# → [{"op": "add", "path": "/tasks/0", "value": {...}}]
+objectify diff 3fa8 2 3
+# → [{"op": "add", "path": "/tasks/1", "value": {...}}]
 ```
 
 ### `objectify rewind`
@@ -246,10 +263,10 @@ Creates a new independent object with the same state, class, description, and sc
 
 ```sh
 objectify fork 3fa8
-# → b9c1
+# → "b9c1"
 
 objectify fork 3fa8 --at=2
-# → d4e2
+# → "d4e2"
 ```
 
 ### `objectify gc`
@@ -264,6 +281,16 @@ Permanently deletes all expired objects and their history. Expired objects conti
 {"deleted": 3}
 ```
 
+### `objectify skill install`
+
+```sh
+objectify skill install                 # nearest .skills/skills/, else ~/.skills/skills/
+objectify skill install --global        # ~/.skills/skills/
+objectify skill install --path ./skills # ./skills/objectify/SKILL.md
+```
+
+Writes the `SKILL.md` embedded in the binary to an `objectify/` directory, so an agent that reads skills can discover the command.
+
 ---
 
 ## Listing classes
@@ -276,7 +303,7 @@ objectify classes [--json]
 
 Lists all classes defined in the active `.objectify/classes/` directory. Shows the class name, runtime language, filename, and how many objects are currently using each class. When stdout is a TTY, outputs a table; otherwise JSON.
 
-```
+```text
 NAME                 LANG         OBJECTS  FILE
 Counter              Python       0        Counter.py
 Memory               Python       1        Memory.py
@@ -307,7 +334,7 @@ objectify supports two runtimes:
 | Feature | TypeScript (Deno) | Python 3 |
 |---------|-------------------|----------|
 | Runtime | `deno run` | `python3` / `python` |
-| Sandboxed | Yes (`class.json` for permissions) | No |
+| Sandboxed | Yes (`class.json` for permissions) | No (needs `--allow-unsandboxed-python`) |
 | Async methods | Yes (`async` arrow functions) | Yes (`async def`) |
 | Sync methods | Yes | Yes |
 | State type | `interface` / `type` | Pydantic model or `@dataclass` |
@@ -317,9 +344,19 @@ objectify supports two runtimes:
 
 ### TypeScript
 
+A TypeScript class cannot `import` from `'objectify'`: no such module resolves when the class runs. `init` writes a `deno.json` that maps the name to an unrelated npm package, and class execution does not read that file. Declare the base class in a file of your own. Keep it outside `classes/`, so that it is not listed as a class:
+
+```ts
+// .objectify/dobase.ts
+export class DoBase<T = unknown> {
+  declare get: () => Promise<T>;
+  declare set: (state: T) => Promise<void>;
+}
+```
+
 ```ts
 // .objectify/classes/TaskList.ts
-import { DoBase } from 'objectify';
+import { DoBase } from '../dobase.ts';
 
 interface Task {
   id: string;
@@ -334,7 +371,7 @@ interface TaskListState {
 
 export default class TaskList extends DoBase<TaskListState> {
   add = async ({ title }: { title: string }) => {
-    const { tasks = [] } = await this.get();
+    const { tasks = [] } = (await this.get()) || {};
     const task: Task = {
       id: crypto.randomUUID(),
       title,
@@ -346,15 +383,15 @@ export default class TaskList extends DoBase<TaskListState> {
   };
 
   complete = async ({ id }: { id: string }) => {
-    const { tasks } = await this.get();
+    const { tasks = [] } = (await this.get()) || {};
     await this.set({
-      tasks: tasks.map(t => (t.id === id ? { ...t, done: true } : t)),
+      tasks: tasks.map((t) => (t.id === id ? { ...t, done: true } : t)),
     });
   };
 
   pending = async () => {
-    const { tasks } = await this.get();
-    return tasks.filter(t => !t.done);
+    const { tasks = [] } = (await this.get()) || {};
+    return tasks.filter((t) => !t.done);
   };
 
   clear = async () => {
@@ -363,22 +400,32 @@ export default class TaskList extends DoBase<TaskListState> {
 }
 ```
 
+```sh
+objectify create "sprint tasks" --class=TaskList
+# → "3fa8"
+objectify use 3fa8 add -p:title "write tests"
+objectify use 3fa8 pending
+```
+
 **TypeScript rules:**
 
 - Default export; class name must match the filename
 - Methods must be **arrow functions assigned to class fields** (not prototype methods) — this is what makes `this` bind correctly when the runner extracts the method by name at runtime
 - `this.get()` and `this.set()` are the only state accessors — injected at runtime
+- A new object's state is `null`, so read it as `(await this.get()) || {}`
+- A call with no input passes `null`, so a parameter default such as `({ by = 1 } = {})` does not apply. Take the input as `(input: { by?: number } | null)` and read `input?.by ?? 1`
 - Return values are serialized to stdout automatically
 - Throw to signal failure — objectify catches and writes to stderr
 - Use `npm:package-name` for npm packages — Deno fetches them automatically
 
 ### Python
 
-Supports both **Pydantic models** and **dataclasses** as the state type. Methods can be `async def` or plain `def`.
+Supports both **Pydantic models** and **dataclasses** as the state type. Methods can be `async def` or plain `def`. Do not add `from __future__ import annotations` to a class file: with it, both the dataclass and the Pydantic examples below fail.
+
+Python classes are not sandboxed, so `create` and method calls need `--allow-unsandboxed-python`. `get`, `set` and `help` do not.
 
 ```python
 # .objectify/classes/TaskList.py
-from __future__ import annotations
 from objectify import DoBase
 from pydantic import BaseModel
 import uuid
@@ -395,16 +442,15 @@ class TaskListState(BaseModel):
 
 class TaskList(DoBase[TaskListState]):
     async def add(self, title: str) -> Task:
-        state = await self.get()          # returns a plain dict
+        state = await self.get() or {}
         task = Task(
             id=str(uuid.uuid4()),
             title=title,
             done=False,
             created_at=datetime.now(timezone.utc).isoformat(),
         )
-        tasks = state.get("tasks", []) if state else []
-        new_state = TaskListState(tasks=[Task(**t) for t in tasks] + [task])
-        await self.set(new_state)         # Pydantic model auto-serialized
+        tasks = [Task(**t) for t in state.get("tasks", [])]
+        await self.set(TaskListState(tasks=tasks + [task]))
         return task
 
     async def complete(self, id: str) -> None:
@@ -414,16 +460,17 @@ class TaskList(DoBase[TaskListState]):
             tasks=[t.model_copy(update={"done": True}) if t.id == id else t for t in tasks]
         ))
 
-    async def pending(self) -> list[Task]:
+    async def pending(self) -> list[dict]:
         state = await self.get() or {}
-        return [Task(**t) for t in state.get("tasks", []) if not t["done"]]
+        return [t for t in state.get("tasks", []) if not t["done"]]
 ```
+
+If `TaskList.ts` and `TaskList.py` both exist, the TypeScript one runs, so keep only one of them.
 
 Using `dataclasses` instead of Pydantic:
 
 ```python
 # .objectify/classes/Counter.py
-from __future__ import annotations
 from objectify import DoBase
 from dataclasses import dataclass, field
 
@@ -444,12 +491,21 @@ class Counter(DoBase[CounterState]):
         await self.set(CounterState())
 ```
 
+```sh
+objectify create "hits" --class=Counter --allow-unsandboxed-python
+# → "7c2d"
+objectify use 7c2d --allow-unsandboxed-python increment -p:by 5
+# → 5
+objectify use 7c2d --allow-unsandboxed-python reset
+```
+
 **Python rules:**
 
 - Class name must match the filename
 - Methods can be `async def` or plain `def` — both work
-- `await self.get()` returns the raw state as a plain dict (not a typed model); deserialize as needed
+- `await self.get()` returns the raw state as a plain dict (not a typed model), or `None` for a new object; deserialize as needed
 - `await self.set(obj)` accepts a Pydantic model, dataclass, or plain dict — all serialized to JSON automatically
+- A method may return a model, but not a list of models: return a list of dicts (`model_dump()`)
 - **Dict inputs are unpacked as keyword arguments**: passing `'{"title": "x"}'` calls `add(title="x")`, so method signatures use named parameters directly
 - Scalar inputs (strings, numbers) are passed positionally
 - Raise an exception to signal failure
@@ -476,30 +532,35 @@ objectify use 3fa8 pending
 
 ## Schema validation
 
-When you `objectify create --class=TaskList`, objectify runs a one-time schema extraction and stores the resulting JSON Schema in the database. Every subsequent `set` (direct or via method) is validated against it before writing.
+:::caution
+In version 0.0.2, do not rely on schema validation. No schema was stored for any TypeScript or Python class we tried, including the ones on this page, so writes were not validated. Validate input in your class methods.
+:::
+
+When you `objectify create --class=TaskList`, objectify runs a one-time schema extraction. If it produces a JSON Schema, it is stored in the database, and every later `set` (direct or via method) is validated against it before writing. If it fails, `create` still succeeds, with no schema and no error.
 
 **TypeScript:** uses `ts-json-schema-generator` (fetched by Deno automatically) to derive the schema from the `DoBase<T>` generic parameter.
 
 **Python:** walks `__orig_bases__` to find `DoBase[StateType]`, then calls `model_json_schema()` for Pydantic v2, `schema()` for Pydantic v1, or `TypeAdapter(StateType).json_schema()` for dataclasses. Schema extraction is best-effort and skipped silently if Pydantic is not installed.
 
-If the class file changes (detected by mtime), the schema is re-extracted on next use.
+The schema is extracted only at `create`. Changing the class file later does not change the stored schema.
 
 ---
 
 ## Class permissions
 
-**TypeScript classes** run inside Deno's permission sandbox. By default only the classes directory and Deno cache are readable. To grant additional permissions, place a `class.json` sidecar file next to the `.ts` file:
+**TypeScript classes** run inside Deno's permission sandbox. By default only the classes directory and Deno cache are readable, and only the three `OBJECTIFY_*` variables the runner uses are visible. To grant additional permissions, place a `class.json` sidecar file next to the `.ts` file:
 
 ```json
 {
   "net": ["api.openai.com"],
-  "env": ["OPENAI_API_KEY"],
   "read": ["$HOME/documents"],
   "write": ["$TMPDIR/scratch"]
 }
 ```
 
 All fields are optional. Absent = denied. `true` grants the Deno wildcard for that permission.
+
+In version 0.0.2, adding an `env` key removes the `net`, `read` and `write` grants in the same file, and `"env": true` grants nothing. Use `env` only in a class that needs no other grant, and give it a list of names.
 
 | Field | Type | Effect |
 |-------|------|--------|
@@ -510,7 +571,7 @@ All fields are optional. Absent = denied. `true` grants the Deno wildcard for th
 | `run` | `true` \| `["binary", ...]` | Subprocess execution |
 | `sys` | `["osRelease", ...]` | System info |
 
-**Python classes** run as a normal Python subprocess with no sandboxing. `class.json` is ignored for Python classes.
+**Python classes** run as a normal Python subprocess with no sandboxing: full filesystem, network and process access. That is why `create` and method calls require `--allow-unsandboxed-python`. `class.json` is ignored for Python classes.
 
 ### Path tokens
 
@@ -520,6 +581,18 @@ All fields are optional. Absent = denied. `true` grants the Deno wildcard for th
 | `$CWD` | Directory where objectify was invoked |
 | `$OBJECTIFY_DIR` | Active `.objectify/` directory |
 | `$TMPDIR` | System temp directory |
+
+---
+
+## Security model
+
+- TypeScript class methods run under Deno, with the permissions above.
+- Schema extraction for a TypeScript class, which runs at `create --class`, always has network and environment access, whatever `class.json` says.
+- Python classes are never sandboxed.
+- `objectify.db` is a plain, unencrypted SQLite file. Anyone who can read it can read every version of every object.
+- Each command is its own process. If two commands write to the same object at the same moment, one can fail with `UNIQUE constraint failed`. Retry it.
+
+The [repository README](https://github.com/johnhenry/objectify#security-model) has the full list.
 
 ---
 
@@ -535,7 +608,6 @@ objectify classes TaskList
 #   add       { title }   -           yes
 #   complete  { id }      -           yes
 #   pending   ()          -           yes
-#   done      ()          -           yes
 #   clear     ()          -           yes
 ```
 
@@ -551,10 +623,11 @@ Both produce the same output. JSON output is available via `--json` or by piping
 
 ## Shell aliases
 
-Because `objectify create` returns the new object's short ID, you can capture it directly into a shell alias:
+`objectify create` prints the new object's short ID as a quoted string. Strip the quotes, and put the ID in a shell alias:
 
 ```sh
-alias task-list="objectify use $(objectify create 'sprint tasks' --class=TaskList)"
+ID=$(objectify create "sprint tasks" --class=TaskList | jq -r .)
+alias task-list="objectify use $ID"
 ```
 
 Now `task-list` behaves like its own command:
@@ -564,7 +637,6 @@ task-list add -p:title "write tests"
 task-list add -p:title "fix bug"
 task-list pending
 task-list complete -p:id "9a3f..."
-task-list done
 task-list help
 ```
 
@@ -581,6 +653,6 @@ Or use a shell function:
 task-list() { objectify use 3fa8 "$@"; }
 ```
 
-This pattern turns any objectify class into a standalone CLI tool with typed state, versioning, and history — all for free.
+This pattern turns any objectify class into a standalone CLI tool with state, versioning, and history — all for free.
 
 ---
