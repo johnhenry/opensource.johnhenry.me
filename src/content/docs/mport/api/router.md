@@ -203,7 +203,7 @@ at runtime only works when the page's import map already covers those.
 ### router.build()
 
 ```ts
-router.build(specifiers: string[], options?: { scopes?, signal?, conflicts?, graph?, dependencies?, dependencyDepth? }): Promise<{ importMap: ImportMap, lock: Lockfile, conflicts: ConflictReport[], dependencies?: DependencyReport, graph?: GraphReport }>
+router.build(specifiers: string[], options?: { scopes?, signal?, conflicts?, graph?, html?, dependencies?, dependencyDepth? }): Promise<{ importMap: ImportMap, lock: Lockfile, conflicts: ConflictReport[], dependencies?: DependencyReport, graph?: GraphReport, html?: GraphReport }>
 ```
 
 Resolves every specifier concurrently and compiles an [import map](/mport/api/lockfiles-and-import-maps/#import-maps).
@@ -220,6 +220,11 @@ Any other value is a `TypeError`. The result's `conflicts` array holds one
 
 `graph` (default off) is `true` or [`GraphOptions`](#whole-graph-integrity-graph); the result then
 has a `graph` report.
+
+`html` (default off) is an array of HTML module URLs, or `{ roots, scan?, …GraphOptions }`; see
+[HTML module graphs](#html-module-graphs-html). The result then has an `html` report (same shape
+as `graph`), and the hashes join the import map's `integrity` and the lockfile's `files`.
+`specifiers` may be empty when `html` is given.
 
 `dependencies` (default `false`) is `true` or `"prod"` and `dependencyDepth` (default `5`) a
 non-negative integer; see [Including dependencies](/mport/api/router/#including-dependencies-dependencies). Any other
@@ -412,6 +417,72 @@ from at build time: it is left out of the walk, listed in `skipped` (`{ url, fro
   don't, the entries are ignored (as an unknown key is) and nothing is verified.
 - Every file is downloaded once more at build time (the entry is fetched again even
   after `verified()`), so this is for build and CI, not page load.
+
+#### HTML module graphs (`html`)
+
+[html-modules](/html-modules/) pages load `.html` files that reference each other with
+`<html-import src>` and `<html-export src>`. Its `createHTMLModules({ integrity, strict })`
+takes an **integrity manifest**, `{ [url]: "sha384-…" }`, which is the shape of an import
+map's `integrity`. mport builds it the way `graph` hashes JavaScript:
+
+```js
+import { htmlGraph, integrityManifest } from "@johnhenry/mport";
+
+// standalone: fetch, hash and follow the graph
+const { integrity, files, truncated, bare, skipped } = await htmlGraph("https://cdn.example/ui/kit.html");
+
+// or as part of a build: the import map's `integrity` and the lockfile's `files`
+const { importMap, lock, html } = await router.build(["react@^19"], { graph: true, html: ["https://cdn.example/ui/kit.html"] });
+const manifest = integrityManifest({ importMap }); // URL → hash, sorted by URL
+```
+
+From the command line (no specifiers needed):
+
+```sh
+mport build --html https://cdn.example/ui/kit.html --manifest integrity.json
+```
+
+In the page, html-modules checks every HTML fetch at any depth, and `strict` refuses
+anything that has no hash:
+
+```js
+import { createHTMLModules } from "@johnhenry/html-modules";
+
+const modules = createHTMLModules({ integrity: await (await fetch("/integrity.json")).json(), strict: true });
+```
+
+What is walked, for each root (an absolute `http(s)` URL):
+
+- Each file is fetched with the router's `fetch` (`htmlGraph`: `options.fetch`, default
+  `globalThis.fetch`) and hashed (`algorithm`, default `sha384`).
+- An HTML module is read with html-modules' `scanHTMLModule`, so comments and `<template>`
+  contents don't count, and `<html-import-settings base>` moves the module's imports as the
+  loader does. A module that can't be read fails with an `IntegrityError` naming it.
+- Every `<html-import src>` (lazy ones too) and `<html-export src>` is followed when it is
+  URL-like (`./`, `../`, `/` or a scheme) and on the root's origin or one of `origins`.
+  JavaScript files are followed through their static imports. Bare specifiers are listed in
+  `bare`; other origins and non-HTTP schemes in `skipped`.
+- `maxFiles`, `maxDepth`, `concurrency`, `origins`, `dynamic`, `signal` and the lockfile
+  rule (a changed file rejects with `IntegrityError`; `relock` accepts it) are those of
+  [`graph`](#whole-graph-integrity-graph). The HTML walk counts `maxFiles` separately.
+
+`htmlGraph(roots, options?)` takes one URL or an array and resolves to
+`{ integrity, files, truncated, bare, skipped }`. It rejects with a `TypeError` for no
+roots, a relative or non-http(s) root or a `scan` that is not a function, and with an
+`IntegrityError` when a file can't be fetched or an HTML module can't be read.
+`integrityManifest(source)` takes a build result (`{ importMap }`), an import map or a
+lockfile and returns the URL → hash object, sorted.
+
+`scan` (`(source, url) => record`) replaces the reader. The default comes from
+`@johnhenry/html-modules`, an **optional peer** imported on demand
+(`npm install @johnhenry/html-modules`); without it, using `html` is an error that says so.
+The peer is imported by name at run time, so a bundled browser app has to pass it in:
+`htmlGraph(roots, { scan: scanHTMLModule })`.
+
+A module reached only through a computed `import()`, a `fetch()`ed HTML file or a dynamic
+load is not in the graph, and neither is an `<html-import>` with a bare `src`. Pass every
+page root you ship. The manifest pins the bytes the build machine received; it does not
+say they are safe.
 
 ### router.health, router.lock, router.name
 

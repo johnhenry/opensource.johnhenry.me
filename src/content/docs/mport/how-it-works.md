@@ -5,7 +5,7 @@ sidebar:
   order: 2
 ---
 
-```
+```text
  import "npm:react@^19"
          │
          ▼                                   RESOLUTION: deterministic

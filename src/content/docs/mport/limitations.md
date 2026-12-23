@@ -64,6 +64,10 @@ limitations, the ones that follow from what CDNs and import maps are, come after
   assets and a second CDN's files are not hashed. It downloads every file at build time,
   and an import map's `integrity` is enforced only by engines that implement it. See
   [Whole-graph integrity](/mport/api/router/#whole-graph-integrity-graph).
+- **`html` follows only what it can read in the source.** A module reached through a computed
+  `import()`, a `fetch()`ed HTML file or a dynamic load is not hashed, and an `<html-import>`
+  with a bare `src` is not followed. Pass every page root you ship. See
+  [HTML module graphs](/mport/api/router/#html-module-graphs-html).
 - **`mport update` moves within the range and leaves the import map alone.** It never
   crosses a major (change the specifier and `build`), run `mport build` afterwards, and
   with a `files` map it re-walks and re-records every file hash, not only the selected

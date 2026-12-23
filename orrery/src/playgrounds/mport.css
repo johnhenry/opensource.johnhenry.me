@@ -123,6 +123,12 @@
 .pg-mport .mp-rt-app .todo.done span { text-decoration: line-through; color: var(--ink-3); }
 .pg-mport .mp-rt-app .status { font-family: var(--f-mono); font-size: 12px; color: var(--ink-2); margin: 8px 0 0; }
 
+/* ---- tools ---- */
+.pg-mport .mp-specs { width: 100%; box-sizing: border-box; font-family: var(--f-mono); font-size: 12px; padding: 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg-inset); color: var(--ink); resize: vertical; }
+.pg-mport .mp-toolrow { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin: 8px 0; }
+.pg-mport .mp-toolrow select { max-width: 100%; }
+.pg-mport .mp-manifest { font-size: 12px; }
+
 /* ---- proofs ---- */
 .pg-mport .mp-proof-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 10px; }
 .pg-mport .mp-proof-summary { font-size: 15px; }

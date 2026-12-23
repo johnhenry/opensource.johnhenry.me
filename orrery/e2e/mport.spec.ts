@@ -64,7 +64,7 @@ test.describe('routing', () => {
     test.setTimeout(120_000);
     const external = await offline(page);
     await open(page);
-    for (const id of ['normal', 'namespace', 'outage', 'runtime', 'race', 'breaker', 'pinning', 'prefer', 'integrity']) {
+    for (const id of ['normal', 'namespace', 'outage', 'runtime', 'race', 'breaker', 'pinning', 'prefer', 'integrity', 'adaptive', 'cache']) {
       await page.locator(`.mp-scenarios [data-scenario="${id}"]`).click();
       await expect(page.locator(`.mp-scenario[data-scenario="${id}"] .mp-checks`), id).toHaveAttribute('data-state', 'pass', { timeout: 20_000 });
       await expect(page).toHaveURL(new RegExp(id === 'normal' ? '#/mport$' : `s=${id}`));
@@ -174,6 +174,39 @@ test.describe('proofs', () => {
     await expect(page.locator('.mp-proofs li[data-proof="desk"] .pout')).toContainText('@workbench/ui/kit.html');
     expect(planetTraffic(external)).toEqual([]);
   });
+});
+
+test('tools: own specifiers, outdated(), conflicts and the integrity manifest, offline', async ({ page }) => {
+  const external = await offline(page);
+  const errors = watch(page);
+  await open(page, `${PLANET}?tab=tools`);
+  const cards = page.locator('.mp-try .mp-card');
+  await expect(cards).toHaveCount(4);
+  await expect(page.locator('.mp-try .mp-card[data-ok="true"]')).toHaveCount(4);
+  await page.locator('[data-chip="local()"]').click();
+  await page.locator('.mp-resolve').click();
+  await expect(page.locator('.mp-specmap')).toContainText('/node_modules/htm/dist/htm.module.js');
+  await page.locator('[data-cdnsel]').selectOption('jspm');
+  await page.locator('.mp-resolve').click();
+  await expect(page.locator('.mp-try .mp-card[data-spec="preact@^10/hooks"]')).toHaveAttribute('data-provider', 'jspm');
+
+  await expect(page.locator('.mp-lockcheck tr[data-pkg="preact"]')).toContainText('10.29.8');
+  await expect(page.locator('.mp-lockcheck tr[data-pkg="react"]')).toContainText('19.2.0');
+  await expect(page.locator('.mp-lockcheck tr[data-pkg="lit"]')).toHaveCount(0);
+
+  await expect(page.locator('.mp-conflicts')).toContainText('"scopes"');
+  await page.locator('[data-conflicts]').selectOption('error');
+  await expect(page.locator('.mp-conflicts')).toContainText('ResolutionError');
+
+  await expect(page.locator('.mp-manifest')).toContainText('kit.html": "sha384-');
+  await page.locator('.mp-loadkit').click();
+  await expect(page.locator('.mp-kit')).toHaveAttribute('data-state', 'rendered');
+  await page.locator('[data-tamper-kit]').check();
+  await page.locator('.mp-loadkit').click();
+  await expect(page.locator('.mp-kit')).toHaveAttribute('data-state', 'failed');
+  await expect(page.locator('.mp-kit')).toContainText('Integrity check failed');
+  expect(planetTraffic(external)).toEqual([]);
+  expect(mine(errors)).toEqual([]);
 });
 
 test('tabs deep-link, and leaving the planet cleans up', async ({ page }) => {

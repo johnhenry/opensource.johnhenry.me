@@ -22,7 +22,8 @@ sidebar:
 
 With `build(…, { graph })` the lockfile also has a top-level `files` map, URL → SRI hash,
 for every file of every locked module's import graph (keys sorted); see
-[Whole-graph integrity](/mport/api/router/#whole-graph-integrity-graph). Without `graph` the key is absent.
+[Whole-graph integrity](/mport/api/router/#whole-graph-integrity-graph). `build(…, { html })` adds the
+files of its [HTML module graphs](/mport/api/router/#html-module-graphs-html) to the same map. Without `graph` or `html` the key is absent.
 `createLock()`'s `getFile(url)` and `setFile(url, integrity)` read and write it.
 
 Entry fields, in this order: `specifier`, `registry`, `name`, `range`, `version`, `path`,
@@ -80,7 +81,7 @@ compileImportMap(resolved: Resolution[], scoped?: Record<string, Resolution[]>, 
 ```
 
 `{ imports, scopes?, integrity? }`. `extra.integrity` (URL → hash) is merged into the map's
-`integrity`, which is how `build({ graph })` adds the files of the import graph. Each Resolution maps `key → url`; a prefix key
+`integrity`, which is how `build({ graph })` and `build({ html })` add the files of their graphs. [`integrityManifest()`](/mport/api/router/#html-module-graphs-html) reads it back out. Each Resolution maps `key → url`; a prefix key
 (ending `/`) maps to `base` (or the URL without its file name). `integrity` maps URL →
 hash for every Resolution with an `integrity` (prefix keys are excluded, at the top
 level and in scopes alike: the hash is of one entry file, not of the directory a prefix maps). `scopes` and `integrity` are omitted when empty. Two Resolutions that map one key
