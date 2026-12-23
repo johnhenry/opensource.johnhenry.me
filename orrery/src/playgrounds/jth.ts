@@ -38,7 +38,8 @@ import './jth.css';
 // real, published CDN mirror instead. Same version, same package, just
 // reached by an absolute URL the Worker's native `import()` can actually
 // resolve without help.
-const JTH_RUNTIME_VERSION = '0.0.0';
+const JTH_RUNTIME_VERSION = '0.1.1';
+const JTH_HTML_VERSION = '0.1.0';
 const RUNTIME_IMPORT_MAP = {
   '@johnhenry/jth-runtime': `https://esm.sh/@johnhenry/jth-runtime@${JTH_RUNTIME_VERSION}`,
   '@johnhenry/jth-stdlib': `https://esm.sh/@johnhenry/jth-stdlib@${JTH_RUNTIME_VERSION}`,
@@ -46,7 +47,7 @@ const RUNTIME_IMPORT_MAP = {
   // ops (h-tag, h-render, …) are opt-in per @johnhenry/jth-html's own README
   // ("the compiler preamble only auto-loads jth-stdlib"), so it's only
   // sandboxImport()'d when that tab actually runs a program, not eagerly.
-  '@johnhenry/jth-html': `https://esm.sh/@johnhenry/jth-html@${JTH_RUNTIME_VERSION}`,
+  '@johnhenry/jth-html': `https://esm.sh/@johnhenry/jth-html@${JTH_HTML_VERSION}`,
 };
 
 /**
@@ -205,10 +206,10 @@ clear;
 ];
 
 /* ------------------------------------------------------------- op docs ---
- * registry.getMeta() returns {} for every stdlib operator in the installed
- * jth 0.0.0 packages, so these descriptions are hand-written for this room,
- * checked against that release. From 0.1.0 `registry.info(name)` carries a
- * description per operator; use it once the dependency moves.
+ * These descriptions were hand-written for this room against jth 0.0.0,
+ * whose registry.getMeta() returned {} for every stdlib operator. The planet
+ * now runs 0.1.x, where `registry.info(name)` carries a description per
+ * operator; this table has not been replaced with it yet.
  */
 const OP_CATEGORIES: Array<{ name: string; ops: Array<[string, string]> }> = [
   { name: 'Stack', ops: [
@@ -714,7 +715,7 @@ const playground: Playground = {
       </div>
       <section class="panel opexplorer">
         <header class="sec-h"><h2>Operator explorer</h2>
-          <span class="stat"><b data-s="op-count">0</b> operator names described — hand-written for this room (the installed jth release has no per-operator docs)</span></header>
+          <span class="stat"><b data-s="op-count">0</b> operator names described — hand-written for this room</span></header>
         <p class="explain">Dynamic pattern operators (<code>2+</code>, <code>3*</code>, hyperoperators like <code>***</code>) aren't listed here — they're regex-matched at resolve time, not enumerable via <code>registry.names()</code>, which is exactly why <code>jth-eval</code>'s <code>"restricted"</code> sandbox mode below has to deny them outright instead of allow-listing them.</p>
         <div class="op-controls">
           <input class="op-filter" placeholder="filter by name or description…" spellcheck="false">

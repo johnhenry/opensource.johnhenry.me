@@ -55,10 +55,46 @@ export default { timingSafeEqual };`,
   };
 }
 
+/**
+ * @johnhenry/jth-runtime 0.1.x keeps its output sink in an `AsyncLocalStorage` from `async_hooks`, which no browser has.
+ * This stand-in, for importers inside that package only, holds one store at a time: it is set for the length of `run()`,
+ * and until the promise `run()` returns settles. Two overlapping `captureOutput()` calls on the main thread would share
+ * the later sink. The planet runs one program at a time there, and sandboxed runs load the runtime from esm.sh instead.
+ */
+function jthNodeShims(): Plugin {
+  const V = '\0jth-shim:async_hooks';
+  return {
+    name: 'jth-node-shims',
+    enforce: 'pre',
+    resolveId(id, importer) {
+      if (id.replace(/^node:/, '') !== 'async_hooks') return null;
+      return importer && /[\\/]@johnhenry[\\/]jth-runtime[\\/]/.test(importer) ? V : null;
+    },
+    load(id) {
+      if (id !== V) return null;
+      return `export class AsyncLocalStorage {
+  #store;
+  getStore(){ return this.#store; }
+  run(store, fn, ...args){
+    const before = this.#store;
+    const restore = () => { this.#store = before; };
+    this.#store = store;
+    let out;
+    try { out = fn(...args); } catch (e) { restore(); throw e; }
+    if (out && typeof out.then === 'function') return out.finally(restore);
+    restore();
+    return out;
+  }
+}
+export default { AsyncLocalStorage };`;
+    },
+  };
+}
+
 export default defineConfig({
   // Served at the domain root by default; the docs site builds it with --base=/orrery/ (hash routing, no rewrites needed).
   base: process.env.ORRERY_BASE || '/',
-  plugins: [dialbackNodeShims()],
+  plugins: [dialbackNodeShims(), jthNodeShims()],
   build: {
     target: 'es2022',
     chunkSizeWarningLimit: 4000,
