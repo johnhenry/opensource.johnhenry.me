@@ -2,6 +2,8 @@
 title: "dialback"
 description: "Reverse proxy HTTP requests over web sockets — an agent dials out, the server dials back through that connection to reach it."
 planet: dialback
+sidebar:
+  order: 0
 ---
 
 import Install from '../../../components/Install.astro';
@@ -11,7 +13,7 @@ WebSockets: an `Agent` dials out (through a NAT/firewall it's behind), and
 the `Server` dials back through that same connection to reach it — the
 name is the mechanism, not just a label.
 
-```
+```text
 Request/Response <-HTTP-> [Server] <-WS-> [Agent]
 ```
 
@@ -31,7 +33,7 @@ integration."
 
 <Install pkg="@johnhenry/dialback" />
 
-dialback 0.0.5 requires Node 26 or later (`"engines": { "node": ">=26.0.0" }`) and ships its own TypeScript declarations for `Server` and `Agent`. Its runtime dependencies are `ws` and `@johnhenry/webwire`.
+Under Node, dialback requires Node 26 or later (`"engines": { "node": ">=26.0.0" }`). It ships its own TypeScript declarations (see [TypeScript](/dialback/api/#typescript) for what they leave out). Its runtime dependencies are `ws` and `@johnhenry/webwire`; a browser bundle uses neither (see [Browser usage](/dialback/api/#browser-usage)).
 
 ## Quick example
 
@@ -46,7 +48,9 @@ const server = new Server(() => new Response("no responder", { status: 500 }), {
 await server.listen(8082);
 ```
 
-`Server#listen(port)` starts an HTTP server and a WebSocket server on the same port: plain HTTP requests go to `server.fetch()`, and WebSocket connections are registered as agents (and unregistered when they close). Converting Node's `req`/`res` to and from `Request`/`Response` is done by [`@johnhenry/webwire`](/webwire/), which dialback 0.0.5 depends on — so repeated response headers such as `Set-Cookie` reach the client as separate header lines instead of being collapsed to the last one. `X-Forwarded-Host` is read before `Host`, so the agent sees the host the original client asked for rather than the proxy's own. If you want to run your own HTTP server instead, use `server.fetch()` and `server.addConnection()` directly, as in the [Deno example](/dialback/api/#usage-with-deno).
+`Server#listen(port)` starts an HTTP server and a WebSocket server on the same port: plain HTTP requests go to `server.fetch()`, and WebSocket connections are registered as agents (and unregistered when they close). Converting Node's `req`/`res` to and from `Request`/`Response` is done by [`@johnhenry/webwire`](/webwire/), which dialback depends on. `X-Forwarded-Host` is read before `Host`, so the agent sees the host the original client asked for rather than the proxy's own. If you want to run your own HTTP server instead, use `server.fetch()` and `server.addConnection()` directly, as in the [Deno example](/dialback/api/#usage-with-deno).
+
+Repeated response headers do not survive the tunnel: the agent sends each header name once, so a response that sets two cookies arrives with only the last `Set-Cookie`. Set at most one cookie per response. See [Limitations](/dialback/limitations/).
 
 ```javascript
 // Agent
@@ -69,12 +73,14 @@ real per-agent-identity alternative to the shared-secret model above.
 
 ## The pages here
 
-- [API](/dialback/api/) — `Server`, `Agent`, utility functions, and a note
-  on authentication
+- [API](/dialback/api/) — `Server`, `Agent`, subpath exports, browser and
+  Deno usage, TypeScript, and security
 - [The `dialback/browsermesh` transport](/dialback/browsermesh-transport/)
   — optional per-agent Ed25519 identity in place of a shared secret, the
   handshake, the `@johnhenry/dialback/handshake` subpath, and its
   honestly-documented limitations
+- [Limitations](/dialback/limitations/) — timeouts, headers, reconnecting,
+  and other behaviour to plan around
 
 ## Contributing
 

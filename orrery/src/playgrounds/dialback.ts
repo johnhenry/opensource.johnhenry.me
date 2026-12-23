@@ -3,6 +3,7 @@ import { Agent, Server } from '@johnhenry/dialback';
 import type { Connection } from '@johnhenry/dialback';
 import { probeCompanion, hasDemo, companionBanner, type Companion } from '../companion';
 import { readState, writeState, copyLink, linkCode } from '../state';
+import { receive, handoffBanner, escapeHtml } from '../bus';
 import './dialback.css';
 
 /* ------------------------------------------------------------------ */
@@ -162,7 +163,7 @@ const playground: Playground = {
   id: 'dialback',
   title: 'Dialback Tunnel',
   pkg: '@johnhenry/dialback',
-  hue: 130,
+  hue: 226,
   blurb: 'The browser is the agent behind the firewall: it dials out, and the server dials back down the same socket.',
   docs: 'https://opensource.johnhenry.me/dialback/',
   async mount(host) {
@@ -196,6 +197,9 @@ const playground: Playground = {
     root.innerHTML = '';
     root.appendChild(companionBanner(c, 'dialback',
       'The real dialback <code>Server</code> runs inside this page, and the Agent dials it over an in-memory MessageChannel socket.'));
+    // JSX Studio's deploy pipeline sends people here with a short note about where they came from.
+    const incoming = receive<{ note?: unknown }>('dialback');
+    if (incoming) root.appendChild(handoffBanner(incoming, escapeHtml(incoming.payload?.note ?? '')));
 
     root.insertAdjacentHTML('beforeend', `
       <section class="panel topo-panel">

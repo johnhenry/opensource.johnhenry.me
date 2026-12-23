@@ -1,6 +1,8 @@
 ---
 title: "The dialback/browsermesh transport"
 description: "An optional, additive transport swapping dialback's shared-secret model for real per-agent Ed25519 identity, built on browsermesh-netway and browsermesh-primitives — usage, the handshake, and honest limitations."
+sidebar:
+  order: 2
 ---
 
 dialback's built-in transport is a WebSocket plus a single shared `secret`
@@ -9,9 +11,9 @@ string, compared against whatever every connecting agent sends.
 imported by dialback's own `index.mjs`/`server.mjs`/`agent.mjs`, so
 requiring plain `dialback` never touches it — that swaps that in for real,
 per-agent Ed25519 identity, built on
-[`@johnhenry/browsermesh-netway`](https://www.npmjs.com/package/@johnhenry/browsermesh-netway)
+[`@johnhenry/browsermesh-netway`](/browsermesh/api/netway/)
 (virtual networking: `StreamSocket`/`VirtualNetwork`/`Listener`) and
-[`@johnhenry/browsermesh-primitives`](https://www.npmjs.com/package/@johnhenry/browsermesh-primitives)
+[`@johnhenry/browsermesh-primitives`](/browsermesh/primitives/)
 (`PodIdentity`, an Ed25519 keypair whose `podId` is a base64url hash of its
 public key) — both part of the [browsermesh](/browsermesh/) family.
 
@@ -34,7 +36,7 @@ module:
 npm install @johnhenry/browsermesh-netway @johnhenry/browsermesh-primitives
 ```
 
-As of dialback 0.0.5 the declared ranges are `netway` `>=0.0.1` and
+The declared peer ranges are `netway` `>=0.0.1` and
 `primitives` `>=0.2.0 <1.0.0`. The `primitives` lower bound matters:
 0.2.0 changed [`PodIdentity.verify()`](/browsermesh/primitives/#breaking-in-020-podidentityverify-takes-webcrypto-argument-order)
 to the WebCrypto argument order `(publicKey, signature, data)`, and the
@@ -83,6 +85,38 @@ const { serve } = new Agent("mem://localhost:9000", { transport });
 
 serve(async (request) => new Response("Hello there!", { status: 200 }));
 ```
+
+## Options
+
+```text
+createBrowsermeshTransport(net, identity, { timeoutMs, log })
+acceptBrowsermeshConnections(listener, server, identity, { timeoutMs, log, onConnection, onRejected })
+```
+
+- `timeoutMs` — limit for each handshake step. Default `10000`; `0` turns it
+  off.
+- `log` — integer log level (0–4). Default `0`.
+- `onConnection(connection, podId)` — called after a verified connection has
+  been added to the server. `connection.peerPodId` holds the same `podId`.
+- `onRejected(error, socket)` — called when a handshake fails.
+
+The subpath also exports `StreamSocketConnection` (the `Connection` it wraps
+a socket in), `challengeConnectingPeer` and `respondToChallenge`.
+
+`acceptBrowsermeshConnections` adds connections to the server but does not
+remove them when the agent disconnects. A request routed to a departed agent
+never settles. Remove them yourself:
+
+```javascript
+acceptBrowsermeshConnections(listener, server, serverIdentity, {
+  onConnection: (connection) => {
+    connection.on("close", () => server.removeConnection(connection));
+  },
+});
+```
+
+The dialback repository records why this stays an optional transport in
+[ADR 0001](https://github.com/johnhenry/dialback/blob/main/docs/adr/0001-netway-transport.md).
 
 ## The handshake
 
@@ -137,6 +171,3 @@ identity.
   (loudly) only once the peer is already overwhelmed.
 - **No mutual authentication.** As above, the connecting agent does not
   cryptographically verify the listener.
-- **No TypeScript types for this subpath.** `@johnhenry/dialback`'s root
-  entry ships declarations; `@johnhenry/dialback/browsermesh` (and the
-  handshake subpath) do not.
