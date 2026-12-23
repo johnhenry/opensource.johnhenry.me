@@ -10,15 +10,15 @@ import './servant.css';
 // addEventListener("fetch", ...) API: use() middlewares run in registration
 // order and can only short-circuit by returning a Response (anything else
 // falls through, unchanged, to the next one); once they all pass, route()
-// handlers are tried, and addEventListener("websocket", ...) fires per
-// connection. servant's own internal `middlewares`/`routes` arrays are
+// handlers are tried. addEventListener("websocket", ...) fires per connection
+// and does not go through use() at all. servant's own internal `middlewares`/`routes` arrays are
 // module-level singletons with no remove/clear API, so this planet's "script"
 // is a tiny DSL — ctx.use(name, fn) / ctx.route(method, path, fn) / ctx.ws(fn)
 // — compiled fresh with `new Function` into a plain collector object every
 // time it changes. That collector is what both the real companion (which
 // swaps its own active collector atomically — see server/demos/servant.mjs)
-// and this file's in-page emulator dispatch against, so the two code paths
-// share identical semantics. Route handlers may be sync or async — since
+// and this file's in-page emulator dispatch against: both match route paths
+// with URLPattern and turn a thrown error into a response the way servant does. Route handlers may be sync or async — since
 // servant@0.2.0, a "fetch" listener's returned promise is awaited before
 // servant falls through to its built-in 404 (see CHANGELOG.md, issue #4),
 // so an async handler that calls respondWith() after an `await` is honored
@@ -26,20 +26,48 @@ import './servant.css';
 // proves this live against the real companion server.
 // ---------------------------------------------------------------------------
 
-interface MwEntry { name: string; fn: (req: Request) => unknown }
-interface RouteEntry { method: string; path: string; fn: (req: Request, params: Record<string, string>) => unknown }
-interface Compiled { middlewares: MwEntry[]; routes: RouteEntry[]; wsHandler: ((ws: FakeWs) => void) | null }
+interface ReqCtx { params: Record<string, string>; state: Map<unknown, unknown>; remoteAddress?: string; raw?: unknown }
+type Matcher = (pathname: string) => Record<string, string> | null;
+interface MwEntry { name: string; fn: (req: Request, ctx: ReqCtx) => unknown }
+interface RouteEntry { method: string; path: string; match: Matcher; fn: (req: Request, params: Record<string, string>, ctx: ReqCtx) => unknown }
+type WsHandler = (ws: FakeWs, request: Request) => void;
+interface Compiled { middlewares: MwEntry[]; routes: RouteEntry[]; wsHandler: WsHandler | null }
+
+/** URLPattern is not in this TypeScript version's DOM types. */
+type UrlPatternCtor = new (init: { pathname: string }) => { exec(input: { pathname: string }): { pathname: { groups: Record<string, string> } } | null };
+
+/** A path matcher built the way servant's route() builds one. A browser without URLPattern gets plain `:name` segments. */
+function compilePath(path: string): Matcher {
+  const Pattern = (globalThis as { URLPattern?: UrlPatternCtor }).URLPattern;
+  if (Pattern) {
+    const pattern = new Pattern({ pathname: path });
+    return (pathname) => pattern.exec({ pathname })?.pathname.groups ?? null;
+  }
+  const parts = path.split('/');
+  return (pathname) => {
+    const got = pathname.split('/');
+    if (got.length !== parts.length || parts.some((p, i) => !p.startsWith(':') && p !== got[i])) return null;
+    return Object.fromEntries(parts.flatMap((p, i) => (p.startsWith(':') ? [[p.slice(1), got[i]]] : [])));
+  };
+}
+
+/** servant's error rule: a 400-599 `.status` keeps its status and message, anything else is a bare 500. */
+function errorResponse(err: unknown): Response {
+  const e = err as { status?: number; message?: string } | undefined;
+  const status = Number.isInteger(e?.status) && e!.status! >= 400 && e!.status! <= 599 ? e!.status! : 500;
+  return new Response(status === 500 ? 'Internal Server Error' : e?.message || 'Error', { status });
+}
 
 function compileScript(scriptSrc: string): Compiled {
   const middlewares: MwEntry[] = [];
   const routes: RouteEntry[] = [];
-  let wsHandler: ((ws: FakeWs) => void) | null = null;
+  let wsHandler: WsHandler | null = null;
   const ctx = {
-    use(name: string, fn: (req: Request) => unknown) { middlewares.push({ name: String(name), fn }); },
-    route(method: string, path: string, fn: (req: Request, params: Record<string, string>) => unknown) {
-      routes.push({ method: String(method).toUpperCase(), path: String(path), fn });
+    use(name: string, fn: MwEntry['fn']) { middlewares.push({ name: String(name), fn }); },
+    route(method: string, path: string, fn: RouteEntry['fn']) {
+      routes.push({ method: String(method).toUpperCase(), path: String(path), match: compilePath(String(path)), fn });
     },
-    ws(fn: (ws: FakeWs) => void) { wsHandler = fn; },
+    ws(fn: WsHandler) { wsHandler = fn; },
   };
   // eslint-disable-next-line no-new-func -- explicit local dev tool, mirrors server/demos/servant.mjs.
   const runner = new Function('ctx', scriptSrc) as (ctx: unknown) => void;
@@ -47,20 +75,12 @@ function compileScript(scriptSrc: string): Compiled {
   return { middlewares, routes, wsHandler };
 }
 
-/** Same param-splitting match servant's own routes.find() uses. */
+/** First route whose method and path both match, as servant picks one. */
 function matchRoute(routes: RouteEntry[], method: string, pathname: string): { route: RouteEntry; params: Record<string, string> } | null {
   for (const r of routes) {
     if (r.method !== method) continue;
-    const pathParts = r.path.split('/');
-    const urlParts = pathname.split('/');
-    if (pathParts.length !== urlParts.length) continue;
-    const params: Record<string, string> = {};
-    let ok = true;
-    for (let i = 0; i < pathParts.length; i++) {
-      if (pathParts[i].startsWith(':')) params[pathParts[i].slice(1)] = urlParts[i];
-      else if (pathParts[i] !== urlParts[i]) { ok = false; break; }
-    }
-    if (ok) return { route: r, params };
+    const params = r.match(pathname);
+    if (params) return { route: r, params };
   }
   return null;
 }
@@ -92,9 +112,10 @@ async function buildHarEntry(
 async function emulateFetch(active: Compiled, request: Request): Promise<{ response: Response; entry: TraceEntry }> {
   const url = new URL(request.url);
   const steps: TraceStep[] = [];
+  const ctx: ReqCtx = { params: {}, state: new Map(), remoteAddress: '127.0.0.1' }; // no socket here, so no ctx.raw
   for (const mw of active.middlewares) {
     try {
-      const out = await mw.fn(request);
+      const out = await mw.fn(request, ctx);
       if (out instanceof Response) {
         steps.push({ name: mw.name, status: 'short-circuited', detail: String(out.status) });
         return { response: out, entry: { ts: Date.now(), method: request.method, path: url.pathname, steps, outcome: 'short-circuited', by: mw.name, status: out.status, source: 'emulated' } };
@@ -102,8 +123,8 @@ async function emulateFetch(active: Compiled, request: Request): Promise<{ respo
       steps.push({ name: mw.name, status: 'allowed' });
     } catch (err) {
       steps.push({ name: mw.name, status: 'error', detail: String((err as Error)?.message ?? err) });
-      const response = new Response(`Middleware "${mw.name}" threw`, { status: 500 });
-      return { response, entry: { ts: Date.now(), method: request.method, path: url.pathname, steps, outcome: 'error', by: mw.name, status: 500, source: 'emulated' } };
+      const response = errorResponse(err);
+      return { response, entry: { ts: Date.now(), method: request.method, path: url.pathname, steps, outcome: 'error', by: mw.name, status: response.status, source: 'emulated' } };
     }
   }
   const hit = matchRoute(active.routes, request.method, url.pathname);
@@ -112,22 +133,30 @@ async function emulateFetch(active: Compiled, request: Request): Promise<{ respo
     return { response, entry: { ts: Date.now(), method: request.method, path: url.pathname, steps, outcome: 'not-found', status: 404, source: 'emulated' } };
   }
   try {
-    const result = await hit.route.fn(request, hit.params);
+    ctx.params = hit.params;
+    const result = await hit.route.fn(request, hit.params, ctx);
     const response = result instanceof Response ? result : new Response(String(result ?? ''), { status: 200 });
     return { response, entry: { ts: Date.now(), method: request.method, path: url.pathname, steps, outcome: 'routed', matchedRoute: `${hit.route.method} ${hit.route.path}`, status: response.status, source: 'emulated' } };
   } catch (err) {
-    const response = new Response(`Route handler threw: ${(err as Error)?.message ?? err}`, { status: 500 });
-    return { response, entry: { ts: Date.now(), method: request.method, path: url.pathname, steps, outcome: 'error', status: 500, source: 'emulated' } };
+    const response = errorResponse(err);
+    steps.push({ name: 'route handler', status: 'error', detail: String((err as Error)?.message ?? err) });
+    return { response, entry: { ts: Date.now(), method: request.method, path: url.pathname, steps, outcome: 'error', status: response.status, source: 'emulated' } };
   }
 }
 
 /** Minimal stand-in for a `ws` package socket, enough for ctx.ws(fn) handlers to run unmodified. */
 class FakeWs {
   private listeners: Record<string, ((...args: unknown[]) => void)[]> = {};
-  constructor(private onSend: (msg: string) => void) {}
-  send(msg: unknown) { this.onSend(String(msg)); }
+  private closed = false;
+  constructor(private onSend: (msg: string) => void, private onClose: (code?: number, reason?: string) => void) {}
+  send(msg: unknown) { if (!this.closed) this.onSend(String(msg)); }
   on(event: string, cb: (...args: unknown[]) => void) { (this.listeners[event] ??= []).push(cb); }
-  close() { (this.listeners.close ?? []).forEach((cb) => cb()); }
+  close(code?: number, reason?: string) {
+    if (this.closed) return;
+    this.closed = true;
+    (this.listeners.close ?? []).forEach((cb) => cb());
+    this.onClose(code, reason);
+  }
   emit(event: string, ...args: unknown[]) { (this.listeners[event] ?? []).forEach((cb) => cb(...args)); }
 }
 
@@ -260,6 +289,53 @@ ctx.route('GET', '/events', () => {
 ctx.route('GET', '/', () => new Response('Servant SSE demo — GET /events streams six ticks as text/event-stream frames.', { status: 200 }));
 `,
   },
+  {
+    name: 'Errors and status',
+    script: `// A thrown error with a 400-599 .status sends that status and its message.
+// Any other error is a 500 that says only "Internal Server Error".
+ctx.route('GET', '/', () => new Response('Try GET /too-big, then GET /boom.', { status: 200 }));
+ctx.route('GET', '/too-big', () => {
+  throw Object.assign(new Error('Payload too large: the limit is 1 MB'), { status: 413 });
+});
+ctx.route('GET', '/boom', () => {
+  throw new Error('this message stays on the server');
+});
+`,
+  },
+  {
+    name: 'Request context',
+    script: `// use() and route() share one ctx per request. servant passes it as
+// (request, ctx); in this room a route gets (request, params, ctx).
+ctx.use('who', (req, c) => {
+  c.state.set('user', req.headers.get('x-user') || 'anonymous');
+});
+ctx.route('GET', '/', (req, params, c) =>
+  new Response(\`Hello, \${c.state.get('user')} from \${c.remoteAddress}. Add an x-user header and send again.\`));
+`,
+  },
+  {
+    name: 'URLPattern routes',
+    script: `// route() paths are URLPattern pathnames: wildcards and regex groups work.
+ctx.route('GET', '/', () => new Response('Try /files/a/b.txt, /user/42 and /user/bob.', { status: 200 }));
+ctx.route('GET', '/files/*', (req, params) => new Response(\`file: \${params[0]}\`));
+ctx.route('GET', '/user/:id(\\\\d+)', (req, params) => new Response(\`user number \${params.id}\`));
+`,
+  },
+  {
+    name: 'WebSocket Origin check',
+    script: `// use() does not run for WebSocket upgrades, so check the Origin here.
+// Edit the pattern so that it no longer matches this page, apply, and reconnect.
+const allowed = /^(https?:\\/\\/(localhost|127\\.0\\.0\\.1)(:\\d+)?|https:\\/\\/opensource\\.johnhenry\\.me)$/;
+
+ctx.route('GET', '/', () => new Response('Connect the WebSocket panel.', { status: 200 }));
+ctx.ws((ws, request) => {
+  const origin = request.headers.get('origin');
+  if (!allowed.test(origin)) return ws.close(1008, 'origin not allowed');
+  ws.send(\`welcome, \${origin}\`);
+  ws.on('message', (m) => ws.send(\`echo: \${m}\`));
+});
+`,
+  },
 ];
 
 function escapeHtml(s: string): string {
@@ -289,8 +365,8 @@ const playground: Playground = {
             <p class="hint">
               Evaluated as <code>new Function('ctx', script)</code>. <code>ctx.use(name, fn)</code> registers middleware
               (return a <code>Response</code> to short-circuit, anything else continues); <code>ctx.route(method, path, fn)</code>
-              registers a route; <code>ctx.ws(fn)</code> handles the WebSocket connection — exactly servant's own
-              <code>use()</code> / <code>route()</code> / <code>addEventListener("websocket", ...)</code> semantics.
+              registers a route; <code>ctx.ws((ws, request) =&gt; …)</code> handles a WebSocket connection. They stand for servant's
+              <code>use()</code> / <code>route()</code> / <code>addEventListener("websocket", ...)</code>.
             </p>
             <textarea class="code" id="sv-script" spellcheck="false" rows="16"></textarea>
             <div class="chips-wrap" id="sv-chips-wrap" hidden>
@@ -310,22 +386,22 @@ const playground: Playground = {
               Every request is a <code>fetch</code> event. servant's dispatcher walks <code>use()</code> middlewares in
               registration order; the moment one returns a <code>Response</code>, dispatch stops right there
               (<i>short-circuited</i>) — nothing later in the chain, not even routing, ever runs. If every middleware lets
-              the request through, servant matches it against <code>route()</code> entries (<code>:name</code> segments
-              capture params) and falls back to a 404. Route handlers can be sync or <code>async</code> — servant awaits
+              the request through, servant matches it against <code>route()</code> entries (<code>URLPattern</code> paths;
+              <code>:name</code> segments capture params) and falls back to a 404. Route handlers can be sync or <code>async</code> — servant awaits
               a "fetch" listener's returned promise before falling through to its 404, so an async handler that
               <code>await</code>s something and then responds still wins the race (try the "Async route (delayed)"
-              preset). A new WebSocket connection fires <code>addEventListener("websocket", ws)</code> once, handing
-              you a real <code>ws</code> socket to read and write for the life of that connection. The trace on the
+              preset). A new WebSocket connection fires the <code>websocket</code> event once, with the socket and the
+              handshake request. <code>use()</code> does not run for it, so any check belongs in that listener. The trace on the
               right shows exactly this journey for every request.
             </p>
           </div>
           <div class="panel">
             <h3>Event bus <span class="chip">emit() / addEventListener()</span></h3>
             <p class="hint">
-              servant's real <code>emit(name, detail)</code> dispatches a <code>CustomEvent</code> on the same
-              <code>EventTarget</code> that <code>addEventListener</code> listens on — a request handler can notify
-              other in-process listeners (logging, metrics) synchronously, outside the response it returns. This is
-              the same mechanism, live in this tab: fire an event below and watch the listener below react.
+              servant's <code>emit(name, detail)</code> dispatches a <code>CustomEvent</code> on the same
+              <code>EventTarget</code> that <code>addEventListener</code> listens on, so a request handler can notify
+              other in-process listeners (logging, metrics). This panel is a stand-in: a plain
+              <code>EventTarget</code> in this tab, not connected to the requests above or to the companion.
             </p>
             <div class="event-bus-row">
               <button class="btn" id="sv-emit">emit('orrery:ping', …) →</button>
@@ -422,10 +498,9 @@ const playground: Playground = {
     const emitLogEl = root.querySelector<HTMLDivElement>('#sv-emit-log')!;
 
     // ---- event bus (emit() / addEventListener() concept) --------------------
-    // A plain EventTarget, mirroring servant's real emit(name, detail) —
+    // A plain EventTarget, mirroring servant's emit(name, detail) —
     // target.dispatchEvent(new CustomEvent(name, { detail })) — and
-    // addEventListener(name, fn). Independent of live/emulated mode: this is
-    // the underlying mechanism ctx.use()/ctx.route()/ctx.ws() are built on.
+    // addEventListener(name, fn). Local to this tab in live and emulated mode.
     const eventBus = new EventTarget();
     const emit = (name: string, detail: unknown) => eventBus.dispatchEvent(new CustomEvent(name, { detail }));
     let emitCount = 0;
@@ -725,20 +800,26 @@ const playground: Playground = {
           liveSocket = new WebSocket(liveWsBase);
           liveSocket.addEventListener('open', () => { wsLog('sys', `connected to ${liveWsBase}`); setWsConnected(true); });
           liveSocket.addEventListener('message', (ev) => wsLog('in', String(ev.data)));
-          liveSocket.addEventListener('close', () => { wsLog('sys', 'disconnected'); setWsConnected(false); liveSocket = null; });
+          liveSocket.addEventListener('close', (ev) => { wsLog('sys', ev.reason ? `disconnected: ${ev.code} ${ev.reason}` : 'disconnected'); setWsConnected(false); liveSocket = null; });
           liveSocket.addEventListener('error', () => wsLog('sys', 'socket error'));
         } catch (err) {
           wsLog('sys', `failed to connect: ${(err as Error).message}`);
         }
       } else {
-        fakeWs = new FakeWs((msg) => wsLog('in', msg));
+        fakeWs = new FakeWs((msg) => wsLog('in', msg), (code, reason) => {
+          if (code === undefined) return; // our own Disconnect button, which logs for itself
+          wsLog('sys', `closed by the handler: ${code} ${reason ?? ''}`);
+          setWsConnected(false);
+        });
+        // A browser Request drops the Origin header, so the handshake is a plain stand-in.
+        const handshake = { method: 'GET', url: 'http://servant.local/', headers: new Headers({ origin: location.origin }) } as Request;
         wsLog('sys', 'connected (in-page emulation — no real socket)');
+        setWsConnected(true);
         try {
-          active.wsHandler?.(fakeWs);
+          active.wsHandler?.(fakeWs, handshake);
         } catch (err) {
           wsLog('sys', `handler threw: ${(err as Error).message}`);
         }
-        setWsConnected(true);
       }
     }
     function disconnectWs() {
