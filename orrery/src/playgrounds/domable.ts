@@ -1,15 +1,16 @@
 import type { Playground } from '../registry';
 import {
   textToDom, domToText, domToReact, reactToDom, reactToText,
-  createElement, createSVGElement, createMathMLElement, _,
+  createElement, createSVGElement, createMathMLElement, _, SVG_NAMESPACE, MATHML_NAMESPACE,
   shadowOpen, shadowClosed, light, register, constructSuperclass,
-  domToSource,
+  domToSource, domToHyperscript,
 } from '@johnhenry/domable';
 import type { ReactElementLike } from '@johnhenry/domable';
 // One function per tag, e.g. html.div(props?, ...children) === createElement("div", props, ...children).
 // Deliberately NOT re-exported from the package root -- see @johnhenry/domable's own index.mjs doc comment.
 import * as htmlTags from '@johnhenry/domable/html';
 import * as svgTags from '@johnhenry/domable/svg';
+import { Symbolic } from '@johnhenry/math';
 import { handoffButton, receive, handoffBanner } from '../bus';
 import { readState, writeState, copyLink } from '../state';
 import './domable.css';
@@ -122,6 +123,7 @@ const DEFAULT_HS = `h('article', { class: ['card', 'glow'] },
 /** domable 0.0.2's createElement props, all in one tree: listeners, `.prop` properties, style objects, skipped values, nested arrays. */
 const DEFAULT_PROPS = `let count = 0;
 const shown = h('output', {}, '0');
+const stop = new AbortController();                // aborting removes the listener that was given its signal
 return h('div', {
     class: ['demo', count > 0 && 'touched'],        // falsy class entries are skipped
     style: { display: 'grid', gap: '10px', '--tint': 'tomato', borderLeft: '3px solid var(--tint)' },
@@ -134,6 +136,11 @@ return h('div', {
     disabled: false,                               // false: no attribute at all
     title: null,                                   // null: no attribute at all
   }, 'clicked ', shown, ' times'),
+  h('button', { type: 'button', '@click': [() => emit('ping'), { signal: stop.signal }] }, 'ping'),
+  h('button', { type: 'button', onclick: () => { stop.abort(); emit('ping listener aborted'); } }, 'stop pinging'),
+  h('p', { class: { ready: true, busy: false } }, 'class object: only truthy names are added'),
+  h('select', { '.value': 'b' },                   // assigned after the options exist
+    h('option', {}, 'a'), h('option', {}, 'b')),
   h('label', {}, 'volume ',
     h('input', {
       type: 'range', min: 0, max: 10,
@@ -288,84 +295,49 @@ function diffTokens(a: string[], b: string[]): DiffOp[] | null {
   return ops;
 }
 
-// ---------------------------------------------------------------------------
-// A tiny algebraic-expression parser + MathML renderer, built on
-// createMathMLElement. This isn't a CAS -- it doesn't simplify or
-// differentiate anything -- it just turns "cos(x) + 2*x" into a real
-// <math> tree the same way the rest of this room turns HTML into DOM: one
-// small, honest converter, exercising the one domable export (the MathML
-// namespace factory) nothing else on this page reaches.
-// ---------------------------------------------------------------------------
-
-type MExpr =
-  | { t: 'num'; v: string }
-  | { t: 'var'; v: string }
-  | { t: 'neg'; v: MExpr }
-  | { t: 'call'; fn: string; args: MExpr[] }
-  | { t: 'bin'; op: '+' | '-' | '*' | '/' | '^'; l: MExpr; r: MExpr };
-
-function tokenizeMExpr(src: string): string[] {
-  const toks = src.match(/[A-Za-z_][A-Za-z0-9_]*|\d+(?:\.\d+)?|[+\-*/^(),]/g) ?? [];
-  if (toks.join('') !== src.replace(/\s+/g, '')) throw new Error('unexpected character in expression');
-  return toks;
+/**
+ * createElement() source for the scaffold. Not `domToSource()`: in domable 0.0.2 its output builds SVG and MathML
+ * elements in the HTML namespace and lowercases names such as `linearGradient`, so the emitted component would not draw.
+ */
+function scaffoldSource(node: Node, used: Set<string>, depth: number): string {
+  if (node.nodeType === Node.TEXT_NODE) return JSON.stringify(node.nodeValue);
+  let factory = 'h';
+  let tag = 'null'; // no tag: a DocumentFragment
+  let attrs: Record<string, string> = {};
+  let kids: NodeListOf<ChildNode> = (node as DocumentFragment).childNodes;
+  if (node instanceof Element) {
+    if (node.namespaceURI === SVG_NAMESPACE) { factory = 's'; used.add('createSVGElement as s'); }
+    if (node.namespaceURI === MATHML_NAMESPACE) { factory = 'm'; used.add('createMathMLElement as m'); }
+    tag = JSON.stringify(node.localName);
+    attrs = Object.fromEntries([...node.attributes].map((a) => [a.name, a.value]));
+    if (node instanceof HTMLTemplateElement) kids = node.content.childNodes;
+  }
+  const pad = '  '.repeat(depth + 1);
+  const args = [tag, JSON.stringify(attrs), ...[...kids].filter((k) => k.nodeType !== Node.COMMENT_NODE).map((k) => scaffoldSource(k, used, depth + 1))];
+  return `${factory}(\n${pad}${args.join(`,\n${pad}`)}\n${'  '.repeat(depth)})`;
 }
 
-function parseMExpr(src: string): MExpr {
-  const toks = tokenizeMExpr(src);
-  let i = 0;
-  const peek = () => toks[i];
-  const eat = (want?: string): string => {
-    const tok = toks[i++];
-    if (want !== undefined && tok !== want) throw new Error(`expected "${want}", got ${tok === undefined ? 'end of input' : `"${tok}"`}`);
-    return tok;
-  };
-  function parseAdd(): MExpr {
-    let left = parseMul();
-    while (peek() === '+' || peek() === '-') { const op = eat() as '+' | '-'; left = { t: 'bin', op, l: left, r: parseMul() }; }
-    return left;
-  }
-  function parseMul(): MExpr {
-    let left = parseUnary();
-    while (peek() === '*' || peek() === '/') { const op = eat() as '*' | '/'; left = { t: 'bin', op, l: left, r: parseUnary() }; }
-    return left;
-  }
-  function parseUnary(): MExpr {
-    if (peek() === '-') { eat('-'); return { t: 'neg', v: parseUnary() }; }
-    if (peek() === '+') { eat('+'); return parseUnary(); }
-    return parsePow();
-  }
-  function parsePow(): MExpr {
-    const base = parsePrimary();
-    if (peek() === '^') { eat('^'); return { t: 'bin', op: '^', l: base, r: parseUnary() }; }
-    return base;
-  }
-  function parsePrimary(): MExpr {
-    const tok = peek();
-    if (tok === undefined) throw new Error('unexpected end of expression');
-    if (tok === '(') { eat('('); const e = parseAdd(); eat(')'); return e; }
-    if (/^\d/.test(tok)) { eat(); return { t: 'num', v: tok }; }
-    if (/^[A-Za-z_]/.test(tok)) {
-      eat();
-      if (peek() === '(') {
-        eat('(');
-        const args: MExpr[] = [];
-        if (peek() !== ')') { args.push(parseAdd()); while (peek() === ',') { eat(','); args.push(parseAdd()); } }
-        eat(')');
-        return { t: 'call', fn: tok, args };
-      }
-      return { t: 'var', v: tok };
-    }
-    throw new Error(`unexpected token "${tok}"`);
-  }
-  const result = parseAdd();
-  if (i !== toks.length) throw new Error(`unexpected trailing token "${toks[i]}"`);
-  return result;
-}
+// ---------------------------------------------------------------------------
+// MathML renderer, built on createMathMLElement. `Symbolic.parse` from
+// @johnhenry/math (the parser Math Observatory uses) gives the AST; this
+// turns it into a real <math> tree, exercising the one domable export (the
+// MathML namespace factory) nothing else on this page reaches.
+// ---------------------------------------------------------------------------
+
+type MExpr = ReturnType<typeof Symbolic.parse>;
+
+const CMP_SIGN = { lt: '<', le: '≤', gt: '>', ge: '≥', eq: '=', ne: '≠' } as const;
 
 function precOfM(e: MExpr): number {
-  if (e.t === 'bin') return e.op === '+' || e.op === '-' ? 1 : e.op === '*' || e.op === '/' ? 2 : 4;
-  if (e.t === 'neg') return 3;
-  return 5;
+  switch (e.type) {
+    case 'cmp': return 0;
+    case 'add': case 'sub': return 1;
+    case 'mul': case 'sum': case 'product': return 2;
+    case 'neg': return 3;
+    case 'pow': return 4;
+    case 'const': return e.value < 0 ? 3 : 5;
+    default: return 5; // a fraction, a function call and a piecewise brace are visibly grouped already
+  }
 }
 // createMathMLElement's return type is `Element | DocumentFragment` (a bare
 // `createElement()` call with no tag returns a fragment) -- every call below
@@ -374,31 +346,52 @@ function precOfM(e: MExpr): number {
 function mml(tag: string, ...rest: Array<Record<string, unknown> | string | Node>): Element {
   return (createMathMLElement as (t: string, ...r: unknown[]) => Element)(tag, ...rest);
 }
+/** `(a, b, ...)` */
+function parensM(...args: MExpr[]): Element {
+  const row = mml('mrow', mml('mo', '('));
+  args.forEach((a, i) => {
+    if (i) row.append(mml('mo', ','));
+    row.append(renderMNode(a));
+  });
+  row.append(mml('mo', ')'));
+  return row;
+}
+/** `name(args)`, with U+2061 FUNCTION APPLICATION: invisible, but the character MathML wants between the two. */
+function applyM(name: string, ...args: MExpr[]): Element {
+  return mml('mrow', mml('mi', name), mml('mo', '\u2061'), parensM(...args));
+}
 function renderMNode(e: MExpr): Element {
-  switch (e.t) {
-    case 'num': return mml('mn', e.v);
-    case 'var': return mml('mi', e.v);
-    case 'neg': return mml('mrow', mml('mo', '-'), wrapM(e.v, 3));
-    case 'call': {
-      if (e.fn === 'sqrt' && e.args.length === 1) return mml('msqrt', wrapM(e.args[0], 0));
-      const args = mml('mrow', mml('mo', '('));
-      e.args.forEach((a, idx) => {
-        if (idx) args.append(mml('mo', ','));
-        args.append(wrapM(a, 1));
-      });
-      args.append(mml('mo', ')'));
-      // U+2061 FUNCTION APPLICATION -- invisible, but the character MathML wants between a function name and its arguments.
-      return mml('mrow', mml('mi', e.fn), mml('mo', '⁡'), args);
+  switch (e.type) {
+    case 'const': {
+      if (e.value === Math.PI) return mml('mi', 'π');
+      if (e.value === Math.E) return mml('mi', 'e');
+      return e.value < 0 ? mml('mrow', mml('mo', '-'), mml('mn', String(-e.value))) : mml('mn', String(e.value));
     }
-    case 'bin':
-      if (e.op === '/') return mml('mfrac', wrapM(e.l, 0), wrapM(e.r, 0));
-      if (e.op === '^') return mml('msup', wrapM(e.l, 5), wrapM(e.r, 0));
-      return mml(
-        'mrow',
-        wrapM(e.l, precOfM(e)),
-        mml('mo', e.op === '*' ? '·' : e.op),
-        wrapM(e.r, e.op === '-' ? precOfM(e) + 1 : precOfM(e)),
-      );
+    case 'var': return mml('mi', e.name);
+    case 'neg': return mml('mrow', mml('mo', '-'), wrapM(e.arg, 3));
+    case 'add': return mml('mrow', wrapM(e.left, 1), mml('mo', '+'), wrapM(e.right, 1));
+    case 'sub': return mml('mrow', wrapM(e.left, 1), mml('mo', '-'), wrapM(e.right, 2));
+    case 'mul': return mml('mrow', wrapM(e.left, 2), mml('mo', '·'), wrapM(e.right, 2));
+    case 'div': return mml('mfrac', wrapM(e.left, 0), wrapM(e.right, 0));
+    case 'pow': return mml('msup', wrapM(e.base, 5), wrapM(e.exp, 0));
+    case 'func':
+      if (e.name === 'sqrt') return mml('msqrt', wrapM(e.arg, 0));
+      if (e.name === 'abs') return mml('mrow', mml('mo', '|'), wrapM(e.arg, 0), mml('mo', '|'));
+      return applyM(e.name, e.arg);
+    case 'call2': return applyM(e.name, e.left, e.right);
+    case 'cmp': return mml('mrow', wrapM(e.left, 1), mml('mo', CMP_SIGN[e.op]), wrapM(e.right, 1));
+    case 'piecewise': {
+      const line = (value: MExpr, ...when: Element[]) => mml('mtr', mml('mtd', renderMNode(value)), mml('mtd', ...when));
+      const rows = e.branches.map((b) => line(b.expr, mml('mtext', 'if\u00a0'), renderMNode(b.cond)));
+      rows.push(line(e.otherwise, mml('mtext', 'otherwise')));
+      return mml('mrow', mml('mo', '{'), mml('mtable', ...rows));
+    }
+    case 'sum':
+    case 'product': {
+      const lower = mml('mrow', mml('mi', e.variable), mml('mo', '='), renderMNode(e.from));
+      const op = mml('munderover', mml('mo', e.type === 'sum' ? '∑' : '∏'), lower, renderMNode(e.to));
+      return mml('mrow', op, wrapM(e.body, 2));
+    }
   }
 }
 function wrapM(e: MExpr, minPrec: number): Element {
@@ -406,9 +399,9 @@ function wrapM(e: MExpr, minPrec: number): Element {
   if (precOfM(e) < minPrec) return mml('mrow', mml('mo', '('), node, mml('mo', ')'));
   return node;
 }
-/** `createMathMLElement`, exercised end to end: source string → AST → real `<math>` tree, `display="block"` so the browser lays it out like an equation rather than an inline glyph. */
+/** `createMathMLElement`, exercised end to end: source string → `Symbolic.parse` AST → real `<math>` tree, `display="block"` so the browser lays it out like an equation rather than an inline glyph. */
 function exprToMathML(src: string): Element {
-  return mml('math', { display: 'block' }, renderMNode(parseMExpr(src)));
+  return mml('math', { display: 'block' }, renderMNode(Symbolic.parse(src)));
 }
 
 // ---------------------------------------------------------------------------
@@ -513,7 +506,11 @@ const playground: Playground = {
           <textarea class="code" data-el="hs-code" spellcheck="false"></textarea>
           <div class="hs-out">
             <div class="preview small" data-el="hs-preview"></div>
-            <div class="tabs"><button class="tab on" data-hs="html">domToText</button><button class="tab" data-hs="src">domToSource</button></div>
+            <div class="tabs"><button class="tab on" data-hs="html">domToText</button><button class="tab" data-hs="src">domToSource</button><button class="tab" data-hs="data">domToHyperscript</button></div>
+            <div class="ce-controls hs-opts" data-el="hs-opts" hidden>
+              <label class="field">fn <input data-el="hs-fn" value="h" spellcheck="false" autocomplete="off"></label>
+              <label><input type="checkbox" data-el="hs-indent" checked> indent</label>
+            </div>
             <pre class="code" data-el="hs-text"></pre>
           </div>
         </div>
@@ -614,7 +611,7 @@ const playground: Playground = {
         <header class="sec-h"><h2>MathML</h2>
           <span class="stat"><code>createMathMLElement</code> — the same factory shape as <code>createElement</code>/<code>createSVGElement</code>, namespaced to MathML instead of (X)HTML/SVG</span></header>
         <div data-el="mathml-banner"></div>
-        <p class="explain">Type an expression and its derivative — or send one over from Math Observatory's symbolic differentiator — and both are parsed into a small AST and built as real <code>&lt;math&gt;</code> trees with <code>createMathMLElement</code>. The browser typesets the result natively; nothing here does layout.</p>
+        <p class="explain">Type an expression and its derivative — or send one over from Math Observatory's symbolic differentiator — and both are parsed with <code>Symbolic.parse</code> from <code>@johnhenry/math</code> and built as real <code>&lt;math&gt;</code> trees with <code>createMathMLElement</code>. The browser typesets the result natively; nothing here does layout.</p>
         <div class="mathml-grid">
           <label class="field">f(x) <input data-el="mathml-f" spellcheck="false" autocomplete="off"></label>
           <label class="field">f′(x) <input data-el="mathml-df" spellcheck="false" autocomplete="off"></label>
@@ -917,16 +914,17 @@ const playground: Playground = {
       let m: RegExpExecArray | null;
       while ((m = styleRe.exec(source))) cssParts.push(m[1].trim());
       const bodyHtml = source.replace(styleRe, '').trim();
-      let hsSrc: string;
+      const used = new Set<string>(['createElement as h']);
+      let tree: string;
       try {
-        const frag = textToDom(bodyHtml || '<div></div>');
-        hsSrc = domToSource(frag, { indent: '  ', fn: 'h' });
+        tree = scaffoldSource(textToDom(bodyHtml || '<div></div>'), used, 1);
       } catch (err) {
-        hsSrc = `/* domToSource failed: ${(err as Error)?.message ?? err} */\nh('div')`;
+        tree = `h('div') /* could not emit this markup: ${String((err as Error)?.message ?? err).replace(/\*\//g, '* /')} */`;
       }
       const stylesCss = cssParts.length ? cssParts.join('\n\n') + '\n' : '/* no <style> blocks found in this markup */\n';
-      const componentJs = `import { createElement as h } from '@johnhenry/domable';\n\nexport default function ${compName}() {\n  return ${hsSrc};\n}\n`;
-      const indexHtml = `<!DOCTYPE html>\n<html lang="en">\n<head>\n  <meta charset="UTF-8">\n  <title>${esc(compName)}</title>\n  <link rel="stylesheet" href="styles.css">\n</head>\n<body>\n${bodyHtml}\n  <script type="module" src="components/${name}.js"></script>\n</body>\n</html>\n`;
+      const componentJs = `import { ${[...used].join(', ')} } from '@johnhenry/domable';\n\nexport default function ${compName}() {\n  return ${tree};\n}\n`;
+      // domable is a bare specifier, so the page needs an import map; the module script builds and mounts the component.
+      const indexHtml = `<!DOCTYPE html>\n<html lang="en">\n<head>\n  <meta charset="UTF-8">\n  <title>${esc(compName)}</title>\n  <link rel="stylesheet" href="styles.css">\n  <script type="importmap">\n    { "imports": { "@johnhenry/domable": "https://esm.sh/@johnhenry/domable@0.0.2" } }\n  </script>\n</head>\n<body>\n  <script type="module">\n    import ${compName} from './components/${name}.js';\n    document.body.append(${compName}());\n  </script>\n</body>\n</html>\n`;
       scaffoldFiles = { indexHtml, componentJs, stylesCss, name };
     }
     function renderScaffold() {
@@ -993,13 +991,16 @@ const playground: Playground = {
       h3 { margin:0 0 4px; } code { color:#6fe3ff; } li[data-step]::marker { color:#19b4d8; }
     </style><div class="stage"></div>`;
     const hsStage = hsShadow.querySelector('.stage') as HTMLDivElement;
-    let hsMode: 'html' | 'src' = 'html';
+    let hsMode: 'html' | 'src' | 'data' = 'html';
+    const hsOpts = $('hs-opts');
+    const hsFn = $<HTMLInputElement>('hs-fn');
+    const hsIndent = $<HTMLInputElement>('hs-indent');
     let hsNode: Node | null = null;
     function renderHsText() {
       if (!hsNode) return;
-      hsText.textContent = hsMode === 'html'
-        ? domToText(hsNode)
-        : domToSource(hsNode, { indent: '  ', fn: 'h' });
+      hsText.textContent = hsMode === 'html' ? domToText(hsNode)
+        : hsMode === 'data' ? JSON.stringify(domToHyperscript(hsNode), null, 2)
+        : domToSource(hsNode, { indent: hsIndent.checked ? '  ' : undefined, fn: hsFn.value.trim() || 'createElement' });
     }
     function runHs() {
       const code = hsTa.value;
@@ -1023,10 +1024,13 @@ const playground: Playground = {
     let hsDeb = 0;
     on(hsTa, 'input', () => { hsDeb = debounce(hsDeb, runHs, 220); });
     root.querySelectorAll<HTMLButtonElement>('[data-hs]').forEach((b) => on(b, 'click', () => {
-      hsMode = b.dataset.hs as 'html' | 'src';
+      hsMode = b.dataset.hs as typeof hsMode;
+      hsOpts.hidden = hsMode !== 'src';
       root.querySelectorAll('[data-hs]').forEach((x) => x.classList.toggle('on', x === b));
       renderHsText();
     }));
+    on(hsFn, 'input', renderHsText);
+    on(hsIndent, 'change', renderHsText);
 
     // ------------------------------------------------------------------ createElement props (0.0.2)
     const propsTa = $<HTMLTextAreaElement>('props-code');

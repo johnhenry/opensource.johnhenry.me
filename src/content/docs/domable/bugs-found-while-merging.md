@@ -1,6 +1,8 @@
 ---
 title: "Bugs found while merging"
 description: "Real, previously-undetected bugs in domable's six source modules, surfaced only once they were tested together for the first time — with root causes."
+sidebar:
+  order: 2
 ---
 
 Most of `@johnhenry/domable`'s six source modules had no tests at all before
