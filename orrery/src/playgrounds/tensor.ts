@@ -1,6 +1,7 @@
 import type { Playground } from '../registry';
 import { Tensor, random, type Rng } from '@johnhenry/math-plus-tensor-core';
 import { variable, constant, noGrad, nn, optim, type Variable } from '@johnhenry/math-plus-tensor-autograd';
+import { mountAttention } from './tensor.attention';
 import { ComplexTensor, rfft, irfft } from '@johnhenry/math-plus-fft';
 import { butter, sosFilter, freqz, hannWindow, hammingWindow, findPeaks, type Sos } from '@johnhenry/math-plus-signal';
 import { resize, normalize } from '@johnhenry/math-plus-image';
@@ -21,7 +22,7 @@ import './tensor.css';
 /* shared helpers                                                             */
 /* ────────────────────────────────────────────────────────────────────────── */
 
-type TabId = 'grad' | 'fft' | 'image' | 'units';
+type TabId = 'grad' | 'attention' | 'fft' | 'image' | 'units';
 
 const DEFAULTS = {
   tab: 'grad' as string,
@@ -819,6 +820,15 @@ function kernelFor(st: State): KernelSpec {
   return { k: 1, cols: [[1]], gray: false, post: 'norm', label: 'per-channel standardise' };
 }
 
+/** tensor-cpu 0.3 / tensor-webgpu 0.4: every device hands back the same chainable arrays. Shown, not run. */
+const DEVICE_SNIPPET = `import { createCpuDevice } from "@johnhenry/math-plus-tensor-cpu";
+import { createWebGpuDevice } from "@johnhenry/math-plus-tensor-webgpu";
+
+const device = createCpuDevice(); // or: await createWebGpuDevice()
+const x = await device.fromTensor(t); // a 2-D f32 Tensor
+const y = x.matmul(x.transpose()).add(1).softmax(-1);
+await y.toTensor();`;
+
 function mountImage(root: HTMLElement, st: State, save: () => void): () => void {
   root.innerHTML = '';
   const intro = el('p', 'what', `<code>math-plus-image</code> is deliberately small (<code>resize</code> and <code>normalize</code>), so the kernels here are built the tensor way: <code>pad</code> the image, <code>unfold</code> it into a sliding-window view of every k×k patch (zero-copy strides), make it <code>contiguous</code> and multiply the resulting <b>[H·W·C, k²]</b> matrix by a <b>[k², m]</b> kernel matrix. That GEMM is exactly what <code>math-plus-tensor-webgpu</code> can run on the GPU.`);
@@ -849,7 +859,8 @@ function mountImage(root: HTMLElement, st: State, save: () => void): () => void 
   view.append(pair, stats, bars);
   const side = el('div', 'panel');
   const code = el('pre', 'code calls');
-  side.append(ctr, el('div', 'subhead', 'engine'), engWrap, gpuNote, bBench, el('div', 'subhead', 'kernel matrix'), kview, el('div', 'subhead', 'the calls, verbatim'), code);
+  side.append(ctr, el('div', 'subhead', 'engine'), engWrap, gpuNote, bBench, el('div', 'subhead', 'kernel matrix'), kview, el('div', 'subhead', 'the calls, verbatim'), code,
+    el('div', 'subhead', 'the same chain on any device'), el('pre', 'code calls', esc(DEVICE_SNIPPET)));
   const grid = el('div', 'img-grid'); grid.append(view, side);
   root.append(intro, grid);
 
@@ -1200,6 +1211,7 @@ function mountUnits(root: HTMLElement, st: State, save: () => void): () => void 
 
 const TABS: [TabId, string, string, (root: HTMLElement, st: State, save: () => void) => () => void][] = [
   ['grad', 'Autograd', 'tensor-core + tensor-autograd', mountGrad],
+  ['attention', 'Attention', 'tensor-autograd', mountAttention],
   ['fft', 'FFT & Signal', 'fft + signal', mountFFT],
   ['image', 'Image', 'image + tensor-webgpu', mountImage],
   ['units', 'Units', 'unit', mountUnits],
@@ -1210,7 +1222,7 @@ const playground: Playground = {
   title: 'Tensor Bench',
   pkg: '@johnhenry/math-plus-*',
   hue: 250,
-  blurb: 'Autograd, FFT, signals, image kernels and units from the twenty-one math-plus packages.',
+  blurb: 'Autograd, FFT, signals, image kernels and units from the twenty-two math-plus packages.',
   docs: 'https://opensource.johnhenry.me/math/',
   mount(host) {
     const st = readState(DEFAULTS);
