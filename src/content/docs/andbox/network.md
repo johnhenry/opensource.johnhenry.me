@@ -139,8 +139,9 @@ typed array or `Blob`). `Set-Cookie` is never passed to the sandbox, and opaque 
 - **`worker` and `node-worker`:** the shim is the only `fetch` the code can reach by name.
 - **`iframe`:** it replaces the frame's own `fetch`, but the frame still has its other network APIs (`XMLHttpRequest`,
   `WebSocket`, `<img>`, `import()`). Add `csp: "connect-src 'none'"` (and `default-src` as needed) to leave the host
-  function as the only way to fetch; the shim talks to the host over a `MessagePort`, which CSP does not affect. See
-  [`mode: 'iframe'`](/andbox/iframe-mode/).
+  function as the only way for scripts to fetch; the shim talks to the host over a `MessagePort`, which CSP does not
+  affect. No `csp` stops the frame navigating itself; add
+  [`frameSrc`](/andbox/iframe-mode/#framesrc-where-the-frame-may-navigate) for that.
 - **`wasm`, `inline`, `data-uri` and `service-worker`** throw if `network` is given. In `wasm`, expose a capability and
   use `host.call()`.
 - Passing both `network` and a capability named `fetch` throws.

@@ -1,6 +1,6 @@
 ---
 title: "andbox"
-description: "Run JavaScript in its own context (a Web Worker or Node worker thread, QuickJS compiled to WebAssembly, or a sandboxed iframe) with capability-gated RPC, import maps, rate limits, and hard-kill timeouts. Zero dependencies."
+description: "Run JavaScript in its own context (a Web Worker or Node worker thread, QuickJS compiled to WebAssembly, or a sandboxed iframe) with capability-gated RPC, import maps, bridges to host APIs, rate limits, and hard-kill timeouts. Zero dependencies."
 sidebar:
   order: 0
 planet: andbox
@@ -8,7 +8,7 @@ planet: andbox
 
 import Install from '../../../components/Install.astro';
 
-andbox runs JavaScript in a dedicated Worker — a Web Worker in browsers, a `node:worker_threads` thread under Node — with a structured bridge back to the host. Code in that Worker can call host-provided "capabilities" via RPC, use import-mapped packages, and define virtual modules -- all with configurable rate limits, timeouts, and hard-kill semantics.
+andbox runs JavaScript in a dedicated Worker — a Web Worker in browsers, a `node:worker_threads` thread under Node — with a structured bridge back to the host. Code in that Worker can call host-provided "capabilities" via RPC, use import-mapped packages, and define virtual modules -- all with configurable rate limits, timeouts, and hard-kill semantics. When a single function is not enough (sessions, streams, abort), [bridges](/andbox/bridges/) share a host API without sharing host objects, and the [Chrome AI bridge](/andbox/chrome-ai/) does that for Chrome's built-in models.
 
 **Pick the mode by how much you trust the code.** The default Worker mode organises and throttles code you trust: it keeps well-behaved code from touching the DOM or host globals by accident, and gives you rate limits, timeouts, and a kill switch. It is **not** a boundary against code that tries to escape (the platform `import()` operator and timing channels remain, and under Node a worker thread shares the host process). For untrusted code use [`mode: 'wasm'`](/andbox/wasm-mode/) (`createSandbox({ untrusted: true })`), where `host.call()` is the only way out; for code that needs a DOM, [`mode: 'iframe'`](/andbox/iframe-mode/) puts it behind a browser-enforced origin boundary. See [Security model](#security-model) before using andbox to run code you don't trust.
 
@@ -88,12 +88,16 @@ Worker, node-worker and iframe modes can also give the sandbox a global `fetch` 
 ```js
 // Inline mode (no Worker)
 const inline = createSandbox({ mode: 'inline', globals: { math: Math } });
-const result = await inline.execute('return math.sqrt(16)');
+const inlineResult = await inline.execute('return math.sqrt(16)');
+// { success: true, output: '', returnValue: 4 }
 
 // Data-URI mode
 const dataUri = createSandbox({ mode: 'data-uri', globals: { x: 42 } });
-const result = await dataUri.execute('print(x)');
+const uriResult = await dataUri.execute('print(x)');
+// { success: true, output: '42', returnValue: undefined }
 ```
+
+These two have their own, smaller instance API: see [Inline and data-uri instances](/andbox/api/#inline-and-data-uri-instances).
 
 ## Running under Node
 
@@ -156,7 +160,7 @@ andbox's Worker modes are **not** a boundary against code that is actively tryin
 **Pick the mode by how much you trust the code:**
 
 - **`worker` and `node-worker` are for trusted or semi-trusted code** (your own scripts, plugins from known authors, LLM output you review). They organise and throttle what the code does; they do not contain a determined attacker. Still reachable from code in these modes: the platform `import()` operator (fetches and runs remote code, an exfiltration channel; `allowedImportHosts` only governs `sandboxImport()`), timing and `SharedArrayBuffer`/`Atomics` side channels, the Worker's shared realm and heap, any global a future platform adds that is not on the deny-list, and under Node `process`, `require` and the rest of the Node API.
-- **`iframe` is for code that needs the DOM**, trusted or semi-trusted, that you want kept away from your page. The browser enforces an origin boundary: the frame runs in an opaque origin and a separate realm, so it cannot read your document, cookies, storage or JavaScript objects, and it reaches you only through `host.call()` and the values it returns. It does not limit what the code does with its own window: network, CPU and memory are its own. See [`mode: 'iframe'`](/andbox/iframe-mode/#what-the-origin-boundary-does-and-does-not-cover).
+- **`iframe` is for code that needs the DOM**, trusted or semi-trusted, that you want kept away from your page. The browser enforces an origin boundary: the frame runs in an opaque origin and a separate realm, so it cannot read your document, cookies, storage or JavaScript objects, and it reaches you only through `host.call()` and the values it returns. It does not limit what the code does with its own window: network, CPU and memory are its own, and it can always navigate itself unless you set [`frameSrc`](/andbox/iframe-mode/#framesrc-where-the-frame-may-navigate). See [`mode: 'iframe'`](/andbox/iframe-mode/#what-the-origin-boundary-does-and-does-not-cover).
 - **`wasm` is the mode for untrusted code**, and `createSandbox({ untrusted: true })` selects it (and throws or rejects instead of falling back if it is unavailable, or if combined with another `mode`). The code runs in QuickJS compiled to WebAssembly with no ambient authority: no `fetch`, `import()` of URLs, timers, `process` or `require` exist in that engine, and its only way out is `host.call()` through `capabilities`, `policy` and the gate. It has real limits (`fuel`, `memoryBytes`, `stackBytes`, `deadlineMs`) and a hard `terminate()` backstop. It does **not** guarantee that your own capabilities are safe, protection from engine or WebAssembly-runtime bugs, cancellation of an in-flight capability when the cooperative deadline fires ([andbox#35](https://github.com/johnhenry/andbox/issues/35)), or Node-level hardening. See [`mode: 'wasm'`](/andbox/wasm-mode/#what-it-does-not-defend-against).
 
 **What andbox guarantees:**
@@ -176,7 +180,7 @@ andbox's Worker modes are **not** a boundary against code that is actively tryin
 - **Under Node, a worker thread is not a security boundary.** It shares the process with the host; by default it inherits `process.env` and can reach `process` (including `process.binding` and `process.getBuiltinModule('fs')`) and `import('node:child_process')`. The opt-in `nodeWorker.permissions` hardening raises the cost of casual abuse but does not restrict the network or CPU use, and the `process` stripping and import hook are denylists, not a proof. For untrusted code on a server, add OS-level isolation.
 - **`sandboxImport()` remote imports: allowed unless `allowedImportHosts` is provided, and only `sandboxImport()` is governed.** With `allowedImportHosts` unset, absolute and protocol-relative `http(s)` specifiers load from any host (0.1.0 denied them by default; 0.1.1 reverted that). Pass `allowedImportHosts: [...]` to restrict to those hostnames plus `baseURL`'s own host, or `allowedImportHosts: []` to deny all remote imports. Import-map targets and virtual modules are host-authored and unaffected. The check cannot see inside a module once loaded and cannot stop the platform `import()` operator. `mode: 'wasm'` never fetches URLs at all. See [andbox#7](https://github.com/johnhenry/andbox/issues/7).
 - **`network`: no network unless you list hosts.** `network.allowedHosts` is required (0.2.0, [andbox#43](https://github.com/johnhenry/andbox/issues/43)): a list of hostnames, a function asked about every request and redirect hop, or the explicit `'*'`, which hands the whole decision to your `fetch`. Setting `network` without it throws, so it can no longer mean "every host your function will fetch" by omission.
-- **`network` narrows `fetch` to what `allowedHosts` and your host function allow; it does not close the other routes out.** Each request is checked against `allowedHosts` on the host, but `import()` (and `sandboxImport()` unless restricted) can still reach the network in worker mode, and the frame's own network APIs remain in iframe mode unless `csp` blocks them. Your function talks to the network with the host's network position: on a server that includes `localhost`, private addresses and cloud metadata endpoints such as `169.254.169.254`, so prefer an `allowedHosts` list and refuse private addresses in a function or `'*'` policy. With `'*'`, redirects are whatever your `fetch` does. See [Mediated network](/andbox/network/#what-it-narrows-and-what-it-doesnt).
+- **`network` narrows `fetch` to what `allowedHosts` and your host function allow; it does not close the other routes out.** Each request is checked against `allowedHosts` on the host, but `import()` (and `sandboxImport()` unless restricted) can still reach the network in worker mode, and the frame's own network APIs remain in iframe mode unless `csp` blocks them (and `csp` does not stop the frame navigating itself; [`frameSrc`](/andbox/iframe-mode/#framesrc-where-the-frame-may-navigate) does). Your function talks to the network with the host's network position: on a server that includes `localhost`, private addresses and cloud metadata endpoints such as `169.254.169.254`, so prefer an `allowedHosts` list and refuse private addresses in a function or `'*'` policy. With `'*'`, redirects are whatever your `fetch` does. See [Mediated network](/andbox/network/#what-it-narrows-and-what-it-doesnt).
 - **A timeout cannot undo in-flight host-side effects; it can ask them to stop.** Since 0.0.10, when the Worker is terminated (timeout, an aborted `evaluate()`, `dispose()`, a crash) every capability call still in flight sees `this.signal` abort, and its late result is dropped rather than delivered. Cancellation is cooperative: a capability that ignores `this.signal` still runs to completion. Write effectful capabilities as `function`s (not arrows), pass the signal on (`fetch(url, { signal: this.signal })`), and keep them idempotent. In `mode: 'wasm'`, a cooperative `deadlineMs` ends the evaluation without terminating the Worker, so the signal does not abort in that case. See [andbox#8](https://github.com/johnhenry/andbox/issues/8).
 - **`mode: 'iframe'`: the origin boundary is the whole guarantee.** The frame's network, CPU and memory, the sandbox tokens you enable, and the UI it draws are still yours. See [`mode: 'iframe'`](/andbox/iframe-mode/#what-the-origin-boundary-does-and-does-not-cover).
 - **`mode: 'service-worker'` does not provide isolation by merely existing.** It's a hosting mechanism -- a real Service Worker, same-origin by default, serving your `files` map. Content served through it can see and touch its own origin like any same-origin page. For content you don't fully trust, point it at a genuinely separate origin. See [andbox#14](https://github.com/johnhenry/andbox/issues/14).
@@ -191,7 +195,7 @@ What each mode is built to stop, and what it is not. "Hostile" means code active
 | | `worker` / `node-worker` | `wasm` | `iframe` |
 |---|---|---|---|
 | **Runs in** | The Worker's own JS engine (`new Function`) | QuickJS-ng compiled to WebAssembly, inside the Worker / worker thread | The browser's JS engine, in a sandboxed opaque-origin frame |
-| **Reaching `fetch`, `WebSocket`, `importScripts`, `indexedDB`, `postMessage`** | Removed from the global scope by the prelude (0.1.0); with `network`, `fetch` is a shim that goes through your host function. Deny-list hardening only: `import()`, timing channels and (Node) `process`/`require` remain. | Not possible. The engine has no such globals. | Available, as the frame's own (`null`-origin) APIs (with `network`, `fetch` is the host-backed shim); restrict the network with `csp`. Your page, cookies and storage are not reachable. |
+| **Reaching `fetch`, `WebSocket`, `importScripts`, `indexedDB`, `postMessage`** | Removed from the global scope by the prelude (0.1.0); with `network`, `fetch` is a shim that goes through your host function. Deny-list hardening only: `import()`, timing channels and (Node) `process`/`require` remain. | Not possible. The engine has no such globals. | Available, as the frame's own (`null`-origin) APIs (with `network`, `fetch` is the host-backed shim); restrict requests with `csp`, and the frame's own navigation with `frameSrc`. Your page, cookies and storage are not reachable. |
 | **Forging protocol messages to the host** | `postMessage`/`self` are removed; ids are random UUIDs and each `result` must echo a per-evaluate nonce. | Not possible. The guest has no `postMessage` or `self`. | Only over its own `MessagePort`, with the same random ids and nonce. |
 | **`sandboxImport` of arbitrary URLs / Node builtins** | Remote URLs allowed unless `allowedImportHosts` is provided; the raw `import()` operator is unrestricted; Node builtins are blocked only with `nodeWorker.permissions`. | Refused: only virtual modules resolve; no URL is fetched. | As worker mode; requests are cross-origin from `null`. `csp` can restrict `import()` too. |
 | **Prototype-chain names via `host.call`** | Closed by the capability gate. | Same gate, plus the guest never sees host objects. | Same gate; separate realm, so no shared intrinsics. |
@@ -204,9 +208,31 @@ What each mode is built to stop, and what it is not. "Hostile" means code active
 
 ## Status
 
-Small and usable in both browsers and Node: zero runtime dependencies, `engines.node >= 26` (browser use needs only standard Web Worker APIs; `mode: 'wasm'` adds an optional, pinned engine). Runnable examples live in the repo's
-[`examples/`](https://github.com/johnhenry/andbox/tree/main/examples)
-directory: 01-05 and 07 (wasm mode) run under Node; the Service Worker (06), wasm-in-the-browser (08) and iframe (09) demos are browser-only. Every release is listed in the [changelog](https://github.com/johnhenry/andbox/blob/main/CHANGELOG.md).
+Small and usable in both browsers and Node: zero runtime dependencies, `engines.node >= 26` (browser use needs only standard Web Worker APIs; `mode: 'wasm'` adds an optional, pinned engine). Every release is listed in the [changelog](https://github.com/johnhenry/andbox/blob/main/CHANGELOG.md).
+
+## Examples
+
+Runnable examples live in the repo's [`examples/`](https://github.com/johnhenry/andbox/tree/main/examples) directory.
+
+| Example | Shows | Runs in |
+|---|---|---|
+| `01-untrusted-code-runs-isolated.mjs` | injected globals, captured output, contained errors (inline mode) | Node |
+| `02-capability-limits-cut-off-abuse.mjs` | `gateCapabilities()` limits | Node |
+| `03-network-allowlist-blocks-unapproved-hosts.mjs` | `createNetworkFetch()` | Node |
+| `04-runaway-code-gets-timed-out.mjs` | timeouts (inline mode) | Node |
+| `05-virtual-module-registry-resolves-a-multi-file-tree.mjs` | `createVirtualModuleRegistry()` | Node |
+| `06-service-worker-mode/` | `mode: 'service-worker'` | Browser |
+| `07-wasm-mode-contains-hostile-code.mjs` | `mode: 'wasm'` and its limits | Node, with the engine packages |
+| `08-wasm-browser/` | wasm mode from same-origin assets | Browser |
+| `09-iframe-browser/` | `mode: 'iframe'` panes | Browser |
+| `10-bridges-share-a-host-api.mjs` | [bridges](/andbox/bridges/) | Node |
+| `11-chrome-ai-browser/` | the [Chrome AI bridge](/andbox/chrome-ai/) | Browser |
+
+## Family
+
+- **[aimatey-middleware-andbox](/aimatey-middleware-andbox/)**: runs the code an LLM writes, with your tools as capabilities, for [aimatey](/aimatey/).
+- **[dataflow](/dataflow/)**: a reactive cell graph whose cells can evaluate in an andbox sandbox.
+- **[packfile](/packfile/blob-preview/)**: its Blob Preview mode uses `createVirtualModuleRegistry()`.
 
 ## License
 
