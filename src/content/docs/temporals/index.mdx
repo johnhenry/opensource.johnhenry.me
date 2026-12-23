@@ -2,6 +2,8 @@
 title: "temporals"
 description: "Lazy sequences, ranges, intervals, and RRULE recurrence built on the TC39 Temporal API — with cron, business time, humanizing, and iCalendar as subpaths."
 planet: temporals
+sidebar:
+  order: 1
 ---
 
 import Install from '../../../components/Install.astro';
@@ -15,8 +17,7 @@ objects — either **points** (`PlainDate`, `ZonedDateTime`, …) or **intervals
 (`{ start, end }` spans) — with the standard iterator-helper surface
 (`map`/`filter`/`take`/`drop`/`toArray`/…).
 
-> Previously published as `temporals` (last unscoped release 0.0.2, now
-> deprecated). Renamed to `@johnhenry/temporals` and restarted at 0.0.0 on
+> Previously published as `temporals` (last unscoped release 0.0.2). Renamed to `@johnhenry/temporals` and restarted at 0.0.0 on
 > import into the @johnhenry family — a new address and era, not a maturity
 > signal.
 
@@ -29,6 +30,20 @@ Node 26, the package's `engines.node` floor, ships `Temporal` natively. On a run
 Temporal is a **peer**, not a bundled dependency — the engines derive
 everything from the values you pass in. Where there is no native `Temporal`,
 `import "temporal-polyfill/global"` once at your entry point.
+
+If you don't want a global, pass the implementation to `configureTemporal`:
+
+```ts
+import { Temporal } from "temporal-polyfill";
+import { configureTemporal } from "@johnhenry/temporals";
+
+configureTemporal(Temporal);
+```
+
+This matters for the calls that have no input value to take a constructor from:
+`Interval.from`, `parseDuration`, `fromNow`, `fromICS`, the holiday rules, and
+`cron` without `from`. `getTemporal()` returns the implementation in use, and
+throws if there is none.
 
 ## Quick start
 
@@ -101,7 +116,10 @@ instead of silently producing an empty sequence.
 
 With RFC 5545 `exclude` (EXDATE) in play, `count: 10` yields 10 occurrences
 *after* exclusions — not 10-minus-the-excluded. `include` (RDATE) merges extra
-dates in sorted order, deduplicated.
+dates in sorted order, deduplicated, and they count toward `count` too.
+
+This differs from RFC 5545, where `COUNT` bounds the rule and `EXDATE` is
+subtracted afterwards. See [Recurrence](/temporals/recurrence/#count-and-exclusions).
 
 ## Not a scheduler — nothing here runs
 
@@ -118,7 +136,7 @@ The core entry stays lean; heavier domains live behind subpaths:
 
 | Subpath | What's there |
 | --- | --- |
-| `@johnhenry/temporals` | `range`/`chunks`/`windows`, `recur` + `splitSeries`, `Interval`/`IntervalSet`/`conflicts`, `Schedule`, `startOf`/`endOf`/quarters, `backoff`, DST helpers |
+| `@johnhenry/temporals` | `range`/`chunks`/`windows`, `seq`/`recurBuilder`, `recur` + `splitSeries`, `Interval`/`IntervalSet`/`conflicts`, `Schedule`, `startOf`/`endOf`/quarters, `backoff`, DST helpers |
 | `@johnhenry/temporals/cron` | Temporal-native cron: `cron`, `cronSchedule`, `parseCron`, `describeCron`, Quartz `L`/`W`/`#` specials, RRULE converters |
 | `@johnhenry/temporals/business` | `BusinessCalendar`, `Holidays` (US federal, Easter-relative), `WorkingHours`, `businessDuration`, `meetingSlots` |
 | `@johnhenry/temporals/humanize` | `humanizeDuration`, `parseDuration("1h30m")`, `formatRelative`, `fromNow` |
@@ -126,18 +144,37 @@ The core entry stays lean; heavier domains live behind subpaths:
 
 ## The pages here
 
+- [Tutorial](/temporals/tutorial/) — business-day arithmetic, start to finish
+- [Recurrence](/temporals/recurrence/) — `recur` options, RRULE strings,
+  exclusions, and `splitSeries`
+- [Ranges, sequences, and intervals](/temporals/sequences/) — `range`,
+  `chunks`, `windows`, `Seq`, `Interval`, `Schedule`, calendar rounding,
+  `backoff`, and DST helpers
 - [Cron](/temporals/cron/) — clock-aligned matching, explicit DST semantics,
   Quartz day specials, `Schedule` bridging
 - [Business time](/temporals/business/) — business days, holidays, working
   hours, and free = work − busy availability
 - [Formatting](/temporals/formatting/) — the humanize and ics subpaths
+- [Natural language](/temporals/natural-language/) — the separate
+  `@johnhenry/temporals-nl` package
 - [Examples](/temporals/examples/) — the repo's runnable example programs,
   annotated
 
+## Related packages
+
+- [`@johnhenry/temporals-nl`](/temporals/natural-language/) parses phrases
+  like "next friday 3pm" into Temporal values.
+- [`@johnhenry/temporals-mallory`](https://www.npmjs.com/package/@johnhenry/temporals-mallory)
+  is a set of six [mallory](https://mallory.johnhenry.me) panes built from this
+  library: working hours, business time between two moments, adding business
+  days, durations in words, relative time, and next RRULE occurrences.
+- [css-signals](/css-signals/) publishes the current time as CSS custom
+  properties through its `date()` source. The clock in the Temporal Loom planet
+  on this site runs on it; neither package depends on the other.
+
 ## Status
 
-143 tests green; runnable examples for every feature area are executed in CI
-to prevent drift. Known edges are documented rather than hidden: proleptic
+Runnable examples for every feature area are executed in CI to prevent drift. Known edges are documented rather than hidden: proleptic
 Gregorian only (no 1582 cut-over), partial non-ISO calendar support
 (`quarterOf` assumes 12-month years; Chinese leap months are best-effort),
 no leap seconds (Temporal doesn't model them either), and `Schedule` is an
