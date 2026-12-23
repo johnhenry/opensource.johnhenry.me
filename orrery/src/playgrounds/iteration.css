@@ -192,3 +192,8 @@
 
 .pg-iteration .bp-log { margin-top: 4px; max-height: 140px; overflow-y: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--code-bg); padding: 6px 10px; font-family: var(--f-mono); font-size: 11px; color: var(--ink-3); }
 .pg-iteration .bp-log-line { padding: 1px 0; white-space: pre-wrap; word-break: break-word; }
+/* Live values, time and transducePush panels. */
+.pg-iteration .io-lane { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; min-height: 26px; }
+.pg-iteration .io-lane > span:last-child { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; overflow-wrap: anywhere; }
+.pg-iteration .io-name { min-width: 110px; color: var(--ink-2); font-size: 12px; }
+.pg-iteration .io-chip { padding: 1px 6px; border: 1px solid var(--line); border-radius: 6px; font-size: 12px; }
