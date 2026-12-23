@@ -1,6 +1,8 @@
 ---
 title: "API"
 description: "Upstream's url=/app=/handler= forwarding modes, ipfs:// upstreams, mounting an app without Upstream, ecosystem integration (dialback, browsermesh), adapters, and non-goals."
+sidebar:
+  order: 1
 ---
 
 ## `Upstream`
@@ -18,10 +20,11 @@ HTTP method** (`GET`/`POST`/`PUT`/`PATCH`/`DELETE`/`HEAD`/`OPTIONS`) —
 servable's own dispatch has no "any method" concept, and a reverse proxy
 silently 404ing every non-`GET` request would be wrong for the common case.
 
-- **`url`** — reverse-proxy via `fetch()`. Strips the matched `Host`/
+- **`url`** — reverse-proxy via `fetch()`. Strips the matched literal
   `Group` prefix from the incoming request's path before forwarding (the
-  same "serve what's inside this scope" rule fileable-mount uses), strips
-  hop-by-hop headers (RFC 9110 §7.6.1: `Connection`, `Keep-Alive`,
+  same "serve what's inside this scope" rule fileable-mount uses; a prefix
+  with a parameter, such as `/t/:tenant`, is **not** stripped), strips a fixed
+  list of hop-by-hop headers (`Connection`, `Keep-Alive`,
   `Transfer-Encoding`, `TE`, `Trailer`, `Upgrade`, `Proxy-Authenticate`,
   `Proxy-Authorization`) from both the outgoing request and the returned
   response, and passes redirects through unfollowed (`redirect: "manual"`)
@@ -32,6 +35,39 @@ silently 404ing every non-`GET` request would be wrong for the common case.
   `@johnhenry/servable` dispatcher, a [`@johnhenry/dialback`](/dialback/)
   `Server` instance, or anything else with a `.fetch` method.
 - **`handler`** — full escape hatch, same shape as `Route`'s `handler`.
+
+| Prop | Default | |
+| --- | --- | --- |
+| `path` | `/*` | A `URLPattern` pathname, relative to the enclosing `Group`. |
+| `method` | every standard method | |
+| `url`, `app`, `handler` | | Exactly one. |
+| `timeout` | none | `url=` only. Milliseconds to wait for the backend's response headers; it does not limit how long the body takes. |
+
+## When a backend is down
+
+With `url=`, a backend that can't be reached makes `compiled.fetch()` reject
+with `TypeError: fetch failed`, and an expired `timeout` with an `AbortError`.
+The Node adapter turns either into a **500**. Only
+[`hostable serve`](/hostable/cli/) maps them to 502 and 504. To choose the
+answer yourself, wrap the upstream in an `ErrorBoundary`:
+
+```tsx
+<ErrorBoundary handler={() => new Response("Bad gateway", { status: 502 })}>
+  <Upstream path="/*" url="http://127.0.0.1:3021" />
+</ErrorBoundary>
+```
+
+## Proxy limitations
+
+- **Compressed backend responses are corrupted.** `fetch()` decompresses the
+  body but the backend's `Content-Encoding` and `Content-Length` headers are
+  passed on. Turn compression off on the backend.
+- The backend sees its own address as `Host`. No `Forwarded` or
+  `X-Forwarded-*` headers are added.
+- A query string written in `url=` is replaced by the incoming request's.
+- WebSockets can't be proxied through `url=`.
+- A `<Group prefix="/api">` with an `<Upstream path="/*">` matches `/api/` and
+  below, not `/api` itself.
 
 ## `ipfs://` upstreams
 
@@ -74,6 +110,7 @@ anything with `.fetch()`) can sit directly as a raw JSX child of
 is `{tag,props,children}`-shaped; a Fetch-shaped backend is `{fetch}`-shaped):
 
 ```tsx
+// import { compile as compileServable, Router } from "@johnhenry/servable";
 const app = await compileServable(<Router>...</Router>);
 
 const gateway = (
@@ -82,6 +119,42 @@ const gateway = (
   </Gateway>
 );
 ```
+
+## `compile(tree, options?)`
+
+Resolves with `{ fetch, warnings }`, plus a `describeRoutes()` method.
+`options` are servable's: `cwd` and `ipfsGateway`.
+
+`describeRoutes()` reports the hosts, their routes, and the `url=` backends,
+the same data [`hostable routes`](/hostable/cli/) prints. The exported
+`describeRoutes(tree)` does the same for an uncompiled tree.
+
+`lower(tree, options?)` runs only hostable's own step and returns the servable
+tree that `compile()` would compile, for tools that want to inspect it. It
+takes `ipfsGateway`.
+
+```tsx
+/** @jsxImportSource @johnhenry/hostable */
+import { Gateway, Host, Upstream, compile, describeRoutes, lower } from "@johnhenry/hostable";
+
+const tree = (
+  <Gateway>
+    <Host name="a.example.com">
+      <Upstream path="/*" url="https://backend/" />
+    </Host>
+  </Gateway>
+);
+
+const { backends } = await describeRoutes(tree);
+console.log(backends[0].url); // https://backend/
+console.log(String(lower(tree).tag)); // router
+
+const compiled = await compile(tree);
+console.log((await compiled.describeRoutes()).hosts[0].hostname); // a.example.com
+```
+
+A tree hostable rejects throws `HostableError`, which has a `path`.
+`isDescriptor()` and `isFetchLike()` are the checks hostable uses itself.
 
 ## Ecosystem integration
 
@@ -128,11 +201,20 @@ const meshFetch = createBrowserMeshFetch(meshRpcApi);
 
 // Adapts a (req) => Promise<Response|null> router into app=, with a
 // configurable fallback for null (default: a plain 404).
+// See the warning below before using this with MeshFetchRouter.
 const router = new MeshFetchRouter({ onRpc });
 <Host pattern="*.mesh.local">
   <Upstream path="/*" app={fromNullableRouter(router.route.bind(router))} />
 </Host>
 ```
+
+:::caution
+The `MeshFetchRouter` half of this recipe does not currently work: with
+`@johnhenry/browsermesh-discovery` 0.8.1 the request never gets a response.
+Hostnames are lowercased when a URL is parsed, and pod IDs are case-sensitive,
+so the router asks for a peer that doesn't exist. The `createBrowserMeshFetch`
+form, with the pod ID written in your code, works.
+:::
 
 `fromFetchFn` reads a non-`GET`/`HEAD` request's body as text before
 calling `fn` (not a raw stream) — matching how both
@@ -146,9 +228,13 @@ Thin re-exports of servable's own — hostable's compiled output IS a
 servable-compiled dispatcher:
 
 ```ts
-import { serve } from "@johnhenry/hostable/adapters/node";
-const handle = serve(compiled, { port: 3000 });
+import { serve } from "@johnhenry/hostable/adapters/node";   // serve(compiled, { port })
+// or: "@johnhenry/hostable/adapters/deno"                   // serve(compiled, { port })
+// or: "@johnhenry/hostable/adapters/bun"                    // serve(compiled, { port })
+// or: import { toWorker } from "@johnhenry/hostable/adapters/cloudflare"; // export default toWorker(compiled)
 ```
+
+See [servable's adapters](/servable/api/#adapters) for their options.
 
 ## Non-goals
 
@@ -159,6 +245,9 @@ const handle = serve(compiled, { port: 3000 });
   `Upstream` stays single-target; `handler=` covers custom multi-target
   logic without a new primitive.
 - No built-in caching layer.
+- No backend process management: hostable does not start, stop or
+  health-check the processes behind `url=`.
+- No hot module replacement: `hostable serve --watch` re-imports the gateway.
 - No built-in DNS/Consul-style service discovery — `url=`/`app=` are
   static per compile; `handler=` is the dynamic-resolution escape hatch.
 
@@ -167,4 +256,6 @@ const handle = serve(compiled, { port: 3000 });
 See [`examples/`](https://github.com/johnhenry/hostable/tree/main/examples)
 in the repo: `01-multi-domain`, `02-mount-servable-app`,
 `03-dialback-tunnel`, `04-full-stack`, `05-nested-jsx` (the flagship — see
-[Literal cross-package JSX](/hostable/nested-jsx/)), `06-browsermesh`.
+[Literal cross-package JSX](/hostable/nested-jsx/)), `06-browsermesh` (its
+`MeshFetchRouter` route has the problem described above), `07-serve-cli` (a
+gateway for [`hostable serve`](/hostable/cli/)).

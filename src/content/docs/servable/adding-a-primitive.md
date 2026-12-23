@@ -1,6 +1,8 @@
 ---
 title: "Adding a new primitive"
 description: "The one test a proposed new tag has to pass, and Host — the real worked example — walked through touchpoint by touchpoint."
+sidebar:
+  order: 4
 ---
 
 The [Rejected additions](/servable/api/#rejected-additions) list is really
@@ -20,7 +22,7 @@ pathname-axis scoping) is real and `<Validate>` isn't.
 ## `Host`, worked
 
 `Host` is the best real worked example in this package's own history (see
-the CHANGELOG's "Unreleased" entry). It touches four places:
+the CHANGELOG's `0.0.0` entry). It touches four places:
 
 1. **A `Props` interface + a `StructuralTag` union entry** (`src/types.ts`)
    — `HostProps { name?: string; pattern?: string }`, `"host"` added to

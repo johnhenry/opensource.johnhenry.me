@@ -1,6 +1,8 @@
 ---
 title: "Mounting a fileable tree"
 description: "Turn a fileable Dir/File tree into static routes — naming rules, the Fragment-based way to avoid a folder name, raw-child mounting, and a lone bare File."
+sidebar:
+  order: 3
 ---
 
 [fileable](/fileable/) and servable are deliberately separate packages —
@@ -52,9 +54,12 @@ const site = (
     <File name="about.html">{"<h1>About</h1>"}</File>
   </>
 );
-const app = <Router><Group prefix="/static" from={site} /></Router>;
+const app = <Router><Group prefix="/static">{site}</Group></Router>;
 // /static/index.html and /static/about.html -- no enclosing folder name anywhere.
 ```
+
+Pass a Fragment as a child of the `Group`, as above. In 0.4.0
+`from={<>…</>}` fails to compile with `` `from` glob expansion failed ``.
 
 Other mapping rules: a directory's `index.html` also serves at the
 directory's own path. A fileable `symlink` artifact becomes a `Redirect`,
@@ -123,7 +128,8 @@ global-registry brand `@johnhenry/fileable@0.0.1`+ stamps onto every
 descriptor it creates — so a raw fileable tree is recognized wherever a
 servable primitive could appear as a child of `Router`/`Group`, not just
 behind `from=`. `from=` and a raw child are two spellings of the same
-mount, not two features.
+mount, not two features (except for a Fragment root, which only the raw-child
+form accepts).
 
 ## Mounting a single bare `<File>`
 

@@ -1,11 +1,13 @@
 ---
 title: "Tutorial: render a site, then serve it"
 description: "Write a small JSX tree with fileable's Dir/File, render it to real files on disk, then mount that same tree straight into a servable app with Group from= — no disk round-trip required."
+sidebar:
+  order: 1
 ---
 
 `fileable` and `servable` are siblings: one describes filesystem artifacts in JSX, the other describes HTTP routes in JSX, and they share enough machinery that a `fileable` tree can be handed directly to `servable` as a mount point. This tutorial walks through both halves of that story — first writing real files with `fileable` alone, then serving that same shape of tree with `servable`, with nothing written to disk the second time.
 
-Takes about 10 minutes. You'll need Node with TypeScript/JSX support (`tsx` is used below).
+Takes about 10 minutes. You'll need Node.js 26 or later with TypeScript/JSX support (`tsx` is used below).
 
 ## 1. Install
 
@@ -125,5 +127,5 @@ curl http://localhost:3009/site/dist/about/index.html
 ## Where to go next
 
 - [fileable](/fileable/) — the full reference: the three primitives, the CLI, caching, and the gotchas worth knowing before you build something real.
-- [servable's `Mounting a fileable tree`](https://github.com/johnhenry/servable#mounting-a-fileable-tree) section in the README — naming rules, mounting without a folder name via a Fragment, symlinks becoming redirects, and writing `<Dir>`/`<File>` literally inside `<Router>`/`<Group>` instead of using `from=`.
+- [servable's Mounting a fileable tree](/servable/mounting-fileable/) — naming rules, mounting without a folder name via a Fragment, symlinks becoming redirects, and writing `<Dir>`/`<File>` literally inside `<Router>`/`<Group>` instead of using `from=`.
 - `servable`'s own `examples/07-mount-fileable` — a slightly larger version of act two, written with literal nested JSX instead of `from=`.

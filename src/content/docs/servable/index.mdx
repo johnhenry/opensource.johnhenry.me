@@ -2,6 +2,8 @@
 title: "servable"
 description: "Declaratively describe an HTTP server using JSX — a small closed set of primitives, own JSX runtime, compiled into one Fetch-API (Request) => Response dispatcher."
 planet: studio
+sidebar:
+  order: 0
 ---
 
 import Install from '../../../components/Install.astro';
@@ -40,6 +42,24 @@ not its children.
 
 <Install pkg="@johnhenry/servable" />
 
+Requires Node.js 26 or later. Node's adapter uses [leserve](/leserve/), which is
+installed with servable; mounting a [fileable](/fileable/) tree needs
+`@johnhenry/fileable` 0.0.3 or later, which you install yourself.
+
+Node does not transform JSX, so compile `.tsx` first. A `tsconfig.json` for that:
+
+```json
+{
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "jsxImportSource": "@johnhenry/servable",
+    "module": "nodenext",
+    "target": "es2022",
+    "outDir": "dist"
+  }
+}
+```
+
 ## Quick example
 
 ```tsx
@@ -65,6 +85,10 @@ chain) → Compile (produce the dispatcher). The result is `{ fetch, warnings
 }`; `fetch` is a plain `(Request) => Promise<Response>`, usable directly on
 Deno/Bun/Cloudflare Workers, or through an adapter (Node needs one).
 
+With the module compiled to `dist/app.js`, `node dist/app.js` starts it, and
+`curl http://localhost:3000/users/7` answers `user 7`. To run a module that only
+default-exports the compiled app, use [`servable serve`](/servable/cli/).
+
 ## The primitives, briefly
 
 - **`Router`** — root container.
@@ -88,11 +112,18 @@ tags) were deliberately rejected.
 ## The pages here
 
 - [API](/servable/api/) — every primitive, Standard Web API usage, headers
-  and trailers, streaming, adapters, non-goals
+  and trailers, streaming, helpers, `compile()`, adapters, non-goals
+- [Command line](/servable/cli/) — `servable serve`, `servable routes`,
+  `describeRoutes()` and embedding the CLI
 - [Mounting a fileable tree](/servable/mounting-fileable/) — turning a
   `Dir`/`File` tree into static routes, naming rules, Fragments
 - [Adding a new primitive](/servable/adding-a-primitive/) — the test a
   proposed addition has to pass, and `Host`'s real worked example
+
+Related: [fileable's tutorial](/fileable/tutorial/) renders a tree and then serves
+it with servable, [hostable's nested JSX](/hostable/nested-jsx/) puts all three in
+one expression, and [packfile](/packfile/) serves a `.wbn` archive you can mount
+behind a servable route.
 
 ## License
 

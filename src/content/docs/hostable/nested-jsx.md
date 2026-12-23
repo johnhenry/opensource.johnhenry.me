@@ -1,6 +1,8 @@
 ---
 title: "Literal cross-package JSX"
 description: "Nest fileable's <Dir>/<File>, servable's <Route>/<Group>, and hostable's <Host>/<Gateway> in one JSX expression under a single pragma — the payoff of the fileable → servable → hostable lineage."
+sidebar:
+  order: 3
 ---
 
 Servable's own `<Route>`/`<Group>` can be written literally, nested
