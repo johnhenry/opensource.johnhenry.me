@@ -77,6 +77,11 @@
 .pv-reqrow .btn { flex: 1; justify-content: center; }
 .pv-reqrow .pv-copylink { flex: 0 0 auto; }
 
+.pv-check { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--ink-2); }
+.pv-adderr, .pv-unresolved { color: #ff7b7b; font-size: 12px; font-family: var(--f-mono); overflow-wrap: anywhere; }
+.pv-adderr:empty, .pv-unresolved:empty { display: none; }
+.pv-unresolved { margin: 0; padding: 6px 10px 6px 26px; border-top: 1px solid var(--line); }
+
 .pv-status { font-family: var(--f-mono); font-size: 13px; font-weight: 700; padding: 3px 0; }
 .pv-status.ok { color: #58d68d; }
 .pv-status.bad { color: #ff7b7b; }

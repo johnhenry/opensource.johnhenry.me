@@ -1,6 +1,8 @@
 ---
 title: "Designed for agents"
 description: "Why objectify's output contract, versioning, and history make it a natural state layer for AI agents, including MCP integration patterns."
+sidebar:
+  order: 4
 ---
 
 ## Designed for agents
@@ -16,7 +18,7 @@ Every agentic workflow eventually hits the same wall: the agent needs to remembe
 - **In-context memory** burns tokens and gets evicted when the window fills
 - **Databases** require connection strings, drivers, and SQL — overhead that doesn't belong in a tool-calling loop
 
-objectify solves this by giving agents a single binary that speaks JSON over stdin/stdout, with versioned state, schema validation, and method dispatch built in. An agent doesn't need to know SQL or manage connections. It just calls:
+objectify solves this by giving agents a single binary that speaks JSON over stdin/stdout, with versioned state and method dispatch built in. An agent doesn't need to know SQL or manage connections. It just calls:
 
 ```sh
 objectify create "session state" --class=AgentMemory
@@ -29,17 +31,26 @@ objectify use a3f1 recall -p:topK 3
 #### Checkpoint before risky operations
 
 ```sh
-CHECKPOINT=$(objectify fork <id>)   # save state
+ID=$(objectify create "job" | jq -r .)
+objectify use "$ID" set '{"step": 1}'
+
+# before the risky part: note the version, and optionally keep a copy
+VERSION=$(objectify log "$ID" | jq '.[-1].version')
+CHECKPOINT=$(objectify fork "$ID" | jq -r .)
+
 # ... agent does multi-step work ...
-# if it goes wrong:
-objectify rewind <id> <version>
+objectify use "$ID" set '{"step": 2}'
+objectify use "$CHECKPOINT" get   # the state before the work
+
+# if it went wrong:
+objectify rewind "$ID" "$VERSION"
 ```
 
 #### Typed agent memory
 
 ```sh
 objectify create "session memory" --class=Memory
-# → a3f1
+# → "a3f1"
 
 objectify use a3f1 store -p:content "the user prefers dark mode" -p:tags '["prefs"]'
 objectify use a3f1 recall -p:topK 3
@@ -50,7 +61,7 @@ objectify use a3f1 recall -p:topK 3
 ```sh
 # Step 1: create and populate
 objectify create "pipeline state" --class=Pipeline
-# → b2c9
+# → "b2c9"
 objectify use b2c9 set '{"stage": "fetch", "items": []}'
 
 # Step N: read in any subsequent step
@@ -69,7 +80,7 @@ objectify diff b2c9 1 5      # what changed across 5 steps
 ```sh
 # Create with TTL
 objectify create "session context" --class=Context --expire=2h
-# → f3c1
+# → "f3c1"
 
 # Later: bulk-delete all expired
 objectify gc
@@ -81,7 +92,7 @@ An agent can discover what it can do with an object without reading source code:
 
 ```sh
 objectify use a3f1 help
-# Returns method names, parameters, and types as JSON
+# Returns method names and parameters (JSON when piped)
 ```
 
 This makes objectify classes self-documenting tools that an LLM can reason about at runtime.
@@ -90,7 +101,7 @@ This makes objectify classes self-documenting tools that an LLM can reason about
 
 objectify is designed to be the state layer in a tool-calling agent loop. The typical architecture looks like this:
 
-```
+```text
 ┌──────────────────────────────────────────────────────┐
 │                    Agent (LLM)                        │
 │                                                       │
@@ -109,8 +120,8 @@ objectify is designed to be the state layer in a tool-calling agent loop. The ty
 ┌──────────────────────────────────────────────────────┐
 │              objectify (single binary)                │
 │                                                       │
-│  SQLite (embedded)    Schema validation               │
-│  Version history      Fork / rewind                   │
+│  SQLite (embedded)    Append-only history             │
+│  Versioned writes     Fork / rewind                   │
 │  Class methods        TypeScript or Python            │
 │  Expiry / GC          RFC 6902 diffs                  │
 └──────────────────────────────────────────────────────┘
@@ -121,8 +132,8 @@ Key properties that make this work for agents:
 1. **No setup beyond `objectify init`** — no connection strings, no migrations, no config files
 2. **JSON in, JSON out** — the format LLMs already think in
 3. **Errors on stderr with exit code 1** — agents can detect and react to failures
-4. **Schema validation** — prevents agents from writing malformed state that corrupts downstream steps
-5. **Append-only history** — every write is recoverable; an agent can never permanently lose state
+4. **Errors instead of silent writes** — a method that throws writes nothing. Do not count on [schema validation](/objectify/cli-reference/#schema-validation) in 0.0.2
+5. **Append-only history** — `set`, method calls and `rewind` add versions and keep the earlier ones. `destroy` and `gc` delete an object together with its history
 6. **Class methods as tool definitions** — `objectify use <id> help` returns a machine-readable description of available operations, so an agent can discover capabilities at runtime
 7. **Expiry and GC** — agents can create throwaway state without manual cleanup
 
@@ -140,9 +151,9 @@ Both objectify and Cloudflare Durable Objects answer the same fundamental questi
 |---------|---------------------------|-----------|
 | Core abstraction | A JavaScript class with persistent state | A TypeScript/Python class with persistent state |
 | Identity | Global unique ID | Random hex with prefix resolution |
-| State access | `this.state.get()` / `this.state.put()` | `this.get()` / `this.set()` |
+| State access | `this.ctx.storage.get()` / `.put()` (or SQL) | `this.get()` / `this.set()` |
 | Behavior | Methods on the class handle requests | Methods on the class handle commands |
-| Consistency | Single-threaded per object (strong consistency) | Single-process per object (SQLite serialization) |
+| Consistency | Single-threaded per object (strong consistency) | One process per command; simultaneous writes to one object can fail |
 | Lifecycle | Created on first access, garbage collected | Created explicitly, expired via TTL + `gc` |
 
 The programming model is intentionally similar. If you've written a Durable Object, writing an objectify class will feel familiar:
@@ -151,11 +162,11 @@ The programming model is intentionally similar. If you've written a Durable Obje
 
 ```ts
 export class Counter {
-  constructor(state, env) { this.state = state; }
+  constructor(ctx, env) { this.ctx = ctx; }
   async fetch(request) {
-    let val = (await this.state.get("count")) || 0;
+    let val = (await this.ctx.storage.get("count")) || 0;
     val++;
-    await this.state.put("count", val);
+    await this.ctx.storage.put("count", val);
     return new Response(val.toString());
   }
 }
@@ -164,8 +175,11 @@ export class Counter {
 **objectify class:**
 
 ```ts
+import { DoBase } from '../dobase.ts'; // see "Writing classes"
+
 export default class Counter extends DoBase<{ count: number }> {
-  increment = async ({ by = 1 }: { by?: number } = {}) => {
+  increment = async (input: { by?: number } | null) => {
+    const by = input?.by ?? 1;
     const { count = 0 } = (await this.get()) || {};
     await this.set({ count: count + by });
     return count + by;
@@ -184,10 +198,10 @@ The differences stem from their target environments. Cloudflare Durable Objects 
 | **Consumer** | Web applications, APIs | LLM agents, shell scripts, CLI tools |
 | **Networking** | Built-in (WebSocket, HTTP) | None (local only; classes can make network calls) |
 | **Distribution** | Globally distributed, single-point-of-consistency | Single machine, single SQLite file |
-| **State storage** | Cloudflare's distributed KV (key-value pairs) | SQLite (full JSON snapshots) |
-| **Versioning** | No built-in history | Every write creates a version; full history with rewind and fork |
-| **Schema** | No built-in validation | JSON Schema extracted from types, validated on every write |
-| **Languages** | JavaScript only | TypeScript (Deno, sandboxed) and Python (unsandboxed) |
+| **State storage** | Private storage per object: key-value API, plus SQL on SQLite-backed objects | SQLite (full JSON snapshots) |
+| **Versioning** | No per-write history; SQLite-backed objects have 30-day point-in-time recovery | Every write creates a version; full history with rewind and fork |
+| **Schema** | No built-in validation | Extraction from types is attempted; do not rely on it in 0.0.2 |
+| **Languages** | JavaScript, TypeScript and Python (Python Workers) | TypeScript (Deno, sandboxed) and Python (unsandboxed) |
 | **Billing model** | Pay per request, duration, and storage | Free (it's a local binary) |
 | **Deployment** | `wrangler deploy` to Cloudflare | `objectify init` in any directory |
 
@@ -200,18 +214,17 @@ The differences stem from their target environments. Cloudflare Durable Objects 
 - You want Cloudflare's infrastructure to handle scaling, replication, and fault tolerance
 
 **Use objectify when:**
-- You need persistent, typed state for an LLM agent workflow
+- You need persistent state for an LLM agent workflow
 - You want version history, rewind, and fork on every piece of state
 - You're working locally and don't need network distribution
 - You want shell-native JSON I/O that any tool-calling agent can use without an SDK
-- You need schema validation to prevent agents from writing malformed state
 - You want to inspect, diff, and audit what an agent did after a run
 
 ### The philosophical difference
 
 Cloudflare Durable Objects are infrastructure for distributed systems. objectify is a *tool* for agents. Cloudflare's design optimizes for scale, latency, and global consistency. objectify's design optimizes for inspectability, recoverability, and ease of integration with LLM tool-calling loops.
 
-The version history is the clearest example of this divergence. Cloudflare doesn't keep history because web apps rarely need to rewind state — they need fast reads and writes at scale. objectify keeps *every* version because agents make mistakes, and the ability to inspect what happened and roll back is more valuable than raw performance.
+The version history is the clearest example of this divergence. Cloudflare offers time-based recovery of a SQLite-backed object's storage, not a readable log of each write. objectify keeps *every* version because agents make mistakes, and the ability to inspect what happened and roll back is more valuable than raw performance.
 
 Similarly, objectify's JSON-over-stdout contract exists specifically because that's how LLM agents consume tools. An agent calling `objectify use 3fa8 pending` gets back a JSON array it can reason about directly. No HTTP client, no request/response parsing, no authentication — just a bash command and a JSON result.
 
@@ -221,7 +234,7 @@ Similarly, objectify's JSON-over-stdout contract exists specifically because tha
 
 [MCP](https://modelcontextprotocol.io/) is Anthropic's open protocol for connecting LLM agents to external tools and data sources. It defines a client-server architecture where MCP servers expose tools, resources, and prompts over JSON-RPC (via stdio or HTTP/SSE), and MCP clients (embedded in agent hosts like Claude Desktop, VS Code, or custom apps) call them.
 
-objectify solves a overlapping problem — giving agents typed, callable tools — but takes a fundamentally different approach. Understanding the tradeoffs helps you decide when to use each, or both together.
+objectify solves an overlapping problem — giving agents callable tools — but takes a fundamentally different approach. Understanding the tradeoffs helps you decide when to use each, or both together.
 
 ### What MCP gives you
 
@@ -269,10 +282,11 @@ The equivalent objectify class:
 
 ```ts
 // .objectify/classes/Counter.ts
-import { DoBase } from 'objectify';
+import { DoBase } from '../dobase.ts';
 
 export default class Counter extends DoBase<{ count: number }> {
-  increment = async ({ by = 1 }: { by?: number } = {}) => {
+  increment = async (input: { by?: number } | null) => {
+    const by = input?.by ?? 1;
     const { count = 0 } = (await this.get()) || {};
     await this.set({ count: count + by });
     return count + by;
@@ -293,7 +307,7 @@ Any agent that can call bash can use it immediately:
 
 ```sh
 objectify create "my counter" --class=Counter
-# → 3fa8
+# → "3fa8"
 objectify use 3fa8 increment -p:by 5
 # → 5
 objectify use 3fa8 help
@@ -310,10 +324,10 @@ No SDK, no server process, no client configuration, no protocol negotiation. And
 | **Architecture** | Client-server (JSON-RPC over stdio/HTTP) | Single binary (bash commands, JSON stdout) |
 | **Tool definition** | Server code + SDK + transport setup | Drop a `.ts` or `.py` file in a directory |
 | **Agent requirements** | Agent host must implement MCP client | Agent must be able to call bash |
-| **State** | You manage it (in-memory, database, files) | Built-in (SQLite, versioned, schema-validated) |
+| **State** | You manage it (in-memory, database, files) | Built-in (SQLite, versioned) |
 | **State history** | You build it yourself | Every write creates a version automatically |
 | **Rollback** | You build it yourself | `objectify rewind <id> <version>` |
-| **Schema validation** | You add it (Zod, JSON Schema, etc.) | Extracted from types automatically, validated on every write |
+| **Schema validation** | You add it (Zod, JSON Schema, etc.) | You add it in your methods (automatic extraction does not take effect in 0.0.2) |
 | **Tool discovery** | `tools/list` protocol method | `objectify use <id> help` or `objectify classes <name>` |
 | **Multiple instances** | Run separate servers or add routing | `objectify create` — each object is independent |
 | **Resources & prompts** | First-class MCP concepts | Not applicable (objectify is tools + state only) |
@@ -325,9 +339,9 @@ No SDK, no server process, no client configuration, no protocol negotiation. And
 
 **1. State is the core difference.**
 
-MCP is stateless by design. The protocol defines how to *call* tools, but says nothing about how those tools store data. If your MCP server needs to remember something between calls, you're back to managing a database, file system, or in-memory store yourself — with no versioning, no schema validation, and no rollback.
+MCP is stateless by design. The protocol defines how to *call* tools, but says nothing about how those tools store data. If your MCP server needs to remember something between calls, you're back to managing a database, file system, or in-memory store yourself — with no versioning and no rollback.
 
-objectify makes state a first-class primitive. Every object has a typed JSON state, every write creates a version, and every version is recoverable. You don't build this — you get it by default.
+objectify makes state a first-class primitive. Every object has a JSON state, every write creates a version, and every version is recoverable. You don't build this — you get it by default.
 
 **2. Transport vs. interface.**
 
@@ -353,20 +367,32 @@ A common assumption is that MCP is needed for external API integration. But obje
 
 ```ts
 // .objectify/classes/GitHubIssues.ts — calls the GitHub API directly
-import { DoBase } from 'objectify';
+import { DoBase } from '../dobase.ts';
 import { Octokit } from 'npm:octokit';
 
 export default class GitHubIssues extends DoBase<{ issues: any[] }> {
   sync = async ({ repo }: { repo: string }) => {
+    const [owner, name] = repo.split('/');
     const octokit = new Octokit();
-    const { data } = await octokit.rest.issues.list({
-      owner: repo.split('/')[0],
-      repo: repo.split('/')[1],
-    });
+    const { data } = await octokit.rest.issues.listForRepo({ owner, repo: name });
     await this.set({ issues: data });
     return { synced: data.length };
   };
 }
+```
+
+It needs network access, in a sidecar file:
+
+```json
+{ "net": ["api.github.com"] }
+```
+
+```sh
+# .objectify/classes/GitHubIssues.json holds the JSON above
+objectify create "issues" --class=GitHubIssues
+# → "5e0a"
+objectify use 5e0a sync -p:repo octocat/Hello-World
+# → {"synced": 30}
 ```
 
 The real advantage MCP has over objectify for external services is not capability — it's **packaging**. Someone has already written an MCP server for Slack, GitHub, Postgres, Stripe, and dozens of other services. You configure it and it works without writing any code. With objectify, you write the integration class yourself.
@@ -396,10 +422,13 @@ MCP and objectify are not mutually exclusive. A natural pattern is to use object
 
 ```ts
 // An MCP server that uses objectify for persistent state
+import { execFileSync } from "node:child_process";
+
 server.tool("add_task", { title: z.string() }, async ({ title }) => {
-  const result = execSync(
-    `objectify use ${TASK_LIST_ID} add -p:title "${title}"`
-  ).toString();
+  // Pass arguments as an array: a tool argument must never reach a shell
+  const result = execFileSync("objectify", [
+    "use", TASK_LIST_ID, "add", JSON.stringify({ title }),
+  ]).toString();
   return { content: [{ type: "text", text: result }] };
 });
 ```

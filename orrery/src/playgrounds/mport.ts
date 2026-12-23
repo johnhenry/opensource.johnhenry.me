@@ -2,8 +2,9 @@ import type { Playground } from '../registry';
 import { readState, writeState, copyLink } from '../state';
 import './mport.css';
 import * as core from '@johnhenry/mport/core';
-import { simFetch, simRespond, sleep, type TraceLike } from './mport-net';
-import { PROOFS, exampleUrl } from './mport-proofs';
+import { scanHTMLModule } from '@johnhenry/html-modules';
+import { simFetch, simRespond, sleep, offlineFetch, registry, NPM, type TraceLike } from './mport-net';
+import { PROOFS, exampleUrl, deskRoots, loadDeskKit } from './mport-proofs';
 
 /* ============================================================================
  * Import Router: @johnhenry/mport, live.
@@ -19,6 +20,8 @@ import { PROOFS, exampleUrl } from './mport-proofs';
  *                        down or break it and see why an import map can't fall back while router.import() can. The simulated
  *                        CDNs are two same-origin mirrors of Preact and htm under public/mport/cdn/ (real files, real HTTP).
  *   03 Proofs            mport's runnable examples, ported to the page against the fake network, as a pass/fail list.
+ *   04 Tools             your own specifiers through github(), custom(), local() and jspm(); outdated() over a lockfile;
+ *                        conflicts: "scope"; and the integrity manifest of the Untrusted Desk's components, enforced by html-modules.
  *
  * The mport API used is the package's browser entry `@johnhenry/mport/core` (everything but the 1.x default importer).
  * ========================================================================== */
@@ -28,11 +31,12 @@ const BASE = import.meta.env.BASE_URL;
 /** Where the frame's files and the simulated CDN mirrors live (public/mport/), as an absolute URL. */
 const fixUrl = () => new URL(`${BASE}mport/`, location.href).href;
 
-type TabId = 'routing' | 'frame' | 'proofs';
+type TabId = 'routing' | 'frame' | 'proofs' | 'tools';
 const TABS: { id: TabId; num: string; title: string; sub: string }[] = [
   { id: 'routing', num: '01', title: 'Routing', sub: 'scenarios · timeline' },
   { id: 'frame', num: '02', title: 'No-bundler frame', sub: 'import map + strict CSP' },
   { id: 'proofs', num: '03', title: 'Proofs', sub: 'the examples, in-page' },
+  { id: 'tools', num: '04', title: 'Tools', sub: 'try · outdated · integrity' },
 ];
 const DEFAULTS = { tab: 'routing', s: 'normal', net: 'sim', cdn: 'up', tamper: 'none' };
 type State = typeof DEFAULTS;
@@ -135,12 +139,13 @@ function verdict(spec: string, r: any, err: any): { good: boolean; text: string 
   }
   if (!r) return { good: false, text: 'No route matched, so mport leaves this specifier to the browser.' };
   const parts: string[] = [];
-  const pinned = !trace.some((e) => e.type === 'lookup') && r.range && !/^\d+\.\d+\.\d+/.test(r.range);
+  const pinned = !r.cached && !trace.some((e) => e.type === 'lookup') && r.range && !/^\d+\.\d+\.\d+/.test(r.range);
   if (pinned) parts.push(`version ${r.version} came from the lockfile, with no registry lookup`);
   for (const e of skipped) if (!(e.reason === 'excluded' && importFailed.includes(e.provider))) parts.push(`${e.provider} skipped (${why(e.provider)})`);
   if (failed.length) parts.push(`${failed.join(', ')} failed`);
   if (tampered.length) parts.push(`${tampered.join(', ')} rejected: its bytes didn't match the lockfile's hash`);
   if (importFailed.length) parts.push(`${importFailed.join(', ')} passed the check but its import failed, so it was excluded and the next CDN used`);
+  if (r.cached) parts.push('answered from cache(), with no request');
   if (lost.length) parts.push(`beat ${[...new Set(lost)].join(', ')} in a race`);
   if (r.integrity) parts.push(`bytes verified (${String(r.integrity).slice(0, 14)}…)`);
   const how = trace.some((e) => e.type === 'selected') ? 'picked (not checked, probe: none)' : 'served';
@@ -171,7 +176,7 @@ const PROVIDERS: Prov[] = [
   { id: 'jspm', label: 'jspm', make: () => M.jspm(), host: 'ga.jspm.io', build: 'jspm', weight: 1 },
 ];
 interface PState { on: boolean; down: boolean; latency: number; tamper: boolean; breakImports: boolean }
-interface Settings { specs: string[]; strategy: 'fallback' | 'race' | 'adaptive' | 'prefer' | 'verified'; target: string; probe: string; jsrRoute: boolean; litRoute: boolean; cb: [number, number]; pin: boolean; providers: Partial<Record<Prov['id'], Partial<PState>>> }
+interface Settings { specs: string[]; strategy: 'fallback' | 'race' | 'adaptive' | 'prefer' | 'verified'; target: string; probe: string; jsrRoute: boolean; litRoute: boolean; cb: [number, number]; pin: boolean; cache?: { store: Map<string, unknown>; ttl: string }; providers: Partial<Record<Prov['id'], Partial<PState>>> }
 type Results = Map<string, { r?: any; err?: any }>;
 interface Ctx {
   runs: any[];
@@ -181,6 +186,7 @@ interface Ctx {
   pstate: Record<Prov['id'], PState>;
   setTarget(t: string): void;
   showTab(t: 'map' | 'lock'): void;
+  requests(): number;
 }
 interface Scenario { id: string; title: string; blurb: string; what: string; notice: string[]; code: string; steps(ctx: Ctx): Promise<void>; checks(ctx: Ctx): [string, boolean][] }
 
@@ -366,9 +372,56 @@ const SCENARIOS: Scenario[] = [
       ["unpkg's genuine file was used, with the recorded hash", served(b, 'lit@^3') === 'unpkg' && b.get('lit@^3').r.integrity === a.get('lit@^3').r.integrity],
     ],
   },
+  {
+    id: 'adaptive', title: 'Adaptive order', blurb: 'Weights and measured health decide who is asked first.',
+    code: 'const router = createRouter({\n  "*": adaptive(weighted(esmSh(), 3), weighted(jsDelivr(), 5), weighted(unpkg(), 1)),\n});\n// score = weight × success rate / (1 + latency / 100); highest is asked first',
+    what: '<code>adaptive()</code> orders the CDNs by weight and by what the router has measured about them. jsDelivr has the highest weight, so it starts first. Then it slows down by 900 ms.',
+    notice: [
+      'Run 1: jsDelivr is asked first, because of its weight.',
+      'Run 2: it is now slow. It is still asked first, and the router records how long it took.',
+      "Run 3: jsDelivr's score has dropped below esm.sh's, so esm.sh is asked first. The health table shows the latency.",
+    ],
+    async steps(ctx) {
+      Object.assign(ctx.settings, { strategy: 'adaptive', specs: ['preact@^10/hooks', 'lit@^3'], pin: false });
+      ctx.runs.push(await ctx.run('Run 1: all healthy'));
+      ctx.pstate.jsDelivr.latency = 900;
+      ctx.runs.push(await ctx.run('Run 2: jsDelivr slowed down', { fresh: false }));
+      ctx.runs.push(await ctx.run('Run 3: same router health', { fresh: false }));
+    },
+    checks: ({ runs: [a, b, c] }) => [
+      ['Run 1: jsDelivr served lit (highest weight)', served(a, 'lit@^3') === 'jsdelivr'],
+      ['Run 2: jsDelivr was still asked first', traceOf(b, 'lit@^3').find((e) => e.type === 'probe')?.provider === 'jsdelivr'],
+      ['Run 3: esm.sh was asked first', traceOf(c, 'lit@^3').find((e) => e.type === 'probe')?.provider === 'esm.sh'],
+    ],
+  },
+  {
+    id: 'cache', title: 'Cache', blurb: 'Answer a repeat from memory, until it expires.',
+    code: 'const store = new Map(); // or localStorage\nconst router = createRouter({\n  "*": fallback(cache({ store, ttl: "3s" }), esmSh(), jsDelivr(), unpkg()),\n});',
+    what: 'A <code>cache()</code> node goes first in the route. Run 1 fills it. Then every CDN is taken down and the same specifiers are resolved again, first at once and then after the 3 second <code>ttl</code>.',
+    notice: [
+      'Run 2 makes no request at all: no registry lookup and no CDN check.',
+      'Run 3 is after the ttl: the entry is skipped as expired, so the router asks the CDNs, which are down.',
+      'Pass <code>localStorage</code> as <code>store</code> to keep entries across page loads.',
+    ],
+    async steps(ctx) {
+      Object.assign(ctx.settings, { specs: ['preact@^10/hooks', 'lit@^3'], pin: false, cache: { store: new Map(), ttl: '3s' } });
+      ctx.runs.push(await ctx.run('Run 1: every CDN up'));
+      for (const id of ['esmSh', 'jsDelivr', 'unpkg'] as const) ctx.pstate[id].down = true;
+      const before = ctx.requests();
+      ctx.runs.push(await ctx.run('Run 2: every CDN down', { fresh: false }));
+      ctx.runs.push(ctx.requests() - before);
+      await sleep(3200);
+      ctx.runs.push(await ctx.run('Run 3: after the ttl', { fresh: false }));
+    },
+    checks: ({ runs: [, b, requests, c] }) => [
+      ['Run 2 was served from the cache', ['preact@^10/hooks', 'lit@^3'].every((s) => b.get(s)?.r?.cached === true)],
+      ['Run 2 made zero requests', requests === 0],
+      ['Run 3 found the entry expired and failed, with every CDN down', !served(c, 'lit@^3') && has(c, 'lit@^3', (e) => e.type === 'skip' && e.reason === 'expired')],
+    ],
+  },
 ];
 
-const ROUTING_EXPLAIN = `Each scenario is a real <code>createRouter()</code> with real strategies (<code>fallback</code>, <code>race</code>, <code>prefer</code>, <code>verified</code>, the circuit breaker, a lockfile); only the network is staged. Outages, latency, tampered bytes and broken imports are a <code>fetch</code> and an <code>importer</code> wrapper passed to <code>createRouter({ fetch, importer })</code>, exactly as mport's own playground does. With <b>Network: simulated</b> (the default) the npm and JSR registries and the four CDNs are answered in the page from fixtures shaped like the real endpoints, so every run is the same and nothing leaves the browser; with <b>live</b> the registry lookups and CDN requests are real. The timeline is the resolution's <code>trace</code>; the health table is <code>router.health.snapshot()</code>; the output is <code>compileImportMap()</code> and <code>router.lock.toJSON()</code>.`;
+const ROUTING_EXPLAIN = `Each scenario is a real <code>createRouter()</code> with real strategies (<code>fallback</code>, <code>race</code>, <code>adaptive</code>, <code>prefer</code>, <code>verified</code>, <code>cache</code>, the circuit breaker, a lockfile); only the network is staged. Outages, latency, tampered bytes and broken imports are a <code>fetch</code> and an <code>importer</code> wrapper passed to <code>createRouter({ fetch, importer })</code>, exactly as mport's own playground does. With <b>Network: simulated</b> (the default) the npm and JSR registries and the four CDNs are answered in the page from fixtures shaped like the real endpoints, so every run is the same and nothing leaves the browser; with <b>live</b> the registry lookups and CDN requests are real. The timeline is the resolution's <code>trace</code>; the health table is <code>router.health.snapshot()</code>; the output is <code>compileImportMap()</code> and <code>router.lock.toJSON()</code>.`;
 
 /* ============================================================================
  * The planet
@@ -435,6 +488,7 @@ async function mountMport(host: HTMLElement): Promise<() => void> {
     const alive = () => !disposed && token === tabToken;
     if (tab === 'routing') tabCleanup = mountRouting(body, alive);
     else if (tab === 'frame') tabCleanup = mountFrame(body, alive);
+    else if (tab === 'tools') tabCleanup = mountTools(body, alive);
     else tabCleanup = mountProofs(body, alive);
   }
 
@@ -498,7 +552,9 @@ async function mountMport(host: HTMLElement): Promise<() => void> {
     // The network every router in this tab talks to: the simulated internet or the real one, then the scenario's staging on top.
     const baseFetch = (url: string, init?: RequestInit) => (live ? fetch(url, init) : simFetch(url, init));
     const provOf = (url: string) => { try { const host = new URL(url).host; return PROVIDERS.find((p) => p.host === host); } catch { return undefined; } };
+    let requests = 0;
     const stagedFetch = async (input: string | URL | Request, init: RequestInit = {}) => {
+      requests++;
       const url = String(input instanceof Request ? input.url : input);
       const p = provOf(url);
       if (p) {
@@ -534,7 +590,7 @@ async function mountMport(host: HTMLElement): Promise<() => void> {
         prefer: () => M.prefer({ browser: M.esmSh(), raw: M.fallback(M.jsDelivr(), M.unpkg()) }),
         verified: () => M.race(...nodes.map((n) => M.verified(n))),
       } as Record<string, () => any>)[settings.strategy]();
-      const routes: Record<string, any> = { '*': star };
+      const routes: Record<string, any> = { '*': settings.cache ? M.fallback(M.cache(settings.cache), star) : star };
       if (settings.jsrRoute) routes['@std/*'] = M.jsr();
       if (settings.litRoute) routes['lit*'] = [M.jsDelivr(), M.esmSh()];
       return M.createRouter(routes, {
@@ -618,6 +674,7 @@ async function mountMport(host: HTMLElement): Promise<() => void> {
         pstate,
         setTarget(t) { settings.target = t; },
         showTab(t) { showOut(t); },
+        requests: () => requests,
         async run(label, { fresh = true } = {}) {
           const li = h('li', {}, `${label} …`);
           steps.append(li);
@@ -918,6 +975,159 @@ ${mapHtml}
     };
   }
 
+  /* ------------------------------------------------------------------ 04 Tools */
+
+  function mountTools(el: HTMLElement, alive: () => boolean): () => void {
+    const local: (() => void)[] = [];
+    const lon = (t: EventTarget, ev: string, fn: (e: any) => void) => { t.addEventListener(ev, fn); local.push(() => t.removeEventListener(ev, fn)); };
+    const live = state.net === 'live';
+    const netFetch = (url: string, init?: RequestInit) => (live ? fetch(url, init) : simFetch(url, init));
+    explain.innerHTML = `Four things the scenarios don't cover. <b>Your specifiers</b> go through a route table with <code>github()</code>, <code>custom()</code> and <code>local()</code>, with <code>probe: "none"</code>: versions are looked up, but the CDN URLs are not fetched. <b>outdated()</b> is what <code>mport outdated</code> prints. <b>Conflicts</b> always uses a small made-up registry, because <code>lib-a</code> is not a real dependency here. <b>Integrity</b> runs <code>htmlGraph()</code> (with html-modules' <code>scanHTMLModule</code> as <code>scan</code>) over the component files of the <a href="#/workbench">Untrusted Desk</a> and hands the manifest to html-modules.`;
+
+    /* your own specifiers */
+    const ROUTES = `createRouter({
+  "*": CDN,                                       // fallback(esmSh(), jsDelivr(), unpkg()), or jspm()
+  "@std/*": jsr(),
+  "github:*": github(),
+  "components/*": custom("/components/{path}", { name: "app", build: "app" }),
+  "htm/*": local(),                               // your own /node_modules/
+}, { probe: "none" })`;
+    const input = h('textarea', { className: 'mp-specs', rows: 6, spellcheck: 'false', 'aria-label': 'specifiers, one per line' });
+    input.value = ['preact@^10/hooks', '@std/path@^1', 'github:preactjs/preact@10.29.8/dist/preact.mjs', 'components/button.js'].join('\n');
+    const cdnSel = h('select', { 'data-cdnsel': '' }, h('option', { value: 'fallback' }, 'fallback(esmSh(), jsDelivr(), unpkg())'), h('option', { value: 'jspm' }, 'jspm()'));
+    const chips = ([['github:', 'github:preactjs/preact@10.29.8/dist/preact.mjs'], ['local()', 'htm/dist/htm.module.js'], ['app prefix', 'components/'], ['JSR', '@std/path@^1']] as const).map(([label, spec]) =>
+      h('button', { type: 'button', className: 'btn mp-chip', 'data-chip': label, onclick: () => { input.value = `${input.value.replace(/\s+$/, '')}\n${spec}`.trim(); } }, `+ ${label}`));
+    const go = h('button', { type: 'button', className: 'btn mp-resolve' }, 'resolve');
+    const specCards = h('div', { className: 'mp-cards' });
+    const specMap = h('pre', { className: 'code mp-specmap' }, '…');
+    let specRun = 0;
+    async function resolveSpecs() {
+      const my = ++specRun;
+      const list = [...new Set(input.value.split('\n').map((x) => x.trim()).filter(Boolean))].slice(0, 12);
+      const router = M.createRouter({
+        '*': cdnSel.value === 'jspm' ? M.jspm() : M.fallback(M.esmSh(), M.jsDelivr(), M.unpkg()),
+        '@std/*': M.jsr(),
+        'github:*': M.github(),
+        'components/*': M.custom('/components/{path}', { name: 'app', build: 'app' }),
+        'htm/*': M.local(),
+      }, { fetch: netFetch, probe: 'none', now: () => performance.now() });
+      const t0 = performance.now();
+      const out = await Promise.all(list.map((spec) => router.resolve(spec).then((r: any) => ({ spec, r, err: undefined as any }), (err: any) => ({ spec, r: undefined as any, err }))));
+      if (!alive() || my !== specRun) return;
+      specCards.replaceChildren(...out.map(({ spec, r, err }) => card(spec, r, err, t0)));
+      try { specMap.textContent = JSON.stringify(M.compileImportMap(out.map((x) => x.r).filter(Boolean)), null, 2); }
+      catch (e) { specMap.textContent = (e as Error).message; }
+    }
+    lon(go, 'click', () => { void resolveSpecs(); });
+
+    /* outdated() */
+    const oldLock = h('textarea', { className: 'mp-specs mp-oldlock', rows: 10, spellcheck: 'false', 'aria-label': 'mport.lock.json' });
+    oldLock.value = JSON.stringify({ lockfileVersion: 1, packages: Object.fromEntries(([['react', '^18', '18.3.1'], ['preact', '^10', '10.28.0'], ['lit', '^3', '3.3.1']] as const).map(([name, range, version]) => [`${name}@${range}`, { specifier: `${name}@${range}`, registry: 'npm', name, range, version }])) }, null, 2);
+    const check = h('button', { type: 'button', className: 'btn mp-outdated' }, 'run outdated()');
+    const rows = h('tbody', {});
+    const skippedOut = h('p', { className: 'stat mp-skipped' });
+    async function runOutdated() {
+      check.disabled = true;
+      try {
+        const { outdated, skipped } = await M.outdated(JSON.parse(oldLock.value), { registry: M.createRegistry({ fetch: netFetch }) });
+        if (!alive()) return;
+        rows.replaceChildren(...(outdated.length ? outdated.map((r: any) => h('tr', { 'data-pkg': r.name }, h('td', {}, r.specifier), h('td', {}, r.current), h('td', {}, r.wanted), h('td', {}, r.latest)))
+          : [h('tr', {}, h('td', { colspan: 4 }, 'Everything in the lockfile is up to date.'))]));
+        skippedOut.textContent = skipped.map((k: any) => `skipped ${k.key}: ${k.reason}`).join('; ');
+      } catch (e) {
+        if (!alive()) return;
+        rows.replaceChildren(h('tr', {}, h('td', { colspan: 4, className: 'bad' }, (e as Error).message)));
+        skippedOut.textContent = '';
+      } finally { check.disabled = false; }
+    }
+    lon(check, 'click', () => { void runOutdated(); });
+
+    /* conflicts: "scope" */
+    const fixture = offlineFetch({
+      ...registry,
+      [`${NPM}/preact/10.28.0`]: { name: 'preact', version: '10.28.0', exports: { '.': './dist/preact.mjs' } },
+      [`${NPM}/lib-a`]: { 'dist-tags': { latest: '1.0.0' }, versions: { '1.0.0': {} } },
+      [`${NPM}/lib-a/1.0.0`]: { name: 'lib-a', version: '1.0.0', type: 'module', exports: { '.': './index.js' }, dependencies: { preact: '10.28.0' } },
+    });
+    const conflictSel = h('select', { 'data-conflicts': '' }, h('option', { value: 'scope' }, 'conflicts: "scope"'), h('option', { value: 'error' }, 'conflicts: "error" (the default)'));
+    const conflictOut = h('pre', { className: 'code mp-conflicts' }, '…');
+    async function runConflicts() {
+      const conflicts = conflictSel.value;
+      try {
+        const router = M.createRouter({ '*': M.jsDelivr() }, { fetch: fixture, probe: 'none' });
+        const { importMap, conflicts: report } = await router.build(['preact@10.29.8', 'preact@10.28.0', 'lib-a@1.0.0'], { conflicts });
+        if (alive() && conflicts === conflictSel.value) conflictOut.textContent = `${JSON.stringify(importMap, null, 2)}\n\n// result.conflicts\n${JSON.stringify(report, null, 2)}`;
+      } catch (e) {
+        if (alive() && conflicts === conflictSel.value) conflictOut.textContent = `${(e as Error).name}: ${(e as Error).message}`;
+      }
+    }
+    lon(conflictSel, 'change', () => { void runConflicts(); });
+
+    /* the integrity manifest, and html-modules enforcing it */
+    const manifestPre = h('pre', { className: 'code mp-manifest' }, 'hashing…');
+    const copyManifest = h('button', { type: 'button', className: 'btn mp-copy-manifest', disabled: true }, 'copy manifest');
+    const tamperBox = h('input', { type: 'checkbox', 'data-tamper-kit': '' });
+    const loadKit = h('button', { type: 'button', className: 'btn mp-loadkit', disabled: true }, 'load kit.html');
+    const kitOut = h('div', { className: 'mp-rt-status mp-kit', 'data-state': 'idle' }, 'html-modules has not loaded anything yet.');
+    let manifest: Record<string, string> = {};
+    const cli = `mport build --html ${deskRoots().join(' \\\n  --html ')} \\\n  --manifest integrity.json`;
+    async function hashDesk() {
+      try {
+        // In a bundle the optional peer can't be imported by name at run time, so the scanner is passed in.
+        const g = await M.htmlGraph(deskRoots(), { scan: scanHTMLModule });
+        if (!alive()) return;
+        manifest = g.integrity;
+        manifestPre.textContent = JSON.stringify(manifest, null, 2);
+        copyManifest.disabled = loadKit.disabled = false;
+      } catch (e) {
+        if (alive()) manifestPre.textContent = `${(e as Error).name}: ${(e as Error).message}`;
+      }
+    }
+    lon(copyManifest, 'click', async () => {
+      try { await navigator.clipboard.writeText(JSON.stringify(manifest, null, 2)); copyManifest.textContent = 'copied ✓'; }
+      catch { copyManifest.textContent = 'copy failed: select the text'; }
+      later(() => { copyManifest.textContent = 'copy manifest'; }, 1400);
+    });
+    lon(loadKit, 'click', async () => {
+      kitOut.dataset.state = 'loading';
+      kitOut.textContent = 'loading…';
+      try {
+        await loadDeskKit(manifest, tamperBox.checked);
+        kitOut.dataset.state = 'rendered';
+        kitOut.textContent = '✓ html-modules loaded kit.html: its bytes match the manifest.';
+      } catch (e) {
+        kitOut.dataset.state = 'failed';
+        kitOut.textContent = `✗ Refused: ${(e as Error).message}`;
+      }
+    });
+
+    el.append(
+      live ? h('p', { className: 'mp-banner live' }, h('b', {}, 'Live network. '), 'Registry lookups are real.')
+        : h('p', { className: 'mp-banner' }, h('b', {}, 'Simulated network. '), 'The simulated registry knows react, preact, htm, lit, nanoid and @std/path.'),
+      h('section', { className: 'panel mp-try' }, h('h3', {}, 'Your specifiers'),
+        h('details', { className: 'mp-code' }, h('summary', {}, 'The route table'), h('pre', { className: 'code' }, ROUTES)),
+        input,
+        h('div', { className: 'mp-toolrow' }, chips, h('label', { className: 'field' }, h('span', {}, 'catch-all'), cdnSel), go),
+        specCards, h('h4', {}, 'importmap.json'), specMap),
+      h('section', { className: 'panel mp-lockcheck' }, h('h3', {}, 'Is the lockfile behind? ', h('span', { className: 'stat' }, h('code', {}, 'outdated(lock, { registry })'))),
+        oldLock, h('div', { className: 'mp-toolrow' }, check),
+        h('table', { className: 'mp-health' }, h('thead', {}, h('tr', {}, ['package', 'current', 'wanted', 'latest'].map((c) => h('th', {}, c)))), rows), skippedOut),
+      h('section', { className: 'panel' }, h('h3', {}, 'Two versions of one package'),
+        h('p', { className: 'stat' }, h('code', {}, 'build(["preact@10.29.8", "preact@10.28.0", "lib-a@1.0.0"])'), ', where lib-a depends on preact 10.28.0.'),
+        h('div', { className: 'mp-toolrow' }, conflictSel), conflictOut),
+      h('section', { className: 'panel mp-integrity' }, h('h3', {}, 'Integrity manifest ', h('span', { className: 'stat' }, h('code', {}, 'htmlGraph(roots, { scan })'))),
+        manifestPre,
+        h('div', { className: 'mp-toolrow' }, copyManifest),
+        h('h4', {}, 'The same from the command line'), h('pre', { className: 'code' }, cli),
+        h('h4', {}, 'Enforce it: ', h('code', {}, 'createHTMLModules({ integrity, strict: true })')),
+        h('div', { className: 'mp-toolrow' }, h('label', {}, tamperBox, ' serve a tampered kit.html'), loadKit), kitOut));
+    void resolveSpecs();
+    void runOutdated();
+    void runConflicts();
+    void hashDesk();
+    return () => { specRun++; local.forEach((f) => f()); };
+  }
+
   /* ------------------------------------------------------------------ 03 Proofs */
 
   function mountProofs(el: HTMLElement, alive: () => boolean): () => void {
@@ -985,7 +1195,7 @@ const playground: Playground = {
   title: 'Import Router',
   pkg: '@johnhenry/mport',
   hue: 230,
-  blurb: 'Route imports across CDNs, compile an import map, hash it for a strict CSP, and run an app with no bundler.',
+  blurb: 'Route imports across CDNs, compile an import map, hash it for a strict CSP, and run an app with no bundler. Outages, races and tampered mirrors, simulated or live.',
   docs: 'https://opensource.johnhenry.me/mport/',
   async mount(host) {
     try {

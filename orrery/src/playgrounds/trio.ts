@@ -27,6 +27,8 @@ const isIgnored = (type: unknown) => (IGNORED as readonly unknown[]).includes(ty
 const esc = (s: unknown) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 const CONTRACT_URL = 'https://opensource.johnhenry.me/constrain/shared-contract/';
 const FPS_CAP = 20;
+/** window-algebra's history.limit, and so the most steps the scrubber's mirror keeps. */
+const HISTORY_MAX = 200;
 
 const DEFAULTS = { m: 'constrain', lk: true, c: '', t: '', o: '', n: 6, pin: false, on: 7 };
 
@@ -225,6 +227,8 @@ function mountTrio(host: HTMLElement, env: Env): () => void {
         <button class="btn" data-act="shorter">Shorter chart</button>
         <button class="btn" data-act="taller">Taller chart</button>
         <button class="btn" data-act="sweep" title="Sweep the chart from wide to narrow and back, one history step per stop">Sweep</button>
+        <button class="btn" data-act="scripted" title="wm.beginEdit(): a resize driven by script, committed as one undo step">Edit session: commit</button>
+        <button class="btn" data-act="scriptedcancel" title="The same session, cancelled: every window goes back and no undo step is left">Edit session: cancel</button>
         <button class="btn" data-act="reset">Reset desk</button>
         <button class="btn" data-act="copy">Copy link</button>
         <span class="tr-why" data-msg role="status" aria-live="polite"></span>
@@ -262,7 +266,7 @@ function mountTrio(host: HTMLElement, env: Env): () => void {
     </section>
     <details class="panel tr-explain" open><summary>What's happening</summary><div class="tr-explain-body">
       <p><b>The desk is the only state.</b> Each window's scene (series count, animate, pin) lives in the window's own <code>data</code>, set with <code>window/set-data</code>, and a scene is a pure function of its size, that data and the label mode. So Undo, Redo, the scrubber and Replay change the desk, and the scenes just redraw: nothing else has to be replayed.</p>
-      <p><b>window-algebra</b> owns the windows and the one history. A whole drag is one step, focus and raise are kept out of it (<code>history.ignore</code>), and a link edit is a step too because the links live in the manager's extension-data slot.</p>
+      <p><b>window-algebra</b> owns the windows and the one history. <b>Edit session</b> resizes the chart with <code>wm.beginEdit()</code>, the call a custom grip or a script uses, then commits or cancels it. A whole drag is one step, focus and raise are kept out of it (<code>history.ignore</code>), and a link edit is a step too because the links live in the manager's extension-data slot.</p>
       <p><b>Constrain, between windows:</b> <code>floatingWindows()</code> installs two policies, so a drag or resize of one window carries its partners. The default desk has two links, chart to title (aligned tops, equal heights) and chart to orbit (equal widths, aligned lefts). Hold <kbd>Shift</kbd> as you release a drag beside another window to link them (<code>createSnap</code>); <code>createLinkOverlay</code> draws and explains a link when you inspect it; <kbd>Alt</kbd> at the start of a drag, or "links on" off, bypasses them.</p>
       <p><b>Constrain, inside windows:</b> a resize changes the part of the world the scene shows, so the same labels have less room. The scene re-measures and ecmanim's <code>attachPlacementHook</code> asks <code>createTopLeftSolver()</code> (through <code>adaptTopLeftSolver</code>) to place them again, then <code>inspectFrame</code> counts what still overlaps or is cut off. Switch Labels to <b>native</b> and shrink the chart to see what the placement is doing.</p>
       <p><b>Performance.</b> One loop drives every scene, capped at ${FPS_CAP} frames a second. A scene is drawn only when its window is on screen (an IntersectionObserver), the tab is visible and its size is usable, and a still scene is drawn only when its size, data or mode changes.</p>
@@ -299,7 +303,7 @@ function mountTrio(host: HTMLElement, env: Env): () => void {
   seed.dispose?.();
 
   const floating = floatingWindows({ stage: null });
-  const wm: any = createWindowManager({ state: startState, history: { limit: 200, ignore: [...IGNORED] }, policies: floating.policies, extensionData: floating.extensionData } as any);
+  const wm: any = createWindowManager({ state: startState, history: { limit: HISTORY_MAX, ignore: [...IGNORED] }, policies: floating.policies, extensionData: floating.extensionData } as any);
   const connection = floating.connect(wm);
   floating.stage.observe(stage as any);
 
@@ -348,10 +352,23 @@ function mountTrio(host: HTMLElement, env: Env): () => void {
     }
     if (!command) return;
     const token = command.gesture;
+    // A cancelled edit session leaves no undo step: drop the one its first update added.
+    if (command.intent?.phase === 'cancel' && token != null && lastGesture === token && pos === stack.length - 1 && pos > 0) {
+      stack = stack.slice(0, -1);
+      labels = labels.slice(0, -1);
+      pos--;
+      stack[pos] = state;
+      lastGesture = null;
+      return;
+    }
     if (token != null && lastGesture === token && pos === stack.length - 1 && pos > 0) { stack[pos] = state; return; }
     if (command.history === false || (isIgnored(command.type) && command.history !== true)) { lastGesture = null; stack[pos] = state; return; }
     stack = [...stack.slice(0, pos + 1), state];
     labels = [...labels.slice(0, pos + 1), stepLabel(command)];
+    if (stack.length > HISTORY_MAX + 1) {
+      stack = stack.slice(-(HISTORY_MAX + 1));
+      labels = labels.slice(-(HISTORY_MAX + 1));
+    }
     pos = stack.length - 1;
     lastGesture = token ?? null;
   };
@@ -555,6 +572,26 @@ function mountTrio(host: HTMLElement, env: Env): () => void {
     sweeping = false;
     say('sweep done: every stop is a history step, so Replay plays it again');
   }
+  /** The same thing a pointer drag gets, from a script: one edit session with update, then commit or cancel. */
+  let editing = false;
+  async function scripted(commit: boolean) {
+    if (editing || sweeping) return;
+    if (!placementOf('chart')) { say('open the chart window first'); return; }
+    const edit: any = wm.beginEdit('chart', { kind: 'resize', edge: 'se', label: 'Scripted resize' });
+    if (!edit.ok) { say(`refused: ${edit.reason}`); return; }
+    editing = true;
+    say(`edit session open: ${commit ? 'commit' : 'cancel'} follows`);
+    for (let i = 1; i <= 5 && !disposed; i++) {
+      edit.update({ dx: -20 * i, dy: -8 * i }); // totals since the session began
+      await new Promise((res) => later(() => res(null), 120));
+    }
+    editing = false;
+    if (disposed) { edit.cancel(); return; }
+    const r = commit ? edit.commit() : edit.cancel();
+    record('wa', r, `wm.beginEdit chart, ${commit ? 'commit' : 'cancel'}`);
+    say(r?.ok === false ? `refused: ${r.reason}` : commit ? 'committed: one undo step, "Scripted resize"' : 'cancelled: the windows are back and there is no new step');
+    refresh();
+  }
   function openWindow(k: Kind) {
     if ((wm.getState().windows as Wins)[k]) return;
     const r = wm.create({ id: k, title: SCENE_TITLES[k], mode: 'floating', placement: defaultBoxes(Math.max(stage.clientWidth, 640), Math.max(stage.clientHeight, 420))[k], data: DATA_DEFAULTS[k], constraints: { minWidth: 220, minHeight: 170 } });
@@ -595,6 +632,8 @@ function mountTrio(host: HTMLElement, env: Env): () => void {
       else if (act === 'shorter') resizeChart(0, -30);
       else if (act === 'taller') resizeChart(0, 30);
       else if (act === 'sweep') await sweep();
+      else if (act === 'scripted') await scripted(true);
+      else if (act === 'scriptedcancel') await scripted(false);
       else if (act === 'reset') resetDesk();
       else if (act === 'provoke') provoke();
       else if (act === 'clearpin') { for (const k of KINDS) if (dataOf(k).pin) ctx.setData(k, { pin: false }); say('pins cleared'); }

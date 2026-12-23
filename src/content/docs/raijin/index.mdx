@@ -2,11 +2,14 @@
 title: "raijin"
 description: "Browser-native mesh rollup framework — PBFT consensus, state machine, mempool, and data availability as six composable TypeScript packages."
 planet: raijin
+sidebar:
+  order: 0
 ---
 
 import Install from '../../../components/Install.astro';
+import PkgVersion from '../../../components/PkgVersion.astro';
 
-**`@johnhenry/raijin-*`** is a browser-native mesh rollup framework: six small TypeScript packages that compose into an L2 where the users visiting your web app *are* the validators. A deterministic state machine, a simplified PBFT consensus engine with leader rotation, a fee-ordered mempool, a pluggable data-availability layer, a validator composition root, and a client SDK — all transport-agnostic, storage-agnostic, and identity-agnostic (you inject signing, storage, and networking; the framework never touches WebRTC itself, and its one IndexedDB backend is an opt-in `KVBackend` you hand it). Zero runtime dependencies; runs in browsers and Node.
+**`@johnhenry/raijin-*`** is a browser-native mesh rollup framework: six small TypeScript packages that compose into an L2 where the users visiting your web app *are* the validators. A deterministic state machine, a simplified PBFT consensus engine with leader rotation, a fee-ordered mempool, a pluggable data-availability layer, a validator composition root, and a client SDK — all transport-agnostic, storage-agnostic, and identity-agnostic (you inject signing, storage, and networking; the framework never touches WebRTC itself, and its one IndexedDB backend is an opt-in `KVBackend` you hand it). No third-party dependency is required (`raijin-da` can use `fflate` for compression); runs in browsers and Node.
 
 > Previously published unscoped, with a quirky version history: the initial
 > release (2026-03) was tagged `v0.1.0` as a project but published each
@@ -15,9 +18,8 @@ import Install from '../../../components/Install.astro';
 > tarballs — a `workspace:*` publish bug) → `0.0.3` the same day, while
 > `raijin-core`, with no internal dependency to leak, stayed at `0.0.1`.
 > The scoped `@johnhenry/raijin-*` packages restart at `0.0.0` — a new
-> address and era, not a maturity signal. Current releases: `raijin-core`,
-> `raijin-consensus` and `raijin-validator` at `0.2.0`, `raijin-mempool` at
-> `0.1.1`, `raijin-sdk` at `0.1.0`, `raijin-da` at `0.0.4`.
+> address and era, not a maturity signal. Current releases are listed under
+> [Status](#status).
 
 ## What this is not
 
@@ -30,7 +32,11 @@ Read this before anything else, because the name "rollup" over-promises:
 
 ## Install
 
-Install only what you need — packages are independent, all depending only on `raijin-core`:
+Install only what you need. Every package but `raijin-core` depends on `raijin-core`. `raijin-validator` also depends on `raijin-consensus` and `raijin-mempool`, and `raijin-da` has `fflate` as an optional dependency (npm installs it by default).
+
+:::caution
+`raijin-consensus` and `raijin-validator` 0.3.0 changed the wire format. Validators on 0.2.x cannot share a network with validators on 0.3.0 or later. See [Upgrade notes](/raijin/upgrading/).
+:::
 
 <Install pkg="@johnhenry/raijin-sdk @johnhenry/raijin-validator" />
 
@@ -61,7 +67,7 @@ The runnable version, with real Ed25519 keys and genesis funding, is [Getting st
 
 | You want to… | Package | Docs |
 | --- | --- | --- |
-| Build/sign transactions, query a chain | `@johnhenry/raijin-sdk` | [Getting started](/raijin/getting-started/) |
+| Build/sign transactions, query a chain | `@johnhenry/raijin-sdk` | [SDK](/raijin/sdk/) |
 | Run a validator (the usual entry point) | `@johnhenry/raijin-validator` | [Validator](/raijin/validator/) |
 | Use the state machine, hashing, or types directly | `@johnhenry/raijin-core` | [Core](/raijin/core/) |
 | Drive PBFT yourself over your own transport | `@johnhenry/raijin-consensus` | [Consensus](/raijin/consensus/) |
@@ -73,26 +79,32 @@ A seventh workspace package, `raijin-test-harness`, is internal multi-node test 
 ## The pages here
 
 - [Architecture](/raijin/architecture/) — how the six packages compose, the block lifecycle from tx submission through the PBFT phases to state commitment, and where DA actually sits (spoiler: not yet in the hot path)
-- [Getting started](/raijin/getting-started/) — the smallest working node, driven through `@johnhenry/raijin-sdk`; doubles as the SDK API reference (`Wallet`, `RaijinClient`, `ClientTransport`)
+- [Getting started](/raijin/getting-started/) — the smallest working node, driven through `@johnhenry/raijin-sdk`
+- [SDK](/raijin/sdk/) — `Wallet`, `RaijinClient`, `ClientTransport`
 - [Core](/raijin/core/) — state machine, transaction/block types, hashing, canonical encoding, signatures, the wire codec, durable state, genesis
 - [Consensus](/raijin/consensus/) — `PBFTConsensus` and `ValidatorSet`, quorum math first, plus `codecTransport` for byte channels
 - [Mempool](/raijin/mempool/) — fee ordering, eviction rules, and the fee-byte convention that sits right after the tx-type byte
 - [Data availability](/raijin/da/) — `DALayer`, what commitments prove, `LocalDA`/`CelestiaDA`, and the `EthBlobDA` stub
 - [Validator](/raijin/validator/) — `ValidatorNode`, `BlockProducer`, transaction gossip, genesis, and checkpointed restarts
+- [Running over a transport](/raijin/transport/) — a complete `BytesTransport` and a four-validator example
+- [Operations](/raijin/operations/) — restarts, catching up, validator-set changes, recovery, known limitations
+- [Upgrade notes](/raijin/upgrading/) — breaking changes by release
 
 ## Status
 
-Experimental consensus research, unaudited, versioned pre-1.0 (`raijin-core`, `-consensus` and `-validator` at `0.2.0`, `raijin-mempool` at `0.1.1`, `raijin-sdk` at `0.1.0`, `raijin-da` at `0.0.4`). What's real: deterministic tests across the six packages, [runnable single-node examples](https://github.com/johnhenry/raijin/tree/main/examples) smoke-tested in CI, and a multi-node scenario harness (partitions, leader crashes, churn) that runs in-repo.
+Experimental consensus research, unaudited, versioned pre-1.0 (`raijin-core` <PkgVersion pkg="@johnhenry/raijin-core" />, `-consensus` <PkgVersion pkg="@johnhenry/raijin-consensus" />, `-validator` <PkgVersion pkg="@johnhenry/raijin-validator" />, `-mempool` <PkgVersion pkg="@johnhenry/raijin-mempool" />, `-sdk` <PkgVersion pkg="@johnhenry/raijin-sdk" />, `-da` <PkgVersion pkg="@johnhenry/raijin-da" />). What's real: deterministic tests across the six packages, [runnable single-node examples](https://github.com/johnhenry/raijin/tree/main/examples) smoke-tested in CI, and a multi-node scenario harness (partitions, leader crashes, churn) that runs in-repo.
 
 Things that used to be on the "not implemented" list and are now real, verified against the packages' own READMEs and type definitions:
 
 - **Every PBFT vote is signature-verified** — PRE-PREPARE, PREPARE, COMMIT, and VIEW-CHANGE are all checked against a required, injected `verify` (there is no unverified mode), scoped to chain/epoch/view/sequence so a signature is never reusable outside the exact round it was cast for.
 - **Block headers carry a real, computed `stateRoot`/`receiptRoot`**, filled in by PBFT after the block actually runs (the pre-execution proposal that nodes vote on leaves them zeroed), and `parentHash` is the block hash of that completed header.
 - **The validator runs the real mempool**: fee-ordered, sender+nonce-deduplicated, signature-verified, evicting the lowest fee when full; `submitTransaction()` throws on a bad signature, duplicate, or full pool, and accepted transactions are gossiped to the other validators.
+- **View changes carry a prepared certificate**, the new leader re-proposes that block itself, and followers check that it did.
+- **Votes survive a restart** when a validator has a `checkpoint`.
 - **Genesis is first-class** (`GenesisConfig`, `genesisHash`, `ValidatorNode.create`/`ready()`, `fetchGenesis`), and a restarted validator can resume from a `PersistentStateStore` plus a `checkpoint`.
 - **Real wire format**: a canonical binary codec (`encodeMessage`/`decodeMessage`) and `codecTransport` for byte channels, instead of every integrator writing a JSON replacer.
 - **Signature verifier argument order is WebCrypto's** `(publicKey, signature, message)` everywhere — a breaking change in `raijin-core` 0.1.0.
 
-What's still not: full prepared-certificate carry-over on view change (a new leader is blocked from proposing a *conflicting* block at a sequence that already reached a PREPARE quorum, but what was already prepared is not automatically re-proposed), a transport implementation (WebRTC/WebSocket adapters are the caller's job — transport and timers are injected, never shipped), a tested real-browser IndexedDB run (`IndexedDbKVBackend` has been exercised against an in-process IndexedDB double, not a browser), DA in the validator's block path, and `EthBlobDA` (still a documented stub that throws with implementation instructions).
+What's still not: a transport implementation (WebRTC/WebSocket adapters are the caller's job — transport and timers are injected, never shipped), a tested real-browser IndexedDB run (`IndexedDbKVBackend` has been exercised against an in-process IndexedDB double, not a browser), DA in the validator's block path, and `EthBlobDA` (still a documented stub that throws with implementation instructions). The [known limitations](/raijin/operations/#known-limitations) link the open consensus issues.
 
 Source: [github.com/johnhenry/raijin](https://github.com/johnhenry/raijin)

@@ -2,7 +2,7 @@ import type { Playground } from '../registry';
 // Issue #12 (types.d.ts didn't declare the default export at top level) is
 // fixed as of 0.0.1 — `export default parse` now types correctly, so this
 // planet imports the default export instead of the named one.
-import parseSpintax, { count as spCount, choose as spChoose } from '@johnhenry/spintax';
+import parseSpintax, { count as spCount, choose as spChoose, compile, range } from '@johnhenry/spintax';
 import { handoffButton } from '../bus';
 import { readState, writeState, copyLink } from '../state';
 import './spintax.css';
@@ -26,10 +26,21 @@ interface PatternInfo {
   optionCount: number;
 }
 
-function subHelper(template: string): { patterns: string[]; literals: string[] } {
+/**
+ * The delimiter pairs offered in the UI. 0.0.1 puts delimiters into a regular expression unescaped, so only pairs with no
+ * regex meaning are offered.
+ */
+const DELIMITERS = [
+  { label: '{ }', patternStart: '{', patternEnd: '}' },
+  { label: '< >', patternStart: '<', patternEnd: '>' },
+  { label: '<< >>', patternStart: '<<', patternEnd: '>>' },
+];
+type Delims = (typeof DELIMITERS)[number];
+
+function subHelper(template: string, d: Delims): { patterns: string[]; literals: string[] } {
   const patterns: string[] = [];
   const literals: string[] = [];
-  const re = /\{([^}]+)\}/g;
+  const re = new RegExp(`${d.patternStart}([^${d.patternEnd}]+)${d.patternEnd}`, 'g');
   let last = 0;
   let m: RegExpExecArray | null;
   while ((m = re.exec(template))) {
@@ -77,8 +88,8 @@ function rangeValueAt(range: RangeMeta, index: number): number {
   return end; // the extra "always include end" value
 }
 
-function analyzePatterns(template: string): { infos: PatternInfo[]; literals: string[] } {
-  const { patterns, literals } = subHelper(template);
+function analyzePatterns(template: string, d: Delims): { infos: PatternInfo[]; literals: string[] } {
+  const { patterns, literals } = subHelper(template, d);
   const infos: PatternInfo[] = patterns.map((raw) => {
     const backrefMatch = raw.match(/^\$(\d+)$/);
     if (backrefMatch) {
@@ -96,9 +107,9 @@ function analyzePatterns(template: string): { infos: PatternInfo[]; literals: st
 
 type Validation = { ok: true; infos: PatternInfo[]; literals: string[] } | { ok: false; message: string };
 
-function validateTemplate(template: string): Validation {
-  if (!template.trim()) return { ok: false, message: 'Type a template with a {choice|of|words} to get started.' };
-  const { infos, literals } = analyzePatterns(template);
+function validateTemplate(template: string, d: Delims): Validation {
+  if (!template.trim()) return { ok: false, message: `Type a template with a ${d.patternStart}choice|of|words${d.patternEnd} to get started.` };
+  const { infos, literals } = analyzePatterns(template, d);
   for (const info of infos) {
     if (info.isBackref || info.kind !== 'range' || !info.range) continue;
     const { start, end, step } = info.range;
@@ -114,20 +125,14 @@ function validateTemplate(template: string): Validation {
   return { ok: true, infos, literals };
 }
 
-function computeCount(template: string, infos: PatternInfo[]): number {
-  let estimate = 1;
-  for (const info of infos) if (!info.isBackref) estimate *= info.optionCount;
-  // count() from the library enumerates ranges into arrays internally; that's fast for
-  // modest totals but wasteful for huge ones, so we only reach for the real export when
-  // it's cheap and fall back to the same arithmetic it uses otherwise.
-  if (estimate <= 4_000_000 && Number.isFinite(estimate)) {
-    try {
-      return spCount(template);
-    } catch {
-      /* fall through to estimate */
-    }
-  }
-  return estimate;
+/** count() multiplies pattern sizes without building any strings, so it is safe on huge templates. */
+function computeCount(template: string, d: Delims): number {
+  return spCount(template, d);
+}
+
+/** True when a range has a non-integer start, end or step: 0.0.1 can then count differently from what parse() yields. */
+function hasDecimalRange(infos: PatternInfo[]): boolean {
+  return infos.some((i) => i.range && ![i.range.start, i.range.end, i.range.step].every(Number.isInteger));
 }
 
 function estimateAvgLength(literals: string[], infos: PatternInfo[]): number {
@@ -166,30 +171,32 @@ function escapeHtml(s: string): string {
 
 const DEPTH_COLORS = ['#d6337d', '#1d6fbf', '#9333d6', '#0f9d63', '#b45f06', '#1d8f8f'];
 
-/** Colorizes `{...}` groups by bracket nesting depth for the read-only overlay. */
-function buildHighlightHTML(text: string): string {
+/** Colorizes pattern groups by nesting depth for the read-only overlay. */
+function buildHighlightHTML(text: string, { patternStart, patternEnd }: Delims): string {
   let html = '';
-  let openCount = 0;
-  const stack: number[] = [];
-  for (const ch of text) {
-    if (ch === '{') {
-      const color = DEPTH_COLORS[stack.length % DEPTH_COLORS.length];
-      html += `<span class="grp" style="background:${color}2a;border-bottom:2px solid ${color}">${escapeHtml(ch)}`;
-      stack.push(1);
-      openCount++;
-    } else if (ch === '}') {
-      if (stack.length === 0) {
-        html += `<span class="grp-err">${escapeHtml(ch)}</span>`;
-      } else {
-        html += `${escapeHtml(ch)}</span>`;
-        stack.pop();
+  let opened = 0;
+  let depth = 0;
+  for (let i = 0; i < text.length; ) {
+    if (text.startsWith(patternStart, i)) {
+      const color = DEPTH_COLORS[depth % DEPTH_COLORS.length];
+      html += `<span class="grp" style="background:${color}2a;border-bottom:2px solid ${color}">${escapeHtml(patternStart)}`;
+      depth++;
+      opened++;
+      i += patternStart.length;
+    } else if (text.startsWith(patternEnd, i)) {
+      if (depth === 0) html += `<span class="grp-err">${escapeHtml(patternEnd)}</span>`;
+      else {
+        html += `${escapeHtml(patternEnd)}</span>`;
+        depth--;
       }
+      i += patternEnd.length;
     } else {
-      html += escapeHtml(ch);
+      html += escapeHtml(text[i]);
+      i++;
     }
   }
-  while (stack.length > 0) { html += '</span>'; stack.pop(); }
-  return openCount === 0 ? escapeHtml(text) : html;
+  while (depth-- > 0) html += '</span>';
+  return opened === 0 ? escapeHtml(text) : html;
 }
 
 // ---------------------------------------------------------------------------
@@ -268,8 +275,8 @@ function generateTopicDocument(): { document: string; topics: string[] } {
  * so the sample spans the whole space (capped at 200k pulls — the iterator is
  * lazy, so even a 1.5M-variant template only ever materializes `n` strings).
  */
-function sampleVariants(template: string, total: number, n = 200): { variants: string[]; stride: number; pulled: number } {
-  const it = parseSpintax(template)[Symbol.iterator]();
+function sampleVariants(template: string, delimiters: Delims, total: number, n = 200): { variants: string[]; stride: number; pulled: number } {
+  const it = parseSpintax(template, delimiters)[Symbol.iterator]();
   const budget = Math.min(Number.isFinite(total) ? total : 200_000, 200_000);
   const stride = Math.max(1, Math.floor(budget / n));
   const variants: string[] = [];
@@ -283,7 +290,8 @@ function sampleVariants(template: string, total: number, n = 200): { variants: s
   return { variants, stride, pulled };
 }
 
-const PRESETS: { name: string; template: string }[] = [
+/** `d` indexes DELIMITERS. Links name presets by position, so add new ones at the end. */
+const PRESETS: { name: string; template: string; d?: number }[] = [
   {
     name: 'Product description',
     template:
@@ -304,7 +312,16 @@ const PRESETS: { name: string; template: string }[] = [
   },
   {
     name: 'API paths (fuzz)',
-    template: '/api/{v1|v2}/{users|posts|comments|notes}/{1,500}/{profile|edit|delete|$1}',
+    template: '/api/{v1|v2}/{users|posts|comments|notes}/{1,500}/{profile|edit|delete}',
+  },
+  {
+    name: 'JSON (custom delimiters)',
+    template: '{"size": "<small|medium|large>", "count": <1,3>, "label": "<$0>"}',
+    d: 1,
+  },
+  {
+    name: 'Whitespace and ranges',
+    template: 'Day {7,30,7}, seat { 1, 3 }: {window |aisle}please',
   },
 ];
 
@@ -325,7 +342,7 @@ const playground: Playground = {
   id: 'spintax',
   title: 'Spintax Forge',
   pkg: '@johnhenry/spintax',
-  hue: 300,
+  hue: 354,
   blurb: 'Expand {red|green|blue} templates into millions of variants, lazily.',
   docs: 'https://opensource.johnhenry.me/spintax/',
 
@@ -338,16 +355,18 @@ const playground: Playground = {
           <h3>Template</h3>
           <div class="presets" id="sp-presets"></div>
         </div>
+        <label class="field delims">delimiters <select id="sp-delims">${DELIMITERS.map((d, i) => `<option value="${i}">${escapeHtml(d.label)}</option>`).join('')}</select></label>
         <div class="editor-wrap">
           <pre class="hl-layer" id="sp-hl" aria-hidden="true"></pre>
           <textarea class="editor-input" id="sp-input" spellcheck="false" rows="4"></textarea>
         </div>
-        <p class="legend">Braces are colored by nesting depth (spintax itself never nests a group — this is just so you can spot each <code>{…}</code> at a glance, and catch a stray unmatched brace, shown in red).</p>
+        <p class="legend">Delimiters are colored by nesting depth (spintax itself never nests a group — this is just so you can spot each pattern at a glance, and catch a stray closing delimiter, shown in red). There is no escape character: to keep literal braces, as in JSON, switch delimiters.</p>
         <div class="stats-row">
           <span class="stat">variants: <b id="sp-count">—</b></span>
           <span class="stat joke" id="sp-joke"></span>
         </div>
         <pre class="code error" id="sp-error" hidden></pre>
+        <p class="hint" id="sp-decimal" hidden>A range with decimals: in 0.0.1 the count can differ from the number of strings streamed, and the end value can be missing or repeated.</p>
         <div class="handoff-row">
           <div class="handoff-list" id="sp-handoffs"></div>
           <button class="btn copy-link" id="sp-copy" title="Copy a link that reopens this exact template">🔗 copy link</button>
@@ -377,14 +396,28 @@ const playground: Playground = {
       </div>
 
       <div class="panel">
+        <h3>compile() and range()</h3>
+        <p class="hint"><code>compile</code> is a template tag that builds the same cross product from JavaScript values. <code>range()</code> can leave the end value out, which the template syntax cannot.</p>
+        <div class="cr-controls">
+          <label class="field">start <input type="number" id="sp-cr-start" value="7"></label>
+          <label class="field">end <input type="number" id="sp-cr-end" value="30"></label>
+          <label class="field">step <input type="number" id="sp-cr-step" value="7" min="1"></label>
+          <label><input type="checkbox" id="sp-cr-inc" checked> includeEnd</label>
+          <label class="field">array <input type="text" id="sp-cr-list" value="am, pm"></label>
+        </div>
+        <pre class="code" id="sp-cr-code"></pre>
+        <p class="stat" id="sp-cr-out"></p>
+      </div>
+
+      <div class="panel">
         <h3>What's happening</h3>
         <p class="hint">
           <code>parse(template)</code> returns a lazy iterable — with a single <code>{...}</code> group (like the numeric-range
-          preset) it never materializes anything, it just walks the range one step at a time. <code>count()</code> and
-          <code>choose()</code> are eager about ranges internally (they build an array to work with), so this planet
-          only calls them when the total is small enough to stay instant, and falls back to the same arithmetic
-          otherwise. Back-references (<code>{$0}</code>) always resolve to the value already chosen for an earlier
-          <code>{...}</code> group, so <code>{$0}</code> means "whatever the 1st real group picked."
+          preset) it never materializes anything, it just walks the range one step at a time. <code>count()</code> multiplies
+          the pattern sizes without building any strings. <code>choose()</code> builds every value of every range in memory,
+          so the dice here picks its own indices and computes each range value by arithmetic instead. A back-reference
+          (<code>{$0}</code>) repeats the value of the 1st real group before it; one placed before that group stays literal
+          in <code>parse()</code>.
         </p>
       </div>
     `;
@@ -406,18 +439,24 @@ const playground: Playground = {
     const streamListEl = root.querySelector<HTMLDivElement>('#sp-stream-list')!;
     const streamErrorEl = root.querySelector<HTMLPreElement>('#sp-stream-error')!;
 
+    const delimsEl = root.querySelector<HTMLSelectElement>('#sp-delims')!;
+    const decimalEl = root.querySelector<HTMLParagraphElement>('#sp-decimal')!;
+    const delims = () => DELIMITERS[Number(delimsEl.value)] ?? DELIMITERS[0];
     const copyBtn = root.querySelector<HTMLButtonElement>('#sp-copy')!;
     const handoffsEl = root.querySelector<HTMLDivElement>('#sp-handoffs')!;
 
     // Deep link: a preset is linked by index (`?p=2`), a hand-edited template verbatim (`?tpl=…`).
-    const stateDefaults = { p: 0, tpl: '' };
+    const stateDefaults = { p: 0, tpl: '', d: 0 };
     const stateFor = (tpl: string) => {
-      const idx = PRESETS.findIndex((pr) => pr.template === tpl);
-      return idx >= 0 ? { p: idx, tpl: '' } : { p: -1, tpl };
+      const d = Number(delimsEl.value);
+      const idx = PRESETS.findIndex((pr) => pr.template === tpl && (pr.d ?? 0) === d);
+      return idx >= 0 ? { p: idx, tpl: '', d: 0 } : { p: -1, tpl, d };
     };
     const saveState = (tpl: string) => writeState(stateFor(tpl), stateDefaults);
     const linked = readState(stateDefaults);
-    const initialTemplate = linked.tpl || PRESETS[Number(linked.p)]?.template || PRESETS[0].template;
+    const linkedPreset = linked.tpl ? undefined : (PRESETS[Number(linked.p)] ?? PRESETS[0]);
+    const initialTemplate = linkedPreset?.template ?? linked.tpl;
+    delimsEl.value = String(DELIMITERS[linkedPreset ? (linkedPreset.d ?? 0) : linked.d] ? (linkedPreset ? (linkedPreset.d ?? 0) : linked.d) : 0);
 
     let lastValidation: Validation | null = null;
     let debounceTimer: number | undefined;
@@ -428,12 +467,13 @@ const playground: Playground = {
     }
 
     function syncHighlight(value: string) {
-      hlLayer.innerHTML = buildHighlightHTML(value) || '​';
+      hlLayer.innerHTML = buildHighlightHTML(value, delims()) || '​';
     }
 
     function refreshStats(value: string) {
-      const validation = validateTemplate(value);
+      const validation = validateTemplate(value, delims());
       lastValidation = validation;
+      decimalEl.hidden = !(validation.ok && hasDecimalRange(validation.infos));
       if (!validation.ok) {
         countEl.textContent = '—';
         jokeEl.textContent = '';
@@ -444,14 +484,15 @@ const playground: Playground = {
       }
       errorEl.hidden = true;
       setActionsEnabled(true);
-      const total = computeCount(value, validation.infos);
+      const total = computeCount(value, delims());
       countEl.textContent = Number.isFinite(total) ? total.toLocaleString('en-US') : '∞';
       const avgLen = estimateAvgLength(validation.literals, validation.infos);
       jokeEl.textContent = buildJoke(total, avgLen);
     }
 
     function markActivePreset(tpl: string) {
-      presetsEl.querySelectorAll<HTMLButtonElement>('.preset-btn').forEach((b, i) => b.classList.toggle('active', PRESETS[i]?.template === tpl));
+      const d = Number(delimsEl.value);
+      presetsEl.querySelectorAll<HTMLButtonElement>('.preset-btn').forEach((b, i) => b.classList.toggle('active', PRESETS[i]?.template === tpl && (PRESETS[i].d ?? 0) === d));
     }
 
     function onInput() {
@@ -484,6 +525,7 @@ const playground: Playground = {
       btn.className = 'btn preset-btn';
       btn.textContent = preset.name;
       btn.addEventListener('click', () => {
+        delimsEl.value = String(preset.d ?? 0);
         loadTemplate(preset.template);
         markActivePreset(preset.template);
       });
@@ -521,7 +563,7 @@ const playground: Playground = {
 
     function rollDice() {
       diceErrorEl.hidden = true;
-      const validation = lastValidation ?? validateTemplate(input.value);
+      const validation = lastValidation ?? validateTemplate(input.value, delims());
       if (!validation.ok) {
         diceOutput.textContent = '';
         diceErrorEl.hidden = false;
@@ -530,22 +572,9 @@ const playground: Playground = {
       }
       stopDiceAnimation();
       const { infos, literals } = validation;
-      const template = input.value;
-
       const actualPositions: number[] = [];
       infos.forEach((info, i) => { if (!info.isBackref) actualPositions.push(i); });
       const finalChoiceIndices = actualPositions.map((i) => Math.floor(Math.random() * Math.max(1, infos[i].optionCount)));
-
-      let finalString: string;
-      try {
-        const pick = spChoose(template);
-        finalString = pick(...finalChoiceIndices);
-      } catch (err) {
-        diceErrorEl.hidden = false;
-        diceErrorEl.textContent = `choose() failed: ${(err as Error)?.message ?? err}`;
-        return;
-      }
-      void finalString; // the assembled string is rendered via slots below
 
       const resolved: string[] = new Array(infos.length);
       actualPositions.forEach((posIdx, k) => {
@@ -566,7 +595,8 @@ const playground: Playground = {
       infos.forEach((info, posIdx) => {
         if (!info.isBackref || info.refIndex === null) return;
         const refPos = refActualIndexOf(info.refIndex);
-        resolved[posIdx] = refPos >= 0 ? resolved[refPos] : `{$${info.refIndex}}`;
+        // Like parse(): a reference only looks backwards; otherwise it is left literal.
+        resolved[posIdx] = refPos >= 0 && refPos < posIdx ? resolved[refPos] : `${delims().patternStart}$${info.refIndex}${delims().patternEnd}`;
       });
 
       let html = '';
@@ -581,7 +611,7 @@ const playground: Playground = {
         settleAt: 420 + i * 200,
         settled: false,
         finalDisplay: resolved[i],
-        mirrorOf: info.isBackref && info.refIndex !== null ? refActualIndexOf(info.refIndex) : -1,
+        mirrorOf: info.isBackref && info.refIndex !== null && refActualIndexOf(info.refIndex) < i ? refActualIndexOf(info.refIndex) : -1,
       }));
       states.forEach((s) => { if (s.info.isBackref && s.mirrorOf >= 0) s.settleAt = states[s.mirrorOf].settleAt; });
 
@@ -602,7 +632,7 @@ const playground: Playground = {
             }
             if (s.info.isBackref) {
               const ref = s.mirrorOf >= 0 ? states[s.mirrorOf] : null;
-              s.el.textContent = ref?.el.textContent ?? '';
+              s.el.textContent = ref?.el.textContent ?? s.finalDisplay;
             } else {
               s.el.textContent = randomPreview(s.info);
             }
@@ -658,7 +688,7 @@ const playground: Playground = {
 
     function startStream() {
       streamErrorEl.hidden = true;
-      const validation = lastValidation ?? validateTemplate(input.value);
+      const validation = lastValidation ?? validateTemplate(input.value, delims());
       if (!validation.ok) {
         streamErrorEl.hidden = false;
         streamErrorEl.textContent = validation.message;
@@ -668,13 +698,13 @@ const playground: Playground = {
       const template = input.value;
       let iterableObj: Iterable<string>;
       try {
-        iterableObj = parseSpintax(template);
+        iterableObj = parseSpintax(template, delims());
       } catch (err) {
         streamErrorEl.hidden = false;
         streamErrorEl.textContent = `parse() failed: ${(err as Error)?.message ?? err}`;
         return;
       }
-      const total = computeCount(template, validation.infos);
+      const total = computeCount(template, delims());
       streamState = {
         iterator: iterableObj[Symbol.iterator](),
         paused: false,
@@ -738,9 +768,9 @@ const playground: Playground = {
       label: 'Send 200 variants to Hashish',
       getPayload: () => {
         const template = input.value;
-        const v = validateTemplate(template);
-        const total = v.ok ? computeCount(template, v.infos) : 0;
-        const { variants, stride, pulled } = v.ok ? sampleVariants(template, total, 200) : { variants: [], stride: 1, pulled: 0 };
+        const v = validateTemplate(template, delims());
+        const total = v.ok ? computeCount(template, delims()) : 0;
+        const { variants, stride, pulled } = v.ok ? sampleVariants(template, delims(), total, 200) : { variants: [], stride: 1, pulled: 0 };
         return { template, variants, total: Number.isFinite(total) ? total : null, stride, pulled };
       },
     });
@@ -762,9 +792,9 @@ const playground: Playground = {
       label: 'Send variants to Tester',
       getPayload: () => {
         const template = input.value;
-        const v = validateTemplate(template);
-        const total = v.ok ? computeCount(template, v.infos) : 0;
-        const { variants, stride, pulled } = v.ok ? sampleVariants(template, total, 50) : { variants: [], stride: 1, pulled: 0 };
+        const v = validateTemplate(template, delims());
+        const total = v.ok ? computeCount(template, delims()) : 0;
+        const { variants, stride, pulled } = v.ok ? sampleVariants(template, delims(), total, 50) : { variants: [], stride: 1, pulled: 0 };
         return { template, variants, total: Number.isFinite(total) ? total : null, stride, pulled };
       },
     });
@@ -777,9 +807,9 @@ const playground: Playground = {
       label: 'Send paths to Letterpress',
       getPayload: () => {
         const template = input.value;
-        const v = validateTemplate(template);
-        const total = v.ok ? computeCount(template, v.infos) : 0;
-        const { variants } = v.ok ? sampleVariants(template, total, 50) : { variants: [] };
+        const v = validateTemplate(template, delims());
+        const total = v.ok ? computeCount(template, delims()) : 0;
+        const { variants } = v.ok ? sampleVariants(template, delims(), total, 50) : { variants: [] };
         const requests = variants.map((variant) => ({ method: 'GET', path: toRequestPath(variant) }));
         return { template, requests };
       },
@@ -796,6 +826,38 @@ const playground: Playground = {
       setTimeout(() => { copyBtn.textContent = '🔗 copy link'; }, 1400);
     };
     copyBtn.addEventListener('click', onCopy);
+
+    delimsEl.addEventListener('change', () => {
+      loadTemplate(input.value);
+      markActivePreset(input.value);
+    });
+
+    // ---- compile() and range() --------------------------------------------
+    const cr = (id: string) => root.querySelector<HTMLInputElement>(`#sp-cr-${id}`)!;
+    const crCode = root.querySelector<HTMLPreElement>('#sp-cr-code')!;
+    const crOut = root.querySelector<HTMLParagraphElement>('#sp-cr-out')!;
+    function renderCompile() {
+      const [start, end, step] = ['start', 'end', 'step'].map((id) => Number(cr(id).value));
+      const includeEnd = cr('inc').checked;
+      const list = cr('list').value.split(',').map((x) => x.trim()).filter(Boolean);
+      crCode.textContent = `compile\`day \${range(${start}, ${end}, ${step}, ${includeEnd})} \${${JSON.stringify(list)}}\``;
+      // A step of 0 or less never finishes.
+      if (![start, end, step].every(Number.isFinite) || step <= 0) {
+        crOut.textContent = 'Give a start, an end and a step above 0.';
+        return;
+      }
+      const shown: string[] = [];
+      for (const value of compile`day ${range(start, end, step, includeEnd)} ${list}`) {
+        if (shown.length === 30) {
+          shown.push('…');
+          break;
+        }
+        shown.push(value);
+      }
+      crOut.textContent = shown.length ? shown.join(' · ') : 'no strings (a descending range or an empty array)';
+    }
+    ['start', 'end', 'step', 'inc', 'list'].forEach((id) => cr(id).addEventListener('input', renderCompile));
+    renderCompile();
 
     // ---- default state ----------------------------------------------------
     loadTemplate(initialTemplate);

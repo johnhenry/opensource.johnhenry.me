@@ -89,7 +89,10 @@ export interface FunctionTrackOptions {
 }
 /** Handle to a background task started with Scene.spawn(). */
 export interface TaskHandle {
-    /** Stop the task where it is (its current animation is left mid-state). */
+    /** Stop the task where it is (its current animation is left mid-state).
+     *  Calls the generator's `return()` once, so its `finally` blocks run; an
+     *  error thrown there propagates from cancel() (or from the frame loop when
+     *  another task or an updater cancelled it). A no-op once the task is done. */
     cancel(): void;
     /** Emit frames (holding the scene) until the task runs to completion.
      *  Resolves immediately if the task is already done or canceled. */
@@ -373,10 +376,26 @@ export declare class Scene {
     /** Sugar over spawn(): run `factory()`'s animation forever (MC's infinite
      *  `loop`). Cancel the returned handle to stop it. */
     loopForever(factory: () => any): TaskHandle;
+    private _finishTask;
+    /**
+     * End every live background task the way cancel() does: mark it done and
+     * call its generator's `return()` once, so `finally` blocks run. Called when
+     * the scene itself ends (render()/runConstruct() and the render paths built
+     * on them), never at the end of a play(): a task may outlive a play(). Every
+     * task is cancelled even if one `finally` throws; the first such error is
+     * rethrown afterwards. Idempotent.
+     */
+    dispose(): void;
     private _tickTasks;
     pause(duration?: number): Promise<this>;
     render(): Promise<this>;
 }
+/**
+ * Run `fn` (a scene run), then dispose the scene's still-live background tasks
+ * (see Scene.dispose()). If `fn` threw, tasks are still disposed but that
+ * error wins over any error from a `finally`.
+ */
+export declare function runAndDispose(scene: Scene, fn: () => Promise<void>): Promise<void>;
 /** FNV-1a 32-bit hash, returned as an 8-char hex string. Deterministic + fast.
  *  Exported so callers outside Scene (e.g. node.ts's render-config cache-key
  *  fingerprint) can reuse the same algorithm instead of duplicating it. */

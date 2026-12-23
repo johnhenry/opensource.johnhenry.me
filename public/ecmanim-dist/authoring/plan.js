@@ -19,7 +19,8 @@ export async function toPlanIR(sceneOrConstruct, options = {}) {
         await scene.render();
     }
     else if (typeof sceneOrConstruct === "function") {
-        await sceneOrConstruct(scene);
+        const { runAndDispose } = await import("../scene/Scene.js");
+        await runAndDispose(scene, async () => { await sceneOrConstruct(scene); });
         scene.finalizeSections();
     }
     else {

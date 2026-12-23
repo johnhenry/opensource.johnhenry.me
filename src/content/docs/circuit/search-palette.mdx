@@ -1,6 +1,8 @@
 ---
 title: Search palette
 description: A supplementary command palette alongside Starlight's native search.
+sidebar:
+  order: 7
 ---
 
 import { Aside } from '@astrojs/starlight/components';
@@ -21,7 +23,11 @@ Pagefind indexes real page content — replacing it with `palette.js`'s hand-see
 ## API
 
 ```js
+import '@erisera-code/circuit/tokens.css';
+import '@erisera-code/circuit/palette.css';
 import { createCommandPalette } from '@erisera-code/circuit/palette.js';
+
+const pageMarkdown = '# Quickstart';
 
 createCommandPalette({
   trigger: document.getElementById('search-trigger'),
@@ -33,4 +39,26 @@ createCommandPalette({
 });
 ```
 
-Full behavior reference — keyboard nav, matching, empty state — is in the [README](https://github.com/erisera-code/circuit#search--command-palette).
+The CSS import is needed. Without `palette.css` the palette is unstyled, and nothing hides it when it is closed. The CSS imports above need a bundler; in plain HTML, link the two files instead.
+
+### Options
+
+| Option | Default | Meaning |
+|---|---|---|
+| `mount` | `document.body` | Element the palette is appended to. |
+| `trigger` | none | Element that opens the palette on click. |
+| `pages` | `[]` | `{ title, path?, href? }`. `path` is a second line under the title. |
+| `actions` | `[]` | `{ title, icon?, run?, feedback? }`. `icon` is an HTML string. `feedback` replaces the trigger's content for 1.4 seconds after the action runs. |
+| `openKey` | `'/'` | Single key that opens the palette when focus is not in an input or textarea. Pass `''` to turn it off. |
+| `metaK` | `true` | Also open on Cmd-K or Ctrl-K. |
+
+It returns `{ open, close, destroy }`. `destroy()` removes the key listener and the palette's element. The module also exports the two built-in icons, `PAGE_ICON` and `SEARCH_ICON`.
+
+### Behaviour
+
+- With an empty query only the actions are listed. Pages appear once something is typed.
+- Matching is a case-insensitive substring match on `title`.
+- Arrow keys move, Enter selects, and Escape closes while focus is in the search input. Clicking the backdrop also closes it.
+- Choosing a page sets `window.location.href`. In an app that routes on the URL hash, use an action for in-page jumps.
+- In 0.3.0 and earlier, clicking a row with the mouse does not run it and moves focus out of the input. Choose with the arrow keys and Enter.
+- Every instance listens on `window`. If a page creates a second palette, pass `metaK: false` and `openKey: ''` to one of them.

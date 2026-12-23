@@ -66,7 +66,7 @@ with its imports rewritten to other `/+esm` URLs. Like esm.sh it is generated, s
 
 ## Pin exact versions
 
-Write `@johnhenry/safe-fragment@0.0.0`, not `@0`, `@^0.0.0` or `@latest`. A CDN resolves a range to whatever is
+Write <code>@johnhenry/safe-fragment@{data.packages['@johnhenry/safe-fragment'].npm}</code>, not `@0`, `@^0.0.0` or `@latest`. A CDN resolves a range to whatever is
 newest when its cache expires, so the code on your page changes without a deploy. SRI needs a fixed file anyway.
 Several of these packages are at `0.0.x`, and before 1.0 a caret range means little: `^0.0.0` matches only
 `0.0.0`, while `^0.2.0` accepts any `0.2.x`.

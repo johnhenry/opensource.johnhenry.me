@@ -11,23 +11,28 @@ const esc = (s: string) =>
  * ok/bad/unknown test badge for a planet, sourced from getRoomTests()
  * (written by the Tester Console into localStorage). `data-badge-room` /
  * `data-badge-compact` let applyBuildTimeFallback() find and, if no live
- * result exists yet, replace these badges in place once dist/tests.json
- * (roadmap 4.5) has loaded.
+ * result exists yet, replace these badges in place once the build's
+ * tests.json (roadmap 4.5) has loaded.
+ *
+ * On a room card the badge is a link to the Tester Console, beside the card's
+ * own link. On an orbit label (`compact`) it sits inside the planet's link,
+ * where a second link would be invalid and would double the tab stops, so
+ * there it is a plain mark: a click on it still opens the Tester, and the
+ * keyboard route is the room card or the ⌘K palette.
  */
 export function badgeFor(id: string, tests: Record<string, RoomTests>, compact: boolean): string {
   const t = tests[id];
-  const attrs = `data-run-tests data-badge-room="${esc(id)}" data-badge-compact="${compact ? '1' : '0'}"`;
+  const tag = compact ? 'span' : 'a';
+  const attrs = `${compact ? '' : 'href="#/tester" '}data-run-tests data-badge-room="${esc(id)}" data-badge-compact="${compact ? '1' : '0'}"`;
   if (!t) {
     const title = 'No test results yet · run in Tester Console';
-    return compact
-      ? `<span class="test-badge unknown" ${attrs} title="${esc(title)}" role="link" tabindex="0">?</span>`
-      : `<span class="test-badge unknown" ${attrs} title="${esc(title)}" role="link" tabindex="0">Run the suite</span>`;
+    return `<${tag} class="test-badge unknown" ${attrs} title="${esc(title)}">${compact ? '?' : 'Run the suite'}</${tag}>`;
   }
-  return `<span ${attrs} ${badgeSpanAttrs(t)}>${badgeLabel(t, compact, false)}</span>`;
+  return `<${tag} ${attrs} ${badgeSpanAttrs(t)}>${badgeLabel(t, compact, false)}</${tag}>`;
 }
 
 /**
- * class/title for one known-result badge <span>, shared by the initial
+ * class/title for one known-result badge, shared by the initial
  * (live) render above and applyBuildTimeFallback()'s in-place update below,
  * so "you ran this" and "from last build" badges look identical apart from
  * that one distinction.
@@ -36,7 +41,7 @@ function badgeSpanAttrs(t: RoomTests, fromBuild = false): string {
   const cls = `test-badge ${t.fail === 0 ? 'ok' : 'bad'}${fromBuild ? ' from-build' : ''}`;
   const source = fromBuild ? 'from last build (headless CI run)' : 'you ran this · run in Tester Console';
   const title = `${t.pass} passed, ${t.fail} failed · ${source}`;
-  return `class="${cls}" title="${esc(title)}" role="link" tabindex="0"`;
+  return `class="${cls}" title="${esc(title)}"`;
 }
 function badgeLabel(t: RoomTests, compact: boolean, fromBuild: boolean): string {
   const mark = t.fail === 0 ? '✓' : '✕';
@@ -45,19 +50,39 @@ function badgeLabel(t: RoomTests, compact: boolean, fromBuild: boolean): string 
   return fromBuild ? `⟳ ${base} (last build)` : base;
 }
 
+/** The test result in words, for a planet link's accessible name (its badge is a mark inside that link). */
+function testsSaid(t: RoomTests | undefined): string {
+  return t ? `. Tests: ${t.pass} passed, ${t.fail} failed` : '';
+}
+
 /** Shape written by scripts/run-tests-headless.mjs (roadmap 4.5) into dist/tests.json. */
 interface HeadlessTestSnapshot {
   rooms?: Record<string, { pass: number; fail: number; at: number }>;
 }
 
 /**
- * Fallback test badges sourced from a build-time dist/tests.json snapshot
+ * Whether this build ships a tests.json beside index.html. A missing file cannot be probed quietly (the browser logs every
+ * 404 to the console), so the build has to say: set VITE_ORRERY_TESTS=1 for the `vite build` whose output gets the file
+ * from scripts/run-tests-headless.mjs. Without it nothing is requested.
+ */
+const HAS_TEST_SNAPSHOT = import.meta.env.VITE_ORRERY_TESTS === '1';
+let snapshotOnce: Promise<HeadlessTestSnapshot | null> | null = null;
+/** The snapshot, requested at most once per page load. Null when there is none or it could not be read. */
+function testSnapshot(): Promise<HeadlessTestSnapshot | null> {
+  if (!HAS_TEST_SNAPSHOT) return Promise.resolve(null);
+  snapshotOnce ??= fetch(`${import.meta.env.BASE_URL}tests.json`, { cache: 'no-store' })
+    .then((res) => (res.ok ? (res.json() as Promise<HeadlessTestSnapshot>) : null))
+    .catch(() => null);
+  return snapshotOnce;
+}
+
+/**
+ * Fallback test badges sourced from a build-time tests.json snapshot
  * (roadmap 4.5), for any planet that has no *live* (localStorage) result —
- * i.e. no real visitor has run the Tester Console themselves yet. Fetched at
- * most once per page load, and only if at least one planet actually needs
- * it. Fully silent on failure (missing file on a fresh dev server, network
- * error, bad JSON): the live-only badges already rendered are left as-is,
- * no console noise, no broken UI.
+ * i.e. no real visitor has run the Tester Console themselves yet. Requested
+ * only when the build says the file exists (HAS_TEST_SNAPSHOT), at most once
+ * per page load, and only if at least one planet needs it. Silent on
+ * failure: the live-only badges already rendered are left as they are.
  */
 export async function applyBuildTimeFallback(
   main: HTMLElement,
@@ -68,14 +93,7 @@ export async function applyBuildTimeFallback(
   const missing = entries.filter(e => !liveTests[e.id]);
   if (missing.length === 0) return;
 
-  let snapshot: HeadlessTestSnapshot;
-  try {
-    const res = await fetch(`${import.meta.env.BASE_URL}tests.json`, { signal, cache: 'no-store' });
-    if (!res.ok) return;
-    snapshot = await res.json();
-  } catch {
-    return; // no dist/tests.json yet, or a network hiccup — just skip the fallback
-  }
+  const snapshot = await testSnapshot();
   const rooms = snapshot?.rooms;
   if (!rooms || signal.aborted) return;
 
@@ -106,27 +124,32 @@ export function liveFor(id: string): string {
   return `<span class="live-chip" data-live-room="${esc(id)}" hidden><span class="dot"></span><span class="n"></span></span>`;
 }
 
-/** Plug icon for planets that can use the optional Node companion. Coloured once the visitor has connected. */
+/**
+ * Plug icon for planets that can use the optional Node companion. Coloured once the visitor has connected.
+ * A link to Settings on a room card; a plain mark on an orbit label, for the reason given at badgeFor().
+ */
 export function plugFor(e: PlaygroundEntry, compact: boolean): string {
   if (!e.companion) return '';
   const title = 'Uses the optional Node companion (npm run node) · click for settings';
-  return `<span class="companion-plug unknown" data-companion="${esc(e.id)}" data-open-settings title="${esc(title)}" role="link" tabindex="0">⚡${compact ? '' : ' companion'}</span>`;
+  const tag = compact ? 'span' : 'a';
+  return `<${tag} class="companion-plug unknown" ${compact ? '' : 'href="#/settings" '}data-companion="${esc(e.id)}" data-open-settings title="${esc(title)}">⚡${compact ? '' : ' companion'}</${tag}>`;
 }
 
 /**
- * One planet card's markup — the "All planets" list, shared by the home
- * page's inline grid (pre-P0.8/sidebar move) and, since the "All planets"
- * grid moved into a header-toggleable sidebar (see planets-sidebar.ts), the
- * sidebar itself. Kept here (not planets-sidebar.ts) since it needs the
- * same badgeFor()/plugFor() this file already owns.
+ * One planet card's markup, for the "All planets" list: the grid at the foot
+ * of the home page and the Planets tab of the site drawer
+ * (src/site-drawer.ts). Kept here because it needs the badgeFor()/plugFor()
+ * this file already owns.
  */
 export function roomCardHtml(e: PlaygroundEntry, roomTests: Record<string, RoomTests>): string {
-  return `<a class="room-card" href="#/${e.id}" style="--h:${e.hue}"><h3>${esc(e.title)}</h3><p>${esc(e.blurb)}</p><span class="pkg">${esc(e.pkg)}</span>${plugFor(e, false)}${badgeFor(e.id, roomTests, false)}${liveFor(e.id)}</a>`;
+  // The card is not itself a link: its title is, stretched over the whole card by `.room-link::after` (base.css), and the
+  // plug and the badge are links of their own on top of it. Three links side by side, none inside another.
+  return `<div class="room-card" style="--h:${e.hue}"><h3><a class="room-link" href="#/${e.id}">${esc(e.title)}</a></h3><p>${esc(e.blurb)}</p><span class="pkg">${esc(e.pkg)}</span>${plugFor(e, false)}${badgeFor(e.id, roomTests, false)}${liveFor(e.id)}</div>`;
 }
 
 /**
  * Wires the two interactive behaviours every room-card list needs, whether
- * it's the sidebar or (historically) the inline home-page grid:
+ * it's the site drawer or the home page:
  *  - test badges route to the Tester Console instead of the planet underneath them
  *  - companion plugs (⚡) get coloured once the visitor has connected (never contacts the companion itself)
  * `container` must contain the `.room-card`s (their `[data-run-tests]`/
@@ -143,16 +166,9 @@ export function wireRoomCardInteractions(container: HTMLElement, signal: AbortSi
     ev.stopPropagation();
     location.hash = '#/tester';
   };
+  // Needed for the marks on orbit labels, which sit inside the planet's link. On room cards they are links already and
+  // this does what their href would.
   container.addEventListener('click', handler, { signal });
-  container.addEventListener('keydown', ev => {
-    if ((ev as KeyboardEvent).key !== 'Enter' && (ev as KeyboardEvent).key !== ' ') return;
-    const t = ev.target as Element | null;
-    if (t?.closest?.('[data-open-settings]')) { ev.preventDefault(); location.hash = '#/settings'; return; }
-    const badge = t?.closest?.('[data-run-tests]');
-    if (!badge) return;
-    ev.preventDefault();
-    location.hash = '#/tester';
-  }, { signal });
 
   const paintPlugs = (c: Companion | null) => {
     if (signal.aborted) return;
@@ -224,7 +240,7 @@ export function renderHome(app: HTMLElement, entries: PlaygroundEntry[]): () => 
       <div class="orbit" style="--r:${r.toFixed(4)};--dur:${dur}s;--phase:${phase.toFixed(4)};--h:${e.hue}">
         <div class="ring" aria-hidden="true"></div>
         <div class="arm">
-          <a class="planet" href="#/${e.id}" data-i="${i}" style="--size:${size}px" aria-label="${esc(e.title)}: ${esc(e.pkg)}">
+          <a class="planet" href="#/${e.id}" data-i="${i}" style="--size:${size}px" aria-label="${esc(e.title)}: ${esc(e.pkg)}${testsSaid(roomTests[e.id])}">
             <span class="body" aria-hidden="true"></span>
             <span class="label">${esc(e.title)}${plugFor(e, true)}${badgeFor(e.id, roomTests, true)}${liveFor(e.id)}</span>
           </a>
@@ -336,13 +352,23 @@ export function renderHome(app: HTMLElement, entries: PlaygroundEntry[]): () => 
     });
   }
   resolveLabelLayout();
-  const labelLayoutId = window.setInterval(resolveLabelLayout, 400);
+  // Only while the tab is showing: a hidden tab paints nothing, so reading 46 label boxes there is wasted work.
+  let labelLayoutId: number | undefined;
+  const syncLabelLayout = () => {
+    window.clearInterval(labelLayoutId);
+    labelLayoutId = undefined;
+    if (document.visibilityState !== 'visible') return;
+    resolveLabelLayout();
+    labelLayoutId = window.setInterval(resolveLabelLayout, 400);
+  };
+  syncLabelLayout();
 
   // Build-time test badges (roadmap 4.5): for any planet with no live
-  // (localStorage) result yet, fetch dist/tests.json once and patch its
-  // badges in place. No-ops quietly if the file doesn't exist (a fresh dev
-  // server with no headless run performed yet) or the fetch otherwise fails.
+  // (localStorage) result yet, patch its badges in place from the build's
+  // tests.json, when the build ships one (see HAS_TEST_SNAPSHOT above).
   void applyBuildTimeFallback(main, entries, roomTests, ac.signal);
+
+  document.addEventListener('visibilitychange', syncLabelLayout, { signal: ac.signal });
 
   const info = main.querySelector('.info') as HTMLElement;
   const title = info.querySelector('.title')!;

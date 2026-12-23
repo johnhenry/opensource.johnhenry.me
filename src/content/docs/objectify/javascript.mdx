@@ -1,0 +1,93 @@
+---
+title: "JavaScript API"
+description: "@johnhenry/objectify, the Node.js adapter that reads and writes the same SQLite store as the objectify command."
+sidebar:
+  order: 3
+---
+
+import Install from '../../../components/Install.astro';
+
+`@johnhenry/objectify` is a Node.js adapter for objectify. It opens the same `objectify.db` file as the [`objectify` command](/objectify/cli-reference/), without running the command. It needs Node.js 26 or newer, and has no command of its own.
+
+<Install pkg="@johnhenry/objectify" />
+
+## Example
+
+Create the store first with `objectify init`, or pass an existing directory as `new Objectify({ dir })`.
+
+```ts
+import { Objectify } from '@johnhenry/objectify';
+
+const store = new Objectify(); // finds .objectify/, walking up from the current directory
+
+const id = store.create({ description: 'my config' });
+const ref = store.use(id);
+
+ref.set({ theme: 'dark', fontSize: 14 }); // version 2
+ref.set({ theme: 'light', fontSize: 14 }); // version 3
+console.log(ref.get()); // { theme: 'light', fontSize: 14 }
+console.log(ref.get(2)); // { theme: 'dark', fontSize: 14 }
+console.log(ref.diff(2, 3)); // [ { op: 'replace', path: '/theme', value: 'light' } ]
+console.log(ref.rewind(2)); // { rewoundTo: 2, newVersion: 4 }
+console.log(ref.log().map((e) => e.method)); // [ 'create', 'set', 'set', 'rewind' ]
+
+const copy = ref.fork({ at: 3 });
+console.log(store.use(copy).get()); // { theme: 'light', fontSize: 14 }
+
+store.close();
+```
+
+## `Objectify`
+
+`new Objectify(options?)`. `options.dir` is the path to a `.objectify/` directory, which must exist. Without it, the nearest one above the current directory is used, then `~/.objectify/`.
+
+| Method | Returns | Description |
+|---|---|---|
+| `create(options?)` | `string` | Create an object; returns its short ID. Options: `description`, `class`, `expire` (`30s`, `15m`, `2h`, `7d`, `2w`) |
+| `use(idPrefix)` | `ObjectRef` | A handle to one object |
+| `inspect(idPrefix)` | `InspectResult` | Object metadata |
+| `list(options?)` | `InspectResult[]` | Newest first. Options: `class`, `expired`, `since`, `limit` (default 50), `offset` |
+| `destroy(idPrefix)` | `void` | Delete an object and its history |
+| `gc()` | `number` | Delete expired objects; returns how many |
+| `close()` | `void` | Close the database |
+
+## `ObjectRef`
+
+| Member | Returns | Description |
+|---|---|---|
+| `id`, `shortId` | `string` | The full ID and the shortest unique prefix |
+| `get(version?)` | state | Latest state, or the state at a version |
+| `set(state)` | `void` | Replace the state and add a version |
+| `call(method, input?)` | `unknown` | Run a class method (needs Deno or Python 3) |
+| `log()` | `LogEntry[]` | `{ version, method, at }` for each version |
+| `diff(v1, v2)` | JSON Patch | RFC 6902 operations between two versions |
+| `rewind(version)` | `{ rewoundTo, newVersion }` | Copy an old state into a new version |
+| `fork(options?)` | `string` | Copy into a new object, optionally `{ at: version }` |
+| `inspect()` | `InspectResult` | Object metadata |
+
+The package exports the types `CreateOptions`, `ListOptions`, `InspectResult`, `LogEntry`, `ClassResult`, `ObjectifyOptions` and `ObjectRow`.
+
+## Calling class methods
+
+`call()` runs the same [class files](/objectify/cli-reference/#writing-classes) as the command, and returns synchronously.
+
+```ts
+const tasks = store.use(store.create({ class: 'TaskList' }));
+tasks.call('add', { title: 'write tests' });
+console.log(tasks.call('pending'));
+```
+
+Python classes are never sandboxed. `call()` needs no opt-in for them, unlike the command, so only call classes you trust.
+
+## Differences from the command in 0.0.2
+
+- Objects created through the adapter have no stored schema, so their writes are not validated.
+- `list()` can include expired objects. Check `expiresAt`, or run `gc()` first.
+- `list({ since })` takes an ISO date. A duration such as `1d` does not filter correctly.
+- A TypeScript method called on a new object receives `{}` from `this.get()`, not `null`.
+
+## Opening a database
+
+Opening a file that is not an objectify database, or one written with a newer schema version, throws `incompatible objectify database`.
+
+The [package README](https://github.com/johnhenry/objectify/tree/main/packages/objectify) shows how to put a store behind an [oRPC](https://orpc.dev/) router.

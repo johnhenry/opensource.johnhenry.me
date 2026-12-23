@@ -1,7 +1,9 @@
-# Room-builder brief (read fully before writing code)
+# Planet-builder brief (read fully before writing code)
 
-You are building ONE room of ORRERY, a Vite + vanilla TypeScript site at /Users/johnhenry/Projects/orrery
-that showcases the @johnhenry npm libraries by RUNNING them live in the browser.
+You are building ONE planet of ORRERY, a Vite + vanilla TypeScript site in the `orrery/` folder of the docs repo
+(`johnhenry/opensource.johnhenry.me`; run every command below from `orrery/`). It showcases the @johnhenry npm libraries
+by RUNNING them live in the browser. The site calls them planets; the code and this brief also say "room" (`roomId`,
+`.room-card`). They are the same thing.
 
 ## Contract
 - Your room lives in exactly one file: `src/playgrounds/<id>.ts` (already stubbed). You may also add
@@ -43,8 +45,9 @@ that showcases the @johnhenry npm libraries by RUNNING them live in the browser.
   its controls and `writeState(state, defaults)` whenever they change, so the URL `#/<room>?k=v` is shareable.
   Add a small "copy link" button (use `copyLink()`).
 - **Test badges**: the Tester room calls `setRoomTests(roomId, {pass, fail})`; the home page reads `getRoomTests()`.
-- **Ownership**: PLAN.md lists exactly which files each agent owns. Touch only those. Multiple agents commit
-  concurrently: `git add <your files> && git commit`; retry on index.lock; never `git add -A`.
+- **Ownership**: a planet owns `src/playgrounds/<id>.*`, `server/demos/<id>.mjs` and `e2e/<id>.spec.ts`. Whoever gave
+  you the task says which planets are yours; touch only those. Multiple agents commit concurrently:
+  `git add <your files> && git commit`; retry on index.lock; never `git add -A`.
 - **Verification**: also check `#/<id>?...` deep links reload into the same state, and that `npx vite build` passes.
 
 ## Phase 4 additions

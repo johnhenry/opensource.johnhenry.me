@@ -633,3 +633,60 @@ test.describe('safe-fragment: strict CSP and Trusted Types, in a separate docume
     expect(html).toMatch(/<script type="module"[^>]*src="\/orrery\/assets\//);
   });
 });
+
+test.describe('layouts, workspaces and the rest of the shell', () => {
+  const chip = (page: Page, attr: string, value: string) => page.locator(`.wb-controls [${attr}="${value}"]`);
+  const btn = (page: Page, act: string) => page.locator(`.wb-controls [data-act="${act}"]`);
+
+  test('tabs, bsp and the dock tree; modifiers survive a layout change; right to left; theme', async ({ page }) => {
+    const errors = watch(page);
+    await openDesk(page);
+    for (const id of ['tabs', 'bsp', 'tree']) {
+      await chip(page, 'data-layout', id).click();
+      await expect(chip(page, 'data-layout', id)).toHaveAttribute('aria-pressed', 'true');
+    }
+    await chip(page, 'data-mod', 'mirror').click();
+    await chip(page, 'data-layout', 'columns').click();
+    await expect(chip(page, 'data-mod', 'mirror')).toHaveAttribute('aria-pressed', 'true');
+    await page.locator('[data-rtl]').check();
+    await expect(page.locator('wa-stage [dir="rtl"]').first()).toBeAttached();
+    await chip(page, 'data-theme-pick', 'light').click();
+    await expect(page.locator('wa-stage')).toHaveAttribute('data-theme', 'light');
+    await expect.poll(() => page.url()).toContain('th=light');
+    await btn(page, 'reset').click();
+    await expect(chip(page, 'data-mod', 'mirror')).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.locator('[data-rtl]')).not.toBeChecked();
+    expect(mine(errors)).toEqual([]);
+  });
+
+  test('workspaces, sticky, scratchpad, Why? and undo labels', async ({ page }) => {
+    const errors = watch(page);
+    await openDesk(page);
+    const view = (id: string) => page.locator(`wa-stage wm-view[data-view="${id}"]`);
+    await view('notes').locator('[data-wm-handle="move"]').click();
+    await btn(page, 'send').click();
+    await expect(view('notes')).toBeHidden();
+    await expect(btn(page, 'undo')).toHaveAttribute('title', /^Undo: /);
+    await chip(page, 'data-ws', 'side').click();
+    await expect(view('notes')).toBeVisible();
+    await view('notes').locator('[data-wm-handle="move"]').click();
+    await btn(page, 'why').click();
+    await expect(page.locator('[data-why]')).toContainText('Why is notes like this?');
+    await expect(page.locator('[data-why]')).toContainText('visibility:');
+    await btn(page, 'sticky').click();
+    await chip(page, 'data-ws', 'main').click();
+    await expect(view('notes')).toBeVisible();
+    await view('notes').locator('[data-wm-handle="move"]').click();
+    await btn(page, 'stash').click();
+    await expect(view('notes')).toBeHidden();
+    await btn(page, 'scratch').click();
+    await expect(view('notes')).toBeVisible();
+    expect(mine(errors)).toEqual([]);
+  });
+
+  test('a tampered component is refused by strict integrity', async ({ page }) => {
+    await openDesk(page);
+    await btn(page, 'tamper').click();
+    await expect(page.locator('[data-integrity]')).toContainText('as served loaded; the changed copy was refused: integrity check failed');
+  });
+});

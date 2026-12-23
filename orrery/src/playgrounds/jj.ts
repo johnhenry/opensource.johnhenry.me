@@ -7,6 +7,24 @@ import './jj.css';
 // isomorphic-git (the git backend) still expects a global Buffer in the browser.
 (globalThis as any).Buffer ??= Buffer;
 
+/** Line diff (longest common subsequence) as escaped HTML; the demo's files are small. */
+function lineDiff(a: string, b: string): string {
+  const x = a.replace(/\n$/, '').split('\n'), y = b.replace(/\n$/, '').split('\n');
+  if (!a) x.length = 0;
+  if (!b) y.length = 0;
+  if (x.length * y.length > 250_000) return esc('(file too large to diff here)');
+  const L = Array.from({ length: x.length + 1 }, () => new Array<number>(y.length + 1).fill(0));
+  for (let i = x.length - 1; i >= 0; i--) for (let j = y.length - 1; j >= 0; j--) L[i][j] = x[i] === y[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+  const out: string[] = [];
+  let i = 0, j = 0;
+  while (i < x.length || j < y.length) {
+    if (i < x.length && j < y.length && x[i] === y[j]) { out.push(`<span>  ${esc(x[i])}</span>`); i++; j++; }
+    else if (i < x.length && (j >= y.length || L[i + 1][j] >= L[i][j + 1])) out.push(`<del>- ${esc(x[i++])}</del>`);
+    else out.push(`<ins>+ ${esc(y[j++])}</ins>`);
+  }
+  return out.join('\n');
+}
+
 /* ------------------------------------------------------------------ */
 /* Planet                                                                */
 /* ------------------------------------------------------------------ */
@@ -23,6 +41,7 @@ type Snapshot = Map<string | number, unknown>;
 interface Fingerprint { wc: string; changes: Record<string, { commit: string; desc: string; parents: string; files: Record<string, string> }>; files: Record<string, string>; conflicts: string[] }
 let fsSeq = 0;
 const SVGNS = 'http://www.w3.org/2000/svg';
+const REVSETS = ['mine()', 'heads(all())', 'file(style.css)', 'ancestors(@,2)'];
 const DIR = '/repo';
 const MARK = '<<<<<<<';
 const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
@@ -72,7 +91,7 @@ const SCENARIOS: Record<string, { label: string; blurb: string }> = {
 
 const playground: Playground = {
   id: 'jj', title: 'Jujutsu Timeline', pkg: '@johnhenry/isomorphic-jj', hue: 230,
-  blurb: 'Version control in the browser: stable change IDs survive rewrites and the op log makes anything undoable.',
+  blurb: 'Version control in the browser: stable change IDs survive rewrites and the op log lets you rewind the repo.',
   docs: 'https://opensource.johnhenry.me/isomorphic-jj/',
   async mount(host) {
     const defaults = { s: 'stack' };
@@ -109,14 +128,23 @@ const playground: Playground = {
             <button class="btn" data-a="squash" title="jj.squash(): fold the selected change into its parent">squash</button>
             <button class="btn" data-a="rebase" title="jj.rebase(): pick a new parent for the selected change">rebase</button>
             <button class="btn" data-a="abandon" title="jj.abandon(): drop the selected change">abandon</button>
+            <button class="btn" data-a="bookmark" title="jj.bookmark.set(): point a bookmark at the selected change">bookmark</button>
+            <button class="btn" data-a="tag" title="jj.tag.set(): tag the selected change">tag</button>
             <span class="jj-spacer"></span>
             <button class="btn" data-a="undo" title="jj.undo(): revert the last operation">undo</button>
             <button class="btn" data-a="redo" title="jj.redo(): re-apply what undo reverted">redo</button>
           </div>
           <form class="jj-describe" hidden><input aria-label="Change description"><button class="btn primary" type="submit">describe</button><button class="btn" type="button" data-cancel>cancel</button></form>
+          <form class="jj-ref" hidden><input aria-label="Name" pattern="[A-Za-z0-9][A-Za-z0-9._\\/\\-]*" required><button class="btn primary" type="submit">set</button><button class="btn" type="button" data-cancel>cancel</button></form>
           <div class="jj-pick" hidden>Rebase <b class="jj-pick-src"></b>: click the change that should become its new parent. <button class="btn" data-cancel>cancel</button></div>
+          <form class="jj-revset">
+            <input aria-label="Revset" placeholder="revset, e.g. heads(all())" spellcheck="false"><button class="btn" type="submit">log</button><button class="btn" type="button" data-clear>clear</button>
+            <span class="jj-chips">${REVSETS.map(r => `<button class="chip" type="button" data-r="${r}">${r}</button>`).join('')}</span>
+            <span class="stat jj-revout" role="status"></span>
+          </form>
           <div class="jj-graph-wrap"><svg class="jj-graph" xmlns="${SVGNS}"></svg><div class="jj-busy" hidden>working…</div></div>
           <div class="jj-legend stat"><span class="k-id">change ID (stable)</span><span class="k-cid">commit ID (content hash)</span><span class="k-wc">@ working copy</span><span class="k-cf">conflict</span></div>
+          <div class="jj-diff"></div>
         </section>
         <section class="panel jj-right">
           <header class="jj-h"><h3>Operation log</h3><span class="stat jj-opcount"></span></header>
@@ -173,6 +201,10 @@ const playground: Playground = {
     let steps: Step[] = [];
     let stepIdx = 0;
     let prevShown: string[] = [];
+    let revset = '';                        // highlighted query, '' when none
+    let matches: Set<string> | null = null;
+    let refs = new Map<string, string[]>(); // change id → bookmark and tag names
+    let refKind: 'bookmark' | 'tag' = 'bookmark';
     let prevPos = new Map<string, { cx: number; cy: number; ty: number; commitId: string; desc: string }>();
 
     /* ---------------- helpers ---------------- */
@@ -280,7 +312,7 @@ const playground: Playground = {
       await fs.promises.mkdir(DIR);
       jj = await lib.createJJ({ fs: fs as any, dir: DIR, git: lib.git, autoSnapshot: false });
       await jj.git.init({ userName: 'Ada Lovelace', userEmail: 'ada@example.com' });
-      checkpoints.clear(); expected.clear(); strandedAt.clear(); stranded = new Set(); prevShown = []; timeline = []; prevPos = new Map(); wcId = ''; all = new Map(); selected = ''; selectedOp = ''; openFile = '';
+      checkpoints.clear(); expected.clear(); strandedAt.clear(); stranded = new Set(); refs = new Map(); prevShown = []; timeline = []; prevPos = new Map(); wcId = ''; all = new Map(); selected = ''; selectedOp = ''; openFile = '';
       await recordHead();
     }
 
@@ -320,6 +352,12 @@ const playground: Playground = {
       changes = changes.concat(extra);
       prevShown = changes.filter(c => !c.abandoned).map(c => c.changeId);
       await recordHead(fp);
+      refs = new Map();
+      const marks: { name: string; changeId: string }[] = await jj.bookmark.list();
+      const tags: { name: string; changeId: string }[] = await jj.tag.list();
+      for (const [list, pre] of [[marks, ''], [tags, '#']] as const)
+        for (const r of list) refs.set(r.changeId, [...(refs.get(r.changeId) || []), pre + r.name]);
+      await runRevset();
       // timeline keeps "future" ops only while we're positioned on a prefix of it
       const live = new Set(ops.map(o => o.id));
       const isPrefix = ops.every(o => timeline.some(t => t.id === o.id));
@@ -329,7 +367,35 @@ const playground: Playground = {
       renderGraph(animate);
       renderOps();
       await renderEditor();
+      await renderDiff();
       $('.jj-wc').textContent = `@ ${short(wcId)}`;
+    }
+
+    /** jj.log({ revset }) is read-only; matches are highlighted in the graph. */
+    async function runRevset() {
+      const out = $('.jj-revout');
+      if (!revset) { matches = null; out.textContent = ''; return; }
+      try {
+        const found: Change[] = await jj.log({ revset });
+        matches = new Set(found.map(c => c.changeId));
+        const shown = changes.filter(c => matches!.has(c.changeId)).length;
+        out.textContent = `jj.log({ revset }) matched ${shown} change${shown === 1 ? '' : 's'} in the graph`;
+      } catch (e: any) {
+        matches = null;
+        out.textContent = `${e?.code ? `${e.code}: ` : ''}${e?.message || e}`;
+      }
+    }
+
+    /** The selected change against its first parent, from jj.diff({ from, to }). */
+    async function renderDiff() {
+      const box = $('.jj-diff');
+      const c = all.get(selected);
+      if (!c) { box.replaceChildren(); return; }
+      const from = c.parents?.[0];
+      const res: { files: { path: string; status: string; fromContent: string; toContent: string }[] } = await jj.diff({ from, to: c.changeId });
+      const files = res.files.filter(f => f.path !== '.gitignore');
+      box.innerHTML = `<div class="stat">jj.diff(${from ? `{ from: '${esc(short(from))}', to: '${esc(short(c.changeId))}' }` : `{ to: '${esc(short(c.changeId))}' }`})${files.length ? '' : ' · no file changes'}</div>`
+        + files.map(f => `<div class="df"><b>${esc(f.path)}</b> <span class="stat">${esc(f.status)}</span><pre>${lineDiff(String(f.fromContent), String(f.toContent))}</pre></div>`).join('');
     }
 
     /** Run a library call, then redraw and narrate what moved. */
@@ -448,7 +514,7 @@ const playground: Playground = {
         if (isWc) { el('circle', { r: 11, class: 'halo' }, dot); el('circle', { r: 9 }, dot); el('text', { class: 'at', 'text-anchor': 'middle', y: 4 }, dot).textContent = '@'; }
         else el('circle', { r: 6 }, dot);
 
-        const g = el('g', { class: ['card', isWc && 'wc', id === selected && 'sel', conflicted && 'cf', c.abandoned && 'abandoned', rewritten && 'rewritten', !prev && animate && prevPos.size ? 'enter' : ''].filter(Boolean).join(' '), 'data-id': id, tabindex: 0, role: 'button' }, nodesG);
+        const g = el('g', { class: ['card', isWc && 'wc', id === selected && 'sel', conflicted && 'cf', c.abandoned && 'abandoned', rewritten && 'rewritten', matches && (matches.has(id) ? 'match' : 'dim'), !prev && animate && prevPos.size ? 'enter' : ''].filter(Boolean).join(' '), 'data-id': id, tabindex: 0, role: 'button' }, nodesG);
         el('rect', { x: textX, y: -24, width: cardW, height: 48, rx: 9, class: 'bg' }, g);
         const idT = el('text', { x: textX + 12, y: -5, class: 'cid-change' + (rewritten ? ' stable' : '') }, g);
         idT.innerHTML = `<tspan class="pre">${esc(id.slice(0, 4))}</tspan><tspan class="rest">${esc(id.slice(4, 12))}</tspan>`;
@@ -461,7 +527,11 @@ const playground: Playground = {
         const right = el('text', { x: textX + cardW - 10, y: -5, class: 'meta' + (rewritten ? ' under-tag' : ''), 'text-anchor': 'end' }, g);
         right.textContent = c.abandoned ? 'abandoned' : cardW < 330 ? (conflicted ? '⚠' : '') : `${conflicted ? '⚠ conflict · ' : ''}${nf} file${nf === 1 ? '' : 's'}`;
         let d = firstLine(c.description);
-        if (d.length > maxChars) d = d.slice(0, maxChars - 1) + '…';
+        let label = (refs.get(id) || []).join(' ');
+        if (label.length > maxChars / 2) label = label.slice(0, Math.floor(maxChars / 2) - 1) + '…';
+        const room = maxChars - (label ? label.length + 2 : 0);
+        if (d.length > room) d = d.slice(0, room - 1) + '…';
+        if (label) el('text', { x: textX + cardW - 10, y: 14, class: 'refs', 'text-anchor': 'end' }, g).textContent = label;
         el('text', { x: textX + 12, y: 14, class: 'desc' + (reworded ? ' reworded' : '') + (c.description ? '' : ' empty') }, g).textContent = d;
         if (rewritten) {
           const tag = el('g', { class: 'rw-tag' }, g);
@@ -515,7 +585,7 @@ const playground: Playground = {
       if (!card) return;
       const id = card.dataset.id!;
       if (picking) { picking = false; $('.jj-pick').hidden = true; void doRebase(selected, id); return; }
-      selected = id; renderGraph(false);
+      selected = id; renderGraph(false); void enqueue(renderDiff);
     });
     svg.addEventListener('keydown', e => { if (e.key === 'Enter') (e.target as Element).closest('.card')?.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
 
@@ -572,6 +642,15 @@ const playground: Playground = {
         () => jj.conflicts.resolve({ conflictId: cf.conflictId, ...how }),
         'Resolution is just another edit to @: the change ID stays, the commit ID moves on. It is an operation too, so undo() brings the conflict back.'));
     }
+    async function doRef(kind: 'bookmark' | 'tag', name: string, id: string) {
+      const move = kind === 'bookmark' && [...refs.values()].some(names => names.includes(name)); // set() throws on an existing bookmark
+      await enqueue(() => act(move ? `jj.bookmark.move({ name: ${JSON.stringify(name)}, to: '${short(id)}' })` : `jj.${kind}.set({ name: ${JSON.stringify(name)}, changeId: '${short(id)}' })`,
+        () => move ? jj.bookmark.move({ name, to: id }) : jj[kind].set({ name, changeId: id }),
+        (kind === 'bookmark'
+          ? 'A bookmark is a named pointer (a Git branch). It names a change ID, so it follows rewrites.'
+          : 'A tag names a change ID, so it survives rewrites of that change.')
+        + ' In this version <code>undo()</code> leaves bookmarks and tags where they are.'));
+    }
     async function doUndo() {
       await enqueue(() => act('jj.undo()', () => jj.undo(), () => 'Undo reverts the last operation: graph edges, descriptions, abandoned flags, file contents and conflicts. Press it again to step further back; undo itself is just another operation in the log.'
         + (all.get(wcId)?.abandoned ? ' <span class="k-cf">@ is on an abandoned change:</span> abandoning @ was recorded as two operations (abandon, then the new @), and this undo reverted only the second. Undo once more to bring the change back.' : '')));
@@ -625,6 +704,12 @@ const playground: Playground = {
         case 'squash': void doSquash(c.changeId); break;
         case 'rebase': picking = true; $('.jj-pick').hidden = false; $('.jj-pick-src').textContent = short(c.changeId); root.classList.add('picking'); break;
         case 'abandon': void doAbandon(c.changeId); break;
+        case 'bookmark':
+        case 'tag': {
+          refKind = b.dataset.a as 'bookmark' | 'tag';
+          const f = $<HTMLFormElement>('.jj-ref'); f.hidden = false;
+          const i = f.querySelector('input')!; i.value = ''; i.placeholder = refKind === 'tag' ? 'v1.0' : 'main'; i.focus(); break;
+        }
         case 'undo': void doUndo(); break;
         case 'redo': void doRedo(); break;
       }
@@ -634,8 +719,24 @@ const playground: Playground = {
       const f = e.currentTarget as HTMLFormElement; f.hidden = true;
       void doDescribe(sel().changeId, f.querySelector('input')!.value.trim() || '(no description set)');
     });
+    $('.jj-ref').addEventListener('submit', e => {
+      e.preventDefault();
+      const f = e.currentTarget as HTMLFormElement; f.hidden = true;
+      void doRef(refKind, f.querySelector('input')!.value, sel().changeId);
+    });
+    const revForm = $<HTMLFormElement>('.jj-revset');
+    const revInput = revForm.querySelector('input')!;
+    const query = (r: string) => {
+      revset = r.trim(); revInput.value = revset;
+      void enqueue(async () => { await runRevset(); renderGraph(false); });
+    };
+    revForm.addEventListener('submit', e => { e.preventDefault(); query(revInput.value); });
+    revForm.addEventListener('click', e => {
+      const b = (e.target as Element).closest('button[data-r], button[data-clear]') as HTMLElement | null;
+      if (b) query(b.dataset.r ?? '');
+    });
     root.querySelectorAll('[data-cancel]').forEach(b => b.addEventListener('click', () => {
-      ($('.jj-describe') as HTMLElement).hidden = true; ($('.jj-pick') as HTMLElement).hidden = true; picking = false; root.classList.remove('picking');
+      ($('.jj-describe') as HTMLElement).hidden = true; ($('.jj-ref') as HTMLElement).hidden = true; ($('.jj-pick') as HTMLElement).hidden = true; picking = false; root.classList.remove('picking');
     }));
 
     /* ---------------- op log ---------------- */

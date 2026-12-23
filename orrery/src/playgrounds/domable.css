@@ -201,3 +201,4 @@
 .pg-domable .props-table tr[data-kind="listener"] td:nth-child(3) { color: var(--accent); }
 .pg-domable .props-table tr[data-kind="property"] td:nth-child(3) { color: var(--info); }
 .pg-domable .props-table p { margin: 6px 0 0; }
+.pg-domable .ce-controls[hidden] { display: none; }

@@ -1,12 +1,17 @@
 ---
 title: "Tutorial"
 description: "The jth language from zero: values, the stack, operators, blocks, definitions, control flow, errors, arrays, objects, modules, and interop."
+sidebar:
+  order: 1
 ---
 
 Everything in jth follows one rule: **values go on the stack, operators pop
 what they need and push what they produce.** There is no other evaluation
-model to learn. This page walks the whole language in that order. Every
-snippet runs as-is with `jth run -c '<code>'` or from a `.jth` file.
+model to learn. This page walks the whole language in that order. Each
+snippet runs with `jth run -c '<code>'` or from a `.jth` file; the two-file
+example under [Modules](#modules) needs one compile step first. To watch a
+program run one token at a time, paste it into the
+[jth planet](/orrery/#/jth).
 
 ## Values and the stack
 
@@ -89,6 +94,7 @@ PI peek;                 // using PI pushes 3.14159
 Definitions can call other definitions, so vocabulary composes:
 
 ```jth
+#[ dupe * ] :square;
 #[ square square ] :fourth-power;
 2 fourth-power peek;                    // 16
 
@@ -161,6 +167,7 @@ like any other boolean.
 [1 2 3] 4 push peek;      // [1, 2, 3, 4]
 [2 3] 1 unshift peek;     // [1, 2, 3]
 [1 2 3] ...;              // spread: stack is now 1, 2, 3
+clear;                    // drop what the lines above left behind
 1 2 3 collect peek;       // gather: [1, 2, 3]
 ```
 
@@ -204,6 +211,7 @@ A family of operators takes *the whole stack* as input: `Σ` (sum), `Π`
 
 ```jth
 1 2 3 4 5 Σ peek;         // 15
+clear;                    // otherwise the 15 joins the next computation
 2 4 4 4 5 5 7 9 mean peek;   // 5
 ```
 
@@ -243,17 +251,27 @@ jth files export named operators and import them from other files:
 5 square peek;   // 25
 ```
 
+`::import` loads the compiled `math.mjs`, not `math.jth`, so compile the
+library file before running the main program:
+
+```sh
+jth compile --no-bundle math.jth   # writes math.mjs
+jth run main.jth                   # prints 25
+```
+
 The same directive loads operator *packages*: `::import "@johnhenry/jth-html";`
 pulls in the HTML DSL's `h-*` operators (see [Embedding](/jth/embedding/)).
 
 ## Inline JavaScript and async
 
-Double parentheses embed a raw JavaScript expression as a value. Combined with
-`:name`, that's the escape hatch to the host platform:
+Double parentheses embed a raw JavaScript expression. If it evaluates to a
+plain value, the value is pushed. If it evaluates to a function, the function
+runs as an operator and receives the stack. To give such a function a name, put
+it in a block, so that it is not run on the spot:
 
 ```jth
 ((Math.random())) peek;
-((x => x * 2)) :double;
+#[ ((s) => s.push(s.pop() * 2)) ] :double;
 5 double peek;            // 10
 ```
 

@@ -1,0 +1,89 @@
+---
+title: '@johnhenry/agent-query-core'
+description: The protocol-agnostic engine behind mcp-query, a2a-query and acp-query — reactive cache, approval broker, interceptors, and devtools.
+sidebar:
+  order: 12
+---
+
+import Install from '../../../components/Install.astro';
+
+<Install pkg="@johnhenry/agent-query-core" />
+
+This is the engine [`mcp-query`](/agent-query/mcp-query/), [`a2a-query`](/agent-query/a2a-query/) and [`acp-query`](/agent-query/acp-query/) share. It speaks no wire protocol. It needs Node 26 or later, has no dependencies, and `react` is an optional peer.
+
+**You usually don't install it.** Each client brings its own copy and re-exports what you need from it. Install it to build an adapter for another protocol, or to use the cache and broker on their own.
+
+## Example
+
+```ts
+import { QueryCache, InteractionBroker, entityTag } from "@johnhenry/agent-query-core";
+
+type Key = { kind: "issue"; id: number };
+const cache = new QueryCache<Key>({ serializeKey: (k) => `${k.kind}:${k.id}` });
+const key: Key = { kind: "issue", id: 1 };
+
+const off = cache.subscribe(key, () => {
+  const e = cache.getSnapshot(key);
+  console.log("changed:", e?.data, "stale:", e?.isStale);
+});
+
+cache.write(key, { title: "Bug" }, { tags: [entityTag("Issue", 1)], staleTime: 60_000 });
+const rollback = cache.patch([{ key, recipe: (prev) => ({ ...(prev as object), title: "Bug (saving)" }) }]);
+rollback();
+cache.invalidateTags([entityTag("Issue", 1)]);
+off();
+
+const broker = new InteractionBroker({ policy: ({ type }) => (type === "read" ? "allow" : "ask") });
+broker.subscribe(() => {
+  for (const item of broker.list()) broker.resolve(item.id, { action: "approve" });
+});
+console.log((await broker.gate("read", "docs", {})).verdict);
+console.log((await broker.gate("write", "docs", {})).verdict);
+```
+
+It prints:
+
+```text
+changed: { title: 'Bug' } stale: false
+changed: { title: 'Bug (saving)' } stale: false
+changed: { title: 'Bug' } stale: false
+changed: { title: 'Bug' } stale: true
+auto-allow
+approved
+```
+
+## What is in it
+
+| Export | What it does |
+|---|---|
+| `QueryCache<K>` | cache keyed by your structured key: `staleTime` / `gcTime`, tag invalidation, ref-counted subscribers, structural sharing, optimistic `patch()` with rollback, `dehydrate` / `hydrate` |
+| `structuralEqual`, `entityTag` | the equality the cache uses, and a tag for an app-declared entity |
+| `InteractionBroker<D>` | one queue for human decisions: a policy (`allow` / `deny` / `ask`), a pending list for a UI, an audit trail |
+| `runInterceptors` | an onion of functions around a logical operation |
+| `instrumentTransport` | taps a transport's messages in both directions |
+| `DevtoolsHub`, `parseDevtoolsSnapshot`, `summarizeTraffic`, `toSerializableEvent`, `DEVTOOLS_SCHEMA_VERSION` | a ring buffer of events for a panel, its JSON snapshot format, and bodyless wire summaries |
+| `MemoryCacheStore` / `CacheStore` | the asynchronous second-level cache interface and its in-memory implementation |
+| `persistCache` | save and restore a cache through synchronous storage such as `localStorage` |
+| `StatusStore` | per-peer connectivity state: `idle`, `connecting`, `ready`, `degraded`, `closed` |
+| `withRetry` | exponential backoff; it retries only when you assert `idempotent: true` |
+| `focusTrigger`, `onlineTrigger`, `intervalTrigger`, `wireRevalidation` | mark entries stale on window focus, reconnect or a timer |
+| `createBatcher` | collect requests made close together into one dispatch |
+| `keyToQueryKey`, `tagToQueryKey`, `QUERY_KEY_NAMESPACE` | translate cache keys and tags to TanStack-style query keys |
+
+Entries:
+
+- `@johnhenry/agent-query-core/react`: `useCacheEntry`, `useInteractions`, `useAuditLog`, `usePeerStatus`, `useVersioned` and the `<AgentQueryDevtools>` panel.
+- `@johnhenry/agent-query-core/browser`: the root exports as one self-contained minified module.
+
+The repository has [an example for every export](https://github.com/johnhenry/agent-query-core/blob/main/docs/api.md), the [design notes](https://github.com/johnhenry/agent-query-core/blob/main/docs/design.md) and the [changelog](https://github.com/johnhenry/agent-query-core/blob/main/CHANGELOG.md).
+
+## Sharing one broker
+
+The clients do not all depend on the same release of this package today: `mcp-query` and `a2a-query` share one, `acp-query` uses another, and the latest release is newer than both. npm installs them side by side, and TypeScript treats their `InteractionBroker` classes as different types.
+
+| Broker created from | `MCPClient` | `A2AQuery` | `AcpQuery` |
+|---|---|---|---|
+| `@johnhenry/mcp-query` | yes | yes | type error |
+| `@johnhenry/agent-query-core` (installed by you) | type error, and throws | type error | type error |
+
+`MCPClient` needs the subclass that `mcp-query` exports: it calls methods the core class does not have. To share that broker with `AcpQuery`, you have to cast it (`interactions: broker as never`); the constructor accepts it at runtime.

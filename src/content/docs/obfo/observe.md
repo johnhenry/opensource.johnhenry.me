@@ -16,6 +16,9 @@ const stop = observe(form, (value, event) => render(value), { cast: "auto", imme
 stop();
 ```
 
+A `reset` event fires on the `<form>` itself. To hear it, observe the form or one of its ancestors: an observed
+`fieldset` or `div` inside the form hears `input` and `change` but not `form.reset()`.
+
 ## Timing
 
 The call is made a task later (`setTimeout(0)` on the element's window), not synchronously and not in a microtask:
@@ -32,7 +35,7 @@ The call is made a task later (`setTimeout(0)` on the element's window), not syn
 | `debounce` | `0` | Milliseconds to wait for a pause in events before calling back: every event restarts the wait. |
 | `immediate` | `false` | Also call back once, synchronously, with the current value. |
 | `signal` | none | An `AbortSignal` that unsubscribes. An already-aborted signal never subscribes (and `immediate` doesn't fire). |
-| `onError` | none | Receives an error thrown while reading (a child with no key, a `bigint` cast on text). Without it the error is thrown from the timer, where the browser reports it. |
+| `onError` | none | Receives an error thrown while reading (a child with no key, a `bigint` cast on text). Without it the error is thrown from the timer, where the browser reports it; an error in the `immediate` call is thrown by `observe` itself. |
 | `cast`, `container`, `submit`, `parse` | | Passed to `obfo`. |
 
 Unsubscribing also cancels a call that is already scheduled.

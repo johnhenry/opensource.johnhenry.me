@@ -1,6 +1,8 @@
 ---
 title: "Tutorial: your first A2A client"
-description: "Install agent-query-core and a2a-query, send one real message to an agent, and watch the response come back through a cache you can prove is actually caching."
+description: "Install a2a-query, send one real message to an agent, and watch the response come back through a cache you can prove is actually caching."
+sidebar:
+  order: 2
 ---
 
 This walks you through building the smallest possible `a2a-query` client: connect to one agent, send one message, read the result — then prove to yourself that the second read didn't hit the network. No real server needed; you'll talk to an in-process mock agent that speaks the real A2A wire protocol underneath, so everything you see here behaves exactly like it would against a live agent.
@@ -10,10 +12,12 @@ Takes about 5 minutes.
 ## 1. Install
 
 ```sh
-npm install @johnhenry/a2a-query @johnhenry/agent-query-core @a2a-js/sdk
+npm install @johnhenry/a2a-query @a2a-js/sdk@1.0.1
 ```
 
-`a2a-query` is the A2A-specific client; `agent-query-core` is the reactive-cache engine it's built on (you don't need to touch it directly for this tutorial, but it's worth installing explicitly so you know it's there — every client in the family shares it). `@a2a-js/sdk` is the official A2A SDK, a required peer dependency.
+`a2a-query` is the A2A-specific client. `@a2a-js/sdk` is the official A2A SDK, a required peer dependency pinned to that exact version. `a2a-query` needs Node 26 or later.
+
+The reactive-cache engine, [`agent-query-core`](/agent-query/agent-query-core/), comes with `a2a-query`, so you don't install it yourself. Installing it separately gives your project a second, different copy, and its types do not match the one `a2a-query` uses: import `InteractionBroker` from `@johnhenry/a2a-query`, not from the core. The same applies to mixing protocols: one broker across A2A and ACP does not type-check today (see [sharing one broker](/agent-query/agent-query-core/#sharing-one-broker)).
 
 ## 2. Create the file
 
@@ -71,7 +75,7 @@ npx tsx hello-agent.ts
 
 You should see:
 
-```
+```text
 agent: echo-agent
 artifact: echo: hello, agent
 second card fetch is cached (same object): true

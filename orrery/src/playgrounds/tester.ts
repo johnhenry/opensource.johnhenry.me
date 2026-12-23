@@ -1,6 +1,7 @@
 import type { Playground } from '../registry';
-import { setRoomTests } from '../bus';
-import { readState } from '../state';
+import { setRoomTests, receive, handoffBanner, escapeHtml as escapeNote, type Handoff } from '../bus';
+import { readState, writeState, copyLink } from '../state';
+import { createSandbox } from '@johnhenry/andbox';
 import './tester.css';
 
 // Type-only (erased at build time, no runtime import): lets the aimatey
@@ -12,8 +13,8 @@ import type { BackendAdapter, AdapterMetadata, IRChatRequest, IRChatResponse } f
 // 0.0.1: @johnhenry/tester now ships real declaration files for the barrel
 // and every typed subpath used here (index.d.mts, TAPRunner.d.mts,
 // testerror.d.mts), so these imports are fully typed with no stand-ins.
-import { ok, notok, equal, notequal, deepequal, deepdeepequal, pass, fail, subtestpass, subtestfail, throws, doesnotthrow } from '@johnhenry/tester';
-import { run, TAPResultPass, TAPResultFail, TAPResultCounts, TAPResultRange } from '@johnhenry/tester/TAPRunner';
+import { ok, notok, equal, notequal, deepequal, deepdeepequal, pass, fail } from '@johnhenry/tester';
+import { run, TAPResultPass, TAPResultFail, TAPResultCounts, TAPResultRange, escapeTapText } from '@johnhenry/tester/TAPRunner';
 import TestError from '@johnhenry/tester/testerror';
 
 // Static raw import (same pattern circuit.ts uses for its SVG marks): the
@@ -48,8 +49,8 @@ const describeError = (err: unknown): string =>
   err instanceof Error ? err.message : String(err);
 
 // ---------------------------------------------------------------------------
-// The suite under test. One suite per planet, for every @johnhenry/@erisera-code
-// package that's importable in the browser. Every library is imported
+// The suite under test. A suite per planet where the planet's package can be
+// imported in the browser (and a skip note where it can't). Every library is imported
 // dynamically *inside* its own generator and wrapped in try/catch, so a
 // package that fails to load or throws mid-test only takes down its own
 // suite — the rest keep running.
@@ -220,6 +221,13 @@ async function* suiteChunker(): AsyncGenerator<Assertion> {
       chunks.every(([sentenceText]) => typeof sentenceText === 'string' && sentenceText.length > 0),
       'every chunk carries non-empty sentence text',
     );
+    const { semantic, dropoffMethods } = await import('@johnhenry/semantic-chunker');
+    const topical = semantic({ embed: (s: string) => (/cat|kitten/i.test(s) ? [1, 0] : [0, 1]), zScoreThreshold: 1 });
+    const groups: string[] = [];
+    const twoTopics = 'Cats purr. A kitten naps. My cat sleeps. Cats climb. Stocks fell. Markets closed. Bonds rose. Rates held.';
+    for await (const [group] of topical(twoTopics) as AsyncGenerator<[string, number[]]>) groups.push(group);
+    yield equal(groups.length, 2, 'semantic() cuts between the cat sentences and the market sentences');
+    yield equal(typeof dropoffMethods.findSignificantDropoffsSD, 'function', 'dropoffMethods exports the SD boundary detector');
   } catch (err) {
     yield fail(`semantic-chunker suite crashed before assertions ran: ${describeError(err)}`);
   }
@@ -247,7 +255,7 @@ async function* suiteHttpFields(): AsyncGenerator<Assertion> {
 async function* suiteAndbox(): AsyncGenerator<Assertion> {
   try {
     if (typeof Worker === 'undefined') {
-      yield pass('andbox needs a Worker; skipped in this environment # SKIP no Worker support');
+      yield pass('andbox needs a Worker (skipped: no Worker support in this environment)');
       return;
     }
     const { createSandbox } = await import('@johnhenry/andbox');
@@ -323,14 +331,10 @@ async function* suiteOat(): AsyncGenerator<Assertion> {
 
 async function* suiteMesh(): AsyncGenerator<Assertion> {
   try {
-    // probeEd25519Support is exported at runtime (identity.mjs) but missing from the
-    // shipped index.d.ts -- same real gap src/playgrounds/mesh.ts works around.
-    const prim = await import('@johnhenry/browsermesh-primitives');
-    const { PodIdentity } = prim;
-    const probeEd25519Support = (prim as unknown as { probeEd25519Support(): Promise<boolean> }).probeEd25519Support;
+    const { PodIdentity, probeEd25519Support } = await import('@johnhenry/browsermesh-primitives');
     const supported = await probeEd25519Support();
     if (!supported) {
-      yield pass('WebCrypto Ed25519 is unavailable in this browser; identity generation skipped # SKIP no Ed25519 support');
+      yield pass('WebCrypto Ed25519 is unavailable in this browser; identity generation (skipped: no Ed25519 support)');
       return;
     }
     const identity = await PodIdentity.generate();
@@ -438,6 +442,12 @@ async function* suiteLaya(): AsyncGenerator<Assertion> {
     const mod = await import('@johnhenry/laya');
     yield ok(typeof mod.load === 'function', '@johnhenry/laya resolves and exports load()');
     yield ok(typeof mod.createAgent === 'function', '@johnhenry/laya resolves and exports createAgent()');
+    const { Router } = await import('@johnhenry/laya-router');
+    const router = new Router();
+    yield equal(router.route('hello there my friend').model, 'english', 'Router.route() sends English text to the English model (no model is loaded to decide)');
+    yield equal(router.route('Bonjour, je voudrais un caf\u00e9').model, 'multilingual', 'and French text to the multilingual one');
+    const { cleanEmailBody } = await import('@johnhenry/laya-presets');
+    yield equal(cleanEmailBody('Hello there\n\n> quoted line\n\nOn Mon, Bob wrote:\n> old\n-- \nsig'), 'Hello there', 'cleanEmailBody() drops quoted text and the signature');
   } catch (err) {
     yield fail(`laya suite crashed before assertions ran: ${describeError(err)}`);
   }
@@ -492,7 +502,7 @@ async function* suitePackfile(): AsyncGenerator<Assertion> {
     const hash = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
     const files = new Map([['hello.txt', { data: original, size: original.byteLength, hash }]]);
     const archive = await toArchive(files);
-    yield ok(archive instanceof ArrayBuffer && archive.byteLength > 0, 'toArchive() produces a non-empty gzipped Web Bundle (as an ArrayBuffer)');
+    yield ok(archive instanceof Uint8Array && archive.byteLength > 0, 'toArchive() produces a non-empty gzipped Web Bundle (as a Uint8Array)');
     const restored = await fromArchive(archive);
     const entry = restored.get('hello.txt');
     yield ok(entry !== undefined, 'fromArchive() recovers the same path the archive was built from');
@@ -607,7 +617,7 @@ async function* suiteObjectify(): AsyncGenerator<Assertion> {
   yield pass(
     'objectify ships no browser-safe entry point: its sole "." export ' +
     'unconditionally pulls in better-sqlite3 (a native binding); importing ' +
-    'it breaks the bundle, not just the call # SKIP Node-only, no browser export condition',
+    'it breaks the bundle, not just the call (skipped: Node-only, no browser export condition)',
   );
 }
 
@@ -622,7 +632,7 @@ async function* suiteServant(): AsyncGenerator<Assertion> {
   yield pass(
     'servant ships no browser-safe entry point: its sole "." export ' +
     'unconditionally imports node:http/https/stream and ws; importing it ' +
-    'breaks the bundle, not just the call # SKIP Node-only, no browser export condition',
+    'breaks the bundle, not just the call (skipped: Node-only, no browser export condition)',
   );
 }
 
@@ -635,7 +645,7 @@ async function* suiteAfm(): AsyncGenerator<Assertion> {
   yield pass(
     'apple-foundation-models ships no browser-safe entry point: its sole ' +
     '"." export spawns a native Swift binary via child_process/fs/net; ' +
-    'importing it breaks the bundle, not just the call # SKIP Node-only, macOS-only, no browser export condition',
+    'importing it breaks the bundle, not just the call (skipped: Node-only, macOS-only, no browser export condition)',
   );
 }
 
@@ -801,7 +811,7 @@ async function* suiteDialback(): AsyncGenerator<Assertion> {
     const { PodIdentity } = prim;
     const probeEd25519Support = (prim as unknown as { probeEd25519Support(): Promise<boolean> }).probeEd25519Support;
     if (!(await probeEd25519Support())) {
-      yield pass('WebCrypto Ed25519 is unavailable in this browser; the identity handshake is skipped # SKIP no Ed25519 support');
+      yield pass('WebCrypto Ed25519 is unavailable in this browser; the identity handshake (skipped: no Ed25519 support)');
       return;
     }
     // @ts-expect-error dialback's "./browsermesh" export condition carries no "types" entry
@@ -859,7 +869,7 @@ async function* suiteWsh(): AsyncGenerator<Assertion> {
     yield ok(isValidMessage(helloMsg), 'isValidMessage() recognizes a real constructed message');
     yield equal(msgName(MSG.HELLO), 'HELLO', 'msgName() reverse-maps the type number back to its constant name');
     if (!(await isEd25519Supported())) {
-      yield pass('WebCrypto Ed25519 is unavailable in this browser; the auth-transcript round trip is skipped # SKIP no Ed25519 support');
+      yield pass('WebCrypto Ed25519 is unavailable in this browser; the auth-transcript round trip (skipped: no Ed25519 support)');
       return;
     }
     const keyPair = await generateKeyPair();
@@ -939,18 +949,142 @@ async function* suiteFileable(): AsyncGenerator<Assertion> {
   }
 }
 
-// Demo suite for TAP's SKIP/TODO directives (encoded here as a "# TODO ..."
-// / "# SKIP ..." suffix on the assertion message — the same trick
-// TAPResultPass/Fail use to print "ok N - message # DIRECTIVE"). All-green by
-// design: the default run must show 0 failures, so this only demonstrates
-// the two passing directive forms, not an intentional `not ok`.
-function* suiteDiagnostics(): Generator<Assertion> {
-  yield pass('the TAP formatter round-trips ok/not-ok lines correctly');
-  yield pass('rounding mode assumed to match Intl defaults # TODO pin Intl.NumberFormat rounding explicitly');
-  yield pass('WebGPU timing precision check # SKIP no WebGPU context in this environment');
+async function* suiteUnwrap(): AsyncGenerator<Assertion> {
+  try {
+    const { analyze, rewrap } = await import('@johnhenry/unwrap');
+    const top = await analyze(btoa('{"user":"ada"}'));
+    if (!top) { yield fail('analyze() found nothing in a base64 string'); return; }
+    yield equal(top.kind, 'base64', 'analyze() names the outer layer base64');
+    yield equal(top.children[0]?.kind, 'json', 'and opens the JSON inside it');
+    const rebuilt = await rewrap(top.children[0], '{"user":"grace"}');
+    yield equal(rebuilt.value, btoa('{"user":"grace"}'), 'rewrap() rebuilds the outer string around the edited JSON');
+  } catch (err) {
+    yield fail(`unwrap suite crashed before assertions ran: ${describeError(err)}`);
+  }
 }
 
-// One suite per planet, mapped to the registry id whose test badge it feeds.
+async function* suiteSvgvs(): AsyncGenerator<Assertion> {
+  try {
+    const { splitSvg, getCanvas } = await import('@johnhenry/svgvs');
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100"/></svg>';
+    const halves = splitSvg(svg, { x1: 50, y1: 0, x2: 50, y2: 100 });
+    yield equal(halves.pieces.length, 2, 'one straight cut gives two pieces');
+    yield ok(halves.pieces.every((p) => p.svg.includes('<rect width="100" height="100"/>')), 'each piece keeps the original content');
+    const quarters = splitSvg(svg, [{ x1: 50, y1: 0, x2: 50, y2: 100 }, { x1: 0, y1: 50, x2: 100, y2: 50 }]);
+    yield deepequal(quarters.pieces.map((p) => p.key), ['aa', 'ab', 'ba', 'bb'], 'two crossing cuts give four keyed pieces');
+    yield deepequal(getCanvas('<svg width="500"/>'), { x: 0, y: 0, width: 500, height: 150, source: 'default' }, 'getCanvas() fills a missing height with the browser default');
+  } catch (err) {
+    yield fail(`svgvs suite crashed before assertions ran: ${describeError(err)}`);
+  }
+}
+
+async function* suiteConstrain(): AsyncGenerator<Assertion> {
+  try {
+    const { createLayout } = await import('@johnhenry/constrain');
+    const { align } = await import('@johnhenry/constrain/recipes');
+    const layout = createLayout({
+      bounds: { width: 400, height: 300 },
+      inset: 0,
+      minSize: 24,
+      objects: { a: { x: 10, y: 10, width: 100, height: 50 }, b: { x: 200, y: 100, width: 80, height: 60 } },
+    });
+    const added = layout.add(align([layout.refs.a, layout.refs.b], 'top'));
+    yield ok(added.ok, "align(..., 'top') is accepted by the layout");
+    yield equal(layout.values.b.y, layout.values.a.y, 'and both objects end up with the same top edge');
+  } catch (err) {
+    yield fail(`constrain suite crashed before assertions ran: ${describeError(err)}`);
+  }
+}
+
+async function* suiteMport(): AsyncGenerator<Assertion> {
+  try {
+    const { parseSpecifier, importMapHash } = await import('@johnhenry/mport/core');
+    const spec = parseSpecifier('nanoid@^5/x');
+    yield deepequal([spec?.name, spec?.range, spec?.path], ['nanoid', '^5', 'x'], 'parseSpecifier() splits name, range and subpath');
+    const hash = await importMapHash({ imports: { a: 'https://x/a.js' } });
+    yield ok(hash.includes('sha256-'), 'importMapHash() gives a sha256 source for a CSP');
+  } catch (err) {
+    yield fail(`mport suite crashed before assertions ran: ${describeError(err)}`);
+  }
+}
+
+async function* suiteWorkbench(): AsyncGenerator<Assertion> {
+  try {
+    const { createState, createWindowManager } = await import('@johnhenry/window-algebra');
+    const wm = createWindowManager({ state: createState({}), history: { limit: 10 } });
+    wm.create({ id: 'one', title: 'One' });
+    yield deepequal(Object.keys(wm.getState().windows), ['one'], 'create() adds a window to the state');
+    wm.undo();
+    yield deepequal(Object.keys(wm.getState().windows), [], 'undo() takes it away again');
+  } catch (err) {
+    yield fail(`window-algebra suite crashed before assertions ran: ${describeError(err)}`);
+  }
+}
+
+async function* suiteTrio(): AsyncGenerator<Assertion> {
+  try {
+    const { createState, createWindowManager } = await import('@johnhenry/window-algebra');
+    const { floatingWindows } = await import('@johnhenry/constrain/window-algebra');
+    const floating = floatingWindows({ stage: { width: 1000, height: 600 } });
+    const wm = createWindowManager({ state: createState({}), policies: floating.policies, extensionData: floating.extensionData } as any);
+    const links = floating.connect(wm as any);
+    wm.create({ id: 'chart', title: 'chart', mode: 'floating', placement: { x: 10, y: 20, width: 400, height: 300 } });
+    wm.create({ id: 'title', title: 'title', mode: 'floating', placement: { x: 500, y: 100, width: 200, height: 100 } });
+    links.add({ id: 'chart-title', members: ['chart', 'title'], axis: 'x', gap: 16, size: 'height', align: 'start' } as any);
+    const windows = wm.getState().windows as Record<string, { placement: { x: number; y: number; width: number; height: number } }>;
+    const { chart, title } = { chart: windows.chart.placement, title: windows.title.placement };
+    yield equal(title.x, chart.x + chart.width + 16, 'a link keeps the two windows 16 apart');
+    yield deepequal([title.y, title.height], [chart.y, chart.height], 'with aligned tops and equal heights');
+    links.dispose();
+  } catch (err) {
+    yield fail(`constrain/window-algebra suite crashed before assertions ran: ${describeError(err)}`);
+  }
+}
+
+async function* suiteNotebook(): AsyncGenerator<Assertion> {
+  try {
+    const { createViewport, boundsOf } = await import('@johnhenry/patchbay');
+    const viewport = createViewport();
+    viewport.set({ x: 10, y: 20, zoom: 2 });
+    yield deepequal(viewport.toWorld({ x: 30, y: 40 }), { x: 10, y: 10 }, 'patchbay: toWorld() undoes pan and zoom');
+    yield deepequal(
+      boundsOf([{ x: 0, y: 0, width: 10, height: 10 }, { x: 20, y: 30, width: 5, height: 5 }]),
+      { x: 0, y: 0, width: 25, height: 35 },
+      'patchbay: boundsOf() encloses every rectangle',
+    );
+    const { createDataflow } = await import('@johnhenry/dataflow');
+    const flow = createDataflow<number>({ run: (id, { deps }): number => (id === 'a' ? 2 : flow.get(deps[0])!.result! * 3) });
+    flow.set('a', { deps: [] });
+    flow.set('b', { deps: ['a'] });
+    flow.runAll();
+    await flow.idle();
+    yield equal(flow.get('b')?.result, 6, "dataflow: a cell runs with its dependency's result");
+  } catch (err) {
+    yield fail(`patchbay/dataflow suite crashed before assertions ran: ${describeError(err)}`);
+  }
+}
+
+async function* suiteSwitchboard(): AsyncGenerator<Assertion> {
+  try {
+    const { InteractionBroker } = await import('@johnhenry/mcp-query');
+    const broker = new InteractionBroker({ policy: () => 'ask' });
+    const gate = broker.gate('confirm', 'peer', { tool: 'x' });
+    await new Promise((r) => setTimeout(r));
+    yield equal(broker.list().length, 1, "an 'ask' policy parks the request in the inbox");
+    broker.resolve(broker.list()[0].id, { action: 'approve' } as any);
+    yield equal((await gate).verdict, 'approved', 'and resolve() releases it as approved');
+  } catch (err) {
+    yield fail(`mcp-query suite crashed before assertions ran: ${describeError(err)}`);
+  }
+}
+
+// Escaping demo. tester has no SKIP/TODO directives: it escapes every "#", so text in a message can never become one.
+function* suiteEscaping(): Generator<Assertion> {
+  yield equal(TAPResultPass('later # SKIP is only text', 1), 'ok 1 - later \\# SKIP is only text', 'a # in a message is escaped, so it is not a SKIP directive');
+  yield equal(escapeTapText('two\nlines'), 'two\\nlines', 'a newline is escaped, so one result stays on one line');
+}
+
+// Suites with a roomId feed that planet's test badge.
 const SUITES: Suite[] = [
   { id: 'signals', name: 'css-signals · createSignals() publishes a property', pkgName: '@johnhenry/css-signals', roomId: 'signals', run: suiteCssSignals },
   { id: 'spintax', name: 'spintax · count() & parse()', pkgName: '@johnhenry/spintax', roomId: 'spintax', run: suiteSpintax },
@@ -991,10 +1125,18 @@ const SUITES: Suite[] = [
   { id: 'afm', name: 'apple-foundation-models · no browser-safe entry (native Swift binary)', pkgName: '@johnhenry/apple-foundation-models', roomId: 'afm', run: suiteAfm },
   { id: 'hostable', name: 'hostable · Gateway/Host/Upstream lowers to a real dispatcher', pkgName: '@johnhenry/hostable', run: suiteHostable },
   { id: 'fileable', name: 'fileable/browser · plan() dry run (Build -> Resolve -> Layout -> Hash)', pkgName: '@johnhenry/fileable', run: suiteFileable },
-  { id: 'diagnostics', name: 'diagnostics demo · SKIP/TODO directives', pkgName: '(meta)', run: suiteDiagnostics },
+  { id: 'unwrap', name: 'unwrap · open a base64 layer and rebuild it', pkgName: '@johnhenry/unwrap', roomId: 'unwrap', run: suiteUnwrap },
+  { id: 'svgvs', name: 'svgvs · split an SVG along cuts', pkgName: '@johnhenry/svgvs', roomId: 'svgvs', run: suiteSvgvs },
+  { id: 'constrain', name: 'constrain · an align recipe', pkgName: '@johnhenry/constrain', roomId: 'constrain', run: suiteConstrain },
+  { id: 'mport', name: 'mport · parse a specifier, hash an import map', pkgName: '@johnhenry/mport', roomId: 'mport', run: suiteMport },
+  { id: 'workbench', name: 'window-algebra · create and undo', pkgName: '@johnhenry/window-algebra', roomId: 'workbench', run: suiteWorkbench },
+  { id: 'trio', name: 'constrain/window-algebra · linked windows', pkgName: '@johnhenry/constrain', roomId: 'trio', run: suiteTrio },
+  { id: 'notebook', name: 'patchbay + dataflow · viewport maths and a two-cell graph', pkgName: '@johnhenry/patchbay', roomId: 'notebook', run: suiteNotebook },
+  { id: 'switchboard', name: 'mcp-query · approve through the InteractionBroker', pkgName: '@johnhenry/mcp-query', roomId: 'switchboard', run: suiteSwitchboard },
+  { id: 'diagnostics', name: 'escaping demo · # and newlines', pkgName: '(meta)', run: suiteEscaping },
 ];
 
-// Rendered verbatim in the collapsible <pre class="code"> "show source" panel.
+// Rendered verbatim in the collapsible "show source" panel, while it is open.
 const SUITE_SOURCE = SUITES.map((s) => s.run.toString()).join('\n\n');
 
 // ---------------------------------------------------------------------------
@@ -1005,7 +1147,6 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 function classifyLine(line: string): string {
   if (/\S/.test(line) === false) return 'tap-diag';
-  if (/#\s*(TODO|SKIP)\b/i.test(line) && /^(ok|not ok)\b/.test(line)) return 'tap-directive';
   if (/^not ok\b/.test(line)) return 'tap-notok';
   if (/^ok\b/.test(line)) return 'tap-ok';
   if (/^#/.test(line)) return 'tap-comment';
@@ -1080,15 +1221,17 @@ async function streamTapDocument(
   const t0 = performance.now();
   let suitePass = 0;
   let suiteFail = 0;
+  // run() hands the totals to its resultCounts formatter, so there is no need to count lines.
+  const counts = (tests: number, passed: number, failed: number) => {
+    suitePass = passed;
+    suiteFail = failed;
+    return TAPResultCounts(tests, passed, failed);
+  };
   try {
-    for await (const output of run(testFn, title, TAPResultPass, TAPResultFail, TAPResultCounts, TAPResultRange)) {
+    for await (const output of run(testFn, title, TAPResultPass, TAPResultFail, counts, TAPResultRange)) {
       if (state.cancelled) break;
       const text = typeof output === 'string' ? output : String(output);
-      for (const sub of text.split('\n')) {
-        if (/^ok\b/.test(sub)) suitePass++;
-        else if (/^not ok\b/.test(sub)) suiteFail++;
-        await typeLine(term, sub, state);
-      }
+      for (const sub of text.split('\n')) await typeLine(term, sub, state);
     }
   } catch (err) {
     suiteFail++;
@@ -1100,39 +1243,136 @@ async function streamTapDocument(
 }
 
 // ---------------------------------------------------------------------------
-// Custom test compiler: the textarea body becomes the body of an async
-// generator function, compiled via `new AsyncFunction`.
+// Custom test runner: the textarea body becomes the body of an async generator
+// function, run in an @johnhenry/andbox Worker, so a `while (true) {}` can be
+// stopped instead of freezing the page. The Worker is given the published
+// tester modules.
 // ---------------------------------------------------------------------------
 
-const ASSERTION_NAMES = [
-  'ok', 'notok', 'equal', 'notequal', 'deepequal', 'deepdeepequal',
-  'pass', 'fail', 'subtestpass', 'subtestfail', 'throws', 'doesnotthrow',
-];
-const ASSERTION_FNS = [
-  ok, notok, equal, notequal, deepequal, deepdeepequal,
-  pass, fail, subtestpass, subtestfail, throws, doesnotthrow,
-];
+const TESTER_SOURCES = import.meta.glob(
+  [
+    '../../node_modules/@johnhenry/tester/TAPRunner.mjs',
+    '../../node_modules/@johnhenry/tester/testerror.mjs',
+    '../../node_modules/@johnhenry/tester/assertions/*.mjs',
+    '../../node_modules/@johnhenry/tester/unique/index.mjs',
+  ],
+  { query: '?raw', import: 'default', eager: true },
+) as Record<string, string>;
 
-const AsyncFunctionCtor = Object.getPrototypeOf(async function () {}).constructor as new (
-  ...args: string[]
-) => (...fnArgs: unknown[]) => Promise<unknown>;
+const CUSTOM_TIMEOUT_MS = 5000;
 
-async function compileCustomTest(code: string): Promise<TestFn> {
-  // `new AsyncFunction` compiles a wrapper whose body *constructs* an async
-  // generator function (ordinary `function*` syntax, `async` prefixed) out of
-  // the user's code and returns it — the returned function is what actually
-  // runs the user's `yield ok(...)` statements.
-  const factory = new AsyncFunctionCtor(
-    ...ASSERTION_NAMES,
-    `return (async function* (plan) {\n${code}\n});`,
-  );
-  const genFn = (await factory(...ASSERTION_FNS)) as TestFn;
-  return genFn;
+interface CustomResult { tap: string[]; raw: string[]; pass: number; fail: number }
+
+/** Published sources, keyed by their path inside the package. */
+const TESTER_FILES = Object.fromEntries(
+  Object.entries(TESTER_SOURCES).map(([path, source]) => [path.replace(/^.*@johnhenry\/tester\//, ''), source]),
+);
+
+/**
+ * Runs inside the Worker. The package's files import each other by relative path, which does not resolve from a
+ * blob: module, so each file is loaded after its imports, with the specifiers swapped for their blob: URLs.
+ */
+const workerProgram = (code: string) => `
+const files = ${JSON.stringify(TESTER_FILES)};
+const urls = {};
+const urlOf = (path) => (urls[path] ??= URL.createObjectURL(new Blob([
+  files[path].replace(/from\\s+(["'])(\\.[^"']+)\\1/g, (whole, quote, spec) => {
+    const target = new URL(spec, 'file:///' + path).pathname.slice(1);
+    return target in files ? 'from "' + urlOf(target) + '"' : whole;
+  }),
+], { type: 'text/javascript' })));
+const A = await import(urlOf('assertions/index.mjs'));
+const T = await import(urlOf('TAPRunner.mjs'));
+const TestError = (await import(urlOf('testerror.mjs'))).default;
+const unique = (await import(urlOf('unique/index.mjs'))).default;
+const names = [...Object.keys(A), 'TestError', 'unique'];
+const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
+const factory = new AsyncFunction(...names, 'return (async function* (plan) {\\n' + ${JSON.stringify(code)} + '\\n});');
+const test = await factory(...Object.values(A), TestError, unique);
+const out = { tap: ['TAP version 13'], raw: [], pass: 0, fail: 0 };
+const shown = (v) => { try { return JSON.stringify(v) ?? String(v); } catch { return String(v); } };
+const passed = (message, i) => { out.raw.push(shown(message)); return T.TAPResultPass(message, i); };
+const failed = (error, i) => {
+  out.raw.push('TestError { message: ' + shown(error.message) + ', val: { ' + Object.entries(error.val).map(([k, v]) => k + ': ' + String(v)).join(', ') + ' } }');
+  return T.TAPResultFail(error, i);
+};
+const counts = (tests, p, f) => { out.pass = p; out.fail = f; return T.TAPResultCounts(tests, p, f); };
+try {
+  for await (const line of T.run(test, 'custom test', passed, failed, counts, T.TAPResultRange)) out.tap.push(...String(line).split('\\n'));
+} catch (err) {
+  out.fail++;
+  out.tap.push('not ok - custom test crashed: ' + (err?.message ?? err));
+}
+return out;
+`;
+
+async function runInSandbox(code: string): Promise<CustomResult> {
+  const sandbox = await createSandbox({});
+  try {
+    return (await sandbox.evaluate(workerProgram(code), { timeoutMs: CUSTOM_TIMEOUT_MS })) as CustomResult;
+  } finally {
+    await sandbox.dispose();
+  }
 }
 
 const DEFAULT_CUSTOM_TEST = `plan(2);
 yield equal(1 + 1, 2, "1 + 1 is 2");
 yield ok("tester".length === 6, "'tester' has 6 characters");`;
+
+const PRESETS: Array<{ label: string; code: string }> = [
+  { label: 'quick start', code: DEFAULT_CUSTOM_TEST },
+  {
+    label: 'a deliberately failing test',
+    code: `yield equal(2 + 2, 5, "arithmetic has not changed");
+yield deepequal({ a: 1 }, { a: 2 }, "these objects differ");
+yield pass("a failure does not stop the test");`,
+  },
+  {
+    label: 'deepequal vs deepdeepequal',
+    code: `const a = new Map([["x", 1]]);
+const b = new Map([["x", 2]]);
+yield ok(deepequal(a, b) === "should be deep equal", "deepequal cannot see Map contents");
+yield ok(deepdeepequal(a, b) instanceof TestError, "deepdeepequal can");
+yield deepdeepequal(new Set([1, 2]), new Set([2, 1]), "Sets ignore order");`,
+  },
+  {
+    label: 'async throws',
+    code: `yield throws(async () => { throw new Error("rejected"); }, "a rejecting async function throws");
+yield doesnotthrow(async () => 42, "a resolving one does not");`,
+  },
+  {
+    label: 'custom assertion',
+    code: `const almost = (actual, expected, message = "should be close") =>
+  Math.abs(actual - expected) < 1e-9
+    ? message
+    : new TestError(message, { actual, expected, operator: "almost" });
+
+yield almost(0.1 + 0.2, 0.3, "0.1 + 0.2 is about 0.3");
+yield almost(1, 2, "1 is not about 2 (fails on purpose)");`,
+  },
+  {
+    label: 'subtestfail',
+    code: `yield subtestfail(function* () {
+  yield equal(1, 2);
+  yield ok(0);
+}, "both of these must fail");`,
+  },
+  {
+    label: 'unique',
+    code: `const ids = unique("string", "user");
+const made = [ids.next().value, ids.next().value, ids.next().value];
+yield deepequal(made, ["user:0", "user:1", "user:2"], "unique() counts up");`,
+  },
+];
+
+/** A fuzz test over the variants the Spintax planet handed over. */
+function fuzzTest(template: string, variants: string[]): string {
+  return `const template = ${JSON.stringify(template)};
+const variants = ${JSON.stringify(variants, null, 2)};
+
+plan(variants.length);
+for (const v of variants) yield ok(v.length > 0 && !/[{}|]/.test(v), JSON.stringify(v) + " is fully expanded");`;
+}
 
 // ---------------------------------------------------------------------------
 // mount
@@ -1142,7 +1382,7 @@ const playground: Playground = {
   id: 'tester',
   title: 'Tester Console',
   pkg: '@johnhenry/tester',
-  hue: 120,
+  hue: 5,
   blurb: 'Generator-function tests emitting TAP, executed in the browser against this very site.',
   docs: 'https://opensource.johnhenry.me/tester/',
   mount(host) {
@@ -1159,6 +1399,8 @@ const playground: Playground = {
               </select>
               <button class="btn primary" type="button" data-action="run-suite">Run</button>
               <button class="btn" type="button" data-action="clear-suite">Clear</button>
+              <button class="btn" type="button" data-action="copy-tap">Copy TAP</button>
+              <button class="btn" type="button" data-action="copy-link" title="Copy a link to this suite filter">Copy link</button>
             </div>
             <div class="term" id="tester-term" role="log" aria-live="polite"></div>
             <div class="summary-bar" id="tester-summary"></div>
@@ -1168,6 +1410,9 @@ const playground: Playground = {
           <div class="panel">
             <div class="terminal-head">
               <h2>Write your own test</h2>
+              <select class="btn" id="tester-preset" aria-label="Load an example test">
+                ${PRESETS.map((p, i) => `<option value="${i}">${escapeHtml(p.label)}</option>`).join('')}
+              </select>
               <button class="btn primary" type="button" data-action="run-custom">Run</button>
             </div>
             <p class="custom-hint">
@@ -1175,10 +1420,14 @@ const playground: Playground = {
               function. <code>yield</code> an assertion result; the same
               <code>plan(n)</code> and assertion helpers (ok, notok, equal, notequal,
               deepequal, deepdeepequal, pass, fail, subtestpass, subtestfail, throws,
-              doesnotthrow) are in scope.
+              doesnotthrow), plus <code>TestError</code> and <code>unique</code>, are in
+              scope. It runs in a Worker and is stopped after ${CUSTOM_TIMEOUT_MS / 1000} seconds.
             </p>
+            <div id="tester-handoff"></div>
             <textarea class="code" id="tester-custom-input" spellcheck="false">${DEFAULT_CUSTOM_TEST}</textarea>
             <div class="custom-actions">
+              <label class="stat" title="What run(test) yields before any formatter is applied"><input type="checkbox" id="tester-raw"> raw run() results</label>
+              <button class="btn" type="button" data-action="copy-custom">Copy output</button>
               <span class="stat" id="tester-custom-status"></span>
             </div>
             <div class="term" id="tester-custom-term" role="log" aria-live="polite" style="max-height: 220px; margin-top: 10px;"><span class="tap-line tap-diag">press Run to execute this test &rarr;</span></div>
@@ -1188,7 +1437,6 @@ const playground: Playground = {
         <div class="panel">
           <details class="source">
             <summary>Show source of the built-in suite</summary>
-            <pre class="code">${escapeHtml(SUITE_SOURCE)}</pre>
           </details>
         </div>
       </div>
@@ -1205,17 +1453,28 @@ const playground: Playground = {
     const clearSuiteBtn = host.querySelector<HTMLButtonElement>('[data-action="clear-suite"]')!;
     const runCustomBtn = host.querySelector<HTMLButtonElement>('[data-action="run-custom"]')!;
 
+    const presetSelect = host.querySelector<HTMLSelectElement>('#tester-preset')!;
+    const rawToggle = host.querySelector<HTMLInputElement>('#tester-raw')!;
+    const handoffSlot = host.querySelector<HTMLElement>('#tester-handoff')!;
+    const copyTapBtn = host.querySelector<HTMLButtonElement>('[data-action="copy-tap"]')!;
+    const copyLinkBtn = host.querySelector<HTMLButtonElement>('[data-action="copy-link"]')!;
+    const copyCustomBtn = host.querySelector<HTMLButtonElement>('[data-action="copy-custom"]')!;
+
     let suiteState: RunState = { cancelled: false };
     let customState: RunState = { cancelled: false };
-    let suiteRunning = false;
+    let suiteQueue: Promise<void> = Promise.resolve();
     let customRunning = false;
+    let customResult: CustomResult | null = null;
 
-    async function runSuites(filterId: string): Promise<void> {
-      if (suiteRunning) return;
-      suiteState.cancelled = true; // cancel any previous in-flight run
-      suiteState = { cancelled: false };
-      const state = suiteState;
-      suiteRunning = true;
+    // A new run cancels the one in progress and starts when it has stopped.
+    function runSuites(filterId: string): Promise<void> {
+      suiteState.cancelled = true;
+      const state: RunState = (suiteState = { cancelled: false });
+      return (suiteQueue = suiteQueue.then(() => runNow(filterId, state)));
+    }
+
+    async function runNow(filterId: string, state: RunState): Promise<void> {
+      if (state.cancelled) return;
       runSuiteBtn.disabled = true;
       term.innerHTML = '';
       timingsEl.innerHTML = '';
@@ -1240,12 +1499,13 @@ const playground: Playground = {
           `${suite.name} (${suite.pkgName})`,
           state,
         );
+        if (state.cancelled) break; // a half-run suite must not leave a badge
         totalPass += p;
         totalFail += f;
         totalTests += p + f;
         suiteResults.push({ id: suite.id, roomId: suite.roomId, pass: p, fail: f });
         if (suite.roomId) setRoomTests(suite.roomId, { pass: p, fail: f });
-        if (!state.cancelled) await typeLine(term, '', state);
+        await typeLine(term, '', state);
       }
       if (!state.cancelled) {
         const ms = performance.now() - t0;
@@ -1262,33 +1522,34 @@ const playground: Playground = {
           suites: suiteResults,
         };
       }
-      suiteRunning = false;
       runSuiteBtn.disabled = false;
+    }
+
+    async function showCustom(state: RunState): Promise<void> {
+      if (!customResult) return;
+      customTerm.innerHTML = '';
+      for (const line of rawToggle.checked ? customResult.raw : customResult.tap) await typeLine(customTerm, line, state);
     }
 
     async function runCustomTest(): Promise<void> {
       if (customRunning) return;
       customState.cancelled = true;
-      customState = { cancelled: false };
-      const state = customState;
+      const state: RunState = (customState = { cancelled: false });
       customRunning = true;
       runCustomBtn.disabled = true;
+      customResult = null;
       customTerm.innerHTML = '';
-      customStatus.textContent = 'compiling…';
+      customStatus.textContent = 'running…';
+      const t0 = performance.now();
       try {
-        const testFn = await compileCustomTest(customInput.value);
-        customStatus.textContent = 'running…';
-        await typeLine(customTerm, 'TAP version 13', state);
-        const { pass: p, fail: f, ms } = await streamTapDocument(
-          customTerm,
-          timingsEl,
-          testFn,
-          'custom test',
-          state,
-        );
-        customStatus.textContent = `${p} pass · ${f} fail · ${ms.toFixed(1)}ms`;
+        customResult = await runInSandbox(customInput.value);
+        const ms = performance.now() - t0;
+        // The counts are known now; the terminal below types the lines out, which can take a while for a long run.
+        customStatus.textContent = `${customResult.pass} pass · ${customResult.fail} fail · ${ms.toFixed(1)}ms`;
+        await showCustom(state);
       } catch (err) {
-        customStatus.textContent = 'compile error';
+        const timedOut = (err as Error)?.name === 'TimeoutError';
+        customStatus.textContent = timedOut ? `stopped after ${CUSTOM_TIMEOUT_MS / 1000} s` : 'error';
         const pre = document.createElement('pre');
         pre.className = 'code';
         pre.style.color = '#ff5f70';
@@ -1298,6 +1559,29 @@ const playground: Playground = {
       customRunning = false;
       runCustomBtn.disabled = false;
     }
+
+    const flash = (button: HTMLButtonElement, text: string) => {
+      const label = (button.dataset.label ||= button.textContent ?? '');
+      button.textContent = text;
+      setTimeout(() => { button.textContent = label; }, 1200);
+    };
+    const copyLines = async (from: HTMLElement, button: HTMLButtonElement) => {
+      const text = [...from.querySelectorAll('.tap-line')].map((l) => l.textContent?.trimEnd()).join('\n');
+      try { await navigator.clipboard.writeText(text); flash(button, 'copied'); } catch { flash(button, 'copy failed'); }
+    };
+    const onCopyTap = () => void copyLines(term, copyTapBtn);
+    const onCopyCustom = () => void copyLines(customTerm, copyCustomBtn);
+    const linkDefaults = { autorun: false, filterId: '' };
+    const onFilter = () => writeState({ autorun: false, filterId: filterSelect.value }, linkDefaults);
+    const onCopyLink = async () => { await copyLink(); flash(copyLinkBtn, 'copied'); };
+    const onPreset = () => { customInput.value = PRESETS[Number(presetSelect.value)].code; };
+    const onRaw = () => void showCustom({ cancelled: false });
+    copyTapBtn.addEventListener('click', onCopyTap);
+    copyCustomBtn.addEventListener('click', onCopyCustom);
+    copyLinkBtn.addEventListener('click', onCopyLink);
+    filterSelect.addEventListener('change', onFilter);
+    presetSelect.addEventListener('change', onPreset);
+    rawToggle.addEventListener('change', onRaw);
 
     const onRunSuite = () => { void runSuites(filterSelect.value); };
     const onClearSuite = () => {
@@ -1312,6 +1596,20 @@ const playground: Playground = {
     clearSuiteBtn.addEventListener('click', onClearSuite);
     runCustomBtn.addEventListener('click', onRunCustom);
 
+    // The suite's source highlights into some 8,000 elements. They are in the page only while the panel is open: with
+    // that many inside a closed <details>, WebKit under Playwright took 3.5 s over every script evaluation, which
+    // stretched each step of the e2e tests past its timeout. Open, or absent, the same evaluation takes milliseconds.
+    const sourceDetails = host.querySelector<HTMLDetailsElement>('details.source')!;
+    const onSourceToggle = () => {
+      sourceDetails.querySelector('pre')?.remove();
+      if (!sourceDetails.open) return;
+      const pre = document.createElement('pre');
+      pre.className = 'code';
+      pre.textContent = SUITE_SOURCE;
+      sourceDetails.append(pre);
+    };
+    sourceDetails.addEventListener('toggle', onSourceToggle);
+
     // ?autorun deep link (P0.5 / roadmap 4.5): a future CI badge drives
     // headless Chrome to `#/tester?autorun=1` (optionally `&filterId=<suite
     // id>` to narrow to one planet's suite) at build time and needs the run
@@ -1321,22 +1619,44 @@ const playground: Playground = {
     // from afterward: the TAP lines typed into #tester-term, the summary
     // chips in #tester-summary, and setRoomTests()'s per-planet badges in
     // localStorage.
-    const linkState = readState({ autorun: false, filterId: '' });
-    const linkFilter = linkState.filterId && SUITES.some((s) => s.id === linkState.filterId) ? linkState.filterId : '';
-    if (linkFilter) filterSelect.value = linkFilter;
+    // Variants handed over by the Spintax planet become a test in the editor, run when the visitor presses Run.
+    const handoff: Handoff<{ template?: unknown; variants?: unknown }> | null = receive('tester');
+    const variants = handoff?.payload?.variants;
+    if (handoff && Array.isArray(variants)) {
+      const texts = variants.filter((v): v is string => typeof v === 'string');
+      const template = String(handoff.payload.template ?? '');
+      customInput.value = fuzzTest(template, texts);
+      handoffSlot.append(handoffBanner(handoff, `${texts.length} variants of <code>${escapeNote(template.slice(0, 80))}</code> are in the editor. Press Run.`));
+    }
 
-    // Ship a working default state with zero input: run every suite once,
-    // against every planet, so home-page badges are populated immediately.
-    // ?autorun=1 confirms this same call and additionally narrows it to
-    // &filterId, per the deep link above.
-    void runSuites(linkState.autorun ? linkFilter : '');
+    // Following a link while the Tester is already open changes the hash without mounting it again (the command
+    // palette's "Run Tester suite now" does this), so read the state again.
+    function applyLink(): void {
+      const link = readState(linkDefaults);
+      const filter = SUITES.some((s) => s.id === link.filterId) ? link.filterId : '';
+      filterSelect.value = filter;
+      // Every visit runs the (filtered) suite once, so badges are filled with no input.
+      void runSuites(filter);
+      if (link.autorun) writeState({ autorun: false, filterId: filter }, linkDefaults);
+    }
+    const onHash = () => { if (location.hash.startsWith('#/tester')) applyLink(); };
+    addEventListener('hashchange', onHash);
+    applyLink();
 
     return () => {
       suiteState.cancelled = true;
       customState.cancelled = true;
+      removeEventListener('hashchange', onHash);
       runSuiteBtn.removeEventListener('click', onRunSuite);
       clearSuiteBtn.removeEventListener('click', onClearSuite);
       runCustomBtn.removeEventListener('click', onRunCustom);
+      sourceDetails.removeEventListener('toggle', onSourceToggle);
+      copyTapBtn.removeEventListener('click', onCopyTap);
+      copyCustomBtn.removeEventListener('click', onCopyCustom);
+      copyLinkBtn.removeEventListener('click', onCopyLink);
+      filterSelect.removeEventListener('change', onFilter);
+      presetSelect.removeEventListener('change', onPreset);
+      rawToggle.removeEventListener('change', onRaw);
     };
   },
 };

@@ -367,7 +367,7 @@ const playground: Playground = {
   id: 'signalle',
   title: 'Signalle Loom',
   pkg: '@johnhenry/signalle',
-  hue: 280,
+  hue: 346,
   blurb: 'Fine-grained signals with optional DOM bindings. Only what changed re-runs, and you can watch it.',
   docs: 'https://opensource.johnhenry.me/signalle/',
 
@@ -484,17 +484,18 @@ await batch(async () => {
 
       <section class="panel sl-explain">
         <h2>How Signalle tracks dependencies</h2>
-        <p>The README credits "linked lists for dependencies" as more efficient than Set-based tracking, and the source shows what that means.
-        Every <code>Signal</code> owns two doubly linked lists: <code>#computedDeps</code> (computeds that derive from it) and
-        <code>#effects</code> (subscriber callbacks). Subscribing appends a node at the tail in O(1) and hands back a closure that unlinks it;
-        disposing clears both lists. When you write <code>.value</code>, the signal bumps a version counter and walks <code>#computedDeps</code>
-        first, asking each to <code>recompute()</code>, then walks <code>#effects</code>. A <code>Computed</code> declares its dependencies up front as an
+        <p>Every <code>Signal</code> owns two doubly linked lists: <code>#computedDeps</code> (computeds that derive from it) and
+        <code>#effects</code> (subscriber callbacks). Subscribing appends a node at the tail in O(1) and hands back a closure that
+        unsubscribes by scanning the list from the head, so removal is O(n); disposing clears both lists. When you write <code>.value</code>,
+        the signal bumps a version counter and starts a propagation wave: every computed that depends on it is marked dirty, dirty computeds
+        recompute in dependency order, and only after the graph has settled do the subscribers of each changed node run. A signal that no
+        computed depends on runs its subscribers inside the write. A <code>Computed</code> declares its dependencies up front as an
         array, remembers the version it last saw <em>per dependency</em>, and skips work when none has moved, which is what keeps the diamond in the cart
-        preset from computing <code>total</code> twice. If a recompute yields an <code>Object.is</code>-equal value, the setter returns early and nothing
+        preset from computing <code>total</code> twice. If a write or a recompute yields an <code>Object.is</code>-equal value, nothing
         downstream is notified; that is the equality cutoff you see stopping <code>freeShip</code> and <code>isHot</code>. <code>createEffect</code>
         is the one auto-tracked primitive: a module-level tracker records each <code>.value</code> read while the effect runs, and re-runs are
-        coalesced with <code>setTimeout(0)</code>. <code>batch()</code> flips a static flag so writes are queued on a shared linked list and flushed once when
-        the outermost batch finishes.</p>
+        coalesced with <code>setTimeout(0)</code>. <code>batch()</code> flips a static flag so writes are queued on a shared linked list and flushed as one
+        wave when the outermost batch finishes.</p>
       </section>`;
     host.appendChild(root);
     const $ = <T extends Element = HTMLElement>(sel: string) => root.querySelector(sel) as T;

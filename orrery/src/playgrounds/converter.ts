@@ -14,11 +14,11 @@ const { string: httpString, har, curl, fetch: fetchMod, detectType, allFormats, 
 // ---------------------------------------------------------------------------
 // Format detection
 //
-// The library's own detectType() only classifies strings that already start
-// with "HTTP/" / a method + "/" / "curl", or plain objects (HAR shape vs a
-// bare {method,url} request). It doesn't know about fetch()-source text or
-// full HAR files ({log:{entries:[...]}}) — this planet layers those on top and
-// records *which* heuristic fired so the detection panel can quote it.
+// In the release this planet runs (0.0.1), detectType() only classifies strings
+// that start with "HTTP/" / a method + "/" / "curl", or plain objects (HAR
+// shape vs a bare {method,url} request). This planet layers fetch() source and
+// HAR JSON text on top and records *which* heuristic fired so the detection
+// panel can quote it. (0.1.0 detects both itself.)
 // ---------------------------------------------------------------------------
 
 type Kind = 'http' | 'har' | 'curl' | 'fetch' | 'unknown';
@@ -77,9 +77,10 @@ function detect(raw: string): Detection {
 }
 
 // ---------------------------------------------------------------------------
-// fetch()-source parsing — the library has no text parser for fetch() code
-// (fetch.toRequest expects real (url, options) values, not source text), so
-// this planet evaluates the pasted call in an isolated Function scope with a
+// fetch()-source parsing — this planet was written before the library had a
+// text parser for fetch() code (0.1.0 adds fetch.parse, which the planet does
+// not use yet; fetch.toRequest expects real
+// (url, options) values, not source text), so this planet evaluates the pasted call in an isolated Function scope with a
 // mock fetch injected, capturing its arguments without ever hitting the
 // network.
 // ---------------------------------------------------------------------------
@@ -301,6 +302,9 @@ async function parseResponseByKind(kind: ResponseKind, text: string): Promise<Ht
   throw new Error('Unrecognized format — see the detection panel below.');
 }
 
+// Credential headers that "send it" leaves out, so a pasted token does not reach the echo service.
+const CREDENTIAL_HEADERS = new Set(['authorization', 'proxy-authorization', 'cookie', 'x-api-key']);
+
 function headerValue(headers: Record<string, string | string[]> | undefined, name: string): string {
   if (!headers) return '';
   const v = headers[name] ?? headers[name.toLowerCase()];
@@ -384,7 +388,7 @@ function detectStructuredHeaders(headers: Record<string, string | string[]>): St
     if (!isStructuredHeaderName(name)) continue;
     const value = Array.isArray(raw) ? raw.join(', ') : raw;
     if (!value) continue;
-    hits.push({ name, value, attempt: attemptParse(value, 'auto') });
+    hits.push({ name, value, attempt: attemptParse(value, 'auto', name) });
   }
   return hits;
 }
@@ -456,7 +460,7 @@ const playground: Playground = {
   id: 'converter',
   title: 'HTTP Converter',
   pkg: '@johnhenry/http-converter',
-  hue: 35,
+  hue: 309,
   blurb: 'Raw HTTP, HAR, cURL and fetch() calls translated into each other, with auto-detection.',
   docs: 'https://opensource.johnhenry.me/http-converter/',
   mount(host) {
@@ -517,7 +521,7 @@ const playground: Playground = {
           <button class="btn primary" data-send>Send it →</button>
           <span class="stat" data-send-status></span>
         </div>
-        <p class="stat">Runs the <b>fetch()</b> form of the current request against a safe public echo endpoint (real network call, no auth headers exfiltrated anywhere else). CORS or network failures are shown, not swallowed.</p>
+        <p class="stat">Runs the <b>fetch()</b> form of the current request against a public echo service (a real network call). The method, headers and body go to that service; <code>Authorization</code>, <code>Proxy-Authorization</code>, <code>Cookie</code> and <code>X-API-Key</code> are removed first. Other secrets, such as a token in another header or in the body, are sent. CORS or network failures are shown, not swallowed.</p>
         <pre class="code" data-send-result hidden></pre>
       </div>
 
@@ -528,8 +532,9 @@ const playground: Playground = {
         <code>allFormats()</code> renders that same object back out as an HTTP string, a cURL command, a
         <code>fetch()</code> call and a HAR entry — all four, every keystroke. The badge above the input and the
         panel beneath it explain which heuristic decided the input's format; parsing that format into a request is
-        this planet's job (the library doesn't parse fetch()-source text, so that path is a small sandboxed
-        evaluator that captures the call's arguments without ever hitting the network).</p>
+        this planet's job. It does not use the library's <code>fetch.parse</code> (new in 0.1.0) yet, so here
+        that text is evaluated as JavaScript with a stand-in <code>fetch</code> that only records its arguments.
+        Text that arrives with a link waits for Run first.</p>
       </div>`;
     host.innerHTML = '';
     host.appendChild(root);
@@ -880,10 +885,13 @@ const playground: Playground = {
         // Preserve the original path/query onto the echo endpoint's own path is
         // pointless (it always echoes whatever it receives) — send straight to
         // the chosen echo endpoint, carrying the converted method/headers/body.
-        const init: RequestInit = { ...options, method: options.method ?? lastRequest.method };
+        const headers = new Headers(options.headers);
+        const removed = [...headers.keys()].filter((name) => CREDENTIAL_HEADERS.has(name));
+        removed.forEach((name) => headers.delete(name));
+        const init: RequestInit = { ...options, headers, method: options.method ?? lastRequest.method };
         const res = await fetch(target.toString(), init);
         const bodyText = await res.text();
-        sendStatus.textContent = `${res.status} ${res.statusText}`;
+        sendStatus.textContent = `${res.status} ${res.statusText}${removed.length ? ` · not sent: ${removed.join(', ')}` : ''}`;
         sendResult.hidden = false;
         sendResult.className = res.ok ? 'code' : 'code error';
         let display = bodyText;

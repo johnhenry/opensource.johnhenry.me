@@ -1,6 +1,8 @@
 ---
 title: "Examples"
 description: "The repo's runnable example programs, annotated — one per feature area, executed in CI so they can't drift from the library."
+sidebar:
+  order: 9
 ---
 
 The repo ships runnable, self-contained example programs — one per feature

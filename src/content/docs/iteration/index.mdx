@@ -2,9 +2,12 @@
 title: "iteration"
 description: "Sync and async iterator algebra for JavaScript: transducers, Python itertools parity, terminal consumers, bounded concurrency, cancellation and backpressure-aware channels."
 planet: iteration
+sidebar:
+  order: 0
 ---
 
 import Install from '../../../components/Install.astro';
+import PkgVersion from '../../../components/PkgVersion.astro';
 
 **`@johnhenry/iteration`** is a set of building blocks for working with iterables, sync and
 async, in the shape of Python's `itertools` (and of APL, Haskell and SML before it). Every sync
@@ -12,14 +15,57 @@ function has an async dual. JavaScript's native Iterator Helpers cover part of t
 there are no async iterator helpers yet, so the async half is where the library adds the most.
 Zero runtime dependencies; requires Node.js 26 or later.
 
+New to it? Start with the [tutorial: your first iteration pipeline](/math/tutorial/), about five
+minutes in plain Node.
+
 ## Install
 
 <Install pkg="@johnhenry/iteration" />
 
-The latest published version is `0.3.0`. It deprecates the size-first form of `chunkedSync` and
+The latest published version is <PkgVersion pkg="@johnhenry/iteration" />. Version 0.3.0 deprecates the size-first form of `chunkedSync` and
 `chunkedAsync` and changes `nth` for non-integer indexes: see
 [Migrating from 0.2 to 0.3.0](/iteration/migrating-to-0-3-0/). Coming from 0.1, see also
 [Migrating from 0.1 to 0.2.0](/iteration/migrating-to-0-2-0/).
+
+## A quick look
+
+```js
+import {
+  transduceSync, transducers, transducePush, mergeAsync, debounceAsync, AsyncChannel,
+} from '@johnhenry/iteration';
+const { map, filter, take, group } = transducers;
+
+// Transducers: compose the steps once, walk the source once.
+const odds = transduceSync(map((x) => x + 2), filter((x) => x % 2), take(4));
+console.log([...odds([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])]); // [ 3, 5, 7, 9 ]
+
+// The same transducers without an iterable: you push the values.
+const pairs = transducePush(map((x) => x * 10), group(2));
+console.log(pairs.step(1)); // []
+console.log(pairs.step(2)); // [ [ 10, 20 ] ]
+
+// AsyncChannel: put() on one side, take() on the other. With a limit,
+// put() waits until there is room.
+const channel = new AsyncChannel({ limit: 1 });
+const producer = (async () => {
+  for (const x of ['a', 'b', 'c']) await channel.put(x);
+})();
+for (let i = 0; i < 3; i++) console.log(await channel.take()); // a, b, c
+await producer;
+
+// combine: several async sources as one, in the order values arrive.
+const after = (ms, value) => new Promise((resolve) => setTimeout(resolve, ms, value));
+async function* every(ms, ...values) {
+  for (const value of values) yield await after(ms, value);
+}
+for await (const x of mergeAsync(every(30, 'slow'), every(10, 'fast'))) console.log(x); // fast, slow
+
+// time: debounceAsync emits a value once the source has been quiet for that long.
+for await (const x of debounceAsync(50, every(10, 1, 2, 3))) console.log(x); // 3
+```
+
+The [guide](/iteration/guide/) covers each of these, along with bounded concurrency
+(`mapConcurrentAsync`) and cancellation with an `AbortSignal`.
 
 ## What's here
 

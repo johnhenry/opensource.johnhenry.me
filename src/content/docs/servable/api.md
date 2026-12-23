@@ -1,6 +1,8 @@
 ---
 title: "API"
 description: "Every servable primitive — Router, Host, Group, Route, Use, ErrorBoundary, NotFound, Redirect, Response — plus Standard Web API usage, headers/trailers, streaming, adapters, and non-goals."
+sidebar:
+  order: 1
 ---
 
 ## The primitives
@@ -44,7 +46,8 @@ description: "Every servable primitive — Router, Host, Group, Route, Use, Erro
     a function of the request returning one of those. Gets Range support
     **on by default** (206 Partial Content, `Accept-Ranges`,
     `Content-Range`, via `Blob.prototype.slice()`), conditional requests
-    (`ETag`/`If-None-Match` → 304), and correct `HEAD` handling. `download`
+    (`ETag`/`If-None-Match` → 304). `HEAD` is **not** answered: a `GET` route
+    returns 404 to a `HEAD` request (see the note below). `download`
     (boolean or a filename string) sets `Content-Disposition: attachment`.
     This is the *one* mechanism behind video/audio/image/pdf/download
     serving — deliberately not five media-specific tags. The same logic is
@@ -58,6 +61,9 @@ description: "Every servable primitive — Router, Host, Group, Route, Use, Erro
     bare *array* as children flattens like any multi-child JSX position
     rather than serializing as one JSON array — use
     `handler={() => Response.json(arr)}` for a list.
+  A `HEAD` request matches no `GET` route. If you need it, declare
+  `<Route method="HEAD" …>` as well. `OPTIONS` is not answered automatically
+  either.
 - **`Use middleware={fn}>{children}</Use>`** — wraps a subtree. Signature
   `(req, ctx, next) => Response | Promise<Response>` — not calling `next()`
   is the short-circuit. Composition is **onion-style** — outermost runs
@@ -134,10 +140,15 @@ override on top.
 
 **Trailers aren't part of the Fetch `Response` model at all** — they're an
 HTTP/1.1 chunked-transfer-specific concept the Fetch spec doesn't
-represent. `trailers` (a function receiving the streamed body, resolving to
-a `HeadersInit`) is validated at dispatch time (throws if set on a
-non-streaming response) and transmitted by whichever **adapter** actually
-supports it — today, only the Node adapter, via `res.addTrailers()`.
+represent. `trailers` (a `HeadersInit`, or a function receiving the streamed
+body and resolving to one) is transmitted by the Node adapter, via
+`res.addTrailers()`; the other adapters drop it.
+
+:::caution
+In 0.4.0 trailers reach the wire only from a `Route` or `Response` with a
+**static** streaming child and no `headers`. On a `handler` or `src` route, or
+when `headers` is also set, they are dropped without an error.
+:::
 
 ## Streaming
 
@@ -154,6 +165,49 @@ async function* events() { yield "first"; yield { data: "second", event: "update
 async function* chunks() { yield "chunk-a"; yield "chunk-b"; }
 <Route path="/download" method="GET" handler={() => streamBody(chunks())} />
 ```
+
+## Runtime helpers
+
+```tsx
+/** @jsxImportSource @johnhenry/servable */
+import { Router, Route, compile, linkTo, markdownToHtml, setCookie, warn, serveFile } from "@johnhenry/servable";
+
+const users = <Route path="/users">everyone</Route>;
+
+warn("this ends up in compiled.warnings");
+
+const app = await compile(
+  <Router>
+    {users}
+    <Route path="/"><a href={linkTo(users)}>users</a></Route>
+    <Route path="/about" handler={() => new Response(markdownToHtml("# About"), { headers: { "content-type": "text/html" } })} />
+    <Route path="/login" headers={{ "set-cookie": setCookie("session", "abc", { httpOnly: true, path: "/", sameSite: "Lax" }) }}>ok</Route>
+    <Route path="/report" handler={(req) => serveFile(req, new Blob(["a,b"], { type: "text/csv" }), { download: "report.csv" })} />
+  </Router>
+);
+```
+
+- `linkTo(route)` gives the path of a route element in the tree, so links follow
+  `Group` prefixes.
+- `setCookie(name, value, options?)` only formats a `Set-Cookie` value. Options:
+  `path`, `domain`, `maxAge`, `expires`, `httpOnly`, `secure`, `sameSite`.
+- `markdownToHtml(text)` returns an HTML string.
+- `warn(message)` adds to `compiled.warnings`.
+- `serveFile(req, source, options?)` serves a path, URL or `Blob` with range and
+  `ETag` support. Options: `download`, `ipfsGateway`.
+
+## `compile()` and the pipeline
+
+`compile(tree, { cwd, ipfsGateway })` resolves with `{ fetch, warnings }` and a
+[`describeRoutes()`](/servable/cli/#listing-routes) method. `cwd` is the base for
+relative `handler="./mod.js"` paths. A relative `src` path is **not** resolved
+against it in 0.4.0; it is read from the process's working directory.
+`ipfsGateway` is used for `ipfs://` sources. A `src` file that doesn't exist makes
+the request fail (500 through the Node adapter), not a 404.
+
+The stages `compile()` runs are exported too: `build`, `resolve` (its result
+carries `warnings`), `layout`, and `cloneDescriptorTree` to copy a tree before
+running them. Errors about the tree are `ServableError`, with a `path`.
 
 ## Adapters
 
@@ -173,8 +227,8 @@ second, independently-drifting implementation of that conversion,
 `adapters/node`'s `serve()` delegates to [leserve](/leserve/)'s own
 `serve()`, which already solves it (multi-value headers like repeated
 `Set-Cookie`, stream error forwarding, the malformed-request-target edge
-case). leserve is an **optional peer dependency**, only needed if you use
-this adapter.
+case). leserve is a regular dependency, loaded only by this adapter and the
+CLI.
 
 ```ts
 import { serve } from "@johnhenry/servable/adapters/node";
@@ -182,13 +236,31 @@ const handle = serve(compiled, { port: 3000, onListen: (info) => console.log(inf
 // later: await handle[Symbol.asyncDispose]();
 ```
 
+`serve()` also takes `hostname`, `cert`, `key`, `signal` and `onError`, which
+receives the server's `error` events (a port already in use, for instance);
+without it they are uncaught exceptions. `handle.server` is the underlying
+`http.Server`.
+
+The Deno and Bun adapters take `port` and `hostname`. Bun's `serve()` returns the
+server; Deno's returns nothing. `toWorker(compiled)` returns `{ fetch }`.
+
+### Browser and edge bundling
+
+`compile()`, the primitives, `src=` and `serveFile()` with a `Blob` or an
+`http(s)://` or `ipfs://` URL, and mounting a fileable tree bundle for the browser
+without extra configuration (through the package's `browser` export condition).
+`<Group from="glob">` and `src` with a local file path are Node only and throw a
+`ServableError` elsewhere.
+
 ## Non-goals
 
 - Not a full HTTP server implementation — ships a compiler + adapters, not
   a framework with its own server internals beyond the Node bridge.
 - No ORM/templating/sessions. `setCookie()` formats a header value; it is
   not a session store.
-- No hot-reload/watch mode.
+- No hot module replacement. [`servable serve --watch`](/servable/cli/)
+  re-imports the app; it doesn't push updates to browsers.
+- The CLI is Node only, and doesn't restart itself after a crash.
 - No plugin/middleware-registry system beyond what JSX composition already
   expresses.
 - No built-in proxy or per-route timeout.
@@ -198,4 +270,7 @@ const handle = serve(compiled, { port: 3000, onListen: (info) => console.log(inf
 See [`examples/`](https://github.com/johnhenry/servable/tree/main/examples)
 in the repo: `01-hello-world`, `02-crud-api`, `03-middleware-auth`,
 `04-file-based-routing`, `05-streaming`, `06-media-serving`,
-`07-mount-fileable`, `08-mount-packfile`.
+`07-mount-fileable`, `08-mount-packfile`, `09-serve-cli`.
+
+The [changelog](https://github.com/johnhenry/servable/blob/main/CHANGELOG.md)
+lists changes by version.

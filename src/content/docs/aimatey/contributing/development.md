@@ -1,6 +1,8 @@
 ---
 title: "Development Guide"
 description: "Development guide for the aimatey monorepo: building, testing, linting, and creating new packages."
+sidebar:
+  order: 72
 ---
 
 Detailed guide for setting up your development environment and working with the aimatey codebase.
@@ -74,7 +76,7 @@ All packages are in `packages/`. Dependencies between packages are managed autom
 
 Packages have internal dependencies:
 
-```
+```text
 @johnhenry/aimatey-core → @johnhenry/aimatey-types
 @johnhenry/aimatey-frontend → @johnhenry/aimatey-types
 @johnhenry/aimatey-backend → @johnhenry/aimatey-types
@@ -263,7 +265,7 @@ Packages extend the root config:
 
 Tests live alongside source code:
 
-```
+```text
 src/
 ├── bridge.ts
 ├── bridge.test.ts

@@ -2,7 +2,7 @@
 title: Backends
 description: The three laya-js tensor backends — native MLX, WebGPU and the CPU reference — the async op contract they share, f16 vs f32, how exact each one is, and how fast.
 sidebar:
-  order: 3
+  order: 4
 ---
 
 Every backend implements one op contract, `Backend` from `@johnhenry/tensor-backend`. Each one passes the same conformance suite, whose golden cases come from Python MLX. Backends are **passed explicitly**; there is no global default. `load(…, { backend })` accepts either a `Backend` instance, which you then own, or one of `"auto"`, `"mlx"`, `"webgpu"` and `"cpu"`. Which runtime gets which backend is on the [Runtimes](/laya-js/runtimes/) page.
@@ -10,7 +10,9 @@ Every backend implements one op contract, `Backend` from `@johnhenry/tensor-back
 - **`backend: "auto"`** tries MLX first, then WebGPU, then CPU (in browsers: WebGPU, then CPU).
 - **`dtype: "f16"` is the default.** The CPU backend computes in f32, and so does WebGPU without `shader-f16`; `agent.dtype` reports which one is in use.
 
-## The contract (`@johnhenry/tensor-backend` 0.3)
+## The contract
+
+This is `Backend` from `@johnhenry/tensor-backend`.
 
 **Transfers are async in both directions.** Since 0.2, `fromHost` returns a Promise, like `read`:
 
@@ -27,15 +29,17 @@ mlx.dispose(x);
 
 Batch independent uploads with `Promise.all`. Ops themselves stay synchronous, so code inside `scope` or a `compile`d function must upload its constants beforehand, or derive them on the device with the `zerosLike` / `onesLike` / `fullLike` helpers.
 
+Since `tensor-backend` 0.4 the `DType` union has 13 names: `f32`, `f16`, `bf16`, `i32`, `bool`, `u8`, `i8`, `u16`, `i16`, `u32`, `u64`, `i64` and `f64`. Not every backend implements all of them; ask with `backend.supports(dtype)`.
+
 The contract has three layers:
 
 - **Required ops**: transfer and lifetime (`fromHost`, `read`, `dispose`, `scope`), shape, elementwise and reduction ops, and the fused transformer ops (`linear`, `layerNorm`, `rope`, `sdpa`, `gelu`).
 - **General numerics** (0.2, 22 optional ops): `equal`, `notEqual`, `less`, `lessEqual`, `greater`, `greaterEqual`, `logicalAnd`, `logicalOr`, `logicalNot`, `sqrt`, `rsqrt`, `pow`, `neg`, `abs`, `tanh`, `sigmoid`, `erf`, `argmax`, `argmin`, `mean`, `min` and `cumsum`. Call them through their `compose.ts` helpers (`erf(b, x)`, `less(b, x, y)`, …), which use the backend's native kernel when it has one and a default composition otherwise. All three backends implement every one natively.
 - **Quantized weights** (0.3, optional): `uploadQuantized`, `quantizedLinear` and `quantizedEmbedding`, used by [quantized checkpoints](/laya-js/quantized-checkpoints/#loading-one). A backend without them gets a composition that dequantizes on the device per call: correct, but with no memory saving.
 
-The conformance suite runs 49 core cases, 54 numerics cases and 26 quantized cases, all generated with Python MLX on Metal, in f32 and f16, plus a bf16 pass for backends that support it.
+The conformance suite runs 49 core cases, 95 numerics cases and 26 quantized cases, all generated with Python MLX on Metal, in f32 and f16, plus a bf16 pass for backends that support it.
 
-## `@johnhenry/backend-mlx` 0.4
+## `@johnhenry/backend-mlx`
 
 Native [MLX](https://github.com/ml-explore/mlx) through [mlx-c](https://github.com/ml-explore/mlx-c), over a binding of about 250 lines of our own. Node loads it with `koffi`, Bun with `bun:ffi` and Deno 2 with `Deno.dlopen`.
 
@@ -43,9 +47,11 @@ Python laya-mlx runs the same `libmlx` and the same Metal kernels, so results ma
 
 MLX op dispatch costs 0.80 µs per op on Node/koffi, 0.55 µs on Bun and the same as Node on Deno, against 0.40 µs in Python. GPU time is identical to Python's. Quantized weights run through `mlx_quantized_matmul`: q4 uploads as stored, and q8 is repacked into MLX's affine layout bit-exactly.
 
+Since 0.5 it also handles `u8`, `i8`, `u16`, `i16`, `u32`, `u64` and `i64` on both MLX devices, and `f64` on the `cpu` device only (Apple GPUs have no double precision).
+
 macOS on Apple Silicon only. MLX is pinned to 0.32.2, the version in the prebuilt bundle. The library is resolved at runtime, first match wins: `createMlxBackend({ libPath })`, then `$LAYA_MLXC_PATH`, then the platform package `@johnhenry/backend-mlx-darwin-arm64`, then a local `scripts/build-mlxc.sh` build. Why a custom binding rather than an existing one is recorded in [docs/mlx-binding-decision.md](https://github.com/johnhenry/laya-js/blob/main/docs/mlx-binding-decision.md).
 
-## `@johnhenry/backend-webgpu` 0.4
+## `@johnhenry/backend-webgpu`
 
 Hand-written WGSL kernels, including f16 and flash attention.
 
@@ -67,13 +73,15 @@ f32 results are within 1e-4 of MLX. f16 results differ from the third decimal on
 
 `sdpa` also respects `maxComputeWorkgroupStorageSize` since 0.3.1, so it runs on devices with the 16 KiB WebGPU default.
 
-**Quantized weights (0.4).** q8/q4 matrices stay packed in a `u32` buffer with f16 scales, and every Linear kernel dequantizes while it loads each tile, accumulating in f32.
+**Quantized weights (0.4).** q8/q4 matrices stay packed in a `u32` buffer with f16 scales, and every Linear kernel dequantizes while it loads each tile, accumulating in f32. Since 0.5 they are at least as fast as fp16 end to end.
 
-## `@johnhenry/backend-cpu` 0.3
+**Dtypes (0.6).** `u32` is supported. `supports()` returns `false` for `i8`, `u8`, `i16`, `u16`, `i64`, `u64` and `f64`, which WGSL does not have.
+
+## `@johnhenry/backend-cpu`
 
 A pure-TypeScript f32 reference. The GPU backends are tested against it, and it matches Python on all 63 parity questions, with a maximum logit error of 4e-5.
 
-Since 0.3 it is a thin re-export of [`@johnhenry/math-plus-tensor-cpu`](/math/math-plus-tensor/), the CPU backend that math-plus now owns, built on math-plus tensor-core's kernels. `createCpuBackend`, `CpuTensor` and `CpuBackend` are unchanged; only the raw `gemmNT` export was removed. New code should depend on `@johnhenry/math-plus-tensor-cpu` directly; `backend-cpu` will be deprecated later.
+Since 0.3 it is a thin re-export of [`@johnhenry/math-plus-tensor-cpu`](/math/math-plus-tensor/), the CPU backend that math-plus now owns, built on math-plus tensor-core's kernels. `createCpuBackend`, `CpuTensor` and `CpuBackend` are unchanged; only the raw `gemmNT` export was removed. Its npm description calls it a deprecated alias: new code should depend on `@johnhenry/math-plus-tensor-cpu` directly.
 
 It is exact but slow: tens of seconds per case on the large checkpoints. Use it as an oracle and a fallback, not as a production path. It has no quantized kernels, so quantized checkpoints are dequantized on the host when they load on it.
 
@@ -97,21 +105,21 @@ Median forward-pass time in ms on an Apple M2 (10-core GPU, fanless), English ch
 
 | B / tokens | 16 | 33 | 64 | 93 | 128 | 256 | 512 |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| B=1 MLX (JS) | 20.0 | 23.6 | 23.6 | 41.7 | 39.0 | 80.4 | 154.4 |
-| B=1 WebGPU | 14.6 | 24.1 | 37.9 | 53.8 | 67.2 | 130.2 | 252.2 |
-| B=1 WebGPU 0.2 | 15.4 | 25.7 | 39.4 | 59.0 | 77.0 | 149.3 | 288.2 |
-| B=3 MLX (JS) | 25.4 | 43.7 | 62.1 | 95.5 | 107.4 | 220.9 | 442.6 |
-| B=3 WebGPU | 30.8 | 67.0 | 90.6 | 141.7 | 175.1 | 354.1 | 727.3 |
-| B=16 MLX (JS) | 79.7 | 159.4 | 271.7 | 413.2 | 545.9 | 1118 | 2367 |
-| B=16 WebGPU | 119.6 | 252.5 | 435.7 | 653.4 | 886.3 | 1821 | 3843 |
+| B=1 MLX (JS) | 20.4 | 23.8 | 23.6 | 40.8 | 44.4 | 81.8 | 148.3 |
+| B=1 WebGPU | 14.6 | 24.3 | 37.9 | 54.5 | 67.6 | 128.0 | 252.6 |
+| B=1 WebGPU 0.2 | 16.6 | 25.5 | 40.2 | 58.3 | 74.9 | 140.3 | 286.5 |
+| B=3 MLX (JS) | 25.8 | 46.2 | 61.4 | 96.4 | 106.4 | 212.8 | 452.0 |
+| B=3 WebGPU | 30.9 | 67.1 | 90.6 | 141.2 | 175.2 | 352.3 | 730.1 |
+| B=16 MLX (JS) | 80.8 | 165.7 | 280.4 | 413.2 | 556.0 | 1132 | 2354 |
+| B=16 WebGPU | 120.6 | 250.9 | 437.2 | 653.6 | 879.7 | 1825 | 3854 |
 
 :::caution[Thermal caveat]
 A fanless M2 drops to about 35% of its cold GPU speed after roughly 10 s of sustained load and recovers after about 5 s idle. The grid idles 5 s before each cell and times for at most 1 s; anything that loops for longer (`laya bench`, long Snake runs) measures the throttled machine.
 :::
 
-- **JS on MLX runs at Python's speed.** Python laya-mlx's full `predict()` at 93 tokens takes 46.2 ms (P50) on the same machine; the JS forward pass plus about 1 ms of prompt building and formatting lands at the same place.
+- **JS on MLX runs at Python's speed.** A full `predict()` at 93 tokens takes 42.1 ms (P50) in JS and 41.5 ms in Python laya-mlx, measured interleaved on the same machine.
 - **WebGPU is 4–15% faster than 0.2**, and takes 1.3–1.7× as long as MLX from 64 tokens up. At those sizes the Linears are about 85% of GPU time, and MLX's GEMM runs at about 3 TFLOP/s against WebGPU's 1.95: WGSL can't reach Apple's matrix units at full speed, and Dawn only offers f16 accumulation for f16 inputs, which would break parity, so the kernels accumulate in f32. Host overhead is not the gap: profiled GPU time matches wall time within 2%.
 
-**Snake** (multilingual checkpoint, 3 questions per move, B=3): 24.3 ms per decision on Node + MLX, 39.8 ms on Node + WebGPU, and about 43 ms mean in Python (a sustained, throttled run). Over sustained 600-step runs, Node + MLX and Python are equal within noise, and every run had zero deaths.
+**Snake** (multilingual checkpoint, 3 questions per move, B=3): a median of 25.5 ms per decision on Node + MLX, 36.6 ms on Node + WebGPU, and 23.9 ms in Python (cold GPU, 150 steps). Over sustained 600-step runs, Node + MLX and Python are equal within noise, and every run had zero deaths.
 
 The full tables and how to rerun them are in [docs/RESULTS.md](https://github.com/johnhenry/laya-js/blob/main/docs/RESULTS.md).

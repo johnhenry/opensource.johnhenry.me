@@ -2,7 +2,7 @@
 title: Quantized checkpoints
 description: q8 and q4 Laya checkpoints — writing them with laya quantize, loading them (quantized on the GPU or dequantized on load), accuracy against fp16, device memory, speed, and hosting.
 sidebar:
-  order: 4
+  order: 5
 ---
 
 laya-js can load Laya checkpoints whose large weight matrices are stored as 8-bit (**q8**) or 4-bit (**q4**) integers. They are a quarter to half the download, and on MLX and WebGPU they also take a quarter to half the GPU memory.
@@ -71,24 +71,25 @@ Apple M2 (fanless), f16, each cell in a fresh process after 20 s idle. "Device m
 
 | English | device memory | load | 1 question P50 | 16 questions |
 |---|---:|---:|---:|---:|
-| MLX fp16 | 804 MiB | 0.4 s | 39.1 ms | 38.7 q/s |
-| MLX q8 on device | 441 MiB (55%) | 0.6 s | 33.8 ms | 34.9 q/s |
-| MLX q4 on device | 228 MiB (28%) | 0.1 s | 34.4 ms | 34.3 q/s |
-| WebGPU fp16 | 891 MiB | 0.2 s | 53.4 ms | 25.2 q/s |
-| WebGPU q8 on device | 460 MiB (52%) | 0.2 s | 58.0 ms | 22.1 q/s |
-| WebGPU q4 on device | 251 MiB (28%) | 0.1 s | 60.6 ms | 21.6 q/s |
+| MLX fp16 | 804 MiB | 0.2 s | 37.2 ms | 37.5 q/s |
+| MLX q8 on device | 441 MiB (55%) | 0.6 s | 34.8 ms | 34.6 q/s |
+| MLX q4 on device | 228 MiB (28%) | 0.1 s | 35.4 ms | 33.3 q/s |
+| WebGPU fp16 | 891 MiB | 0.2 s | 54.7 ms | 24.4 q/s |
+| WebGPU q8 on device | 460 MiB (52%) | 0.2 s | 51.6 ms | 24.9 q/s |
+| WebGPU q4 on device | 251 MiB (28%) | 0.1 s | 54.9 ms | 24.4 q/s |
 
 | Multilingual | device memory | load | 1 question P50 | 16 questions |
 |---|---:|---:|---:|---:|
-| MLX fp16 | 614 MiB | 0.8 s | 15.9 ms | 106.1 q/s |
-| MLX q8 on device | 338 MiB (55%) | 1.1 s | 16.1 ms | 95.4 q/s |
-| MLX q4 on device | 175 MiB (28%) | 0.6 s | 15.9 ms | 93.2 q/s |
-| WebGPU fp16 | 635 MiB | 0.7 s | 22.4 ms | 68.4 q/s |
-| WebGPU q8 on device | 328 MiB (52%) | 0.6 s | 24.4 ms | 59.0 q/s |
-| WebGPU q4 on device | 179 MiB (28%) | 0.6 s | 25.5 ms | 57.5 q/s |
+| MLX fp16 | 614 MiB | 0.6 s | 16.6 ms | 103.9 q/s |
+| MLX q8 on device | 338 MiB (55%) | 1.1 s | 16.6 ms | 94.7 q/s |
+| MLX q4 on device | 175 MiB (28%) | 0.6 s | 16.6 ms | 90.9 q/s |
+| WebGPU fp16 | 635 MiB | 0.6 s | 22.8 ms | 66.6 q/s |
+| WebGPU q8 on device | 328 MiB (52%) | 0.6 s | 21.5 ms | 68.6 q/s |
+| WebGPU q4 on device | 179 MiB (28%) | 0.6 s | 21.8 ms | 67.1 q/s |
 
 - **Resident weights shrink with the file**: 52–55% of fp16 for q8 and 28% for q4, on both backends. Dequantized on load, memory and speed are the fp16 row's.
-- **Speed**: on MLX one short English question is 1.16× faster (batch 1 is memory-bound, and `quantized_matmul` reads fewer bytes); 16-question batches are 10–12% slower, since dequantizing inside the GEMM costs ALU time once it is compute-bound. WebGPU is 9–14% slower for one question and 12–16% slower for 16.
+- **Speed on MLX**: one short English question is 1.07× faster with q8 and 1.05× with q4 (batch 1 is memory-bound, and `quantized_matmul` reads fewer bytes); multilingual single questions are unchanged. 16-question batches are 8–14% slower, since dequantizing inside the GEMM costs ALU time once it is compute-bound.
+- **Speed on WebGPU** (`backend-webgpu` 0.5 and later): quantized weights are at least as fast as fp16. One question is up to 6% faster, and 16-question batches tie or are 2–3% faster.
 - **Load time** drops on the device path, because nothing is dequantized on the host: English q4 loads in 0.1 s.
 
 These numbers come from the same fanless M2 as the rest of the [results](/laya-js/#results), with the same thermal caveat.

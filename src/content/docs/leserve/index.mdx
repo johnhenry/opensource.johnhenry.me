@@ -2,6 +2,8 @@
 title: "leserve"
 description: "A simple HTTP/HTTPS server for Node.js built around one API, serve() — a plain (Request) => Response handler, no routing/middleware/event framework attached."
 planet: leserve
+sidebar:
+  order: 0
 ---
 
 import Install from '../../../components/Install.astro';
@@ -17,20 +19,24 @@ enough that code written against one reads naturally against the other.
 > already at `0.0.0` unscoped, so this isn't a downgrade — just a new home).
 
 If you want a batteries-included server instead — routing, middleware,
-events — see [`@johnhenry/servant`](https://github.com/johnhenry/servant),
+events — see [`@johnhenry/servant`](/servant/),
 an independent implementation built on a different design (the two don't
 interoperate). If you want JSX-described routes running *on top of*
-leserve, see [`@johnhenry/servable`](https://github.com/johnhenry/servable)
-(and its sibling [`@johnhenry/hostable`](https://github.com/johnhenry/hostable))
+leserve, see [`@johnhenry/servable`](/servable/)
+(and its sibling [`@johnhenry/hostable`](/hostable/))
 — servable's Node adapter delegates to leserve internally rather than
 reimplementing the Node `IncomingMessage` → Web `Request` conversion. And if
 you want tagged-template-string route matching against a leserve handler,
 see [letterpress](/letterpress/), which is built specifically to pair with
-`serve()`.
+`serve()`. The conversion between Node's request and response objects and the
+Web ones is [webwire](/webwire/).
 
 ## Install
 
 <Install pkg="@johnhenry/leserve" />
+
+Requires Node 26 or newer (`engines.node` is `>=26`). The package is ESM only
+and ships no TypeScript types.
 
 ## Quick example
 
@@ -56,6 +62,8 @@ leserve doesn't add or polyfill them.
 - [API](/leserve/api/) — `serve()`, `onWebSocket()`, options, exports
 - [Middleware & helpers](/leserve/middleware/) — body parsing, response
   helpers, auth middleware, `compose()`
+- [Guides](/leserve/guides/) — shutdown, HTTPS, streaming, trailers,
+  WebSockets with authentication
 - [CLI](/leserve/cli/) — serving a module's export straight from the
   command line
 
@@ -65,6 +73,4 @@ MIT
 
 ## Source
 
-[github.com/johnhenry/serve-cold](https://github.com/johnhenry/serve-cold)
-(the GitHub repository name predates the `@johnhenry/leserve` package name
-and is kept as-is rather than renamed to match)
+[github.com/johnhenry/leserve](https://github.com/johnhenry/leserve)

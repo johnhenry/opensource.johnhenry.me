@@ -1,38 +1,29 @@
 ---
 title: "Limitations and traps"
-description: "What fails quietly in webwire, traps first: https URLs, header handling, trailers, 204/304 bodies, IPv6 hosts, hop-by-hop headers, streaming errors and the one-way body. Several are fixed in 0.0.1."
+description: "What fails quietly in webwire, traps first: proxy schemes and hosts, trailers, hop-by-hop headers, streaming errors and the one-way body, plus version history."
 sidebar:
   order: 5
 ---
 
 Traps first: behaviour that is deliberate or inherited from Node and the Fetch classes,
-that you will not guess from the type signatures, and that tends to fail quietly. Each was
-checked against the source, with direct scripts on Node 24. The
-[package](/webwire/) targets Node 26 (family policy); its own `npm test`
-(`node --test test/`) does not start on Node 24.9, so use Node 26 to run the suite.
-
-Several traps below were fixed in **0.0.1** (published 2026-10-03). Those entries are marked
-"fixed in 0.0.1"; `0.0.0` still behaves as described under "In 0.0.0", so upgrade.
+that you will not guess from the type signatures, and that tends to fail quietly. This page
+describes 0.1.0 on Node 26; older releases behave differently (see
+[Version history](#version-history)).
 
 ## Traps
 
 ### Server side
 
-#### `request.url` was always `http://` (fixed in 0.0.1)
+#### The scheme ignores `X-Forwarded-Proto`
 
-In 0.0.0, `toWebRequest()` built the URL on `http://` whether the connection was TLS or
-not. From 0.0.1 it uses `https://` when `req.socket.encrypted` is true (a request
-received by a real `https.createServer()`). It still does **not** look at
-`X-Forwarded-Proto`: behind a TLS-terminating proxy the connection to your server is
-plain, so `request.url` is `http://`. Code that branches on `new URL(request.url).protocol`
-or builds redirects from it is wrong in that setup. Track the scheme yourself.
+`request.url` starts with `https://` only when `req.socket.encrypted` is true. Behind a
+TLS-terminating proxy the connection to your server is plain, so it is `http://`. Code
+that branches on `new URL(request.url).protocol` or builds redirects from it is wrong in
+that setup. Track the scheme yourself.
 
-#### `hostHeaders` was case-sensitive (fixed in 0.0.1)
+#### A listed host header is client input
 
-In 0.0.0 Node lower-cased incoming header names but `hostHeaders` was looked up as
-written, so `["X-Forwarded-Host"]` never matched and silently fell back to `localhost`.
-From 0.0.1 the configured names are lower-cased, so any case works. The value is still
-used as is: a comma-separated list such as
+The value of a `hostHeaders` entry is used as is: a comma-separated list such as
 `X-Forwarded-Host: a.com, b.com` (a chain of proxies each appending) is not valid as a
 host, so `toWebRequest()` throws the tagged 400. A client-controlled header you list here
 is a client-controlled host.
@@ -64,13 +55,6 @@ read the body inside the handler).
 
 ### Response side
 
-#### `statusText` was not written (fixed in 0.0.1)
-
-In 0.0.0, `writeWebResponse()` set the status code only, so
-`new Response("x", { statusText: "Custom" })` went out with Node's standard reason
-phrase. From 0.0.1 a non-empty `statusText` is written as the reason phrase; an empty one
-still leaves Node's default.
-
 #### Trailers are silently dropped if the response has a `content-length`
 
 `res.addTrailers()` only works on chunked responses. A `Response` that you gave a
@@ -80,22 +64,15 @@ one, so this bites when you copy headers from elsewhere (a proxy, say).
 
 Trailers are also keyed by the `Response` object. `response.clone()` and a rewrapped
 `Response` lose them, `getTrailers()` returning `undefined` for the copy. If the trailers
-promise you pass rejects, `onError` is called and the connection is destroyed. A rejected
-promise you pass to `setTrailers()` but never hand to `writeWebResponse()` is nobody's
-to handle, so it surfaces as an unhandled rejection.
+promise you pass rejects, `onError` is not told about it, so pass one that cannot reject.
 
-#### A failed stream destroys the connection and still resolves
+#### A failed body still resolves
 
-After headers are sent, a source error, a trailers rejection or a client disconnect
-(`ERR_STREAM_PREMATURE_CLOSE`) calls `onError`, destroys `res`, and **resolves** the
-promise. `await writeWebResponse(...)` finishing does not mean the client got the whole
-body. The default `onError` is `console.error`, so wire your own to count these.
-
-#### A consumed or locked body fails the same way
-
-Passing a `Response` whose body was already read (`await response.text()` first) is not
-caught up front: the stream is locked, `Readable.fromWeb()` throws inside the pipeline
-branch, and you get `onError` plus a destroyed connection with nothing written.
+A source error calls `onError` and then either sends a `500` (nothing had been sent) or
+destroys `res`, and **resolves** the promise. `await writeWebResponse(...)` finishing does
+not mean the client got the whole body. The default `onError` is `console.error`, so wire
+your own to count these. A `Response` whose body was already read takes the same path and
+gives the client a `500`. A client disconnect is not reported at all.
 
 #### A real `Response` is always streamed
 
@@ -116,28 +93,6 @@ Pass `Object.freeze({ status: 101 })`.
 does not carry an `AbortSignal`, and drops URL credentials (`user:pass@`) and the hash.
 Use the `Request` you already have for those.
 
-#### IPv6 literals did not connect (fixed in 0.0.1)
-
-In 0.0.0, `hostname` was `url.hostname`, which keeps the brackets (`"[::1]"`), and
-`http.request()` then failed with `ENOTFOUND getaddrinfo ENOTFOUND [::1]`. From 0.0.1 the
-brackets are stripped (`"::1"`). On 0.0.0 strip them yourself:
-`requestOptions.hostname = requestOptions.hostname.replace(/^\[|\]$/g, "")`.
-
-#### Repeated `set-cookie` headers collapsed in `requestOptions.headers` (fixed in 0.0.1)
-
-In 0.0.0 the headers object had one string per name. Most repeated headers arrive
-comma-joined (`accept: "x, y"`), which is right for them, but `Set-Cookie` is the
-exception: the cookies were comma-joined, which corrupts them. From 0.0.1 repeated
-`set-cookie` headers are emitted as an array (via `Headers#getSetCookie()`), one element
-per header, and `requestOptions.headers` is typed `Record<string, string | string[]>`.
-(A request would not normally have those; a copied response header set might.)
-
-#### `port` was a string when the URL had one (fixed in 0.0.1)
-
-In 0.0.0 it was typed `number` but was `"8080"` for `http://a.com:8080/` (and `80`/`443`
-numbers for the defaults). From 0.0.1 it is always a number. On 0.0.0 do arithmetic
-only after `Number()`.
-
 #### `method` is not normalized when you pass a URL
 
 `{ method: "post" }` stays `post` in `requestOptions`. A `Request` object normalizes
@@ -154,13 +109,6 @@ another realm, is treated as a URL and fails in `new URL()`.
 
 ### `toWebResponse()`
 
-#### 204, 205 and 304 rejected any body (fixed in 0.0.1)
-
-In 0.0.0, `toWebResponse(nodeRes, anything)` for status 204 or 304 threw `TypeError` from
-the `Response` constructor, even with an empty `Buffer`; on 0.0.0, pass `null`. From
-0.0.1 the body is ignored (passed as `null`) for 204, 205 and 304. A `1xx` status still
-throws `RangeError`.
-
 #### Hop-by-hop headers pass through
 
 `connection`, `keep-alive`, `transfer-encoding` and the rest are copied into the
@@ -174,14 +122,39 @@ are whatever you pass. Decompress before wrapping, or forward both untouched.
 
 ## Limits
 
-- **Written for `node:http` and `node:https`.** It takes `IncomingMessage` and
-  `ServerResponse`, and its trailers are HTTP/1.1 chunked trailers. HTTP/2 is not covered
-  by the tests or the docs.
+- **HTTP/2 through the compatibility API only.** `toNodeListener()`, `toWebRequest()` and
+  `writeWebResponse()` accept `Http2ServerRequest` and `Http2ServerResponse`; the
+  stream-level `node:http2` API is not covered.
 - **No request building beyond options.** It will not issue a request, follow redirects,
   retry, pool connections, or enforce timeouts.
 - **No body parsing**, content negotiation or compression.
-- **No hop-by-hop or forwarding-header policy.** Everything is copied; policy is yours (still true in 0.0.1).
+- **No hop-by-hop or forwarding-header policy.** Everything is copied; policy is yours.
 - **Node 26 or newer** by `engines`. The package is untranspiled ESM.
+
+## Version history
+
+**0.1.0** (2026-10-24)
+
+- Added `toNodeListener()`, `toWebRequest()`'s `res` option and
+  `writeWebResponse()`'s `method` and `bufferLimit` options.
+- `request.signal` can now abort (before, it never did).
+- A client disconnect is no longer reported to `onError`.
+- `HEAD`, 204, 205 and 304 bodies are cancelled instead of read.
+- A body that fails before its first byte gives a `500` instead of a dropped connection.
+- HTTP/2 compatibility-API requests and responses work.
+- Inbound headers are built from `req.rawHeaders`, so repeated `Set-Cookie` stays separate.
+
+**0.0.1** (2026-10-03)
+
+- `request.url` is `https://` on TLS connections (before, always `http://`).
+- `hostHeaders` names are case-insensitive (before, write them lower-case).
+- `statusText` is written as the reason phrase.
+- `toWebResponse()` accepts a body for 204, 205 and 304 and ignores it (before, `TypeError`).
+- `toNodeRequestOptions()` strips IPv6 brackets from `hostname`, returns `port` as a
+  number, and returns repeated `set-cookie` headers as an array.
+
+If you are on **0.0.0**, which is what leserve and dialback currently install, none of the
+above applies to you.
 
 See [API](/webwire/api/) for exact behaviour of each function and
 [Calling out](/webwire/calling-out/) for the patterns that route around these.

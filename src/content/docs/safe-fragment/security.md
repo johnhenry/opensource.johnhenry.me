@@ -9,7 +9,7 @@ sidebar:
 This was built end-to-end by AI agents against specifications and audits, and passes its own test suite in three engines,
 including a differential mXSS fuzzer. Its security review was **signed off by the maintainer on 2026-10-01**
 ([safe-fragment#1](https://github.com/johnhenry/safe-fragment/issues/1); reviewer packet in the repository's `docs/review/`).
-New findings are filed as new issues.
+That is a maintainer sign-off, not an independent third-party audit. New findings are filed as new issues.
 :::
 
 ## Security model
@@ -26,8 +26,9 @@ New findings are filed as new issues.
   [ADR 0004](/safe-fragment/decisions/#adr-0004-one-behavior-for-disallowed-elements)), never "escaped and left in place." The
   output is rebuilt from fresh nodes.
 - **URL filtering uses the platform `URL` parser, never regex**, on every URL-valued attribute including custom-element
-  attributes, every `srcset` candidate, and the `srcset` value as a whole. `javascript:`, `data:`, `vbscript:`, and `file:` are rejected under every shipped
-  profile (whitespace, entity and case-obfuscated variants included), and protocol-relative and backslash URLs inherit the
+  attributes, every `srcset` candidate, and the `srcset` value as a whole. `javascript:`, `data:`, `vbscript:`, and `file:` in markup are rejected under every shipped
+  profile (whitespace, entity and case-obfuscated variants included; the one way a raster `data:image/*` URL reaches the output
+  is from your own `resolveCid` under `email-v1`), and protocol-relative and backslash URLs inherit the
   *document's* scheme, not an assumed `https:`.
 - **Two engines, one boundary.** The native Sanitizer API or a locked-down DOMPurify do the initial parse; the shared
   `enforceProfile()` pass then re-derives the allowed set from the profile. A corpus-wide test compares the two engines' output
@@ -55,8 +56,8 @@ New findings are filed as new issues.
 
 **What is still yours:**
 
-- **Choosing the right profile.** Rendering attacker-controlled content under `ui-v1` (which allows `class` and, if you derive it
-  so, custom elements) when `article-v1` or `plain-text-v1` would do is a choice this library cannot make for you.
+- **Choosing the right profile.** Rendering attacker-controlled content under `ui-v1` (which, if you derive it
+  so, allows classes and custom elements) when `article-v1` or `plain-text-v1` would do is a choice this library cannot make for you.
 - **What your own custom elements do.** A derived profile lets your registered custom elements receive sanitized attribute
   values; what their `attributeChangedCallback` (or anything else) does with them is your code.
 - **`<example-sandbox>`'s executable code is never sanitized, and is not meant to be.** It is a *separate* component for
@@ -65,21 +66,19 @@ New findings are filed as new issues.
 - **Shadow DOM (`scope="shadow"`) is a styling convenience, not an isolation boundary**
   ([ADR 0003](/safe-fragment/decisions/#adr-0003-shadow-dom-is-not-a-security-boundary)).
 - **Same-origin GETs from relative `img src`** under `article-v1`/`ui-v1`
-  ([safe-fragment#6](https://github.com/johnhenry/safe-fragment/issues/6)) and **host selectors matched by `ui-v1` `class`
-  values** ([safe-fragment#7](https://github.com/johnhenry/safe-fragment/issues/7)).
+  ([safe-fragment#6](https://github.com/johnhenry/safe-fragment/issues/6)) and **host selectors matched by the classes you
+  allow** in a derived profile.
 - **Cost under the size cap on the DOMPurify path**
   ([safe-fragment#5](https://github.com/johnhenry/safe-fragment/issues/5)): lower `maxInputLength` if you render attacker-sized
   content in Safari.
 - **Content-level risks this library cannot see:** a syntactically valid phishing link is not a code-execution bug. See
   [What this package does not protect against](#what-this-package-does-not-protect-against) below.
-- `email-v1`
-  ([#2](https://github.com/johnhenry/safe-fragment/issues/2)), SVG/MathML
-  ([#3](https://github.com/johnhenry/safe-fragment/issues/3)) and the moving native Sanitizer spec
-  ([#4](https://github.com/johnhenry/safe-fragment/issues/4)).
+- **The native Sanitizer spec is still moving**
+  ([safe-fragment#4](https://github.com/johnhenry/safe-fragment/issues/4)).
 
 ## The pipeline, precisely
 
-```
+```text
 string -> size check -> engine (native setHTML | DOMPurify) -> enforceProfile() -> rebuild -> DocumentFragment
           "inert, roughly to profile,  "the actual allowlist"  "fresh nodes:     (detached; not yet
            in an inert document"                                 no hidden state"  inserted)
@@ -98,7 +97,9 @@ The same pipeline backs `<safe-fragment>` and the public `sanitizeToFragment()` 
 5. **Size check.** At most `maxInputLength` UTF-16 code units, else `SOURCE_TOO_LARGE`.
 6. **Sanitization.** `mode: "text"` profiles become a single `Text` node, with no HTML parser invoked. `mode: "html"` profiles use
    native `setHTML` when available, otherwise DOMPurify configured with an explicit allowlist derived from the profile (never its
-   own defaults). Both engines parse inside an **inert document** (no browsing context, so nothing loads or runs), in body
+   own defaults). Both engines parse inside an **inert document** (no browsing context, so nothing loads or runs; on Chromium it is
+   made by a short-lived `about:blank` iframe, so that parsing reports no CSP violations, see
+   [Where parsing happens](/safe-fragment/sanitize-api/#where-parsing-happens)), in body
    context, so the same input yields the same tree in both. Neither config needs to be perfect: step 7 is the boundary. What the
    engine removed is reported: DOMPurify via its `removed` log (minus its own scaffolding, the `<remove>` sentinel and the `<body>`
    wrapper, so a benign input reports nothing); native via a diff of a permissive second `setHTML` in the same inert document against
@@ -107,10 +108,12 @@ The same pipeline backs `<safe-fragment>` and the public `sanitizeToFragment()` 
 7. **`enforceProfile()`**, the authoritative allowlist pass, run identically regardless of engine:
    - strips comments and walks every element;
    - drops dangerous containers (`script`, `style`, `template`, `noscript`, `iframe`, `noembed`, `noframes`, `xmp`, `textarea`,
-     `title`, `select`, `object`, `embed`, `svg`, `math`, ...) and any element outside the HTML namespace **with their whole
-     subtree**, and **unwraps** every other disallowed element (its text and allowed descendants stay);
+     `title`, `select`, `object`, `embed`, `svg`, `math`, ...), any element named in the profile's `dropElements`, and any
+     element outside the HTML namespace (unless the profile opts in to [SVG or MathML](/safe-fragment/profiles/#svg-and-mathml-opt-in))
+     **with their whole subtree**, and **unwraps** every other disallowed element (its text and allowed descendants stay);
    - removes any attribute not on the element's allowed list, with hard exceptions regardless of profile: any `on*` attribute plus
-     `formaction`, `srcdoc`, `action` and `xlink:href` are always removed; `style` is removed unless `allowStyleAttribute` (which
+     `formaction`, `srcdoc`, `action` and `xlink:href` are always removed (under `svg: "static"`, a same-fragment
+     `xlink:href` on an SVG element is kept); `style` is removed unless `allowStyleAttribute` (which
      `registerProfile` refuses and no built-in sets); `data-*` is kept only when named in `allowedDataAttributes` or the element's
      own list;
    - **checks every URL-valued attribute** (`src`, `href`, `srcset`, `imagesrcset`, `poster`, `action`, `formaction`,
@@ -122,6 +125,11 @@ The same pipeline backs `<safe-fragment>` and the public `sanitizeToFragment()` 
    - resolves protocol-relative and backslash URLs against the document's own base, and rejects them where the base cannot resolve
      them (`about:blank`, `data:`);
    - removes **relative URLs on auto-loading attributes** when the profile sets `blockRelativeAutoLoadUrls`;
+   - keeps only the `class` tokens the profile's `allowedClasses` names;
+   - resolves `cid:` through `resolveCid` or removes it (`email-v1`);
+   - drops attribute values that are markup to some parser (such as `-->` or `</style`), and values starting with `data:` or
+     `javascript:` in attributes that are not URLs
+     ([ADR 0008](/safe-fragment/decisions/#adr-0008-findings-of-the-mutation-xss-fuzzer));
    - normalizes `target` and forces `rel`, forces `<button>` to `type="button"`, and prefixes ids (`user-content-`), rewriting
      in-fragment references (`href="#x"`, `for`, `aria-controls`, `aria-labelledby`, `aria-describedby`, `aria-owns`,
      `headers`, `list`, ...) consistently. DOMPurify's own `SANITIZE_NAMED_PROPS` and `SANITIZE_DOM` are off, so ids are prefixed
@@ -161,16 +169,28 @@ characters (engine-level removals carry no snippet). This is deliberate: a repor
 send to telemetry, and logging an attacker-controlled payload by default is itself a risk (log injection, oversized entries,
 persisting exactly the payload a review would want redacted).
 
-Reasons you will see: `removed-by-engine:native`, `removed-by-engine:dompurify`, `element-dropped:dangerous-container`,
-`element-dropped:foreign-namespace`, `element-unwrapped:not-in-profile`, `element-unwrapped:custom-element-not-registered`,
-`forbidden-attribute-class`, `style-attribute-disallowed`, `data-attribute-not-allowlisted`, `attribute-not-in-profile`,
-`disallowed-url-scheme:<scheme>`, `relative-url-on-auto-load`. A note in `removedElements` means that element was removed;
-unwrapped elements still have their children in the output.
+Reasons you will see:
+
+| Reason | Meaning |
+| --- | --- |
+| `removed-by-engine:native`, `removed-by-engine:dompurify` | The engine removed it before the profile pass. |
+| `element-dropped:dangerous-container` | A raw-text or embedding container, or a `dropElements` match, removed with its content. |
+| `element-dropped:foreign-namespace`, `element-dropped:foreign-misplaced`, `element-dropped:foreign-name-in-html`, `element-dropped:foreign-name-not-valid-here`, `element-dropped:text-only-container`, `element-unwrapped:text-only-container` | SVG and MathML placement and namespace rules. |
+| `element-unwrapped:not-in-profile`, `element-unwrapped:custom-element-not-registered` | The element went; its content stayed. |
+| `attribute-not-in-profile`, `data-attribute-not-allowlisted`, `class-not-allowlisted` | Not on the profile's lists. |
+| `forbidden-attribute-class`, `style-attribute-disallowed` | Never allowed (`on*` and the other hard denials; `style`). |
+| `attribute-value-markup-breakout`, `script-scheme-in-attribute` | The value was rejected. |
+| `foreign-attribute-value-invalid`, `foreign-reference-not-same-fragment` | SVG or MathML value checks. |
+| `disallowed-url-scheme:<scheme>`, `relative-url-on-auto-load` | URL checks. |
+| `cid-resolved`, `cid-unresolved`, `cid-not-allowed-here` | `cid:` handling; `cid-resolved` is listed under `rewrittenUrls`. |
+
+A note in `removedElements` means that element was removed; unwrapped elements still have their children in the output.
 
 ## What this package does not protect against
 
-- **CSS-based attacks via the `class` attribute.** `article-v1` and `email-v1` do not allow `class`; `ui-v1` does, with no attempt
-  to validate class *names* against the host page's stylesheet ([safe-fragment#7](https://github.com/johnhenry/safe-fragment/issues/7)).
+- **Host selectors matched by classes you allow.** `ui-v1` allows no class; the ones a derived profile names are only as safe as
+  your stylesheet treats them. `part` is the same kind of styling hook for component templates.
+- **CSP reports from the browser's own parser, if you set `inertRealm: "document"`** on Chromium.
 - **Same-origin GET side effects from relative image URLs** under `article-v1`/`ui-v1`
   ([safe-fragment#6](https://github.com/johnhenry/safe-fragment/issues/6)); opt in to `blockRelativeAutoLoadUrls` via
   `deriveProfile`.
@@ -181,27 +201,15 @@ unwrapped elements still have their children in the output.
 - **Anything inside `<example-sandbox>`.** Its entire purpose is running real code; its only guarantee is iframe-level isolation
   from the host page, not from the code it runs.
 - **What your own custom elements do** with the sanitized attributes they receive.
-- **SVG/MathML** are not supported at all ([safe-fragment#3](https://github.com/johnhenry/safe-fragment/issues/3)), and `email-v1`
-  is a scaffold ([safe-fragment#2](https://github.com/johnhenry/safe-fragment/issues/2)).
-- **Anything the independent security review has not yet covered**
-  ([safe-fragment#1](https://github.com/johnhenry/safe-fragment/issues/1)).
+- **SVG and MathML** are opt-in and partial, and `email-v1` has no CSS and loads remote `https:` images.
+- **What a third-party audit would find.** The review was a maintainer sign-off.
 
-## What still needs human review
+## What still deserves review
 
-Before trusting this with real, adversarial user content:
+Before trusting this with adversarial user content:
 
-- **Independent review of `src/sanitize/enforce.ts`, `src/sanitize/rebuild.ts` and `src/policy/url.ts`**: the actual security
-  boundary; everything else is defense in depth around them. Also `src/policy/registry.ts` validation of custom profiles.
-- **A wider adversarial corpus.** The XSS corpus covers the classes of attack named in the original spec (img/onerror,
-  `javascript:` URLs, svg/onload, MathML `xlink:href`, obfuscated protocols, formaction, srcdoc, parser-confusion, inline style,
-  custom-element abuse) plus clobbering, tabnabbing and srcset cases in their own suites, but is not exhaustive. An OWASP
-  cheat-sheet cross-check and mXSS fuzzing against both engines would materially increase confidence.
+- **`src/sanitize/enforce.ts`, `src/sanitize/rebuild.ts` and `src/policy/url.ts`** are the security boundary; everything else is
+  defense in depth around them. Also `src/policy/registry.ts`, which validates custom profiles.
 - **Native Sanitizer API behavior per browser release** ([safe-fragment#4](https://github.com/johnhenry/safe-fragment/issues/4)).
-  Verified in Chromium and WebKit locally and Firefox in CI; the equivalence test has one documented Firefox divergence
-  (`noscript`, scripting-flag parse).
-- **The DOMPurify version.** It is pinned to an exact version because profile output stability depends on it. A supply-chain
-  review of the dependency is still a reasonable pre-production step.
-- **The hard denylist** (`on*`, `formaction`, `srcdoc`, `action`, `xlink:href`) and the always-checked URL-attribute list, for
-  completeness against attribute-based vectors.
-- **The `email-v1` scaffold**, before it is used for anything beyond a starting point
-  ([safe-fragment#2](https://github.com/johnhenry/safe-fragment/issues/2)).
+- **The DOMPurify version.** It is pinned to an exact version because profile output stability depends on it. Review the
+  dependency yourself before production use.

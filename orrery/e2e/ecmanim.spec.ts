@@ -119,3 +119,26 @@ test('legible labels: fewer series, a bigger font and no leaders re-run the scen
   await expect(page.locator('.em-lb-code')).toContainText('after-placement');
   expect(mine(errors)).toEqual([]);
 });
+
+for (const [id, name] of [['tex', 'TeX'], ['charts', 'Charts'], ['camera', 'Camera'], ['particles', 'Particles'], ['shapes', 'Booleans and tables']]) {
+  test(`stage: the ${name} preset plays to the end`, async ({ page }) => {
+    const errors = watch(page);
+    await open(page, `#/ecmanim?scene=${id}&speed=3`);
+    await expect(page.locator('.em-tab.active').first()).toHaveText(name);
+    await expect(page.locator('.em-state')).toHaveText('done', { timeout: 45_000 });
+    await expect(page.locator('.em-err').first()).toBeHidden();
+    expect(mine(errors)).toEqual([]);
+  });
+}
+
+test('stage: the frame on the canvas can be inspected and saved as SVG', async ({ page }) => {
+  const errors = watch(page);
+  await open(page, '#/ecmanim?scene=shapes&speed=3');
+  await expect(page.locator('.em-state')).toHaveText('done', { timeout: 45_000 });
+  await page.locator('.em-inspect').click();
+  await expect(page.locator('.em-report')).toContainText('inspectScene at t =');
+  const download = page.waitForEvent('download');
+  await page.locator('.em-svg').click();
+  expect((await download).suggestedFilename()).toBe('shapes.svg');
+  expect(mine(errors)).toEqual([]);
+});

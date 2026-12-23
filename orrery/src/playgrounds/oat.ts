@@ -56,10 +56,13 @@ const DEFAULTS = {
   ecc: 'M' as string,
   gzip: false,
   drop: 30,
+  corrupt: 0,
+  dup: 0,
   reorder: false,
   mode: 'loopback' as string,
   trust: 'any' as string,
   reqsig: true,
+  approval: 'automatic' as string,
 };
 type State = typeof DEFAULTS;
 
@@ -123,7 +126,7 @@ const playground: Playground = {
   id: 'oat',
   title: 'Optical Transport',
   pkg: '@johnhenry/oat-sender',
-  hue: 60,
+  hue: 222,
   blurb: 'Fountain-coded QR frames carry a signed artifact from one screen to a camera. Air-gapped, zero setup.',
   docs: 'https://opensource.johnhenry.me/oat/',
 
@@ -222,6 +225,7 @@ const playground: Playground = {
             </label>
             <label class="chk"><input type="checkbox" class="f-gzip"> gzip</label>
           </div>
+          <div class="stat s-rate"></div>
           <div class="err s-err" hidden></div>
         </section>
 
@@ -232,6 +236,8 @@ const playground: Playground = {
 
           <div class="r-loop">
             <label class="field"><span>drop <b class="v-drop"></b>% of frames</span><input type="range" class="f-drop" min="0" max="90" step="5"></label>
+            <label class="field"><span>damage <b class="v-corrupt"></b>% of frames</span><input type="range" class="f-corrupt" min="0" max="90" step="5"></label>
+            <label class="field"><span>duplicate <b class="v-dup"></b>% of frames</span><input type="range" class="f-dup" min="0" max="90" step="5"></label>
             <label class="chk"><input type="checkbox" class="f-reorder"> shuffle / reorder frames</label>
           </div>
           <div class="r-cam" hidden>
@@ -249,6 +255,7 @@ const playground: Playground = {
           <div class="r-stats">
             <span class="stat">offered <b class="r-offered">0</b></span>
             <span class="stat">dropped <b class="r-dropped">0</b></span>
+            <span class="stat">damaged <b class="r-damaged">0</b></span>
             <span class="stat">symbols <b class="r-syms">0</b></span>
             <span class="stat">dupes <b class="r-dupes">0</b></span>
             <span class="stat">unreadable <b class="r-bad">0</b></span>
@@ -281,6 +288,12 @@ const playground: Playground = {
                 </select>
               </label>
               <label class="chk"><input type="checkbox" class="f-reqsig"> require signature</label>
+              <label class="field">proposed UI
+                <select class="f-approval">
+                  <option value="automatic">render automatically</option>
+                  <option value="prompt">ask first</option>
+                </select>
+              </label>
               <button class="btn r-tamper" title="flip one payload byte of the received artifact and re-verify">tamper test</button>
               <button class="btn r-reset">receive again</button>
             </div>
@@ -311,6 +324,9 @@ const playground: Playground = {
     const fGzip = $<HTMLInputElement>('.f-gzip');
     const fDrop = $<HTMLInputElement>('.f-drop');
     const fReorder = $<HTMLInputElement>('.f-reorder');
+    const fCorrupt = $<HTMLInputElement>('.f-corrupt');
+    const fDup = $<HTMLInputElement>('.f-dup');
+    const fApproval = $<HTMLSelectElement>('.f-approval');
     const fTrust = $<HTMLSelectElement>('.f-trust');
     const fReqsig = $<HTMLInputElement>('.f-reqsig');
 
@@ -330,6 +346,12 @@ const playground: Playground = {
       fGzip.checked = st.gzip;
       fDrop.value = String(st.drop);
       fReorder.checked = st.reorder;
+      fCorrupt.value = String(st.corrupt);
+      fDup.value = String(st.dup);
+      fApproval.value = st.approval;
+      $('.v-corrupt').textContent = String(st.corrupt);
+      $('.v-dup').textContent = String(st.dup);
+      renderRate();
       fTrust.value = st.trust;
       fReqsig.checked = st.reqsig;
       $('.v-fps').textContent = String(st.fps);
@@ -353,12 +375,20 @@ const playground: Playground = {
       else receiver.removeAttribute('require-signature');
       receiver.requireExplicitTrust = st.trust === 'tofu';
       receiver.trustedPublicKeys = st.trust === 'sender' ? [toHex(keys.publicKey)] : [];
+      receiver.approvalPolicy = st.approval === 'prompt' ? { 'safe-html': 'prompt', 'safe-view': 'prompt' } : {};
     }
 
     /* ------------------------------------------------------------ sender side */
     let prepTimer: number | undefined;
     let k = 0;
     let framesPerSweep = 1;
+    /** What block size and frame rate allow at best, before fountain overhead. */
+    function renderRate() {
+      const rate = (st.block * st.fps * 60) / 1000;
+      const kept = st.mode === 'loopback' ? 1 - Math.min(st.drop, 90) / 100 : 1;
+      const eta = k ? ` · ${k} blocks take at least ${(k / (st.fps * kept)).toFixed(1)} s` : '';
+      $('.s-rate').textContent = `at most ${rate.toFixed(0)} KB/min${eta} · receivers stop at 65,536 blocks (${((65536 * st.block) / 1e6).toFixed(1)} MB at this block size)`;
+    }
     function schedulePrepare(delay = 250) {
       clearTimeout(prepTimer);
       prepTimer = window.setTimeout(() => { void prepare(); }, delay);
@@ -406,6 +436,8 @@ const playground: Playground = {
     }
 
     on(sender, 'oat-manifest-ready', () => {
+      // start() adds a frame timer without clearing the last one; `autostart` calls it right after this event.
+      sender.stop();
       resetReceiver();
     });
     on(sender, 'oat-state-change', (e) => {
@@ -418,6 +450,7 @@ const playground: Playground = {
         $('.s-bytes').textContent = String(d.byteLength);
         $('.s-sweep').textContent = String(framesPerSweep);
         buildBlocks();
+        renderRate();
       }
       const errEl = $('.s-err');
       errEl.hidden = !d.error;
@@ -442,7 +475,7 @@ const playground: Playground = {
     let store = new PacketStore();
     let mirror: FountainDecoder | null = null;
     let mirrorId = '';
-    let offered = 0, dropped = 0;
+    let offered = 0, dropped = 0, damaged = 0;
     let degreeSeen: number[] = [];
     let tape: Array<'solve' | 'buf' | 'dup' | 'drop' | 'bad'> = [];
     let reorderBuf: ImageData[] = [];
@@ -457,7 +490,7 @@ const playground: Playground = {
       receiver.reset();
       store = new PacketStore();
       mirror = null; mirrorId = '';
-      offered = 0; dropped = 0; doneAt = 0;
+      offered = 0; dropped = 0; damaged = 0; doneAt = 0;
       degreeSeen = []; tape = []; reorderBuf = [];
       lastDecision = null;
       $('.checks').innerHTML = '';
@@ -476,6 +509,13 @@ const playground: Playground = {
       if (Math.random() * 100 < st.drop) { dropped++; pushTape('drop'); renderStats(); return; }
       scratch.width = c.width; scratch.height = c.height;
       sctx.drawImage(c, 0, 0);
+      if (Math.random() * 100 < st.corrupt) {
+        // A blot over part of the code, as glare or a thumb would make: QR error correction may still read it.
+        const side = c.width * 0.25;
+        sctx.fillStyle = '#fff';
+        sctx.fillRect(Math.random() * (c.width - side), Math.random() * (c.height - side), side, side);
+        damaged++;
+      }
       let img = sctx.getImageData(0, 0, c.width, c.height);
       if (st.reorder) {
         reorderBuf.push(img);
@@ -483,6 +523,7 @@ const playground: Playground = {
         img = reorderBuf.splice(Math.floor(Math.random() * reorderBuf.length), 1)[0];
       }
       ingest(img);
+      if (Math.random() * 100 < st.dup) ingest(img); // the camera saw the same frame twice
     }
 
     /** One captured frame → decode → mirror bookkeeping → the real element pipeline. */
@@ -528,6 +569,7 @@ const playground: Playground = {
       $('.r-pct').textContent = `${(prog * 100).toFixed(0)}% decoded`;
       $('.r-offered').textContent = String(st.mode === 'camera' ? receiver.framesSeen : offered);
       $('.r-dropped').textContent = String(dropped);
+      $('.r-damaged').textContent = String(damaged);
       $('.r-syms').textContent = String(mirror?.packetsSeen ?? 0);
       $('.r-dupes').textContent = String(store.duplicateFrames);
       $('.r-bad').textContent = String(store.invalidFrames);
@@ -631,15 +673,20 @@ const playground: Playground = {
       const outcome = decision.outcome;
       const cls = outcome.startsWith('accept') ? 'accept' : outcome === 'downgrade' ? 'down' : 'reject';
       const requested = proposal.requestedCapabilities.map((c) => c.capability);
+      const waiting = receiver.state === 'awaiting-consent';
       const head = document.createElement('div');
       head.className = `dec ${cls}`;
       head.innerHTML = `<b>${esc(outcome)}</b> · requested <span class="chip">${esc(proposal.requestedProfile)}</span>
         ${decision.reasons.map((r) => `<span class="chip bad">${esc(r)}</span>`).join(' ')}
         <div class="caps">${requested.length ? requested.map((c) => {
           const g = decision.effectiveCapabilities.includes(c);
-          return `<span class="cap ${g ? 'g' : ''}">${g ? '✓' : '○'} ${esc(c)}${!g && outcome === 'accept-safe' ? ` <button class="btn mini r-grant" data-cap="${esc(c)}">grant</button>` : ''}</span>`;
+          return `<span class="cap ${g ? 'g' : ''}">${g ? '✓' : '○'} ${esc(c)}${!g && outcome === 'accept-safe' && !waiting ? ` <button class="btn mini r-grant" data-cap="${esc(c)}">grant</button>` : ''}</span>`;
         }).join(' ') : '<span class="stat">no capabilities requested</span>'}</div>`;
       box.appendChild(head);
+      if (waiting) {
+        box.insertAdjacentHTML('beforeend', `<div class="tofu">The receiver is waiting for you before it shows the proposed UI. <button class="btn primary r-consent">show it</button> <button class="btn r-decline">decline</button></div>`);
+        return;
+      }
 
       const view = document.createElement('div');
       view.className = 'safeview';
@@ -673,11 +720,11 @@ const playground: Playground = {
       } else {
         const fb = proposal.fallbackView;
         const text = fb.kind === 'text' ? fb.body : proposal.summary ?? proposal.title;
-        const tmp = document.createElement('div');
-        tmp.innerHTML = text; // decode entities only; rendered below as text
+        // The text comes from a scanned artifact: decode its entities in an inert document, never in this one.
+        const decoded = new DOMParser().parseFromString(text, 'text/html').body.textContent ?? '';
         view.innerHTML = `<div class="sv-t">fallback view <span class="stat">(text only${outcome === 'reject' ? '' : ', proposal downgraded'})</span></div>`;
         const p = document.createElement('p');
-        p.textContent = tmp.textContent ?? '';
+        p.textContent = decoded;
         view.append(p);
       }
       box.appendChild(view);
@@ -712,7 +759,8 @@ const playground: Playground = {
       if (!art) return;
       const s = receiver.state;
       if (s === 'unknown-sender') { $('.decision').innerHTML = ''; return; }
-      renderDecision(art.uiProposal, art.uiProposal && s !== 'rejected' ? receiver.uiDecision : null);
+      if (s === 'rejected' && art.uiProposal && receiver.verification?.valid) $('.decision').innerHTML = `<div class="dec reject"><b>rejected</b> · you declined the proposed UI</div>`;
+      else renderDecision(art.uiProposal, art.uiProposal && s !== 'rejected' ? receiver.uiDecision : null);
       if (receiver.verification?.valid) void renderPayload(art);
       else $('.payload').innerHTML = '';
     }
@@ -733,6 +781,8 @@ const playground: Playground = {
       const t = e.target as HTMLElement;
       if (t.closest('.r-trustgo')) receiver.trustSenderAndContinue();
       else if (t.closest('.r-trustno')) receiver.rejectUnknownSender();
+      else if (t.closest('.r-consent')) receiver.confirmProposal();
+      else if (t.closest('.r-decline')) receiver.dismissProposal();
       else if (t.closest('.r-grant')) {
         const cap = (t.closest('.r-grant') as HTMLElement).dataset.cap!;
         const d = receiver.approveCapabilities([cap]);
@@ -788,6 +838,9 @@ const playground: Playground = {
       if (sender.state === 'transmitting') { sender.pause(); sender.start(); }
     });
     on(fDrop, 'input', () => edit({ drop: Number(fDrop.value) }, false));
+    on(fCorrupt, 'input', () => edit({ corrupt: Number(fCorrupt.value) }, false));
+    on(fDup, 'input', () => edit({ dup: Number(fDup.value) }, false));
+    on(fApproval, 'change', () => { edit({ approval: fApproval.value }, false); applyReceiverPolicy(); resetReceiver(); });
     on(fReorder, 'change', () => edit({ reorder: fReorder.checked }, false));
     on(fTrust, 'change', () => { edit({ trust: fTrust.value as Trust }, false); applyReceiverPolicy(); resetReceiver(); });
     on(fReqsig, 'change', () => { edit({ reqsig: fReqsig.checked }, false); applyReceiverPolicy(); resetReceiver(); });
@@ -833,6 +886,7 @@ const playground: Playground = {
     return () => {
       clearTimeout(prepTimer);
       disposers.forEach((d) => d());
+      sender.removeAttribute('autostart'); // a prepare() still in flight must not restart the frame timer
       try { sender.stop(); } catch {}
       try { receiver.stop(); } catch {}
       if (payloadUrl) URL.revokeObjectURL(payloadUrl);

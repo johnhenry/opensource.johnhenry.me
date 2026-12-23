@@ -230,6 +230,10 @@ test('stripLeadHeading: drops H1, breadcrumb and Contents list, keeps the rest',
   assert.equal(stripLeadHeading(raw), 'Intro.\n\n## A\n\nText.\n');
 });
 
+test('stripLeadHeading: drops an H1 that follows a leading HTML comment', () => {
+  assert.equal(stripLeadHeading('<!-- GENERATED, do not edit -->\n\n# Title\n\nIntro.\n'), '<!-- GENERATED, do not edit -->\n\nIntro.\n');
+});
+
 test('renderPage: frontmatter, provenance comment and body', () => {
   const out = renderPage({
     page: { from: 'docs/x.md', title: 'T "q"', order: 3, description: 'D' },

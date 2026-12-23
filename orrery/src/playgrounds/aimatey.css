@@ -20,6 +20,7 @@
 /* chat */
 .pg-aimatey .am-chat { display: flex; flex-direction: column; height: 420px; }
 .pg-aimatey .am-transcript { flex: 1; overflow: auto; display: flex; flex-direction: column; gap: 8px; padding: 4px 2px 8px; }
+.pg-aimatey .am-parallel:not([hidden]) { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
 .pg-aimatey .am-msg { max-width: 88%; padding: 8px 12px; border-radius: 10px; font-size: 13.5px; white-space: pre-wrap; line-height: 1.45; }
 .pg-aimatey .am-msg.user { align-self: flex-end; background: var(--accent-soft); border: 1px solid var(--accent-border); }
 .pg-aimatey .am-msg.assistant { align-self: flex-start; background: var(--bg-inset); border: 1px solid var(--line); font-family: var(--f-mono); }
@@ -76,6 +77,7 @@
 .pg-aimatey .am-bchip.hit-ok { border-color: var(--success); box-shadow: 0 0 0 2px color-mix(in srgb, var(--success) 25%, transparent); }
 .pg-aimatey .am-bchip.hit-fail { border-color: var(--error); box-shadow: 0 0 0 2px color-mix(in srgb, var(--error) 25%, transparent); background: color-mix(in srgb, var(--error) 8%, var(--bg-inset)); }
 .pg-aimatey .am-bchip .circuit-open { color: var(--error); }
+.pg-aimatey .am-bchip button[data-circuit] { margin-top: 6px; font-size: 10.5px; padding: 3px 9px; }
 .pg-aimatey .am-bchip-apple { min-width: 220px; }
 .pg-aimatey .am-badge { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 999px; font-family: var(--f-mono); font-size: 9.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; vertical-align: middle; }
 .pg-aimatey .am-badge-live { color: var(--success); background: color-mix(in srgb, var(--success) 16%, transparent); border: 1px solid color-mix(in srgb, var(--success) 45%, transparent); }

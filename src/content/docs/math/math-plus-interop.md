@@ -2,6 +2,8 @@
 title: 'math-plus: interop & telemetry'
 description: The MCP server for agents, the Python-side bridge on PyPI, and the shared telemetry stream — three packages on three different release channels.
 planet: tensor
+sidebar:
+  order: 10
 ---
 
 Three packages, three release channels: `mcp` and `telemetry` ship to npm/JSR like the rest of the family; `interop-python` ships to **PyPI** and has no `package.json` at all.
@@ -19,26 +21,37 @@ npx math-plus-mcp                                # stdio; no HTTP/SSE transport
 claude mcp add math-plus -- npx math-plus-mcp
 ```
 
-Nine tools: six `symbolic_*` (parse/simplify/differentiate/integrate/solve/
-evaluate, backed by `@johnhenry/math`'s CAS), plus `linalg_solve`,
-`tensor_pipeline`, and `stats_summary`. The numeric side is a **closed op
-table** — `tensor_pipeline`'s entire vocabulary is 13 ops (`sum, mean, min,
-max, abs, exp, log, sqrt, neg, transpose, reshape, addScalar, mulScalar`),
-and the source comment is explicit: *"there is deliberately no generic
-escape hatch."*
+It needs Node.js 24 or later. There are sixteen tools:
+
+| Group | Tools |
+|---|---|
+| Symbolic (on `@johnhenry/math`'s CAS) | `symbolic_parse`, `symbolic_simplify`, `symbolic_differentiate`, `symbolic_integrate`, `symbolic_solve`, `symbolic_evaluate`, `symbolic_limit`, `symbolic_taylor`, `symbolic_expand`, `symbolic_factor`, `symbolic_substitute`, `symbolic_solve_system` |
+| Numeric | `linalg_solve`, `linalg_ops` (`det`, `rank`, `inv`, `matmul`), `tensor_pipeline`, `stats_summary` |
+
+The numeric side is a **closed op table** — `tensor_pipeline`'s entire vocabulary is 13 ops (`sum, mean, min, max, abs, exp, log, sqrt, neg, transpose, reshape, addScalar, mulScalar`). Every tool is annotated read-only, and results carry the same JSON as text and as `structuredContent`; `NaN` and infinities come out as `null`.
+
+The server also serves three agent skills (`math-plus-mcp`, `math-plus-symbolic`, `math-plus-numeric`) to clients that support the MCP Skills extension.
+
+To mount the tools on a server you already run:
+
+```js
+import { McpServer } from '@modelcontextprotocol/server';
+import { registerMathTools } from '@johnhenry/math-plus-mcp';
+
+const server = new McpServer({ name: 'my-server', version: '1.0.0' });
+registerMathTools(server); // once per server
+```
+
+`createServer()` builds a server with the tools and the skills; `buildServer()` builds one with the tools only. `@modelcontextprotocol/server` 2.x and zod 4 are peer dependencies.
 
 Know before wiring it up:
 
-- **Nothing is configurable at runtime — there are no env vars.** The
-  1,000,000-element cap and the 16-step pipeline cap are compile-time
-  constants, enforced after *every* pipeline step (intermediates count).
-- Every failure is an `isError` tool result, never a protocol exception —
-  what an agent host actually wants.
-- It's embeddable: `buildServer()` + the SDK's `InMemoryTransport` gives
-  you the full wire path in-process (the repo's `examples/09-mcp-tools.mjs`
-  does exactly this).
-- For a *stateful* agent-drivable surface — sessions, reactive cells —
-  that's a different project: [`math-grapher`](/math/math-grapher/).
+- **Nothing is configurable at runtime — there are no env vars.** Limits are compile-time constants: 1,000,000 elements, 16 pipeline steps (checked after every step), matrices up to 500 x 500 for `linalg_solve` and 100 x 100 for `linalg_ops`, and size limits on expressions.
+- The tools added in 0.3.0 also run in a worker thread with a 5 s / 256 MB limit under Node. Some of the original tools can still take minutes on a large enough expression.
+- **The CAS is an old release.** The published 0.3.0 depends on `@johnhenry/math` `^0.0.1`, which npm resolves to math 0.0.1, so results lack later fixes: `symbolic_simplify` returns `(x^2 - 1)/(x - 1)` where math 0.4.0 returns `x + 1`.
+- Every failure is an `isError` tool result, never a protocol exception.
+- It's embeddable: `buildServer()` + an in-memory transport gives you the full wire path in-process (the repo's `examples/09-mcp-tools.mjs` does this).
+- For a *stateful* agent-drivable surface — sessions, reactive cells — that's a different project: [`math-grapher`](/math/math-grapher/).
 
 ## interop-python: the bridge, and the NaN trap it exists to fix
 

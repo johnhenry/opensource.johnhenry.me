@@ -2,24 +2,31 @@
 title: oat
 description: A browser-native, capability-safe physical transport for signed state, structured artifacts, and negotiated UI — over just a display and a camera.
 planet: oat
+sidebar:
+  order: 1
 ---
 
 import Install from '../../../components/Install.astro';
 
-`<optical-send>` renders a signed, verified artifact as an animated, fountain-coded sequence of QR frames. `<optical-receive>` points a camera at the screen, reconstructs the artifact even under dropped/duplicated/reordered frames, verifies its digest and signature, and — if the sender proposed one — renders a receiver-sanitized UI for the user to accept, downgrade, or reject.
+`<optical-send>` renders an artifact as an animated, fountain-coded sequence of QR frames, signed if you give it a key. `<optical-receive>` points a camera at the screen, reconstructs the artifact even under dropped/duplicated/reordered frames, verifies its digest, signature and expiry, and, if the sender proposed a UI, decides whether to accept, downgrade, or reject it. The element does not render the UI itself: your app does that with [`@johnhenry/oat-ui`](/oat/ui/).
 
 This is **not** a replacement for AirDrop, Nearby Share, or HTTPS. It targets the case those don't cover: payloads too large for a single QR code where zero-setup handoff, physical locality, air-gap compatibility, or trust bootstrapping between two devices with no prior relationship matter more than raw throughput.
 
 <Install pkg="@johnhenry/oat-sender @johnhenry/oat-receiver @johnhenry/oat-protocol" />
 
+## Quick start
+
 ```html
-<optical-send id="sender" controls frame-rate="12"></optical-send>
+<optical-send id="sender" autostart controls frame-rate="12"></optical-send>
+
+<button id="scan">Scan</button>
 <optical-receive id="receiver" controls ui-policy="safe"></optical-receive>
 ```
 
 ```ts
 import { defineOpticalSend } from '@johnhenry/oat-sender';
 import { defineOpticalReceive } from '@johnhenry/oat-receiver';
+import { extractPayload } from '@johnhenry/oat-protocol';
 
 defineOpticalSend();
 defineOpticalReceive();
@@ -27,15 +34,29 @@ defineOpticalReceive();
 const sender = document.querySelector('#sender');
 const receiver = document.querySelector('#receiver');
 
-sender.source = 'hello from across the room'; // string, Blob, or File — setting it starts the transfer
-receiver.addEventListener('oat-artifact', (e) => console.log(e.detail));
+sender.source = 'hello from across the room'; // string, Blob, File, bytes or stream
+
+receiver.addEventListener('oat-artifact', async (e) => {
+  const bytes = await extractPayload(e.detail.artifact);
+  console.log(new TextDecoder().decode(bytes));
+});
+
+// Ask for the camera from a click.
+document.querySelector('#scan').addEventListener('click', () => receiver.start());
 ```
 
-Setting `.source` kicks off preparation immediately — there's no separate "start" call. A `Blob`/`File` carries its own `type` automatically into the received result.
+Both halves need to be started:
+
+- Setting `.source` builds the artifact. Frames appear only if the sender has the `autostart` attribute, or you call `sender.start()` after `oat-manifest-ready`.
+- The receiver does nothing until `receiver.start()` opens the camera. Browsers allow camera access only on HTTPS or `localhost`, and ask the user for permission.
+
+The two elements are shown in one page for brevity. In use, they run on two devices, one pointing its camera at the other's screen. To test without a camera, use [the transport simulator](/oat/advanced/).
+
+A `Blob`/`File` carries its own `type` into the received result.
 
 ## The seven packages
 
-```
+```text
 protocol/            @johnhenry/oat-protocol      artifact envelope, canonical CBOR, digest, Ed25519 signatures, capabilities, UI proposal types
 codecs/qr-fountain/  @johnhenry/oat-qr-fountain    LT fountain encoder/decoder + QR frame render/decode
 sender/               @johnhenry/oat-sender         <optical-send> custom element
@@ -47,14 +68,23 @@ sim/                   @johnhenry/oat-sim            transport simulator (loss/d
 
 ## The pages here
 
-- [Protocol & codecs](/oat/protocol/) — the artifact envelope, signing, and the fountain-coded wire format underneath both custom elements
-- [Elements](/oat/elements/) — `<optical-send>`/`<optical-receive>` in practice: events, properties, the demo's own throughput numbers
-- [Security model](/oat/security/) — what's actually verified, the M6 unsafe-HTML break-glass path, trust-on-first-use
-- [Advanced](/oat/advanced/) — the transport simulator (test without a camera) and the bootstrap workflows
+- [Protocol & codecs](/oat/protocol/): the artifact envelope, signing, and the fountain-coded wire format underneath both custom elements
+- [Elements](/oat/elements/): `<optical-send>`/`<optical-receive>` attributes, properties, methods and events
+- [UI proposals](/oat/ui/): proposing a UI, rendering it with `@johnhenry/oat-ui`, and sending a decision back
+- [Security model](/oat/security/): what's verified, what the defaults allow, replay and expiry, trust-on-first-use, the M6 unsafe-HTML path
+- [Advanced](/oat/advanced/): the transport simulator (test without a camera) and the bootstrap workflows
 
-## No published size cap — know the real throughput before you rely on it
+## Size and speed limits
 
-The library itself imposes no maximum payload size. The practical limit comes from the fountain code's redundancy overhead over 200-byte QR frames: at 12fps, effective throughput is roughly **700 KB/min** after the ~30% redundancy the fountain code adds for loss recovery. Larger payloads work, they just stop being interactive — plan around this before you build a UI that assumes transfers finish in seconds.
+Plan around these before you build a UI that assumes transfers finish in seconds.
+
+- **Speed.** At the sender's defaults (200-byte blocks, 12 frames per second) expect about **133 KB per minute** at best. That is the simulator's figure with no frame loss; a real screen and camera can only be slower. 100 KB takes about 45 seconds, 1 MB about 8 minutes.
+- **Block count.** Receivers reject a transfer of more than 65,536 source blocks, about 13 MB at the default block size. `<optical-send>` raises no error for a larger payload: it keeps transmitting frames that no receiver accepts. Check the size before you set `source`.
+- **Total size.** The encoded artifact may not exceed 100 MiB, and decompressing a payload stops at 100 MiB.
+- **Lifetime.** An artifact expires one hour after it is built. A sender left on screen longer than that is showing an expired artifact (see [Elements](/oat/elements/#expiry-and-long-running-senders)).
+- **Buffering.** A stream or async-iterable source is read completely before the first frame.
+- **Compression** is `none` or `gzip`.
+- The envelope has an `encryption` field, but the packages contain no encryption or decryption.
 
 ## Status
 

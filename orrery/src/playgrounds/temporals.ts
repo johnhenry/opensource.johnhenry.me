@@ -244,6 +244,11 @@ function fmt(zdt: ZDT, timeZone: string): string {
   return dtf.format(new Date(zdt.epochMilliseconds));
 }
 
+function fmtTime(zdt: ZDT, timeZone: string): string {
+  const dtf = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', timeZone });
+  return dtf.format(new Date(zdt.epochMilliseconds));
+}
+
 function dateKey(zdt: ZDT): string {
   const p = zdt.toPlainDate();
   return p.toString();
@@ -586,7 +591,7 @@ const playground: Playground = {
   id: 'temporals',
   title: 'Temporal Loom',
   pkg: '@johnhenry/temporals',
-  hue: 200,
+  hue: 49,
   blurb: '"Every second Tuesday" as a lazy, re-iterable sequence of Temporal objects.',
   docs: 'https://opensource.johnhenry.me/temporals/',
   mount(host) {
@@ -787,7 +792,7 @@ const playground: Playground = {
         <div id="tab-meet" class="tab-panel" hidden>
           <div class="panel">
             <div class="panel-title">meeting finder — <code>/business</code> <code>meetingSlots</code>, <code>usFederalHolidays</code>, <code>WorkingHours</code></div>
-            <p class="tab-copy">Two people, each with their own working hours and time zone. Slots must fall inside <em>both</em> people's working hours and, when the checkbox is on, must not land on a US federal holiday (weekend-observed).</p>
+            <p class="tab-copy">Two people, each with their own working hours and time zone. Slots must fall inside <em>both</em> people's working hours and, when the checkbox is on, must not land on a US federal holiday (weekend-observed) on that person's local date. Each row is a whole free window at least as long as the meeting, shown in UTC; the A and B times are its start on each person's clock.</p>
             <div class="grid-2">
               <div class="ctl-row">
                 <span class="ctl-label">Person A</span>
@@ -1145,9 +1150,9 @@ const playground: Playground = {
     const ac = new AbortController();
     const on = (el: EventTarget, type: string, fn: (e: Event) => void) => el.addEventListener(type, fn, { signal: ac.signal });
 
-    on(freqSel, 'change', () => { freq.value = freqSel.value as Freq; });
+    on(freqSel, 'change', () => { void batch(async () => { freq.value = freqSel.value as Freq; payday.value = false; }); });
     on(intervalInput, 'input', () => { interval.value = Number(intervalInput.value) || 1; });
-    on(ordinalSel, 'change', () => { ordinal.value = ordinalSel.value; });
+    on(ordinalSel, 'change', () => { void batch(async () => { ordinal.value = ordinalSel.value; payday.value = false; }); });
     on(startInput, 'change', () => { startDate.value = startInput.value || todayISO(); });
     on(timeInput, 'change', () => {
       const [h, m] = (timeInput.value || '09:00').split(':').map(Number);
@@ -1173,7 +1178,8 @@ const playground: Playground = {
       if (!btn) return;
       const m = Number(btn.dataset.month);
       const cur = months.peek();
-      months.value = cur.includes(m) ? cur.filter((x) => x !== m) : [...cur, m].sort((a, b) => a - b);
+      const next = cur.includes(m) ? cur.filter((x) => x !== m) : [...cur, m].sort((a, b) => a - b);
+      void batch(async () => { months.value = next; payday.value = false; });
     });
     on(calEl, 'click', (e) => {
       const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-date]');
@@ -1355,8 +1361,10 @@ const playground: Playground = {
             cursor = cursor.add({ days: 1 });
           }
           if (holsInRange.length) {
-            const slotDates = new Set(slots.map((s) => s.start.toPlainDate().toString()));
-            const clean = holsInRange.every((h) => !slotDates.has(h));
+            // Each person's holidays apply to their own local date.
+            const clean = slots.every((s) => participants.every(
+              (p) => !hol.has(s.start.withTimeZone(p.timeZone!).toPlainDate()),
+            ));
             mtHolidayNoteEl.textContent = `US federal holiday(s) in range (usFederalHolidays()): ${holsInRange.join(', ')} — ${clean ? 'correctly excluded from every slot ✓' : 'WARNING: a slot landed on a holiday'}`;
           } else {
             mtHolidayNoteEl.textContent = 'No US federal holidays fall inside this search range — widen it to see one excluded.';
@@ -1374,7 +1382,7 @@ const playground: Playground = {
           const localB = s.localStarts[1]?.toString().slice(0, 5) ?? '?';
           let rel = '';
           try { rel = fromNow(s.start); } catch { /* ignore */ }
-          return `<div class="occ-row"><span class="occ-idx">${i + 1}</span><span class="occ-date">${fmt(s.start, s.start.timeZoneId)}</span><span class="occ-fromnow">${rel}</span><span class="occ-tag">A ${localA} · B ${localB}</span></div>`;
+          return `<div class="occ-row"><span class="occ-idx">${i + 1}</span><span class="occ-date">${fmt(s.start, 'UTC')} – ${fmtTime(s.end, 'UTC')} UTC</span><span class="occ-fromnow">${rel}</span><span class="occ-tag">A ${localA} · B ${localB}</span></div>`;
         }).join('');
       } catch (err) {
         mtErrorEl.hidden = false;

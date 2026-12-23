@@ -48,7 +48,7 @@
 .pg-oat input[type=range] { accent-color: var(--accent); width: 100%; }
 
 /* receiver */
-.pg-oat .r-loop { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: end; }
+.pg-oat .r-loop { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px; align-items: end; }
 .pg-oat optical-receive { display: none; }
 .pg-oat optical-receive.cam { display: block; }
 .pg-oat optical-receive::part(camera-preview) { width: 100%; border-radius: 10px; max-height: 260px; object-fit: cover; }

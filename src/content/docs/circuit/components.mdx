@@ -1,6 +1,8 @@
 ---
 title: Components
 description: Admonitions, code groups, API references, and the primitives Starlight doesn't ship.
+sidebar:
+  order: 5
 ---
 
 import { Tabs, TabItem, Aside } from '@astrojs/starlight/components';
@@ -86,4 +88,8 @@ Starlight has no built-in pattern for API reference tables, so this one is Circu
   <span class="c-badge error">failed</span>
 </p>
 
-All from `@erisera-code/circuit/components.css` — see the [full showcase](/circuit/showcase/) for every state (hover/active/focus/disabled) side by side.
+All from `@erisera-code/circuit/components.css`. The [showcase](/circuit/showcase/) shows them side by side.
+
+## The rest of the set
+
+`components.css` has many more classes than this page shows. Since 0.2.0 it includes dialogs, popovers, tooltips, dropdown menus, toasts, tables, lists, boards, avatars, spinners, meters, switches, checkboxes and an app shell. The markup for each is in [COMPONENTS.md](https://github.com/erisera-code/circuit/blob/main/packages/circuit/COMPONENTS.md), which is in the repository and not in the npm package.

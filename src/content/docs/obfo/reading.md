@@ -44,7 +44,9 @@ obfo(document.getElementById("fo"));
   of objects nest the same way.
 - **The root needs a container.** Without `data-obfo-container` on the element you pass (and without the `container`
   option), `obfo` returns `null`.
-- **A container value other than `{}` or `[]`** reads as `null`, and its children aren't read.
+- **A container value other than `{}` or `[]`** (`data-obfo-container="list"`) reads as `null`, and its children aren't
+  read.
+- **An empty `data-obfo-container=""`** is the same as no attribute: on an element inside the form it is transparent.
 
 ## Text values: `data-obfo-value`
 
@@ -88,9 +90,11 @@ Without a cast, a value is the input's `value` string. `data-obfo-cast` changes 
 | `null` | `null`. |
 | `undefined` | `undefined` (the key is still present). |
 | `auto` | A value typed by the input's `type`: see [Typed values](/obfo/typed-values/). |
-| *(empty)* | The input's `type` used as the cast: a checkbox reads `checked`, a number input a number, a date input a `Date`; other types read their string. |
+| *(empty)* | The input's `type` used as the cast: a checkbox or radio reads `checked`, a number input a number, a date input a `Date`, a file input its first `File` or `null`; other types (including `range`, `time` and `datetime-local`) read their string. |
 
 Any other cast name reads the plain string, unless your `parse` option handles it.
+
+A `date` cast on a `time` or `week` input gives an Invalid Date.
 
 ## Options
 
@@ -101,7 +105,8 @@ Any other cast name reads the plain string, unless your `parse` option handles i
 | `submit` | none | The submitting button, read like an input instead of skipped. |
 | `parse` | `defaultParse` | `(element, cast) => value`, called for every input. `cast` is the element's `data-obfo-cast`, else `options.cast`, else `null`. |
 
-A custom `parse` can add casts of its own and fall back to the built-in ones:
+`defaultParse(element, cast = "string")` is the built-in reader, exported by name. A custom `parse` can add casts of
+its own and fall back to it:
 
 ```js
 import obfo, { defaultParse } from "@johnhenry/obfo";

@@ -14,10 +14,16 @@ strokes stay strokes, and gradients, filters, CSS and animations render
 exactly as they did. The library works on strings, has no dependencies, and
 runs the same in Node and in a browser.
 
-> A new package: it was never published under another name, so `0.0.0` is its
-> first release, not a renamed one. The unscoped `svgvs` on npm is an
-> unrelated package by another author: always use the scoped name, including
-> with `npx`.
+![A poster split along a curved cut into two separate SVG files, shown pulled apart](./split.svg)
+
+> The unscoped `svgvs` on npm is an unrelated package by another author:
+> always use the scoped name, including with `npx`. What changed between
+> versions is in the
+> [changelog](https://github.com/johnhenry/svgvs/blob/main/CHANGELOG.md).
+
+Two options go further than clipping when asked: `prune` deletes the elements a
+piece does not show, and `cut` also trims filled shapes at straight cuts. See
+[Removing what a piece does not show](#removing-what-a-piece-does-not-show).
 
 Try it live on the [svgvs planet of the Orrery](/orrery/#/svgvs).
 
@@ -29,10 +35,6 @@ Node 26 or later. There is no build step: the package ships its source as an
 ES module, with type declarations.
 
 ## Quick start
-
-Two options go further when asked: `prune` deletes the elements a piece does
-not show, and `cut` also trims filled shapes at straight cuts. See
-[Removing what a piece does not show](#removing-what-a-piece-does-not-show).
 
 ```javascript
 import fs from 'node:fs';
@@ -78,14 +80,16 @@ With one cut there are two pieces, `a` and `b`. With several cuts, each piece
 is one combination of sides, named by one letter per cut: `ab` is side `a` of
 the first cut and side `b` of the second. Combinations that cover none of the
 canvas are left out, so two crossing cuts give four pieces and two parallel
-cuts give three.
+cuts give three (without `overlap`; an overlap wider than the gap between the
+cuts gives a fourth piece).
 
 Each piece is `{ key, svg, bounds, centroid, area }`:
 
 - `svg` is the complete document for that piece.
 - `bounds` is the part of the canvas it covers, in user units.
 - `centroid` is its center of mass, useful for labels.
-- `area` is its fraction of the canvas, from 0 to 1.
+- `area` is its fraction of the canvas, from 0 to 1. With `overlap`, pieces
+  share a band along each cut, so the areas add up to more than 1.
 
 Every file keeps the original frame by default, so the pieces line up when
 stacked. Pass `crop: true` to set each file's `viewBox` to its own piece.
@@ -107,7 +111,8 @@ const { pieces, reduced } = splitSvg(svgText, cut, { prune: true });
 `ellipse`, `line`, `polyline`, `polygon`, `path` and `image`), measured with
 their transforms and the reach of their strokes. It then deletes the
 gradients, patterns, clip paths, masks, filters, markers and symbols that
-nothing in the piece refers to any more. Everything kept is the original text,
+nothing in the piece refers to any more, where they are direct children of a
+`<defs>`; one placed anywhere else stays. Everything kept is the original text,
 unchanged. It works against straight and curved cuts.
 
 **`cut`** does that, and also trims filled shapes that cross a **straight**
@@ -176,7 +181,8 @@ npx @johnhenry/svgvs poster.svg --curve "0,50% 50%,30% 100%,50%" --line 50%,0,50
 | `--prune` | Delete the elements wholly outside each piece, and the definitions nothing uses any more. |
 | `--cut` | `--prune`, and trim filled shapes without a stroke at the straight cuts. |
 | `--cut-margin n` | How far past a cut a trimmed shape still reaches, in user units. |
-| `--out prefix` | Output prefix. Default: the input path without `.svg`. |
+| `--out prefix`, `-o prefix` | Output prefix. Default: the input path without `.svg`. |
+| `--help`, `-h` | Print the usage line. |
 
 `--line`, `--curve` and `--polyline` can each be repeated. With no cut given,
 the default is a vertical line down the middle. The pieces are written as
@@ -209,6 +215,8 @@ different points`).
 What is added to each file, and without `prune` or `cut` nothing else:
 
 - one `<clipPath>` per cut, and one `<g clip-path>` per cut around the content;
+- a `data-split-piece="<key>"` attribute on the outermost of those groups,
+  which scripts and style sheets can use to tell the pieces apart;
 - `xmlns` on the root if it was missing (and `xmlns:xlink` if `xlink:` is used
   without it), so a fragment pasted from HTML becomes a file that opens on its
   own;
@@ -216,13 +224,46 @@ What is added to each file, and without `prune` or `cut` nothing else:
 - with `cut`, one gradient (id `<idBase>-fill`) for each gradient that had to
   be pinned in place, and `xmlns:xlink` on the root for its reference.
 
+Every piece from one call uses the same clip path ids (`split-clip`, and so
+on). As separate files, or shown through `<img>`, that is fine. Pasted into one
+HTML document as inline `<svg>`, the ids collide and `url(#split-clip)` finds
+the first. To inline several pieces, give each its own `idBase`, one call per
+piece:
+
+```javascript
+const inline = splitSvg(svgText, cut).pieces.map((_, i) =>
+  splitSvg(svgText, cut, { idBase: `piece${i}-clip` }).pieces[i].svg);
+```
+
+### What the result holds
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `pieces` | `Piece[]` | The non-empty pieces, sorted by key. |
+| `pieces[].key` | `string` | One `a` or `b` per cut. |
+| `pieces[].svg` | `string` | The complete SVG document. |
+| `pieces[].bounds` | `{ x, y, width, height }` | The part of the canvas it covers. |
+| `pieces[].centroid` | `{ x, y }` | Its center of mass. |
+| `pieces[].area` | `number` | Fraction of the canvas, 0 to 1. |
+| `pieces[].removed`, `.trimmed` | `number` | With `prune` or `cut` only. |
+| `canvas` | `Canvas` | As returned by `getCanvas()`. |
+| `cuts` | `{ points, smooth }[]` | The cuts in user units. |
+| `reduced` | `{ applied, reason }` | With `prune` or `cut` only. |
+| `a`, `b` | `string \| null` | With a single cut only. |
+
+The package exports the TypeScript types `Coord`, `PointInput`, `LineCut`,
+`PathCut`, `Cut`, `SplitOptions`, `Bounds`, `Canvas`, `NormalizedCut`, `Piece`,
+`Reduced`, `SplitResult` and `CutDescription`.
+
 ### `getCanvas(svgText)`
 
 Returns `{ x, y, width, height, source }`: the rectangle the SVG draws into,
 in user units. It is the `viewBox` if there is one (`source: 'viewBox'`), else
 `width` and `height` converted to pixels (`'size'`). If neither gives a size,
 for example `width="100%"` with no `viewBox`, it is 300 by 150, the size
-browsers use, and `source` is `'default'`. Percentages in cuts are relative to
+browsers use, and `source` is `'default'`. With only one of `width` and
+`height`, the other side takes its default (`width="500"` gives 500 by 150) and
+`source` is still `'default'`. Percentages in cuts are relative to
 this rectangle.
 
 ### `describeCuts(svgTextOrCanvas, cuts)`
@@ -238,6 +279,58 @@ Returns a copy of the SVG with `viewBox` set to the canvas and `width` and
 `height` removed. It renders the same, but its box now maps exactly onto its
 canvas, so a pointer position over an `<img>` of it converts to user units
 with one division.
+
+## Recipes
+
+### Tile a poster
+
+Three columns and two rows from parallel cuts. Sort by `bounds` to get the
+tiles in reading order.
+
+```javascript
+const cols = 3, rows = 2;
+const cuts = [];
+for (let i = 1; i < cols; i++) cuts.push({ x1: `${(100 * i) / cols}%`, y1: 0, x2: `${(100 * i) / cols}%`, y2: '100%' });
+for (let i = 1; i < rows; i++) cuts.push({ x1: 0, y1: `${(100 * i) / rows}%`, x2: '100%', y2: `${(100 * i) / rows}%` });
+
+const { pieces } = splitSvg(svgText, cuts, { crop: true });
+pieces.sort((p, q) => p.bounds.y - q.bounds.y || p.bounds.x - q.bounds.x);
+```
+
+### Label the pieces
+
+`centroid` is in user units, so it can go straight into SVG:
+
+```javascript
+const { pieces } = splitSvg(svgText, cuts);
+const labels = pieces.map((p, i) =>
+  `<text x="${p.centroid.x}" y="${p.centroid.y}" text-anchor="middle">${i + 1}</text>`);
+```
+
+### Draw cuts in your own editor
+
+Show `toPreview(svgText)` in an `<img>`, and lay an `<svg>` with the canvas as
+its `viewBox` over it:
+
+```javascript
+import { splitSvg, getCanvas, describeCuts, toPreview } from '@johnhenry/svgvs';
+
+const canvas = getCanvas(svgText);
+const picture = toPreview(svgText);             // source for the <img>
+const viewBox = [canvas.x, canvas.y, canvas.width, canvas.height].join(' ');
+const [{ d, mids }] = describeCuts(canvas, cuts); // path to draw, "+" handle positions
+```
+
+### Download a piece in the browser
+
+```javascript
+const { pieces } = splitSvg(svgText, cuts);
+const link = document.createElement('a');
+link.href = URL.createObjectURL(new Blob([pieces[0].svg], { type: 'image/svg+xml' }));
+link.download = 'piece-1.svg';
+link.click();
+URL.revokeObjectURL(link.href);
+```
 
 ## How it works
 

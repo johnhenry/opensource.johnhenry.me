@@ -1,6 +1,8 @@
 ---
 title: "Examples"
 description: "Annotated index of the eleven runnable example programs in the jth repository, in learning order."
+sidebar:
+  order: 7
 ---
 
 The repo ships eleven numbered example programs in

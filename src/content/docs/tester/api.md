@@ -1,6 +1,8 @@
 ---
 title: "tester API"
 description: "The tester runner, all twelve assertions with signatures and behavior, deepequal vs deepdeepequal, custom assertions, TAPRunner's run/print, and the TAP output format."
+sidebar:
+  order: 1
 ---
 
 Three rules explain the whole library:
@@ -38,9 +40,12 @@ The test generator's single argument. Calling it — at most once, or it
 throws — declares the expected assertion count, which controls the `1..n`
 plan line (see [TAP output](#tap-output-format) for where it lands). It is
 optional, and you can name the parameter anything (`plan`, `expect`,
-`assertions`).
+`assertions`). The number is printed but not checked: a test that yields a
+different number of assertions still passes.
 
 ```javascript
+import tester, { ok } from "@johnhenry/tester";
+
 await tester("planned", function* (plan) {
   plan(2);
   yield ok(true);
@@ -99,6 +104,8 @@ diagnostics use a Map/Set/circular-safe stringifier (`{"__map__": [...]}`,
 const a = new Map([["x", 1]]);
 const b = new Map([["x", 2]]);
 yield ok(deepdeepequal(a, b) instanceof TestError, "difference detected");
+// needs: import { ok, deepdeepequal } from "@johnhenry/tester";
+//        import TestError from "@johnhenry/tester/testerror";
 ```
 
 #### `deepequal` vs `deepdeepequal`
@@ -115,6 +122,9 @@ yield ok(deepdeepequal(a, b) instanceof TestError, "difference detected");
 The rule of thumb: if either side can contain a Map, a Set, or a cycle,
 use `deepdeepequal`. Its extra cost (cycle bookkeeping, quadratic Set
 matching) only matters on large structures.
+
+One exception in Sets: a member can be matched more than once, so
+`new Set([{a:1}, {a:1}])` compares as equal to `new Set([{a:1}, {a:2}])`.
 
 ### `throws(fn, message?, operator?)` / `doesnotthrow(fn, message?, operator?)`
 
@@ -169,8 +179,37 @@ export default (actual, expected, message = "should be close", operator = "almos
 ```
 
 By convention (followed by every bundled assertion) the last two
-parameters are always the overridable `message` and `operator`, and each
-module also exports its `DefaultMessage` string.
+parameters are always the overridable `message` and `operator`.
+
+### `TestError`
+
+`new TestError(message, val = {})` is an `Error` with a `val` property holding
+the diagnostics object. Iterating it gives the `[key, value]` pairs of `val`:
+
+```javascript
+const failure = new TestError("should be close", { actual: 1, expected: 2 });
+console.log(failure.val);    // { actual: 1, expected: 2 }
+console.log([...failure]);   // [ [ 'actual', 1 ], [ 'expected', 2 ] ]
+```
+
+## `unique`
+
+`@johnhenry/tester/unique` is an endless generator of distinct values, for test
+data such as ids and keys:
+
+```javascript
+import unique from "@johnhenry/tester/unique";
+
+const ids = unique("string", "user");
+ids.next().value; // "user:0"
+ids.next().value; // "user:1"
+```
+
+`unique(kind, prefix = "")` takes `"string"`, `"bigint"` or `"symbol"`; anything
+else, including no argument, gives numbers from 0. Pass the name as a string:
+`unique(String)` gives numbers. The prefix applies to strings and symbols.
+Symbols come from `Symbol.for`, so two generators with the same prefix produce
+the *same* symbols.
 
 ## TAPRunner: `run` and `print`
 
@@ -197,13 +236,19 @@ The optional formatter arguments (`(output, index)` for pass/fail,
 `(tests, pass, fail)` for counts, `(n)` for the plan line) turn the same
 stream into text; the exported `TAPResultPass`, `TAPResultFail`,
 `TAPResultCounts`, and `TAPResultRange` helpers are the TAP formatters
-`print` plugs in.
+`print` plugs in. The module also exports `TAPResultTitle(title)`, which
+formats a title as a `# comment` line, and `escapeTapText(text)`, the escaping
+described below. `run` yields its title exactly as given.
 
 **`print(test, title?, log?, logError?, logVersion?)`** is what the
 package's default export delegates to: it drives `run` with the TAP
 formatters and logs each line (`log` defaults to `console.log`). Returns
 `Promise<boolean>` and sets `process.exitCode = 1` on failure where
 `process` exists.
+
+Calls to `print` (and so to `tester`) are queued: two that are not awaited run
+one after the other, so their lines do not interleave. For the same reason a
+`tester()` call awaited inside a test never finishes.
 
 ## TAP output format
 
@@ -212,7 +257,7 @@ stream:
 
 ```
 TAP version 13                  ← once per run (primaryTest / logVersion)
-my title                        ← the title, verbatim (no # prefix)
+my title                        ← the title, escaped, with no # prefix
 1..3                            ← plan line — see placement note below
 ok 1 - should be truthy
 not ok 2 - should be strictly equal
@@ -232,6 +277,10 @@ Placement of the `1..n` plan line: if the test called `plan(n)`, it's
 emitted before the first result (with `n` as given); otherwise it's
 emitted **after the last result**, using the actual count. Both are valid
 TAP — parsers accept a trailing plan.
+
+`print` escapes titles, messages and diagnostics so they stay on one line and
+cannot start a directive: a backslash becomes `\\`, `#` becomes `\#`, and a
+newline becomes `\n`.
 
 Divergences from full TAP worth knowing: the title is printed as a bare
 line rather than a `# comment`, assertion numbering restarts at 1 for each

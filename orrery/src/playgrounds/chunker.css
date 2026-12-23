@@ -123,3 +123,12 @@ html.light .pg-chunker .ck-chunk {
 /* ---- fixed-size baseline ---- */
 .pg-chunker .ck-doc-baseline { max-height: 320px; }
 .pg-chunker .ck-chunk-flat { border: 1px dashed var(--line); background: var(--bg-inset); opacity: .92; }
+
+.pg-chunker .ck-parity { margin: 0 0 8px; }
+.pg-chunker .ck-code-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.pg-chunker .ck-matrix { overflow-x: auto; }
+.pg-chunker .ck-matrix table { border-collapse: collapse; font-family: var(--f-mono); font-size: 12px; }
+.pg-chunker .ck-matrix th, .pg-chunker .ck-matrix td { padding: 2px 6px; text-align: center; }
+.pg-chunker .ck-matrix tbody th { text-align: left; }
+.pg-chunker .ck-matrix .ck-n { color: var(--ink-3); }
+.pg-chunker .ck-matrix .ck-sel { color: var(--accent); }

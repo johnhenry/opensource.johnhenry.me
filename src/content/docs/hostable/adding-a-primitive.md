@@ -1,6 +1,8 @@
 ---
 title: "Adding a new primitive"
 description: "Why hostable's capability growth is almost always a new forwarding mechanism on Upstream rather than a new tag, worked through the ipfs:// example."
+sidebar:
+  order: 4
 ---
 
 This package only has one new leaf (`Upstream`) plus the reused `Gateway`
@@ -9,7 +11,7 @@ new *forwarding mechanism* on `Upstream` itself (a new `url=` scheme, a
 new backend shape for `app=`).
 
 The real worked example in this package's own history is
-`url="ipfs://<cid>/<path>"` support (see the CHANGELOG's "Unreleased"
+`url="ipfs://<cid>/<path>"` support (see the CHANGELOG's `0.0.0`
 entry), which is the right template because it's the harder of the two
 cases: unlike `https://` (already just `fetch()`), `ipfs:` has no native
 `fetch()` protocol handler at all, so it can't be "one more branch inside

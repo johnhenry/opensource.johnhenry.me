@@ -1,6 +1,8 @@
 ---
 title: "Core Concepts"
 description: "The core ideas behind aimatey: frontend and backend adapters, the intermediate representation (IR), Bridge, Router, and middleware."
+sidebar:
+  order: 12
 ---
 
 Understanding the four fundamental concepts in aimatey: **Bridge**, **Router**, **Middleware**, and **Intermediate Representation (IR)**.
@@ -36,7 +38,7 @@ Switching providers means rewriting your code. aimatey solves this by using an *
 
 ## Architecture Overview
 
-```
+```text
 ┌─────────────────┐
 │   Your Code     │  Write in any format (OpenAI, Anthropic, etc.)
 └────────┬────────┘
@@ -108,7 +110,7 @@ const backend = new AnthropicBackendAdapter({
 });
 
 // IR format request
-const irRequest = {
+const irRequest: IRChatRequest = {
   messages: [
     { role: 'user', content: 'Hello!' }
   ],
@@ -161,7 +163,7 @@ Frontend adapters parse different input formats into IR:
 
 Backend adapters convert IR to provider-specific formats:
 
-- **24 different providers** (OpenAI, Anthropic, Gemini, Ollama, Groq, etc.)
+- **30 providers** (OpenAI, Anthropic, Gemini, Ollama, Groq, etc.)
 - Each handles API specifics (authentication, rate limits, retries)
 - Consistent interface: `execute()` and `executeStream()`
 
@@ -174,12 +176,14 @@ import { createLoggingMiddleware } from '@johnhenry/aimatey-middleware';
 
 const bridge = new Bridge(
   new OpenAIFrontendAdapter(),
-  new AnthropicBackendAdapter({ apiKey }),
-  [
-    createLoggingMiddleware({ level: 'info' })
-  ]
+  new AnthropicBackendAdapter({ apiKey })
 );
+
+bridge.use(createLoggingMiddleware({ level: 'info' }));
 ```
+
+The third constructor argument is the Bridge configuration, not a middleware
+list. Register middleware with `.use()`.
 
 ## 3. Router
 
@@ -320,15 +324,13 @@ import {
   createRetryMiddleware
 } from '@johnhenry/aimatey-middleware';
 
-const bridge = new Bridge(
-  frontend,
-  backend,
-  [
-    createLoggingMiddleware({ level: 'info' }),
-    createCachingMiddleware({ ttl: 300000 }),  // 5 minutes
-    createRetryMiddleware({ maxAttempts: 3 })
-  ]
-);
+const bridge = new Bridge(frontend, backend);
+
+bridge
+  .use(createLoggingMiddleware({ level: 'info' }))
+  // ttl is milliseconds. 'share' suits a single-user process.
+  .use(createCachingMiddleware({ ttl: 300_000, unidentified: 'share' }))
+  .use(createRetryMiddleware({ maxAttempts: 3 }));
 ```
 
 ### Built-in Middleware
@@ -340,8 +342,7 @@ Log requests and responses:
 ```typescript
 createLoggingMiddleware({
   level: 'info',          // 'debug' | 'info' | 'warn' | 'error'
-  sanitize: true,         // Remove sensitive data
-  includeTimings: true    // Add timing information
+  sanitize: true          // Remove sensitive data
 })
 ```
 
@@ -353,11 +354,14 @@ Cache responses for identical requests:
 createCachingMiddleware({
   ttl: 300000,           // Cache for 5 minutes
   maxSize: 100,          // Max 100 cached items
-  keyGenerator: (req) => JSON.stringify(req)  // Custom cache key
+  unidentified: 'share'  // Single-user process only
 })
 ```
 
-**Performance**: 1000x+ speedup for duplicate requests!
+Cache entries are scoped to a caller. A request with no `principal` is not
+cached unless you set `scopeKey`, `keyGenerator` or `unidentified: 'share'`. In a
+multi-user server, pass `{ principal: userId }` as the second argument to
+`bridge.chat()`. Streaming requests are not cached by default.
 
 #### 3. Retry
 
@@ -368,10 +372,12 @@ createRetryMiddleware({
   maxAttempts: 3,
   initialDelay: 1000,    // Start with 1 second
   maxDelay: 10000,       // Max 10 seconds
-  backoffMultiplier: 2,  // Double each time
-  retryOn: ['rate_limit', 'server_error']
+  backoffMultiplier: 2   // Double each time
 })
 ```
+
+It retries errors marked `isRetryable`; pass `shouldRetry` to decide yourself.
+It does not retry streaming requests.
 
 #### 4. Transform
 
@@ -446,7 +452,7 @@ bridge.use(customMiddleware);
 
 Middleware executes in order:
 
-```
+```text
 Request Flow:
   [Logging] → [Transform] → [Retry] → [Backend]
 
@@ -487,22 +493,20 @@ const router = createRouter({
   .register('anthropic', anthropicBackend)
   .setFallbackChain(['openai', 'anthropic']);
 
-// 3. Add middleware
-const middleware = [
-  createLoggingMiddleware({ level: 'info' }),
-  createCachingMiddleware({ ttl: 300000 }),
-  createRetryMiddleware({ maxAttempts: 3 }),
-  createCostTrackingMiddleware({
-    onCost: (cost, provider) => console.log(`Cost: $${cost}`)
-  })
-];
-
-// 4. Create bridge
+// 3. Create bridge
 const bridge = new Bridge(
   new OpenAIFrontendAdapter(),
-  router,
-  middleware
+  router
 );
+
+// 4. Add middleware
+bridge
+  .use(createLoggingMiddleware({ level: 'info' }))
+  .use(createCachingMiddleware({ ttl: 300_000, unidentified: 'share' }))
+  .use(createRetryMiddleware({ maxAttempts: 3 }))
+  .use(createCostTrackingMiddleware({
+    onCost: (cost) => console.log(`Cost: $${cost.totalCost}`)
+  }));
 
 // 5. Use it
 const response = await bridge.chat({

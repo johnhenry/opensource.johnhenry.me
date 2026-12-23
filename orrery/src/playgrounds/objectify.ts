@@ -1,5 +1,5 @@
 import type { Playground } from '../registry';
-import { readState, writeState, copyLink } from '../state';
+import { readState, writeState, linkCode } from '../state';
 import { probeCompanion, hasDemo, companionBanner, type Companion } from '../companion';
 import './objectify.css';
 
@@ -8,7 +8,8 @@ import './objectify.css';
  * `@johnhenry/objectify` (npm, published 2026-09-26) is a TypeScript adapter
  * over `better-sqlite3`: `Objectify.create/use/list/inspect/destroy/gc` and
  * `ObjectRef.get/set/log/diff/rewind/fork/call`. It talks directly to the same
- * SQLite file the standalone `objectify` Rust CLI writes. `better-sqlite3` is
+ * SQLite file the `objectify` command (npm `@johnhenry/objectify-cli`, a Rust
+ * binary) writes. `better-sqlite3` is
  * a native Node module, so none of this can run in a browser tab on its own —
  * this planet always ships the in-page emulation below as its zero-input
  * default, and additionally talks to a REAL store through the optional Node
@@ -49,9 +50,10 @@ interface ClassInfo { name: string; ctor: new (...a: unknown[]) => unknown; meth
 
 interface LogEntry { version: number; method: string; at: string }
 interface DiffOp { op: 'add' | 'remove' | 'replace'; path: string; value?: JSONValue }
-interface InstanceSummary { id: string; className: string; description: string; versions: number; created: string }
+interface InstanceSummary { id: string; fullId: string; className: string; description: string; versions: number; created: string; expiresAt: string | null }
 
-interface RoomState extends Record<string, unknown> { preset: string; instance: string }
+/** `source` is the editor's text when it is not the preset's own. */
+interface RoomState extends Record<string, unknown> { preset: string; instance: string; source: string }
 
 // ── presets ─────────────────────────────────────────────────────────────────
 
@@ -145,6 +147,33 @@ const PRESETS: Record<string, string> = {
     return { owner: this.owner, balance: this.balance };
   }
 }`,
+  AgentMemory: `class AgentMemory {
+  constructor() {
+    this.memories = [];
+  }
+  store({ content, tags = [] }) {
+    const memory = { id: Math.random().toString(16).slice(2, 10), content, tags };
+    this.memories = [...this.memories, memory];
+    return memory;
+  }
+  recall({ tag, topK = 3 } = {}) {
+    const found = this.memories.filter(m => !tag || m.tags.includes(tag));
+    return found.slice(-topK).reverse();
+  }
+  forget({ id }) {
+    this.memories = this.memories.filter(m => m.id !== id);
+    return { forgotten: id };
+  }
+}`,
+};
+
+/** The method calls that give a new object of each preset something to show. */
+const SEEDS: Record<string, string[]> = {
+  TaskList: ['add -p:title "write the demo" -p:priority 1', 'add -p:title "ship it"'],
+  Counter: ['increment -p:by 5', 'decrement'],
+  KeyValueStore: ['write -p:key theme -p:value dark', 'write -p:key fontSize -p:value 14'],
+  BankAccount: ['open -p:owner ada -p:balance 100', 'deposit -p:amount 25'],
+  AgentMemory: ['store -p:content "user prefers dark mode" -p:tags \'["prefs"]\'', 'store -p:content "deploys happen on Fridays" -p:tags \'["ops"]\''],
 };
 const PRESET_NAMES = Object.keys(PRESETS);
 
@@ -197,7 +226,15 @@ function extractParamNames(paramsRaw: string): string[] {
   const s = paramsRaw.trim();
   if (!s) return [];
   if (s.startsWith('{')) {
-    const inner = s.slice(1, s.lastIndexOf('}'));
+    // The brace that closes the first one, so a default such as `= {}` is not read as part of the names.
+    let depth = 0;
+    let end = 0;
+    while (end < s.length && !(s[end] === '}' && depth === 1)) {
+      if (s[end] === '{') depth++;
+      if (s[end] === '}') depth--;
+      end++;
+    }
+    const inner = s.slice(1, end);
     return splitTopLevel(inner)
       .map((p) => p.split('=')[0].split(':')[0].trim())
       .filter(Boolean);
@@ -253,7 +290,7 @@ function diffValues(a: JSONValue, b: JSONValue, path = ''): DiffOp[] {
   const bIsObj = b !== null && typeof b === 'object' && !Array.isArray(b);
   if (!aIsObj || !bIsObj) {
     if (JSON.stringify(a) === JSON.stringify(b)) return [];
-    return [{ op: 'replace', path: path || '/', value: b }];
+    return [{ op: 'replace', path, value: b }]; // RFC 6901: the root is ""
   }
   const ops: DiffOp[] = [];
   const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
@@ -340,8 +377,10 @@ function buildArg(tokens: string[]): JSONValue {
 
 interface Backend {
   readonly kind: 'local' | 'companion';
-  create(description: string, className: string): Promise<string>;
+  create(description: string, className: string, expire?: string): Promise<string>;
+  /** Every object, expired ones included; callers filter. */
   list(): Promise<InstanceSummary[]>;
+  gc(): Promise<number>;
   inspect(id: string): Promise<InstanceSummary>;
   destroy(id: string): Promise<string>;
   get(id: string, version?: number): Promise<JSONValue>;
@@ -356,7 +395,19 @@ interface Backend {
 }
 
 interface VersionRec { version: number; method: string; at: number; state: JSONValue }
-interface InstanceRec { id: string; className: string; description: string; createdAt: number; versions: VersionRec[] }
+interface InstanceRec { id: string; className: string; description: string; createdAt: number; expiresAt?: number | null; versions: VersionRec[] }
+
+const EXPIRY_UNITS: Record<string, number> = { s: 1000, m: 60_000, h: 3_600_000, d: 86_400_000, w: 604_800_000 };
+
+function expiryFrom(duration: string): number {
+  const m = duration.match(/^(\d+)([smhdw])$/);
+  if (!m) throw new Error(`invalid expiry "${duration}". Use a number and s, m, h, d, w`);
+  return Date.now() + Number(m[1]) * EXPIRY_UNITS[m[2]];
+}
+
+function isExpired(o: InstanceSummary): boolean {
+  return o.expiresAt !== null && Date.parse(o.expiresAt) <= Date.now();
+}
 
 const STORAGE_KEY = 'orrery:objectify:instances:v1';
 
@@ -391,15 +442,25 @@ function createLocalBackend(): Backend {
       /* ignore quota errors */
     }
   };
+  const summary = (rec: InstanceRec): InstanceSummary => ({
+    id: shortIdFor(rec.id, instances),
+    fullId: rec.id,
+    className: rec.className,
+    description: rec.description,
+    versions: rec.versions.length,
+    created: new Date(rec.createdAt).toISOString(),
+    expiresAt: rec.expiresAt ? new Date(rec.expiresAt).toISOString() : null,
+  });
   return {
     kind: 'local',
-    async create(description, className) {
+    async create(description, className, expire) {
       const id = newId();
       const rec: InstanceRec = {
         id,
         className: className || '',
         description,
         createdAt: Date.now(),
+        expiresAt: expire ? expiryFrom(expire) : null,
         versions: [{ version: 1, method: 'create', at: Date.now(), state: null }],
       };
       instances = [...instances, rec];
@@ -407,23 +468,16 @@ function createLocalBackend(): Backend {
       return shortIdFor(id, instances);
     },
     async list() {
-      return instances.map((r) => ({
-        id: shortIdFor(r.id, instances),
-        className: r.className,
-        description: r.description,
-        versions: r.versions.length,
-        created: new Date(r.createdAt).toISOString(),
-      }));
+      return instances.map(summary);
+    },
+    async gc() {
+      const before = instances.length;
+      instances = instances.filter((r) => !r.expiresAt || r.expiresAt > Date.now());
+      save();
+      return before - instances.length;
     },
     async inspect(prefix) {
-      const rec = resolveRec(prefix, instances);
-      return {
-        id: shortIdFor(rec.id, instances),
-        className: rec.className,
-        description: rec.description,
-        versions: rec.versions.length,
-        created: new Date(rec.createdAt).toISOString(),
-      };
+      return summary(resolveRec(prefix, instances));
     },
     async destroy(prefix) {
       const rec = resolveRec(prefix, instances);
@@ -455,9 +509,6 @@ function createLocalBackend(): Backend {
       const a = rec.versions.find((v) => v.version === v1);
       const b = rec.versions.find((v) => v.version === v2);
       if (!a || !b) throw new Error('version not found');
-      if (a.state === null || b.state === null) {
-        throw new Error('no diff available: one of these versions has no state yet (a fresh "create" starts with none)');
-      }
       return diffValues(a.state, b.state);
     },
     async rewind(prefix, version) {
@@ -479,7 +530,9 @@ function createLocalBackend(): Backend {
         className: rec.className,
         description: rec.description,
         createdAt: Date.now(),
-        versions: [{ version: 1, method: 'fork', at: Date.now(), state: source.state }],
+        expiresAt: rec.expiresAt,
+        versions: [{ version: 1, method: 'create', at: Date.now(), state: source.state }], // the real `fork` logs "create"
+
       };
       instances = [...instances, forked];
       save();
@@ -500,26 +553,30 @@ function createCompanionBackend(base: string): Backend {
     if (!res.ok) throw new Error(j?.error || `companion returned ${res.status}`);
     return j as T;
   }
-  const summarize = (r: { shortId: string; class: string | null; description: string | null; versions: number; createdAt: string }): InstanceSummary => ({
+  interface Row { id: string; shortId: string; class: string | null; description: string | null; versions: number; createdAt: string; expiresAt: string | null }
+  const summarize = (r: Row): InstanceSummary => ({
     id: r.shortId,
+    fullId: r.id,
     className: r.class || '',
     description: r.description || '',
     versions: r.versions,
     created: r.createdAt,
+    expiresAt: r.expiresAt ?? null,
   });
   return {
     kind: 'companion',
-    async create(description, className) {
-      const { id } = await call<{ id: string }>('POST', '/objectify/objects', { description, class: className || undefined });
+    async create(description, className, expire) {
+      const { id } = await call<{ id: string }>('POST', '/objectify/objects', { description, class: className || undefined, expire });
       return id;
     },
     async list() {
-      const rows = await call<Array<{ shortId: string; class: string | null; description: string | null; versions: number; createdAt: string }>>('GET', '/objectify/objects');
-      return rows.map(summarize);
+      return (await call<Row[]>('GET', '/objectify/objects')).map(summarize);
+    },
+    async gc() {
+      return (await call<{ deleted: number }>('POST', '/objectify/gc', {})).deleted;
     },
     async inspect(id) {
-      const r = await call<{ shortId: string; class: string | null; description: string | null; versions: number; createdAt: string }>('GET', `/objectify/objects/${encodeURIComponent(id)}`);
-      return summarize(r);
+      return summarize(await call<Row>('GET', `/objectify/objects/${encodeURIComponent(id)}`));
     },
     async destroy(id) {
       await call('DELETE', `/objectify/objects/${encodeURIComponent(id)}`);
@@ -553,6 +610,8 @@ function createCompanionBackend(base: string): Backend {
 interface Ctx {
   getClass: () => ClassInfo | null;
   backend: Backend;
+  /** What the real CLI would print on stderr while still succeeding. */
+  warn: (message: string) => void;
 }
 
 // Two lines per command (command on its own line, description indented
@@ -562,8 +621,9 @@ interface Ctx {
 // (issue's objectify P1: "terminal help descriptions are completely
 // off-screen"). Two short lines wrap/read fine at any viewport width.
 const COMMANDS: Array<[string, string]> = [
-  ['create [description] [--class=Name]', 'create a new object'],
-  ['list', 'list objects'],
+  ['create [description] [--class=Name] [--expire=7d]', 'create a new object'],
+  ['list [--class=Name] [--expired]', 'list objects'],
+  ['classes [Name]', 'the loaded class and its methods'],
   ['inspect <id>', 'object metadata'],
   ['destroy <id>', 'delete an object + history'],
   ['use <id> get [--at=<v>]', 'read current (or pinned) state'],
@@ -574,6 +634,7 @@ const COMMANDS: Array<[string, string]> = [
   ['diff <id> <v1> <v2>', 'JSON patch between two versions'],
   ['rewind <id> <version>', 'restore a previous version'],
   ['fork <id> [--at=<v>]', 'copy into a new independent object'],
+  ['gc', 'delete expired objects'],
 ];
 
 function helpText(cls: ClassInfo | null, backendKind: 'local' | 'companion'): string {
@@ -603,6 +664,10 @@ async function runCommand(raw: string, ctx: Ctx): Promise<string> {
       return helpText(ctx.getClass(), backend.kind);
     case 'classes': {
       const cls = ctx.getClass();
+      if (rest[0]) {
+        if (!cls || cls.name !== rest[0]) throw new Error(`class "${rest[0]}" isn't loaded in the editor`);
+        return JSON.stringify({ class: cls.name, lang: 'JavaScript (in-page)', methods: cls.methods });
+      }
       return JSON.stringify(
         cls ? [{ name: cls.name, lang: 'JavaScript (in-page)', methods: cls.methods.map((m) => m.name) }] : [],
       );
@@ -610,30 +675,34 @@ async function runCommand(raw: string, ctx: Ctx): Promise<string> {
     case 'create': {
       let description = '';
       let className: string | undefined;
+      let expire: string | undefined;
       for (const t of rest) {
         if (t.startsWith('--class=')) className = t.slice('--class='.length);
+        else if (t.startsWith('--expire=')) expire = t.slice('--expire='.length);
+        else if (t.startsWith('--')) throw new Error(`unknown option "${t}"`);
         else if (!description) description = t;
       }
       const cls = ctx.getClass();
       if (className && (!cls || cls.name !== className)) {
         throw new Error(`class "${className}" isn't loaded — the editor currently holds ${cls ? `"${cls.name}"` : 'nothing'}`);
       }
-      const id = await backend.create(description, className || '');
-      // A fresh object always starts with no state (version 1, method "create") —
-      // that's the real package's own model. If a matching class is loaded,
-      // seed its instantiated fields as an immediate follow-up version.
-      if (className && cls) await backend.persistWrite(id, 'init', instantiate(cls));
-      return JSON.stringify(id);
+      // As in the real tool, a new object is version 1, method "create", with state null.
+      return JSON.stringify(await backend.create(description, className || '', expire));
     }
     case 'list': {
-      const list = await backend.list();
+      const only = rest.find((t) => t.startsWith('--class='))?.slice('--class='.length);
+      const list = (await backend.list()).filter(
+        (r) => (rest.includes('--expired') || !isExpired(r)) && (!only || r.className === only),
+      );
       return JSON.stringify(
-        list.map((r) => ({ id: r.id, class: r.className || null, description: r.description || null, versions: r.versions, created: r.created })),
+        list.map((r) => ({ id: r.id, class: r.className || null, description: r.description || null, versions: r.versions, createdAt: r.created, expiresAt: r.expiresAt })),
       );
     }
+    case 'gc':
+      return JSON.stringify({ deleted: await backend.gc() });
     case 'inspect': {
       const r = await backend.inspect(rest[0]);
-      return JSON.stringify({ id: r.id, class: r.className || null, description: r.description || null, versions: r.versions, createdAt: r.created });
+      return JSON.stringify({ id: r.id, class: r.className || null, description: r.description || null, versions: r.versions, createdAt: r.created, expiresAt: r.expiresAt });
     }
     case 'destroy': {
       const id = await backend.destroy(rest[0]);
@@ -662,6 +731,8 @@ async function runCommand(raw: string, ctx: Ctx): Promise<string> {
     case 'use': {
       const [idPrefix, method, ...argTokens] = rest;
       if (!idPrefix || !method) throw new Error('usage: use <id> <method> [input]');
+      const rec = await backend.inspect(idPrefix);
+      if (isExpired(rec)) ctx.warn(`object ${rec.id} is expired`);
       if (method === 'get') {
         const atFlag = argTokens.find((t) => t.startsWith('--at='));
         const version = atFlag ? Number(atFlag.slice(5)) : undefined;
@@ -674,7 +745,6 @@ async function runCommand(raw: string, ctx: Ctx): Promise<string> {
         await backend.persistWrite(idPrefix, 'set', next);
         return JSON.stringify(next);
       }
-      const rec = await backend.inspect(idPrefix);
       if (method === 'help') {
         const cls = ctx.getClass();
         if (!cls || cls.name !== rec.className) throw new Error(`class "${rec.className}" isn't loaded in the editor`);
@@ -685,11 +755,12 @@ async function runCommand(raw: string, ctx: Ctx): Promise<string> {
       if (cls.name !== rec.className) throw new Error(`object's class is "${rec.className || '(none)'}", editor holds "${cls.name}"`);
       const cur = await backend.get(idPrefix);
       const arg = buildArg(argTokens);
-      const { state, result } = callMethod(cls, cur, method, arg);
+      const base = cur ?? instantiate(cls); // a new object has no state yet: the method starts from the constructor's fields
+      const { state, result } = callMethod(cls, base, method, arg);
       // Mirrors the real tool: a version is only written when the method actually
       // mutated `this` — a pure read like `pending()` returns a result without
       // adding to the history.
-      if (JSON.stringify(state) !== JSON.stringify(cur ?? {})) {
+      if (JSON.stringify(state) !== JSON.stringify(base)) {
         await backend.persistWrite(idPrefix, method, state);
       }
       return JSON.stringify(result);
@@ -697,6 +768,43 @@ async function runCommand(raw: string, ctx: Ctx): Promise<string> {
     default:
       throw new Error(`unknown command: ${cmd} (try "help")`);
   }
+}
+
+// ── the same command, outside this page ─────────────────────────────────────
+
+function equivalent(line: string): { shell: string; js: string } {
+  const bare = line.trim().replace(/^objectify\s+/, '');
+  const [cmd, ...rest] = tokenize(bare);
+  const q = (v: unknown) => JSON.stringify(v);
+  const flag = (name: string) => rest.find((t) => t.startsWith(`--${name}=`))?.slice(name.length + 3);
+  const use = `store.use(${q(rest[0] ?? '')})`;
+  let js = '// no adapter method for this command';
+  try {
+    if (cmd === 'create') {
+      const description = rest.find((t) => !t.startsWith('--'));
+      js = `store.create(${q({ description, class: flag('class'), expire: flag('expire') })})`;
+    } else if (cmd === 'list') {
+      js = `store.list(${q({ class: flag('class'), expired: rest.includes('--expired') || undefined })})`;
+    } else if (cmd === 'gc') js = 'store.gc()';
+    else if (cmd === 'inspect') js = `store.inspect(${q(rest[0])})`;
+    else if (cmd === 'destroy') js = `store.destroy(${q(rest[0])})`;
+    else if (cmd === 'log') js = `${use}.log()`;
+    else if (cmd === 'diff') js = `${use}.diff(${Number(rest[1])}, ${Number(rest[2])})`;
+    else if (cmd === 'rewind') js = `${use}.rewind(${Number(rest[1])})`;
+    else if (cmd === 'fork') js = `${use}.fork(${flag('at') ? `{ at: ${Number(flag('at'))} }` : ''})`;
+    else if (cmd === 'use') {
+      const [, method, ...args] = rest;
+      if (method === 'get') js = `${use}.get(${flag('at') ? Number(flag('at')) : ''})`;
+      else if (method === 'set') js = `${use}.set(${args.find((t) => !t.startsWith('-')) ?? ''})`;
+      else if (method && method !== 'help') {
+        const arg = buildArg(args);
+        js = `${use}.call(${q(method)}${arg === undefined ? '' : `, ${q(arg)}`})\n// call() runs a .ts or .py file in .objectify/classes/, not the class in this editor`;
+      }
+    }
+  } catch {
+    js = '// the input is not valid JSON';
+  }
+  return { shell: `objectify ${bare}`, js };
 }
 
 // ── formatting helpers ────────────────────────────────────────────────────
@@ -728,7 +836,7 @@ const playground: Playground = {
   title: 'Objectify Bench',
   pkg: '@johnhenry/objectify',
   hue: 70,
-  blurb: 'Write a class, get a versioned, stateful CLI. Real @johnhenry/objectify (SQLite) when the companion runs; an in-browser emulation otherwise.',
+  blurb: 'Write a class, get a versioned, stateful CLI. Emulates the objectify command (@johnhenry/objectify-cli); with the companion, state is stored by @johnhenry/objectify (SQLite).',
   docs: 'https://opensource.johnhenry.me/objectify/',
 
   async mount(host: HTMLElement) {
@@ -739,7 +847,11 @@ const playground: Playground = {
     };
     let disposed = false;
 
-    const state = readState<RoomState>({ preset: 'TaskList', instance: '' });
+    const defaults: RoomState = { preset: 'TaskList', instance: '', source: '' };
+    const state = readState<RoomState>(defaults);
+    if (!Object.hasOwn(PRESETS, state.preset)) state.preset = 'TaskList';
+    // A class that came with the link is read, not evaluated, until "parse & reflect" (or a preset) is pressed.
+    const gate = linkCode(Object.values(PRESETS), [state.source], null, 'parse & reflect');
 
     const root = document.createElement('div');
     root.className = 'pg-objectify';
@@ -779,6 +891,10 @@ const playground: Playground = {
             <input class="ob-input" id="ob-input" autocomplete="off" spellcheck="false" placeholder="create &quot;sprint tasks&quot; --class=TaskList">
           </div>
           <div class="ob-suggest" id="ob-suggest"></div>
+          <details class="ob-equiv">
+            <summary>the same command in a shell and in JavaScript</summary>
+            <pre class="code" id="ob-equiv">run a command to see it here</pre>
+          </details>
         </div>
       </div>
     `;
@@ -800,6 +916,8 @@ const playground: Playground = {
     const instancesEl = $<HTMLDivElement>('#ob-instances');
     const detailEl = $<HTMLDivElement>('#ob-detail');
     const copyBtn = $<HTMLButtonElement>('#ob-copy');
+    const equivEl = $<HTMLPreElement>('#ob-equiv');
+    if (gate.held) sourceEl.before(gate.notice);
 
     // ---- backend selection ----
     let companion: Companion | null = null;
@@ -830,11 +948,21 @@ const playground: Playground = {
     let instanceCache: InstanceSummary[] = [];
     const history: string[] = [];
     let historyIdx = -1;
+    let showRows = false;
+    let expiryTimer: number | undefined;
+    const checkpoints = new Map<string, number>(); // object id -> the version to roll back to
+    cleanups.push(() => clearTimeout(expiryTimer));
 
-    const ctx: Ctx = { getClass: () => cls.current, backend };
+    const ctx: Ctx = {
+      getClass: () => cls.current,
+      backend,
+      warn: (message) => print(JSON.stringify({ warning: message }), 'err'),
+    };
+
+    const editedSource = () => (sourceEl.value === PRESETS[state.preset] ? '' : sourceEl.value);
 
     function persistUiState() {
-      writeState({ preset: state.preset, instance: selectedInstance }, { preset: 'TaskList', instance: '' });
+      writeState({ preset: state.preset, instance: selectedInstance, source: editedSource() }, defaults);
     }
 
     function renderPresets() {
@@ -844,6 +972,13 @@ const playground: Playground = {
     }
 
     function tryParse(source: string) {
+      if (gate.held) {
+        cls.current = null;
+        parseStatEl.textContent = 'not parsed yet';
+        reflectionEl.textContent = '';
+        helpEl.textContent = helpText(null, backend.kind);
+        return;
+      }
       try {
         cls.current = parseClass(source);
         parseStatEl.textContent = `✓ "${cls.current.name}" — ${cls.current.methods.length} method(s)`;
@@ -868,6 +1003,10 @@ const playground: Playground = {
         print(JSON.stringify({ error: `could not list objects: ${(e as Error).message}` }), 'err');
       }
       storeStatEl.innerHTML = `objects <b>${instanceCache.length}</b>${backend.kind === 'companion' ? ' · persisted by the real store (companion)' : ' · persisted in <code>localStorage</code> (emulating SQLite)'}`;
+      // Redraw when the next object expires, so its badge appears by itself.
+      clearTimeout(expiryTimer);
+      const next = Math.min(...instanceCache.map((r) => (r.expiresAt ? Date.parse(r.expiresAt) : Infinity)).filter((t) => t > Date.now()));
+      if (next - Date.now() < 86_400_000) expiryTimer = window.setTimeout(() => void refreshInstances(), next - Date.now() + 50);
       if (instanceCache.length === 0) {
         instancesEl.innerHTML = '<div class="ob-empty">no objects yet — try: <code>create "sprint tasks" --class=TaskList</code></div>';
       } else {
@@ -878,6 +1017,7 @@ const playground: Playground = {
               <span class="chip">${esc(r.id)}</span>
               <span class="ob-inst-class">${esc(r.className || '(untyped)')}</span>
               <span class="ob-inst-desc">${esc(r.description || '')}</span>
+              ${isExpired(r) ? '<span class="chip ob-expired">expired</span>' : r.expiresAt ? '<span class="stat">expires</span>' : ''}
               <span class="stat">v${r.versions}</span>
             </div>`;
           })
@@ -930,12 +1070,28 @@ const playground: Playground = {
         }
       }
 
+      let rows = '';
+      if (showRows) {
+        const events: string[] = [];
+        for (const v of log) {
+          events.push(JSON.stringify({ object_id: summary.id, version: v.version, method: v.method, state: JSON.stringify(await backend.get(selectedInstance, v.version)), created_at: v.at }));
+        }
+        const object = { id: summary.fullId, class: summary.className || null, description: summary.description || null, schema: null, created_at: summary.created, expires_at: summary.expiresAt };
+        rows = `<strong class="ob-vh-label">objects row</strong><pre class="code ob-rows">${esc(JSON.stringify(object))}</pre>
+          <strong class="ob-vh-label">events rows</strong><pre class="code ob-rows">${esc(events.join('\n'))}</pre>`;
+      }
+      const checkpoint = checkpoints.get(selectedInstance);
+
       detailEl.innerHTML = `
         <div class="ob-detail-head">
           <span class="chip">${esc(selectedInstance)}</span>
           <span>${esc(summary.className || '(untyped)')}</span>
           <button class="btn small" data-act="fork">fork v${chosenEntry.version}</button>
           ${chosenEntry.version !== latest.version ? `<button class="btn small" data-act="rewind">rewind to v${chosenEntry.version}</button>` : ''}
+          ${checkpoint === undefined
+            ? '<button class="btn small" data-act="checkpoint" title="fork a copy and remember this version">checkpoint</button>'
+            : `<button class="btn small" data-act="rollback">roll back to checkpoint v${checkpoint}</button>`}
+          <button class="btn small" data-act="rows" aria-pressed="${showRows}">rows</button>
         </div>
         <pre class="code ob-state">${stateError ? esc(stateError) : esc(JSON.stringify(chosenState, null, 2))}</pre>
         <strong class="ob-vh-label">version history</strong>
@@ -960,8 +1116,9 @@ const playground: Playground = {
               ? '<span class="stat">(object created here — no prior version)</span>'
               : ops.length === 0
                 ? '<span class="stat">(no change)</span>'
-                : ops.map((o) => `<div class="ob-diff-row ob-op-${o.op}">${o.op} <code>${esc(o.path)}</code>${'value' in o ? ' → ' + esc(JSON.stringify(o.value)) : ''}</div>`).join('')}
+                : ops.map((o) => `<div class="ob-diff-row ob-op-${o.op}">${o.op} <code>${esc(o.path || '""')}</code>${'value' in o ? ' → ' + esc(JSON.stringify(o.value)) : ''}</div>`).join('')}
         </div>
+        ${rows}
       `;
     }
 
@@ -977,26 +1134,31 @@ const playground: Playground = {
       scrollbackEl.scrollTop = scrollbackEl.scrollHeight;
     }
 
-    async function execute(line: string) {
-      if (!line.trim()) return;
+    /** Runs one terminal line; resolves to false when it failed. */
+    async function execute(line: string): Promise<boolean> {
+      if (!line.trim()) return false;
       print(line, 'cmd');
       history.push(line);
       historyIdx = history.length;
+      const { shell, js } = equivalent(line);
+      equivEl.textContent = `# shell\n${shell}\n\n// @johnhenry/objectify\n${js}`;
       try {
         const out = await runCommand(line, ctx);
         if (out) print(out, 'out');
         selectedVersion = null;
         await refreshInstances();
         persistUiState();
+        return true;
       } catch (e) {
         print(JSON.stringify({ error: (e as Error).message }), 'err');
+        return false;
       }
     }
 
     // ---- autocomplete ----
     function suggestionsFor(line: string): string[] {
       const tokens = tokenize(line);
-      const commands = ['create', 'list', 'inspect', 'destroy', 'use', 'log', 'diff', 'rewind', 'fork', 'classes', 'help'];
+      const commands = ['create', 'list', 'inspect', 'destroy', 'use', 'log', 'diff', 'rewind', 'fork', 'gc', 'classes', 'help'];
       if (tokens.length <= 1) {
         const partial = tokens[0] || '';
         return commands.filter((c) => c.startsWith(partial));
@@ -1024,7 +1186,7 @@ const playground: Playground = {
 
     // ---- wiring ----
     renderPresets();
-    sourceEl.value = PRESETS[state.preset] ?? PRESETS.TaskList;
+    sourceEl.value = state.source || PRESETS[state.preset];
     tryParse(sourceEl.value);
     renderBanner();
 
@@ -1034,17 +1196,24 @@ const playground: Playground = {
       const name = btn.dataset.preset!;
       state.preset = name;
       sourceEl.value = PRESETS[name];
+      gate.release();
       tryParse(sourceEl.value);
       renderPresets();
       persistUiState();
     });
 
-    on($<HTMLButtonElement>('#ob-parse'), 'click', () => tryParse(sourceEl.value));
+    on($<HTMLButtonElement>('#ob-parse'), 'click', () => {
+      gate.release();
+      tryParse(sourceEl.value);
+    });
 
     let debounce: number | undefined;
     on(sourceEl, 'input', () => {
       clearTimeout(debounce);
-      debounce = window.setTimeout(() => tryParse(sourceEl.value), 400);
+      debounce = window.setTimeout(() => {
+        tryParse(sourceEl.value);
+        persistUiState();
+      }, 400);
     });
     cleanups.push(() => clearTimeout(debounce));
 
@@ -1112,11 +1281,27 @@ const playground: Playground = {
         const sid = selectedInstance;
         if (actBtn.dataset.act === 'fork') void execute(v ? `fork ${sid} --at=${v}` : `fork ${sid}`);
         else if (actBtn.dataset.act === 'rewind' && v) void execute(`rewind ${sid} ${v}`);
+        else if (actBtn.dataset.act === 'checkpoint') {
+          const at = instanceCache.find((r) => r.id === sid)?.versions;
+          if (at) void execute(`fork ${sid}`).then((ok) => { if (ok) { checkpoints.set(sid, at); void renderDetail(); } });
+        } else if (actBtn.dataset.act === 'rollback') {
+          const at = checkpoints.get(sid);
+          checkpoints.delete(sid);
+          if (at) void execute(`rewind ${sid} ${at}`);
+        } else if (actBtn.dataset.act === 'rows') {
+          showRows = !showRows;
+          void renderDetail();
+        }
       }
     });
 
     on(copyBtn, 'click', () => {
-      copyLink().then(() => {
+      // Object ids live in this browser (or this companion run), so the link carries only the class.
+      const q = new URLSearchParams();
+      if (state.preset !== 'TaskList') q.set('preset', state.preset);
+      if (editedSource()) q.set('source', editedSource());
+      const url = `${location.href.split('#')[0]}#/objectify${q.size ? `?${q}` : ''}`;
+      navigator.clipboard.writeText(url).catch(() => {}).then(() => {
         copyBtn.textContent = 'copied!';
         setTimeout(() => (copyBtn.textContent = 'copy link'), 1200);
       });
@@ -1140,8 +1325,8 @@ const playground: Playground = {
       await execute(`create "sprint tasks" --class=${seedClass.name}`);
       const sid = instanceCache[0]?.id;
       if (sid) {
-        await execute(`use ${sid} add -p:title "write the demo" -p:priority 1`);
-        await execute(`use ${sid} add -p:title "ship it"`);
+        const seeds = cls.current.ctor.name === state.preset && !editedSource() ? SEEDS[state.preset] : [];
+        for (const call of seeds) await execute(`use ${sid} ${call}`);
         selectedInstance = sid;
         await refreshInstances();
       }

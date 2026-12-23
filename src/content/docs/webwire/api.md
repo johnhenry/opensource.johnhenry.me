@@ -1,28 +1,74 @@
 ---
 title: "API"
-description: "Every export of @johnhenry/webwire: toWebRequest, toWebResponse, writeWebResponse, toNodeRequestOptions, setTrailers and getTrailers, with signatures, options, return values and errors."
+description: "Every export of @johnhenry/webwire: toNodeListener, toWebRequest, toWebResponse, writeWebResponse, toNodeRequestOptions, setTrailers and getTrailers, with signatures, options, return values and errors."
 sidebar:
   order: 2
 ---
 
-Six functions, all exported from the package root and from their own subpaths. Types
-are in `index.d.ts`. Where the shipped types and the behaviour disagree, this page
-says so.
+Everything here is exported from the package root and from its own subpath: five
+conversion and listener functions, and the trailer pair. Types are in
+`index.d.ts`. This page describes 0.1.0; see
+[Version history](/webwire/limitations/#version-history) for older releases.
 
 | Export | Subpath | Direction |
 |---|---|---|
+| `toNodeListener` | `@johnhenry/webwire/to-node-listener` | `(request, info) => Response` handler → Node `request` listener |
 | `toWebRequest` | `@johnhenry/webwire/to-web-request` | server `IncomingMessage` → `Request` |
 | `toWebResponse` | `@johnhenry/webwire/to-web-response` | client `IncomingMessage` → `Response` |
 | `writeWebResponse` | `@johnhenry/webwire/write-web-response` | `Response` → `ServerResponse` |
 | `toNodeRequestOptions` | `@johnhenry/webwire/to-node-request-options` | `Request` or URL → `http.request()` options |
 | `setTrailers`, `getTrailers` | `@johnhenry/webwire/trailers` | attach and read `Response` trailers |
 
+## `toNodeListener(handler, options?)`
+
+```ts
+function toNodeListener(
+  handler: (request: Request, info: NodeListenerInfo) =>
+    Response | { status: 101 } | Promise<Response | { status: 101 }>,
+  options?: {
+    onError?: (error: Error) => void;
+    hostHeaders?: string[];
+    attachRaw?: boolean;
+    bufferLimit?: number;
+  },
+): (req, res) => Promise<void>;
+```
+
+Wraps a fetch-style handler as a listener for `http.createServer()`,
+`https.createServer()` or `http2.createServer()`. It is `toWebRequest()` (with
+`res`, so `request.signal` aborts when the client disconnects) followed by
+`writeWebResponse()`.
+
+```js
+import http from "node:http";
+import { toNodeListener } from "@johnhenry/webwire";
+
+http.createServer(toNodeListener((request, info) =>
+  Response.json({ url: request.url, from: info.remoteAddress }),
+)).listen(8000);
+```
+
+`info` is `{ remoteAddress, remotePort, localAddress, localPort, encrypted }`.
+
+- A request whose URL `toWebRequest()` rejects gets a `400 Bad Request`.
+- A handler that throws or rejects, or returns something that is not a
+  response, gets a `500 Internal Server Error`. If it failed only because the
+  client had already disconnected, nothing is sent or reported.
+- `onError` receives those errors and response body errors. It defaults to
+  `console.error`.
+- `hostHeaders` and `attachRaw` go to `toWebRequest()`, `bufferLimit` to
+  `writeWebResponse()`.
+
 ## `toWebRequest(req, options?)`
 
 ```ts
 function toWebRequest(
-  req: import("http").IncomingMessage,
-  options?: { attachRaw?: boolean; hostHeaders?: string[] },
+  req: import("http").IncomingMessage | import("http2").Http2ServerRequest,
+  options?: {
+    attachRaw?: boolean;
+    hostHeaders?: string[];
+    res?: import("http").ServerResponse | import("http2").Http2ServerResponse;
+  },
 ): Request;
 ```
 
@@ -36,19 +82,24 @@ Synchronous.
   upgrades, say). It does not show up in `Object.keys()`.
 - `hostHeaders` (`string[]`, default `["host"]`): header names to read the host from,
   in priority order. The first one present with a non-empty value wins; if none is
-  present the host is `localhost`. A reverse proxy usually wants
-  `["x-forwarded-host", "host"]`. Names are matched case-insensitively (they are lower-cased
-  internally, because Node lower-cases incoming header names). That is **0.0.1**
-  behaviour; in 0.0.0 you must write them lower-case (see
-  [Limitations](/webwire/limitations/#hostheaders-was-case-sensitive-fixed-in-001)).
+  present, the HTTP/2 `:authority` is used, and failing that `localhost`. A reverse
+  proxy usually wants `["x-forwarded-host", "host"]`. Names are matched
+  case-insensitively.
+- `res`: the matching response object. With it, `request.signal` also aborts when the
+  response closes before it finishes, which means the client disconnected. Without it
+  the signal aborts only while the request body is still arriving, so for a `GET` it
+  never fires. `toNodeListener()` passes it for you.
 
 **How the `Request` is built**
 
-- The URL is `new URL(req.url, scheme + "://" + host)`. From 0.0.1
-  the scheme is `https` when `req.socket.encrypted` is true and `http` otherwise;
-  0.0.0 always used `http`. `X-Forwarded-Proto` is never consulted. An absolute-form
+- The URL is `new URL(req.url, scheme + "://" + host)`. The scheme is `https` when
+  `req.socket.encrypted` is true and `http` otherwise; under HTTP/2 it is the
+  `:scheme` pseudo-header. `X-Forwarded-Proto` is never consulted. An absolute-form
   request target (`GET http://other/x`) or a `//host/path` target replaces the host.
-- The method and all headers are copied from `req`.
+- The method is copied from `req`. Headers are built from `req.rawHeaders`, so a
+  repeated inbound `Set-Cookie` stays separate (`request.headers.getSetCookie()`
+  returns each one) and other repeats are comma-joined. HTTP/2 pseudo-headers
+  (`:method`, `:path`, ...) are dropped.
 - For any method other than `GET` and `HEAD`, the body is `req` itself (with
   `duplex: "half"`), so it is streamed, not buffered, and reading it consumes `req`. `GET`
   and `HEAD` requests have `request.body === null`, even if the client sent a body.
@@ -85,9 +136,8 @@ cookie; other headers are set as given.
 **Errors**: none of its own, but the `Response` constructor is strict and its errors
 pass straight through:
 
-- In 0.0.0, a `204` or `304` status with any body, including an empty `Buffer`, threw
-  `TypeError`. From 0.0.1 the body is ignored (passed as `null`) for
-  204, 205 and 304.
+- For 204, 205 and 304 the body is ignored (passed as `null`), so these do not
+  throw.
 - A status outside 200 to 599 (a `1xx`) throws `RangeError`.
 - A body the `Response` constructor does not accept throws `TypeError`. A Node
   `Readable` is accepted (it is an async iterable); a web `ReadableStream` must yield
@@ -98,24 +148,29 @@ pass straight through:
 ```ts
 function writeWebResponse(
   response: Response | { status: 101 },
-  res: import("http").ServerResponse,
-  options?: { onError?: (error: Error) => void },
+  res: import("http").ServerResponse | import("http2").Http2ServerResponse,
+  options?: {
+    onError?: (error: Error) => void;
+    method?: string;
+    bufferLimit?: number;
+  },
 ): Promise<void>;
 ```
 
 Writes a `Response` out through a `ServerResponse`: status, headers, body, trailers,
 then `res.end()`. Resolves when the response has been written. Call it once per `res`.
 
-**Status.** `res.statusCode` is set from `response.status`. From 0.0.1
-a non-empty `response.statusText` is also written as the reason phrase; 0.0.0 never
-wrote it, and an empty one always uses Node's default phrase for the code.
+**Status.** `res.statusCode` is set from `response.status`. A non-empty
+`response.statusText` is also written as the reason phrase (HTTP/1.1 only; HTTP/2
+has none); an empty one uses Node's default phrase for the code.
 
 **Headers.** Same-named headers are collected and passed to `res.setHeader()` as an
 array, so repeated `Set-Cookie` headers go out as separate header lines instead of one
 comma-joined line.
 
 **Body.** For a real `Response`, `response.body` is a `ReadableStream` (or `null`),
-which is piped to `res` with backpressure. The function also accepts duck-typed
+which is piped to `res` with backpressure. For a `HEAD` request, and for status 204,
+205 and 304, the body is cancelled without being read. The function also accepts duck-typed
 objects whose `body` is a string, a `Uint8Array`, a Node `Readable` (anything with
 `.pipe()`), or anything else (written via `String()`). Those shapes only come up when
 you pass your own object instead of a `Response`.
@@ -130,16 +185,22 @@ cannot have that status (the constructor throws outside 200 to 599), so pass a d
 
 **Options**
 
-- `onError(error)`: called, not thrown, when writing a *streamed* body fails after
-  headers are sent: the source stream errors, the client disconnects mid-body
-  (`ERR_STREAM_PREMATURE_CLOSE`), or a trailers promise rejects. Defaults to
-  `console.error("Error streaming response body:", err)`. After `onError` runs the
-  connection is destroyed with `res.destroy(err)` and the returned promise **still
-  resolves**.
+- `onError(error)`: called, not thrown, when the response body fails: the source
+  stream errors, or the body was already read. Defaults to
+  `console.error("Error streaming response body:", err)`. If nothing has been sent,
+  the client gets a `500 Internal Server Error`; otherwise the connection is destroyed.
+  Either way the returned promise **still resolves**. A client disconnect is not an
+  error: the body is cancelled and `onError` is not called.
+- `method`: the request method, used to skip the body for `HEAD`. Defaults to
+  `res.req.method`, so you rarely pass it.
+- `bufferLimit` (bytes, default `0`): a streamed body that ends within the limit is
+  sent with `content-length` instead of chunked. Ignored when the response already has
+  a `content-length` or carries trailers. Nothing is sent until the body ends or
+  passes the limit, so leave it at `0` for server-sent events and other live streams.
 
-**Errors.** Failures before the body starts reject the promise: `res.setHeader()`
-throws for an invalid header name or value (for example `ERR_INVALID_HTTP_TOKEN`).
-For a stream body, nothing is thrown afterwards; use `onError`.
+**Errors.** `res.setHeader()` throws for an invalid header name or value (for example
+`ERR_INVALID_HTTP_TOKEN`), which rejects the promise. A failing body does not; use
+`onError`. `onError` does not cover the trailers promise (see below).
 
 ## `toNodeRequestOptions(requestOrUrl, options?)`
 
@@ -174,17 +235,14 @@ not a live request**, so you choose when and how to issue it.
 - `url`: the parsed `URL`.
 - `isHTTPS`: `url.protocol === "https:"`. Any other protocol (`ws:`, `ftp:`) is `false`.
 - `requestOptions.hostname`: `url.hostname` with IPv6 brackets stripped (`[::1]` becomes
-  `::1`). In 0.0.0 the brackets were kept and `http.request()` failed with `ENOTFOUND`.
+  `::1`).
 - `requestOptions.port`: always a number: the URL's explicit port, else `443` or `80`.
-  In 0.0.0 an explicit port was the string `"8080"`, although `index.d.ts` typed it as
-  `number`.
 - `requestOptions.path`: pathname plus search. The hash is dropped.
 - `requestOptions.method`: as given. It is **not** upper-cased when you pass lower-case
   to `options.method`.
 - `requestOptions.headers`: a plain object with lower-case keys. A `Headers` instance is
   not accepted by `http.request()` as it is, which is why this conversion exists.
-  Repeated `set-cookie` headers are an array (one element per header) from 0.0.1;
-  0.0.0 collapsed them.
+  Repeated `set-cookie` headers are an array (one element per header).
 
 **Errors**: `new URL()` throws `TypeError` (`ERR_INVALID_URL`) for a relative or
 unparseable URL. Nothing is validated beyond that.
@@ -210,7 +268,9 @@ module-level `WeakMap` keyed by that `Response` object. `getTrailers()` returns 
 is the consumer.
 
 Pass a `Promise` when the trailer is computed from the streamed body, such as a running
-checksum or `Server-Timing`. It is awaited only after the body has finished. Calling
+checksum or `Server-Timing`. It is awaited only after the body has finished. A
+rejection is not routed to `onError`, so pass a promise that cannot reject, for
+example `computeTrailers().catch(() => ({}))`. Calling
 `setTrailers()` again on the same `Response` replaces the earlier value.
 
 Trailers only travel on chunked responses; see

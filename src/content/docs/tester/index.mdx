@@ -2,6 +2,8 @@
 title: "tester"
 description: "A zero-dependency TAP testing framework that runs unchanged in Node, Deno, and the browser — tests are generators that yield assertion results."
 planet: tester
+sidebar:
+  order: 0
 ---
 
 import Install from '../../../components/Install.astro';
@@ -27,29 +29,50 @@ browser story work and custom assertions one-liners.
 
 <Install pkg="@johnhenry/tester" />
 
+## Requirements
+
+- **Node.js 26 or later** (the package's `engines` field).
+- **Deno**: import `npm:@johnhenry/tester`.
+- **Browsers**: import the ES modules from a CDN, or map the bare name with an
+  [import map](https://developer.mozilla.org/en-US/docs/Web/HTML/Element/script/type/importmap).
+
+TypeScript declarations ship with every entry point, so no `@types` package or
+stubs are needed.
+
 ## Quick start — including in the browser
 
-The same code, verbatim, in all three environments. In Node or Deno, save
-it as `example.test.mjs` and run it directly; in the browser, put it in a
-module script (importing from a CDN) and watch the console:
+The test is the same in all three environments; only the import line differs.
+In Node, save this as `example.test.mjs` and run `node example.test.mjs` (in
+Deno, change the specifier to `npm:@johnhenry/tester`):
+
+```javascript
+import tester, { ok, equal, deepequal, throws } from "@johnhenry/tester";
+
+await tester("quick start", function* (plan) {
+  plan(4); // optional: declare the expected assertion count
+
+  yield ok(globalThis, "a global object exists everywhere");
+  yield equal("a" + "b", "ab", "strings concatenate");
+  yield deepequal({ a: 1, b: [2] }, { b: [2], a: 1 }, "key order ignored");
+  yield throws(() => JSON.parse("{nope"), "invalid JSON throws");
+});
+```
+
+Node cannot import from an `https://` URL. In a browser, put the same code in a
+module script that imports from a CDN, and watch the console:
 
 ```html
 <script type="module">
-  import tester, { ok, equal, deepequal, throws } from
-    "https://cdn.jsdelivr.net/npm/@johnhenry/tester@0.0.0/index.mjs";
+  import tester, { ok } from
+    "https://cdn.jsdelivr.net/npm/@johnhenry/tester@0.0.1/index.mjs";
 
-  await tester("quick start", function* (plan) {
-    plan(4); // optional: declare the expected assertion count
-
-    yield ok(globalThis, "a global object exists everywhere");
-    yield equal("a" + "b", "ab", "strings concatenate");
-    yield deepequal({ a: 1, b: [2] }, { b: [2], a: 1 }, "key order ignored");
-    yield throws(() => JSON.parse("{nope"), "invalid JSON throws");
+  await tester("in the page", function* () {
+    yield ok(document.body, "there is a body");
   });
 </script>
 ```
 
-Output (to the console, wherever the console is):
+The Node version prints (to the console, wherever the console is):
 
 ```
 TAP version 13
@@ -90,8 +113,26 @@ What's left is exactly where tester earns its keep: the test must run *in
 the page* (custom elements, layout, browser APIs) or identically across
 Node/Deno/browser, you want TAP output a harness can parse, and you don't
 want a test runner in your dependency tree at all. It's ~20 small files
-you can read in one sitting; the [repo's own suite](https://github.com/johnhenry/tester)
-is 20 assertions of it testing itself.
+you can read in one sitting, and the [repo](https://github.com/johnhenry/tester)
+tests it with itself.
+
+## Limitations
+
+- **`plan(n)` is not enforced.** A test that yields fewer or more assertions
+  than planned still passes, and the exit code is not set.
+- **No nesting.** Awaiting `tester()` inside a test never finishes (Node exits
+  with code 13). Use `subtestpass` for nested checks.
+- **No `# SKIP` or `# TODO`.** A `#` in a message is escaped, so writing one
+  there does not create a directive.
+- **`deepequal` does not look inside Maps or Sets**, and overflows the stack on
+  cycles. Use `deepdeepequal`.
+- **`deepdeepequal` can pass two Sets that differ** when one holds several
+  members that are equal to each other: `new Set([{a:1}, {a:1}])` matches
+  `new Set([{a:1}, {a:2}])`.
+- **Object diagnostics from `equal` are unhelpful**: they print as
+  `[object Object]`.
+- **One test file is one process.** There is no file discovery or watch mode;
+  see the [guide](/tester/guide/) for running several files.
 
 ## The exit-code trap (fixed in pop-quiz 1.0.1)
 
@@ -101,11 +142,18 @@ CI-false-green bug: a test file full of **failing assertions still exited
 exit code, so any CI step or shell script checking `$?` saw success.
 
 `pop-quiz@1.0.1` (July 2026) fixed this — `print` now sets
-`process.exitCode = 1` when any assertion fails — and `@johnhenry/tester@0.0.0`
-includes the fix. If you're on unscoped `pop-quiz`, anything `<= 1.0.0`
+`process.exitCode = 1` when any assertion fails — and `@johnhenry/tester` has
+had the fix since its first release. If you're on unscoped `pop-quiz`, anything `<= 1.0.0`
 will lie to your CI; upgrade, or at minimum parse the `# fail` line
 yourself. (In the browser there is no process to exit; the returned
 boolean is your signal.)
+
+## Coming from pop-quiz
+
+Change the package name in your imports. The default export is the same runner
+(the README calls it `quiz`). The
+[changelog](https://github.com/johnhenry/tester/blob/main/CHANGELOG.md) records
+what has changed since the move.
 
 ## The pages here
 
@@ -113,6 +161,8 @@ boolean is your signal.)
   (including the `deepequal` vs `deepdeepequal` capability table),
   writing your own assertions, `TAPRunner`'s `run`/`print`, and the exact
   TAP output format
+- [Guide](/tester/guide/) — several test files, a browser harness, and exit
+  codes in CI
 
 Source: [github.com/johnhenry/tester](https://github.com/johnhenry/tester) ·
 Runnable examples in [`examples/`](https://github.com/johnhenry/tester/tree/main/examples) —

@@ -1,0 +1,33 @@
+---
+title: "Upgrade notes"
+description: "Breaking changes between raijin releases, and what each one means for a running network."
+sidebar:
+  order: 11
+---
+
+Upgrade every validator of a network together. There is no version negotiation.
+
+## consensus and validator 0.4.0
+
+The wire format did not change.
+
+- The checkpoint now also holds the validator's votes, and `save` runs before every vote. A vote is not sent if `save` rejects.
+- Old checkpoints still load. 0.3.0 cannot read every new one, so do not plan on rolling back.
+- Direct users of `PBFTConsensus` can pass a `voteStore`, and then must call `restore()` before `start()`.
+- A changed `ValidatorSet` takes effect only when the next block is final.
+
+## consensus and validator 0.3.0
+
+**Breaking wire change.** Validators on 0.2.x and on 0.3.0 or later cannot share a network.
+
+- `view-change` messages carry a prepared certificate, and the new leader must re-propose that block.
+- A validator that has asked to leave a view no longer votes in it.
+- A block whose `txRoot` does not match its transactions is refused, and `propose()` throws for it.
+
+## core, consensus and validator 0.1.0
+
+Signature verifiers changed argument order to `(publicKey, signature, message)`. Update any verifier you inject and any direct call to `verifyEd25519`. A custom verifier in plain JavaScript will not fail to compile; it will reject valid signatures.
+
+## 0.0.1
+
+Every hashed and signed format changed. Nodes and stored state from earlier releases, including the unscoped `raijin-*` packages, cannot be carried over: start from a new genesis. The library's [migration notes](https://github.com/johnhenry/raijin/blob/main/MIGRATION.md) list each format.

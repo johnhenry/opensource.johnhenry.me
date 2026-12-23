@@ -1,6 +1,8 @@
 ---
 title: "Tutorial: business days end to end"
 description: "Install @johnhenry/temporals, ask whether a date is a business day, add business days to a date, and count business days in a range — one small, real, approachable task."
+sidebar:
+  order: 2
 ---
 
 `@johnhenry/temporals` covers a lot of ground — recurrence rules, cron scheduling, interval algebra, humanized durations. This tutorial picks one task it solves well and does it start to finish: business-day arithmetic on `Temporal.PlainDate`. It's the kind of thing you'd otherwise hand-roll with a weekday check and a holiday list, and getting it slightly wrong is easy (off-by-one at month boundaries, forgetting a holiday falls on a weekend and observance shifts).
@@ -13,7 +15,7 @@ Takes about 5 minutes.
 npm install @johnhenry/temporals temporal-polyfill
 ```
 
-`Temporal` isn't in every JS runtime yet, so `temporal-polyfill` is a required peer dependency until it is. `@johnhenry/temporals` builds entirely on the standard `Temporal` API — nothing proprietary underneath.
+Node 26, the package's minimum, has `Temporal` built in. `temporal-polyfill` is an optional peer dependency for runtimes that don't, such as some browsers; the script below imports it so it runs in either case. `@johnhenry/temporals` builds entirely on the standard `Temporal` API — nothing proprietary underneath.
 
 ## 2. Create the file
 

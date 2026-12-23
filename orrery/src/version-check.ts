@@ -24,7 +24,9 @@
  */
 
 const CHECK_INTERVAL_MS = 3 * 60 * 1000; // 3 minutes -- frequent enough to catch a deploy within a normal visit, not so frequent it's a meaningful load on the server
-const ENTRY_RE = /<script[^>]+type="module"[^>]+src="([^"]*\/assets\/index-[\w-]+\.js)"/;
+// The built page has one module script: the hashed entry. Vite names it after the input key in vite.config.ts (`main` today),
+// so match any hashed file under assets/ and not one name.
+const ENTRY_RE = /<script\b[^>]*\btype="module"[^>]*\bsrc="([^"]*\/assets\/[\w.-]+\.js)"/;
 
 async function currentEntryScript(): Promise<string | null> {
   try {

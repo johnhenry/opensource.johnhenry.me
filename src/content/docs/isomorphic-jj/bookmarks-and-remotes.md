@@ -1,5 +1,7 @@
 ---
 title: "Bookmarks & remotes"
+sidebar:
+  order: 5
 description: "Bookmarks and tags (including jj v0.44 remote tracking), the Git interop boundary, clone/fetch/push, and authentication."
 ---
 
@@ -11,15 +13,17 @@ remote, a release, a reviewer.
 ## Bookmarks
 
 ```javascript
-await jj.bookmark.create({ name: 'main', changeId });   // create-only (ALREADY_EXISTS otherwise)
-await jj.bookmark.set({ name: 'main', changeId });      // create-or-move
+await jj.bookmark.create({ name: 'main', changeId });   // create-only (BOOKMARK_EXISTS otherwise)
+await jj.bookmark.set({ name: 'main', changeId });      // also create-only; use move()
 await jj.bookmark.move({ name: 'main', to: id });       // repoint anywhere
 await jj.bookmark.advance({ name: 'main', to: id });    // forward ONLY — throws
                                                         // BOOKMARK_NOT_ADVANCEABLE on non-descendants
 await jj.bookmark.rename({ oldName, newName });
 await jj.bookmark.delete({ name });
-await jj.bookmark.list();                               // [{ name, changeId, … }]
+await jj.bookmark.list();                               // [{ name, changeId, remote }]
 ```
+
+`jj.branch.*` is an alias of `jj.bookmark.*`.
 
 In revsets: `bookmark(main)` is exact lookup, `bookmarks(feat*)` matches
 patterns.
@@ -32,7 +36,7 @@ await jj.bookmark.untrack({ name: 'main' });
 await jj.bookmark.forget({ name: 'main' });   // drop local + tracking state
 ```
 
-Honest caveat: `track()` records intent in `bookmarks.json`, but
+Honest caveat: `track()` records intent in `.jj/repo/store/bookmarks.json`, but
 `git.fetch()` does not yet auto-populate remote-tracking state from fetched
 refs — that wiring (jj v0.44's headline fetch behavior) is consciously
 deferred; the repo CHANGELOG explains the architectural why. Track/untrack
@@ -49,8 +53,9 @@ await jj.tag.untrack({ name: 'v1.0.0' });
 
 The v0.44 parity pass made tags remote-trackable exactly like bookmarks:
 `tag.list()` grows a `tracking: { remote, ref }` field once tracked, and
-`.jj/tags.json` uses a `{ tags, tracked }` envelope (the old flat format is
-still read). Revsets: `tags([pattern])`, `remote_tags([pattern])`.
+`.jj/store/tags.json` uses a `{ tags, tracked }` envelope (the old flat format is
+still read). Pass `tag.set()` a full change ID: a revset such as `'@'` is stored
+as literal text. Revsets: `tags([pattern])`, `remote_tags([pattern])`.
 
 ## The Git interop boundary
 
@@ -63,7 +68,9 @@ protocol. That means:
   must be served over HTTP (the repo's
   [example 08](https://github.com/johnhenry/isomorphic-jj/blob/main/examples/08-git-interop.mjs)
   does exactly that with `git http-backend` on loopback).
-- Browsers additionally need a `corsProxy` for most hosts.
+- Browsers additionally need a CORS proxy for most hosts. The `corsProxy`
+  option is not read, so rewrite URLs in your `http` client, as in
+  [Getting started](/isomorphic-jj/getting-started/#browser).
 
 ## Remote management, fetch, push
 
@@ -77,7 +84,8 @@ await jj.git.push({ remote: 'origin', refs: ['main'], force: false });
 ```
 
 Shallow options on fetch/clone: `depth`, `singleBranch`, `noTags`,
-`relative`. `jj.remote.*` aliases `jj.git.*` if you prefer that spelling.
+`relative`. `jj.remote` has only `fetch`, `push`, and `add`; everything else is
+under `jj.git`. `jj.git.root()` returns `{ root, gitDir }`.
 
 **Push what exists as a Git ref.** Local bookmarks become `refs/heads/*`
 via `git.export()`; run it before pushing a bookmark you just created.
@@ -116,10 +124,11 @@ await jj.git.push({
 });
 ```
 
-`onAuth` works on `clone`/`fetch`/`push`. Auth failures surface as
-`JJError` code `AUTH_FAILED`; transport failures as `NETWORK_ERROR`. For
-GitHub, a fine-grained PAT as the password (any username) is the usual
-recipe. Never bake tokens into browser bundles — proxy through your own
-backend instead.
+`onAuth` works on `clone`/`fetch`/`push`. A failed `fetch()` throws `AUTH_FAILED`,
+`NETWORK_ERROR`, or `FETCH_FAILED`; a failed `push()` throws the same or
+`PUSH_FAILED`, or lists the ref in `rejectedRefs` with a `code`. `clone()`
+passes isomorphic-git's error through without a `JJError` code. For GitHub, a
+fine-grained PAT as the password (any username) is the usual recipe. Never bake
+tokens into browser bundles — proxy through your own backend instead.
 
 Next: [Configuration](/isomorphic-jj/configuration/).

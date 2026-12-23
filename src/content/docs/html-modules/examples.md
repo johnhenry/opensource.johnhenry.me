@@ -11,6 +11,10 @@ asserts the behavior it demonstrates and exits 0 on success, so `npm run example
 scripts run the real scanner, compiler, loader and runtime, and use [linkedom](https://github.com/WebReflection/linkedom)
 (a dev dependency) only as the DOM where one is needed.
 
+The examples are not part of the npm package. Clone
+[johnhenry/html-modules](https://github.com/johnhenry/html-modules) and run `npm ci` to use them; the paths on this page
+are relative to the repository root.
+
 ## Node examples
 
 | Example | Demonstrates |
@@ -25,7 +29,7 @@ scripts run the real scanner, compiler, loader and runtime, and use [linkedom](h
 
 ## Browser pages
 
-Serve the package root and open `/examples/` (for example `python3 -m http.server`, then
+Serve the repository root and open `/examples/` (for example `python3 -m http.server`, then
 `http://localhost:8000/examples/`). Every page works offline and shows pass/fail checks for what it demonstrates;
 `index.html` is a hub with a coverage checklist (`shared/catalog.js`) mapping every capability to
 the pages that cover it.

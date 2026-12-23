@@ -4,6 +4,7 @@
   --rj-c: #3ecf8e;
   --rj-vc: #a78bfa;
   --rj-nv: #38bdf8;
+  --rj-g: #f472b6;
   --rj-bad: var(--error, #ef4444);
   --rj-ok: var(--success, #22c55e);
   --rj-lag: #f59e0b;
@@ -85,6 +86,7 @@
 .pg-raijin .rj-legend i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; margin-right: -4px; vertical-align: middle; }
 .pg-raijin .k-pp { background: var(--rj-pp); } .pg-raijin .k-p { background: var(--rj-p); } .pg-raijin .k-c { background: var(--rj-c); }
 .pg-raijin .k-vc { background: var(--rj-vc); } .pg-raijin .k-nv { background: var(--rj-nv); }
+.pg-raijin .k-g { background: var(--rj-g); }
 .pg-raijin .k-drop { background: repeating-linear-gradient(90deg, var(--rj-bad) 0 3px, transparent 3px 5px); }
 .pg-raijin .rj-svgwrap { width: 100%; overflow: hidden; }
 .pg-raijin .rj-svg { display: block; width: 100%; font-family: var(--f-mono); }
@@ -102,8 +104,10 @@
 .pg-raijin .m-c { stroke: var(--rj-c); }
 .pg-raijin .m-vc { stroke: var(--rj-vc); stroke-width: 1.6; }
 .pg-raijin .m-nv { stroke: var(--rj-nv); stroke-width: 2; stroke-dasharray: 4 2; }
+.pg-raijin .m-g { stroke: var(--rj-g); }
 .pg-raijin .m-drop { stroke: var(--rj-bad); opacity: .55; stroke-dasharray: 3 2; }
 .pg-raijin .mk-pp { fill: var(--rj-pp); } .pg-raijin .mk-p { fill: var(--rj-p); } .pg-raijin .mk-c { fill: var(--rj-c); }
+.pg-raijin .mk-g { fill: var(--rj-g); }
 .pg-raijin .mk-vc { fill: var(--rj-vc); } .pg-raijin .mk-nv { fill: var(--rj-nv); } .pg-raijin .mk-drop { fill: var(--rj-bad); }
 .pg-raijin .rj-final rect { fill: var(--rj-c); stroke: var(--bg-panel); stroke-width: 1; }
 .pg-raijin .rj-final text { fill: var(--rj-c); font-size: 10px; font-weight: 700; }
@@ -219,6 +223,7 @@
 /* DA panel */
 .pg-raijin .rj-da-note { margin: 0 0 10px; font-size: 13px; }
 .pg-raijin .rj-da-src { margin: 0 0 8px; }
+.pg-raijin .rj-da-bomb { white-space: pre-wrap; margin: 0 0 10px; font-size: 11.5px; }
 .pg-raijin .rj-da-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
 .pg-raijin .rj-da-card { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; background: var(--bg-inset); }
 .pg-raijin .rj-da-card.ok { border-color: var(--rj-ok); }

@@ -282,11 +282,6 @@ html.dark .pg-circuit,
 .pg-circuit .showcase-half .c-header nav { flex-wrap: wrap; gap: 10px; }
 .pg-circuit .showcase-half .c-side { border: 1px solid var(--line); border-radius: var(--r-lg); padding: 10px 12px; background: var(--bg-panel); }
 
-/* ---- hue registry audit ---- */
-.pg-circuit .audit-table { margin-top: 8px; }
-.pg-circuit .audit-row .demo { text-align: left; background: none; padding: 0; font: 11px var(--f-mono); color: var(--ink-3); }
-.pg-circuit .audit-row.ok, .pg-circuit .audit-row.skip { opacity: .85; }
-
 /* ---- themes gallery ---- */
 .pg-circuit .theme-grid {
   display: grid;
@@ -339,10 +334,7 @@ html.dark .pg-circuit,
 .pg-circuit .contrast-table { display: grid; gap: 6px; }
 .pg-circuit .contrast-row {
   display: grid;
-  /* minmax(0, 1fr): the hue-registry audit row reuses this class with a
-     long unbroken "themes.css: N° · registry.ts: N°" string in .demo — a
-     bare 1fr still has an auto min-width from that content and pushed the
-     row past a phone viewport. */
+  /* minmax(0, 1fr): a bare 1fr keeps an auto min-width from the content. */
   grid-template-columns: 130px minmax(0, 1fr) 90px 60px;
   gap: 10px;
   align-items: center;
@@ -363,12 +355,9 @@ html.dark .pg-circuit,
 .pg-circuit .contrast-row .grade { font: 10.5px var(--f-mono); text-align: center; padding: 2px 6px; border-radius: 999px; }
 @media (max-width: 480px) {
   /* 130px (pair) + 90px (ratio) + 60px (grade) + gaps leaves the "Aa Bb Cc"
-     demo swatch only ~20px on a phone -- it stacked one character per line,
-     and the same class on the hue-registry audit rows squeezed its longer
-     "themes.css: N° · registry.ts: N°" text into one word per line at
-     ~130px tall (issue #42 P2, M3). Rearrange as a 2-row card: the label
-     (and, for audit rows, the grade/status) on top, the demo/ratio value on
-     its own full-width row underneath. */
+     demo swatch only ~20px on a phone -- it stacked one character per line
+     (issue #42 P2). Rearrange as a 2-row card: the label and grade on top,
+     the demo and ratio on their own full-width rows underneath. */
   .pg-circuit .contrast-row {
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas: "pair grade" "demo demo" "ratio ratio";
@@ -384,11 +373,25 @@ html.dark .pg-circuit,
 .pg-circuit .grade.fail { background: var(--error-soft); color: var(--error); }
 
 .pg-circuit .foot-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-/* The button still works on tap (it calls the palette open function
-   directly), but the "⌘K" keyboard-shortcut prefix is meaningless on a
-   device with no keyboard (issue #42 P3). Hide just that prefix when
-   there's no hover capability, a reasonable touch-device proxy. */
-@media (hover: none) {
-  .pg-circuit .kbd-hint { display: none; }
-}
 .pg-circuit .copied { color: var(--success); font-size: 12px; font-family: var(--f-mono); }
+
+/* ---- theme toggle demo ---- */
+.pg-circuit .toggle-box {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--bg);
+  color: var(--ink);
+}
+
+/* ---- AA sweep ---- */
+.pg-circuit #contrast-section h3 { margin: 18px 0 4px; font-size: 14px; }
+.pg-circuit .sweep-wrap { overflow-x: auto; }
+.pg-circuit .sweep { border-collapse: collapse; font: 11px var(--f-mono); }
+.pg-circuit .sweep th { text-align: left; font-weight: 400; color: var(--ink-2); padding: 4px 12px 4px 0; white-space: nowrap; }
+.pg-circuit .sweep td { padding: 4px 12px 4px 0; white-space: nowrap; }
+.pg-circuit .sweep .grade { padding: 2px 6px; border-radius: 999px; }

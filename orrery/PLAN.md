@@ -1,5 +1,9 @@
 # ORRERY expansion plan
 
+> **History.** This is the build plan for the first four phases, when the site grew from 15 to 35 rooms ("room" is the old
+> word for a planet). All four phases are finished and the site has 46 planets. The file ownership lists below no longer
+> apply. For what the site does now, read [README.md](./README.md); for open work, [ROADMAP.md](./ROADMAP.md).
+
 Goal: implement every proposal from the review — ten new rooms, ten cross-library enhancements, five site-wide polish items — autonomously, with incremental commits and browser verification per item.
 
 ## Phase 0 — shared infrastructure (orchestrator, done first so agents build on it)

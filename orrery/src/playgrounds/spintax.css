@@ -122,3 +122,7 @@
 .pg-spintax .handoff-list { display: flex; flex-wrap: wrap; gap: 8px; }
 .pg-spintax .handoff-row .btn { padding: 6px 12px; font-size: 12.5px; }
 .pg-spintax .handoff-row .copy-link { align-self: flex-end; margin-left: 0; }
+
+.pg-spintax .delims { flex-direction: row; align-items: center; gap: 8px; margin-bottom: 8px; }
+.pg-spintax .cr-controls { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
+.pg-spintax .cr-controls input[type='number'] { width: 90px; }

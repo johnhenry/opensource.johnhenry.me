@@ -2,7 +2,7 @@
 title: "Plugins"
 description: "Custom renderers for TRANSFORM: JavaScript plugins in a Node permission sandbox, import-free WebAssembly plugins, the first-party image plugin, and external tools."
 sidebar:
-  order: 4
+  order: 5
 ---
 
 A plugin turns an input (a file, a value, or one element of a list) into one or more output files. Use one when
@@ -18,15 +18,17 @@ a plugin can read its whole folder):
 export const apiVersion = 1;
 export const cache = true;              // deterministic: results may be cached and reused
 export async function transform(request) {
-  return { bytes: (request.input?.text ?? '').toUpperCase() };
+  return { bytes: (request.input?.text ?? request.options?.text ?? '').toUpperCase() };
 }
 ```
 
-```
+```dockerfile
+IMPORT posts FROM ./posts AS markdown      # posts with frontmatter, for the FOR line
 PLUGIN upper FROM ./plugins/upper/upper.mjs
 TRANSFORM ./title.txt WITH upper TO /title.txt
 TRANSFORM WITH upper TO /cards/${post.slug}.txt OPTIONS text=${post.title} FOR post IN posts
 TRANSFORM --include=*.txt ./notes/ WITH upper TO /notes/*
+EXPORT / AS directory
 ```
 
 ```sh
@@ -101,7 +103,7 @@ writes PNG, JPEG or lossless WebP, and writes a metadata file listing each varia
 ([`plugins/image/image.wasm`](https://github.com/johnhenry/sitefile/tree/main/plugins/image)), not in the npm
 package: copy the `.wasm` into your project and pin it.
 
-```
+```dockerfile
 PLUGIN image FROM ./plugins/image.wasm INTEGRITY sha256:…
 TRANSFORM ./photos/sky.jpg WITH image TO /img/ OPTIONS widths=400,800,1200 quality=80
 TRANSFORM --include=*.jpg ./photos/ WITH image TO /img/ OPTIONS widths=400,800
@@ -109,7 +111,7 @@ TRANSFORM --include=*.jpg ./photos/ WITH image TO /img/ OPTIONS widths=400,800
 
 ## External tools: `TOOL` and `--allow-exec`
 
-```
+```dockerfile
 TOOL ffmpeg
 TRANSFORM WITH ffmpeg TO /intro.mp4 ARGS -f lavfi -i "color=c=black:s=1280x720:d=3" -fflags +bitexact -map_metadata -1 {output}
 ```
@@ -131,3 +133,5 @@ JavaScript plugin that renders a [fileable](/fileable/) tree into the build and 
 ([Family](/sitefile/family/#fileable--sitefile)).
 
 Plugins load from local files only; plugins from URLs or npm packages are not supported yet.
+
+The full rules are in the repository's [`docs/PLUGINS.md`](https://github.com/johnhenry/sitefile/blob/main/docs/PLUGINS.md).

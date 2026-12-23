@@ -299,8 +299,10 @@ export function mountIdentityPanel(): void {
     render();
   }
 
-  newBtn.addEventListener('click', () => { void generate(); });
+  // Without WebCrypto Ed25519 mintIdentity() rejects: report it, do not leave an unhandled rejection on every page.
+  const generateSafely = () => { void generate().catch((e) => console.warn('identity panel: no key', e)); };
+  newBtn.addEventListener('click', generateSafely);
   revokeBtn.addEventListener('click', revoke);
 
-  void generate();
+  generateSafely();
 }

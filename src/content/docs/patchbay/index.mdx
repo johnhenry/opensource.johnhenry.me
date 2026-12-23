@@ -28,7 +28,8 @@ wire helpers need a DOM.
 - **Keyboard zoom and pan only work while the stage element itself has focus.** Give it `tabindex="0"`. Keys pressed
   while a card or a field inside the stage is focused are ignored.
 - **Space-drag is document-wide.** Holding Space anywhere outside a text field arms drag-to-pan, even over your content,
-  and patchbay doesn't `preventDefault()` the Space key.
+  and patchbay doesn't `preventDefault()` the Space key, so the page may scroll. See
+  [Traps in the gestures](/patchbay/viewport/#traps-in-the-gestures).
 - **Zoom methods take screen points, not client points.** `zoomAt`, `zoomTo`, `toWorld` and `toScreen` on the viewport
   are relative to the stage's top-left. Convert pointer positions with `coordinates.toLocal()` (or go straight to world
   units with `coordinates.toWorld()`).
@@ -40,7 +41,7 @@ wire helpers need a DOM.
 <Install pkg="@johnhenry/patchbay" />
 
 **Provenance:** a new package, never published under another name. Under npm's caret rules `^0.0.0` matches only
-`0.0.0`; it has since reached `0.1.0`, where `^0.1.0` follows the `0.1.x` releases.
+`0.0.0`; it has since reached `0.1.0`, where `^0.1.0` follows the `0.1.x` releases. `0.1.0` added two-finger touch pinch and pan.
 
 ## Quick start
 
@@ -80,6 +81,9 @@ outPort.addEventListener("pointerdown", (event) =>
 );
 ```
 
+With a bundler, `import "@johnhenry/patchbay/patchbay.css"` instead of the `<link>`
+([Styling](/patchbay/styling/#loading-it) has a CDN URL too).
+
 `portPosition`, `connect` and `createNodeAt` are yours. A complete page is the repository's
 [`examples/04-cards-and-wires-in-a-browser/`](https://github.com/johnhenry/patchbay/tree/main/examples).
 
@@ -92,11 +96,17 @@ outPort.addEventListener("pointerdown", (event) =>
 | `@johnhenry/patchbay/wires` | `wirePath`, `createWires`, `connectDrag`, `anchorOf`. |
 | `@johnhenry/patchbay/patchbay.css` | Optional base styles (see [Styling](/patchbay/styling/)). |
 
+TypeScript declarations ship with the package (`Point`, `Rect`, `Size`, `ViewportState`, `Viewport`, `Coordinates`,
+`Direction`, `WireShape`, `Wires<E>`; `createWires<E>` and `connectDrag<T>` are generic). The declarations of the
+`/viewport` and `/wires` subpaths currently list every export, so TypeScript accepts a name the subpath doesn't have:
+follow the table above, or import from the root.
+
 ## The pages here
 
 - [Coordinates](/patchbay/coordinates/): client, screen and world, and which function takes which.
 - [Viewport](/patchbay/viewport/): `createViewport()` state and math, and the gestures `attachViewport()` adds.
 - [Wires](/patchbay/wires/): `wirePath()`, `createWires()`, `connectDrag()` and `anchorOf()`.
+- [Recipes](/patchbay/recipes/): save the view, cull off-screen nodes, a minimap, and windows on the canvas.
 - [Styling](/patchbay/styling/): the optional stylesheet and its tokens.
 - [Limitations and traps](/patchbay/limitations/): what patchbay leaves to you, and testing it headlessly.
 

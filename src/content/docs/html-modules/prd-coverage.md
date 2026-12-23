@@ -5,6 +5,11 @@ sidebar:
   order: 14
 ---
 
+:::note[Design history]
+This page is an internal design record, not a user guide. It describes the code as it stood during the refocus. For
+current behaviour read the [guides](/html-modules/getting-started/) and the [API reference](/html-modules/api/).
+:::
+
 The authoritative spec is the PRD **"Declarative HTML Modules"** (and the conversation that produced it).
 This document maps each PRD section onto the code as it stood at the start of the refocus
 (commit `2e04caa`, the rename), and says what to **keep**, **change**, **remove** or **add**.
@@ -184,7 +189,7 @@ reference.
 
 | Addition | Why |
 | --- | --- |
-| `integrity` (SRI, SubtleCrypto), `credentials`, `mode`; the [Security model](/html-modules/security/) page | A module URL is as trusted as a `<script src>`: pinning and fetch options are the available levers. JavaScript modules cannot be verified by `import()` and are refused rather than trusted. |
+| `integrity` (SRI, SubtleCrypto), `credentials`, `mode`; the [Security model](/html-modules/security/) page | A module URL is as trusted as a `<script src>`: pinning and fetch options are the available levers. A JavaScript module is verified by the browser through the page's import map `integrity`, and refused when the map has no matching entry. |
 | `sanitize` (a template sanitizer hook), `@johnhenry/html-modules/safe-fragment` | The residual risk of the row above, for modules from less-trusted origins: opt-in, fail-closed, [described below](#extension-beyond-the-prd-an-opt-in-template-sanitizer). |
 | `trustedTypes` policy, `nonce`, `configureRuntime()` | `template.innerHTML` and the loader's parse of a fetched module throw under `require-trusted-types-for 'script'`; the `<style>` fallback needs a nonce under a strict `style-src`. |
 | Relative `url()`s in a module's CSS rewritten to absolute against the module; `@import` is a `SyntaxError` | `url()` in a module's CSS belongs to the module. Browsers ignore `CSSStyleSheet`'s `baseURL`, so the CSS text is rewritten. `replaceSync()` silently drops `@import`. |

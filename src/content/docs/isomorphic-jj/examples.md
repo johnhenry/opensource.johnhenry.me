@@ -1,5 +1,7 @@
 ---
 title: "Examples"
+sidebar:
+  order: 10
 description: "The repo's twelve runnable, self-asserting examples, annotated — what each demonstrates and which behavioral quirks it documents."
 ---
 
@@ -32,7 +34,7 @@ npm run examples        # all twelve
   (`read({ path, changeId })`) rather than assuming a parent's edit flowed
   into descendant snapshots.
 - [`03-history-editing.mjs`](https://github.com/johnhenry/isomorphic-jj/blob/main/examples/03-history-editing.mjs)
-  — `split({ paths1 })`, `squash({ into })`, `abandon()`/`unabandon()`
+  — `split()`, `squash({ into })`, `abandon()`/`unabandon()`
   round-trip with content intact, `duplicate()`.
 
 ## Merging and conflicts
@@ -52,8 +54,8 @@ npm run examples        # all twelve
 - [`06-revsets.mjs`](https://github.com/johnhenry/isomorphic-jj/blob/main/examples/06-revsets.mjs)
   — ~20 revsets across selectors, filters, navigation, set operators, and
   nesting. *Quirks it documents:* `file()` matches snapshots (every change
-  carrying the file), and duration forms like `last(7d)` need committer
-  timestamps, so they're empty in storage-only mode.
+  carrying the file), and duration forms like `last(7d)` match nothing in the
+  current release.
 - [`07-bookmarks-and-tags.mjs`](https://github.com/johnhenry/isomorphic-jj/blob/main/examples/07-bookmarks-and-tags.mjs)
   — bookmark `create`/`set`/`move`/`rename`/`delete`, `advance()` refusing
   a non-descendant (`BOOKMARK_NOT_ADVANCEABLE`), exact-vs-pattern revset

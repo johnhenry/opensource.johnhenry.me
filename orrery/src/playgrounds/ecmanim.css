@@ -149,3 +149,4 @@
 .pg-ecmanim .em-lb-table th { color: var(--ink-2); font-weight: 500; }
 .pg-ecmanim .em-lb-table tr.current td { color: var(--ink); background: var(--bg-inset); }
 .pg-ecmanim .em-lb-code { max-height: 640px; }
+.pg-ecmanim pre.em-report { white-space: pre-wrap; margin: 0; max-height: 180px; overflow: auto; }

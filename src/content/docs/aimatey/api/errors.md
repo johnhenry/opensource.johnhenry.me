@@ -1,6 +1,8 @@
 ---
 title: "Errors API"
 description: "Error handling reference: the AdapterError hierarchy, error codes, and handling patterns."
+sidebar:
+  order: 56
 ---
 
 Complete error handling reference for aimatey.
@@ -20,7 +22,7 @@ when you need the runtime constant object.
 
 ## Error Hierarchy
 
-```
+```text
 Error
 └── AdapterError (base)
     ├── AuthenticationError

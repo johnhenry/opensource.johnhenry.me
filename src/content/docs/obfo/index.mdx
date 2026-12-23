@@ -13,6 +13,9 @@ values, and everything else (labels, headings, layout `div`s) is looked through.
 direction: `fill` writes an object into a form, `observe` reports the form's object every time it is edited, and
 `formFromObject` builds a form for a JSON value.
 
+**Try it live:** the [Form Lab](/orrery/#/obfo) planet runs the published package in your browser: a form read as you
+type, JSON filled back into it, and a form generated from JSON.
+
 Zero dependencies. ESM. Runs wherever there is a DOM: browsers, iframes (another realm), and Node 26 or newer
 (`engines`) with happy-dom or a similar DOM.
 
@@ -46,6 +49,19 @@ More in [Limitations and traps](/obfo/limitations/).
 **Provenance:** previously published as `obfo`, last unscoped version 0.0.9 (2024-07-27). `@johnhenry/obfo` restarts at
 `0.0.0` under the family's convention for adopted packages, so the number means "new address", not "new code". Under
 npm's caret rules `^0.0.0` matches only `0.0.0`, so pin exactly until a deliberate `0.1.0`.
+
+## Coming from `obfo` 0.0.9
+
+Install `@johnhenry/obfo` in place of `obfo` and change the import:
+
+```js
+import obfo from "@johnhenry/obfo"; // was: from "obfo"
+```
+
+Reading with the same options gives the same result, with two fixes: `input type="button"` and `type="reset"` are now
+skipped like other buttons (0.0.9 read their labels), and a field named `__proto__` is now an ordinary key (0.0.9 let
+it replace the result's prototype). The types ship in the package's `index.d.ts`, `engines` asks for Node 26 or newer,
+and `fill`, `observe`, `formFromObject`, `cast` and `container` are new.
 
 ## Quick start
 
@@ -83,7 +99,9 @@ stop();
 - [Writing a form](/obfo/fill/): `fill`, how each cast is inverted, and what it skips.
 - [Live values](/obfo/observe/): `observe`, its timing, and its options.
 - [Generating a form](/obfo/form-from-object/): `formFromObject` for a plain JSON value.
-- [Limitations and traps](/obfo/limitations/): untrusted forms, what isn't read, and testing without a browser.
+- [API reference](/obfo/api/): every export, its signature and options, and the TypeScript types.
+- [Limitations and traps](/obfo/limitations/): untrusted forms, field names that break reading, what isn't read, and
+  testing without a browser.
 
 ## Examples
 

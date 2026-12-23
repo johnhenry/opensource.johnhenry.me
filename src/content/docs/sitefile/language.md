@@ -2,7 +2,7 @@
 title: "The language"
 description: "Every Sitefile instruction: stages, imports, COPY and RENDER, templates, plugins, site files, checks and EXPORT."
 sidebar:
-  order: 1
+  order: 2
 ---
 
 A Sitefile is parsed into a typed program before anything runs, so a syntax or type error is reported with its line
@@ -48,7 +48,7 @@ clause.
 
 ## Templates
 
-```
+```dockerfile
 RENDER --escape=html <<HTML TO /index.html
 <h1>${TITLE}</h1>
 <ul>${#each team as person}<li>${person.name}</li>${/each}</ul>
@@ -60,13 +60,38 @@ HTML
   `RENDER … FOR … BY` does: `tag` is `{ key, count, items }`, so one page can list every tag with its count.
 - `--escape=html` escapes `& < > " '` in every value; `${x|raw}` inserts one value unescaped (for rendered Markdown:
   `${post.content|raw}`). Without `--escape=html` nothing is escaped.
-- `${file "/img/hero.jpg" | img alt="Our team"}` writes the tag for a file already in the stage's tree (`img` with its
-  size, `stylesheet` with its integrity, `video`, and others).
+- `${file "/img/hero.jpg" | img alt="Our team"}` writes the tag for a file already in the stage's tree
+  ([File helpers](#file-helpers)).
 - `$${` writes a literal `${`. An unknown name fails with the template's line and column.
+
+### File helpers
+
+`${file "/path" | helper name=value …}` reads a file by its **output** path, so a `COPY`, `RENDER` or `TRANSFORM` on an
+earlier line must have written it (otherwise `E_NOT_FOUND`).
+
+| Helper | Writes |
+| --- | --- |
+| none, or `url` | The file's URL |
+| `type`, `size` | The media type (by extension); the size in bytes |
+| `integrity` | `sha384-…` of the bytes |
+| `width`, `height` | An image's size, read from its header (PNG, JPEG, GIF, WebP, AVIF) |
+| `datauri` | `data:<type>;base64,…`, for files of at most 32768 bytes |
+| `srcset` | The `srcset` from the [image plugin](/sitefile/plugins/#the-image-plugin)'s metadata file |
+| `img` | `<img>` with `src`, `width`, `height`, `loading="lazy"` and `decoding="async"` |
+| `video`, `audio` | `<video src></video>`, `<audio src></audio>` |
+| `source` | `<source>` with `srcset` (images) or `src`, and `type` |
+| `script`, `stylesheet`, `modulepreload` | The tag, with `integrity` |
+| `preload` | `<link rel="preload">`, with `as` from the extension or your `as=` |
+| `pre` | `<pre>` holding the file's text, escaped |
+| `svg` | The SVG's markup, inline. Needs `RENDER --inline-svg`: SVG can run scripts and nothing is sanitized |
+
+The first six rows produce a value, escaped like any other; the tag helpers write markup, which `--escape=html` leaves
+as it is (attribute values are escaped). Your attributes are added to the tag and replace a default of the same name
+(`loading=eager`).
 
 ## Data
 
-```
+```dockerfile
 IMPORT site FROM ./site.yaml AS yaml                 # ${site.nav.0.title}
 IMPORT team FROM ./team.csv AS csv SORT BY joined    # FOR person IN team
 IMPORT bundle FROM ./vendor/hello.wbn AS wbn         # ${#each bundle.entries as e}
@@ -95,7 +120,7 @@ names it.
 
 ## Stages and shared Sitefiles
 
-```
+```dockerfile
 FROM scratch AS assets
 COPY ./theme/ /assets/
 FINGERPRINT /assets/*.css

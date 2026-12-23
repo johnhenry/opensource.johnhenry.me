@@ -2,6 +2,8 @@
 title: "hashish"
 description: "Locality-Sensitive Hashing (MinHash) for fast, scalable approximate nearest-neighbor / similarity search over text. TypeScript, zero native dependencies, pluggable storage (in-memory or Redis)."
 planet: hashish
+sidebar:
+  order: 0
 ---
 
 import Install from '../../../components/Install.astro';
@@ -16,7 +18,7 @@ so that similar documents are cheap to find without comparing every pair.
 > [`agtabesh/lsh-js`](https://github.com/agtabesh/lsh-js) (previously
 > published under that same name), rewritten in TypeScript with a fixed
 > banding algorithm, no native dependencies, and a pluggable storage layer.
-> See the [repo's CHANGELOG](https://github.com/johnhenry/hashish/blob/master/CHANGELOG.md)
+> See the [repo's CHANGELOG](https://github.com/johnhenry/hashish/blob/main/CHANGELOG.md)
 > for what changed and why — including the banding bug this fork fixes.
 
 - **Zero native dependencies.** MurmurHash3 is implemented in pure JS (no
@@ -32,12 +34,15 @@ so that similar documents are cheap to find without comparing every pair.
 
 <Install pkg="@johnhenry/hashish" />
 
+Version 0.0.0 declares Node 18 or later.
+
 ## Quick example
 
 ```ts
 import { Hashish } from '@johnhenry/hashish'
 
 const hashish = new Hashish({
+  seed: 42, // same signatures on every run; required to share or restore an index
   shingleSize: 5,
   numberOfHashFunctions: 120,
   bucketSize: 4, // rows per LSH band; lower = more recall, higher = more precision
@@ -52,7 +57,7 @@ const byId = await hashish.query({ id: 1 })
 
 // re-rank LSH candidates by exact Jaccard similarity, and drop weak matches
 const ranked = await hashish.query({ id: 1, rerank: true, minSimilarity: 0.3, limit: 10 })
-// => [{ id: 2, similarity: 0.87 }]
+// => [{ id: 2, similarity: 0.8666666666666667 }]
 ```
 
 All index/query methods are async, so the same code works whether
@@ -65,6 +70,49 @@ All index/query methods are async, so the same code works whether
   and storage adapters
 - [How it works](/hashish/how-it-works/) — shingling, MinHashing, and LSH
   banding, explained
+- [Tuning](/hashish/tuning/) — choosing the signature length, band width and
+  shingles
+
+## Chunk, then dedupe
+
+Split documents with [semantic-chunker](/semantic-chunker/), then drop the
+chunks that are near-copies of one you already kept, before you pay to index
+them. Here `documentText` is your text and `embed` is your
+[embedder](/semantic-chunker/embedders/).
+
+```javascript
+import semantic from "@johnhenry/semantic-chunker";
+import { Hashish } from "@johnhenry/hashish";
+
+const chunker = semantic({ embed, zScoreThreshold: 1 });
+const seen = new Hashish({ seed: 42 });
+const kept = [];
+
+for await (const [text] of chunker(documentText)) {
+  if (text.length < 5) continue; // shorter than one shingle
+  const [match] = await seen.query({ text, rerank: true, minSimilarity: 0.8, limit: 1 });
+  if (match) continue;
+  await seen.addDocument(kept.length, text);
+  kept.push(text);
+}
+```
+
+[Spintax Forge](/orrery/#/spintax) and [Chunker Scope](/orrery/#/chunker) can
+both send their output to [Hashish Lab](/orrery/#/hashish) to try this in the
+page.
+
+## Limitations
+
+- Without a `seed`, each instance hashes differently: two instances cannot share
+  an index, and a restored one cannot answer text queries.
+- Calling `addDocument` again with an existing id does not replace it. Call
+  `removeDocument(id)` first.
+- The ids `1` and `"1"` use the same document storage. Use one type.
+- Only the low byte of each UTF-16 code unit is hashed. In text outside
+  Latin-1, different characters can look alike to the signature; `rerank: true`
+  compares the shingles themselves.
+- Index writes are not atomic. Do not update the same id from two places at
+  once.
 
 ## Development
 

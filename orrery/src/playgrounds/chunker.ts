@@ -1,5 +1,5 @@
 import type { Playground } from '../registry';
-import { sentence, full, dropoffMethods } from '@johnhenry/semantic-chunker';
+import { semantic, sentence, full, dropoffMethods } from '@johnhenry/semantic-chunker';
 import { xenova } from '@johnhenry/semantic-chunker/embed/xenova';
 import type {
   DropoffMethod,
@@ -260,6 +260,21 @@ Budget check-in. Cloud spend crept up eleven percent month over month, mostly dr
 
 Facilities and logistics. The lease renewal for the downtown office comes up in ninety days, and the building manager wants an answer on whether we're keeping the fourth floor. Several people asked about standing desks again; procurement says they can order a batch if at least ten people commit. The kitchen coffee machine is still broken and has been for three weeks, which came up twice in this meeting alone.`;
 
+/** A long run with no sentence breaks and a fenced block: neither can be split at a segment boundary. */
+const PRESET_LIMITS = `# Release notes
+
+and then the importer read the next file and then it parsed the header and then it checked the schema and then it wrote the rows and then it updated the index and then it logged a line and then it started over with the file after that and so on until the queue was empty
+
+\`\`\`js
+for (const file of queue) {
+  const rows = parse(await read(file));
+  await write(rows);
+  await index(rows);
+}
+\`\`\`
+
+The importer now reports how many rows it wrote.`;
+
 const PRESET_README = `# Widget Kit
 
 A tiny, dependency-free library for building accessible interactive widgets
@@ -374,7 +389,8 @@ function enforceChunkSizeLocal(
   return bounds;
 }
 
-function groupChunks(corpus: EmbeddedChunk[], boundaries: number[], overlap: number) {
+/** semantic.mjs's grouping loop: a chunk still over maxChunkSize is cut into slices by the library's own splitter. */
+async function groupChunks(corpus: EmbeddedChunk[], boundaries: number[], overlap: number, maxChunkSize: number) {
   if (corpus.length === 0) return [] as { text: string }[];
   const bounds = [...boundaries].sort((a, b) => a - b);
   const chunks: { text: string }[] = [];
@@ -382,7 +398,10 @@ function groupChunks(corpus: EmbeddedChunk[], boundaries: number[], overlap: num
   for (const endIndex of [...bounds, corpus.length]) {
     const from = startIndex === 0 ? 0 : Math.max(0, startIndex - overlap);
     const text = corpus.slice(from, endIndex).map((c) => c[0]).join(' ');
-    chunks.push({ text });
+    if (maxChunkSize > 0 && text.length > maxChunkSize) {
+      // full({ split }) runs the same splitter semantic() falls back to.
+      for await (const [slice] of full({ split: maxChunkSize })(text)) chunks.push({ text: slice });
+    } else chunks.push({ text });
     startIndex = endIndex;
   }
   return chunks;
@@ -411,7 +430,7 @@ function thresholdInfo(method: DropoffMethod, dvals: number[], p: Record<string,
     case 'MAD': {
       const sorted = [...dvals].sort((a, b) => a - b);
       const median = sorted[Math.floor(sorted.length / 2)];
-      const mad = sorted.map((v) => Math.abs(v - median)).sort((a, b) => a - b)[Math.floor(sorted.length / 2)];
+      const mad = sorted.map((v) => Math.abs(v - median)).sort((a, b) => a - b)[Math.floor(sorted.length / 2)] || 1;
       return { type: 'line', value: median + mad * (p.madMultiplier ?? 3) };
     }
     case 'ModifiedZScore': {
@@ -442,7 +461,7 @@ function thresholdInfo(method: DropoffMethod, dvals: number[], p: Record<string,
         const window = arr.slice(start, end);
         const sortedW = [...window].sort((a, b) => a - b);
         const median = sortedW[Math.floor(window.length / 2)];
-        const mad = k * [...window].map((v) => Math.abs(v - median)).sort((a, b) => a - b)[Math.floor(window.length / 2)];
+        const mad = k * ([...window].map((v) => Math.abs(v - median)).sort((a, b) => a - b)[Math.floor(window.length / 2)] || 1);
         return median + nSigma * mad;
       });
       return { type: 'curve', values };
@@ -464,7 +483,7 @@ const playground: Playground = {
   id: 'chunker',
   title: 'Chunker Scope',
   pkg: '@johnhenry/semantic-chunker',
-  hue: 90,
+  hue: 339,
   blurb: 'Split text at topic boundaries with a bring-your-own embedder. Eleven cut strategies.',
   docs: 'https://opensource.johnhenry.me/semantic-chunker/',
   mount(host) {
@@ -478,6 +497,7 @@ const playground: Playground = {
             <button class="btn" data-preset="wiki">Wikipedia-style</button>
             <button class="btn" data-preset="meeting">Meeting notes</button>
             <button class="btn" data-preset="readme">Markdown README</button>
+            <button class="btn" data-preset="limits" title="A long unpunctuated run and a code block: see what max chunk size does to them">Size limits</button>
             <button class="btn" data-preset="spintax" hidden>Spintax document</button>
           </div>
           <div class="ck-actions" data-actions>
@@ -534,9 +554,11 @@ const playground: Playground = {
         <div class="panel">
           <h3 class="ck-h">document</h3>
           <textarea class="code" spellcheck="false" data-input></textarea>
+          <p class="stat" data-custom-note hidden>Typed or pasted text is not stored in the link: a copied link reopens the Wikipedia-style preset.</p>
         </div>
         <div class="panel">
           <h3 class="ck-h">chunked output <span class="stat" data-stats></span></h3>
+          <p class="stat ck-parity" data-parity></p>
           <div class="ck-doc" data-doc></div>
         </div>
       </div>
@@ -547,6 +569,19 @@ const playground: Playground = {
         </h3>
         <div class="ck-chart" data-chart></div>
         <p class="stat ck-chart-note" data-chart-note></p>
+      </div>
+
+      <div class="panel">
+        <h3 class="ck-h">method comparison <span class="stat">● = cut before that segment, ahead of any size limits · the selected method uses your parameters, the rest use this planet's defaults</span></h3>
+        <div class="ck-matrix" data-matrix></div>
+      </div>
+
+      <div class="panel">
+        <div class="ck-code-head">
+          <h3 class="ck-h">code for these settings</h3>
+          <button class="btn" data-copy-code>copy code</button>
+        </div>
+        <pre class="code" data-code></pre>
       </div>
 
       <div class="panel">
@@ -583,8 +618,9 @@ const playground: Playground = {
         <p>The pipeline: <code>sentence()</code> segments the document (a real library export) and the stream above embeds it. Its neighbour-pair cosine similarities become <code>dropoff = 1 − similarity</code> —
         exactly what <code>semantic()</code> computes internally. Then the method you pick calls the matching
         <code>dropoffMethods.findSignificantDropoffs&lt;Name&gt;</code> export directly on those dropoffs to find
-        boundaries. <code>Agentic</code> is greyed out: it re-embeds candidate boundaries with a real
-        transformers.js model, which this toy embedder can't stand in for.</p>
+        boundaries. <code>Agentic</code> is greyed out: it re-embeds every segment except the first with its own
+        transformers.js model, ignoring your embedder. A chunk still over the maximum size is cut into character slices,
+        as <code>semantic()</code> does, and the line above the chunks says whether a real <code>semantic()</code> run agrees.</p>
         <p><b>Ollama (opt-in).</b> The library's own <code>embed/ollama</code> subpath does <code>import { Ollama } from "ollama"</code>,
         a Node-oriented client that isn't installed here as a browser dependency. Rather than pull that in, "Connect to Ollama"
         sends the exact same request that client sends — <code>POST /api/embeddings</code> with
@@ -628,6 +664,11 @@ const playground: Playground = {
     const ollamaUrlIn = $<HTMLInputElement>('[data-ollama-url]');
     const connectOllamaBtn = $<HTMLButtonElement>('[data-connect-ollama]');
     const ollamaDlEl = $<HTMLElement>('[data-ollama-dl]');
+    const parityEl = $<HTMLElement>('[data-parity]');
+    const matrixEl = $<HTMLElement>('[data-matrix]');
+    const codeEl = $<HTMLElement>('[data-code]');
+    const copyCodeBtn = $<HTMLButtonElement>('[data-copy-code]');
+    const customNote = $<HTMLElement>('[data-custom-note]');
     const fullSplitIn = $<HTMLInputElement>('[data-f=fullSplit]');
     const fullValEl = $<HTMLElement>('[data-full-val]');
     const fullStatsEl = $<HTMLElement>('[data-full-stats]');
@@ -711,6 +752,8 @@ const playground: Playground = {
     }
 
     function saveState() {
+      customNote.hidden = currentPreset !== 'custom';
+      renderCode();
       const pr: Record<string, number> = {};
       root.querySelectorAll<HTMLInputElement>('[data-param]').forEach((el) => {
         const def = currentMethodDef().params.find((p) => p.key === el.dataset.param);
@@ -719,7 +762,7 @@ const playground: Playground = {
       writeState(
         {
           preset: currentPreset,
-          split: splitModeSel.value === ({ meeting: 'paragraph', readme: 'markdown' } as Record<string, string>)[currentPreset] || (splitModeSel.value === 'sentence' && !['meeting', 'readme'].includes(currentPreset)) ? '' : splitModeSel.value,
+          split: splitModeSel.value === ({ meeting: 'paragraph', readme: 'markdown', limits: 'markdown' } as Record<string, string>)[currentPreset] || (splitModeSel.value === 'sentence' && !['meeting', 'readme', 'limits'].includes(currentPreset)) ? '' : splitModeSel.value,
           method: methodSel.value,
           overlap: Number(overlapIn.value) || 0,
           min: Number(minIn.value) || 0,
@@ -771,6 +814,8 @@ const playground: Playground = {
           statsEl.textContent = '';
           chartEl.innerHTML = '';
           chartNoteEl.textContent = '';
+          parityEl.textContent = '';
+          matrixEl.innerHTML = '';
           return;
         }
 
@@ -853,7 +898,8 @@ const playground: Playground = {
           chartNoteEl.textContent = '';
         }
 
-        const chunks = groupChunks(corpus, boundaries, overlap);
+        const chunks = await groupChunks(corpus, boundaries, overlap, maxChunkSize);
+        if (myVersion !== version || destroyed) return;
         lastChunks = chunks;
         toLaya.disabled = !chunks.length;
         toHashishDedupe.disabled = !chunks.length;
@@ -895,12 +941,75 @@ const playground: Playground = {
           }
         }
 
+        if (def.key === 'MA' && (paramValues.deviationThreshold ?? 1.5) >= 1) {
+          chartNoteEl.textContent = 'MA cannot cut when "deviation ×" is 1 or more: the threshold is zero or negative. Values below 1 cut at unusually similar pairs.';
+        }
+        await renderMatrix(dropoffs, def, paramValues);
+        if (myVersion !== version || destroyed) return;
         void runFullBaseline(text, chunks.length);
+
+        // --- parity: the library's own semantic() with the same embedder and settings ---
+        parityEl.textContent = '';
+        if (!def.disabled) {
+          const embed = async (t: string) => cache.get(cacheKey(id, t)) ?? (id === 'minilm' && realEmbed ? realEmbed(t) : id === 'ollama' && ollamaEmbed ? ollamaEmbed(t) : hashEmbed(t));
+          const real: string[] = [];
+          const chunker = semantic({ embed, splitMode, method: def.key, methodOptions: paramValues, overlap, minChunkSize, maxChunkSize });
+          for await (const [chunk] of chunker(text)) {
+            if (myVersion !== version || destroyed) return;
+            real.push(chunk);
+          }
+          const same = real.length === chunks.length && real.every((t, i) => t === chunks[i].text);
+          parityEl.textContent = same
+            ? `✓ a real semantic() run returns the same ${real.length} chunk${real.length === 1 ? '' : 's'}`
+            : `✗ a real semantic() run returns ${real.length} chunk${real.length === 1 ? '' : 's'}, this view shows ${chunks.length}`;
+        }
       } catch (err) {
         docEl.innerHTML = `<pre class="code error">${escapeHtml(err instanceof Error ? `${err.name}: ${err.message}` : String(err))}</pre>`;
         chartEl.innerHTML = '';
         statsEl.textContent = '';
+        parityEl.textContent = '';
+        matrixEl.innerHTML = '';
       }
+    }
+
+    /** Which pairs every method would cut, on the same dropoffs. */
+    async function renderMatrix(dropoffs: Dropoff[], selected: MethodDef, paramValues: Record<string, number>) {
+      if (!dropoffs.length) {
+        matrixEl.innerHTML = '<p class="stat">Need at least two segments to compare.</p>';
+        return;
+      }
+      const methods = dropoffMethods as Record<string, (d: Dropoff[], ...a: number[]) => number[] | Promise<number[]>>;
+      let rows = '';
+      for (const m of METHODS) {
+        if (m.disabled) continue;
+        const args = m.params.map((p) => (m.key === selected.key ? (paramValues[p.key] ?? p.default) : p.default));
+        const cuts = new Set(await methods[`findSignificantDropoffs${m.key}`](dropoffs, ...args));
+        rows += `<tr class="${m.key === selected.key ? 'ck-sel' : ''}"><th>${m.key}</th><td class="ck-n">${cuts.size}</td>${dropoffs.map((d) => `<td>${cuts.has(d.index) ? '●' : '·'}</td>`).join('')}</tr>`;
+      }
+      matrixEl.innerHTML = `<table><thead><tr><th>method</th><th>cuts</th>${dropoffs.map((d) => `<th>${d.index + 1}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table>`;
+    }
+
+    /** The semantic() call for the current settings, leaving out the library's defaults. */
+    function renderCode() {
+      const def = currentMethodDef();
+      const opts = ['embed'];
+      if (splitModeSel.value !== 'sentence') opts.push(`splitMode: ${JSON.stringify(splitModeSel.value)}`);
+      if (def.key !== 'SD') opts.push(`method: ${JSON.stringify(def.key)}`);
+      const params = [...paramsEl.querySelectorAll<HTMLInputElement>('[data-param]')].map((el) => `${el.dataset.param}: ${Number(el.value)}`);
+      if (params.length) opts.push(`methodOptions: { ${params.join(', ')} }`);
+      for (const [name, input] of [['overlap', overlapIn], ['minChunkSize', minIn], ['maxChunkSize', maxIn]] as const) {
+        if (Number(input.value) > 0) opts.push(`${name}: ${Number(input.value)}`);
+      }
+      codeEl.textContent = `import semantic from "@johnhenry/semantic-chunker";
+
+// your own (text) => number[] | Promise<number[]>
+const chunker = semantic({
+  ${opts.join(',\n  ')},
+});
+
+for await (const [text, embedding] of chunker(document)) {
+  console.log(text);
+}`;
     }
 
     /** Runs the library's own full({ split }) fixed-size baseline chunker on the same text,
@@ -982,6 +1091,7 @@ const playground: Playground = {
       if (id === 'wiki') { ta.value = PRESET_WIKI; splitModeSel.value = 'sentence'; }
       else if (id === 'meeting') { ta.value = PRESET_MEETING; splitModeSel.value = 'paragraph'; }
       else if (id === 'readme') { ta.value = PRESET_README; splitModeSel.value = 'markdown'; }
+      else if (id === 'limits') { ta.value = PRESET_LIMITS; splitModeSel.value = 'markdown'; }
       else if (id === 'spintax' && spintaxDoc) { ta.value = spintaxDoc.document; splitModeSel.value = 'sentence'; }
       else return false;
       currentPreset = id;
@@ -990,6 +1100,7 @@ const playground: Playground = {
     }
     function loadPreset(id: string) {
       applyPreset(id);
+      if (id === 'limits' && !Number(maxIn.value)) maxIn.value = '160';
       saveState();
       schedule(0);
     }
@@ -1020,6 +1131,15 @@ const playground: Playground = {
       await copyLink();
       copyBtn.textContent = '✓ copied';
       setTimeout(() => { copyBtn.textContent = '🔗 copy link'; }, 1400);
+    };
+    const onCopyCode = async () => {
+      try {
+        await navigator.clipboard.writeText(codeEl.textContent ?? '');
+        copyCodeBtn.textContent = '✓ copied';
+      } catch {
+        copyCodeBtn.textContent = 'select the code to copy it';
+      }
+      setTimeout(() => { copyCodeBtn.textContent = 'copy code'; }, 1400);
     };
     const onLoadReal = async () => {
       loadRealBtn.disabled = true;
@@ -1133,6 +1253,7 @@ const playground: Playground = {
     root.addEventListener('change', onEmbPick);
     copyBtn.addEventListener('click', onCopy);
     loadRealBtn.addEventListener('click', onLoadReal);
+    copyCodeBtn.addEventListener('click', onCopyCode);
     connectOllamaBtn.addEventListener('click', onConnectOllama);
     fullSplitIn.addEventListener('input', () => { fullValEl.textContent = fullSplitIn.value; void runFullBaseline(ta.value, lastChunks.length); saveState(); });
 

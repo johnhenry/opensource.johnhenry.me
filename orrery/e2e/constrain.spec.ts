@@ -122,3 +122,71 @@ test('arrow keys move a rectangle, a rule can be switched off, and the layout de
   const reloaded = await box(page, 'note');
   expect(Math.abs(reloaded.x - after.x)).toBeLessThan(1.5);
 });
+
+test('span starts valid from the seeded form, and distribute and prefer are offered', async ({ page }) => {
+  const errors = watch(page);
+  await open(page);
+  for (const kind of ['span', 'distribute', 'prefer']) {
+    await page.locator('[data-f="k"]').selectOption(kind);
+    await expect(page.locator('.cl-preview')).toHaveText(/simulate: (applied|adjusted)/);
+  }
+  await page.locator('[data-f="k"]').selectOption('distribute');
+  await page.locator('[data-act="add"]').click();
+  await expect(committed(page, 'ok')).toHaveText('true');
+  await expect(page.locator('.cl-rulelist')).toContainText('distribute 480 of width');
+  expect(mine(errors)).toEqual([]);
+});
+
+test('an adjusted move is explained, recorded, replayed and mirrored', async ({ page }) => {
+  const errors = watch(page);
+  await open(page);
+  await expect(page.locator('.cl-mirror-svg rect')).toHaveCount(4);
+  const badge = obj(page, 'badge');
+  await badge.focus();
+  for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowUp');
+  await expect(page.locator('.cl-why')).toContainText('badge inside container');
+  await expect(page.locator('[data-json="diff"]')).toContainText('badge.y');
+  await expect(page.locator('.cl-mirror-svg rect').nth(2)).toHaveAttribute('y', '12');
+  const slider = page.locator('[data-replay]');
+  await expect(slider).toHaveValue((await slider.getAttribute('max'))!);
+  await page.locator('[data-replay]').fill('0');
+  await expect(page.locator('.cl-replay-label')).toContainText('showing entry 0');
+  await page.locator('[data-act="report"]').click();
+  await expect(page.locator('.cl-export-note')).toContainText('verifyBugReport: matches');
+  await expect(page.locator('.cl-export')).toHaveValue(/constrain-bug-report/);
+  await page.locator('[data-act="reset"]').click();
+  await expect(page.locator('.cl-replay-label')).toContainText('0 entries');
+  await expect(page.locator('.cl-mirror-svg rect').nth(2)).toHaveAttribute('y', '28');
+  expect(mine(errors)).toEqual([]);
+});
+
+test('the converter, palette and nonlinear tabs edit their own models, and a tab deep-links', async ({ page }) => {
+  const errors = watch(page);
+  await open(page);
+  await page.locator('[data-tab="converter"]').click();
+  const value = (model: string, name: string) => page.locator(`[data-model="${model}"] [data-v="${name}"]`);
+  await value('temperature', 'fahrenheit').fill('212');
+  await value('temperature', 'fahrenheit').press('Enter');
+  await expect(value('temperature', 'celsius')).toHaveValue('100');
+  await value('timeline', 'end').fill('10');
+  await value('timeline', 'end').press('Enter');
+  await expect(value('timeline', 'end')).toHaveValue('10');
+
+  await page.locator('[data-tab="palette"]').click();
+  await expect(page.locator('[data-css="accent"]')).toHaveText(/oklch\(/);
+  await page.locator('[data-c="chroma"]').fill('0.37');
+  await expect(page.locator('[data-pane="palette"] [data-out]')).toContainText('rejected: domain');
+  await expect(page.locator('[data-n="chroma"]')).toHaveText('0.08');
+
+  await page.locator('[data-tab="nonlinear"]').click();
+  await value('area', 'width').fill('10');
+  await value('area', 'width').press('Enter');
+  await expect(value('area', 'width')).toHaveValue('10');
+  const [h, a] = [await value('area', 'height').inputValue(), await value('area', 'area').inputValue()];
+  expect(Math.abs(10 * Number(h) - Number(a))).toBeLessThan(0.05);
+
+  await expect.poll(() => page.url()).toContain('tab=nonlinear');
+  await page.reload();
+  await expect(page.locator('[data-model="area"]')).toBeVisible();
+  expect(mine(errors)).toEqual([]);
+});

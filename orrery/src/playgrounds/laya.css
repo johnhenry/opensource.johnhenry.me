@@ -131,6 +131,7 @@
    (~16px) next to 13px labels everywhere else (issue #42 P3, M13). */
 .pg-laya .tog { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font-size: 13px; }
 .pg-laya .tog input { accent-color: var(--accent); }
+.pg-laya .email-raw-wrap[hidden] { display: none; }
 .pg-laya .speed-f { display: flex !important; align-items: center; gap: 8px; }
 .pg-laya .speed-f input { accent-color: var(--accent); width: 130px; padding: 0 !important; border: 0 !important; background: none !important; }
 .pg-laya .snake-q { margin-top: 10px; }

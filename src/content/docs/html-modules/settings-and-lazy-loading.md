@@ -100,4 +100,4 @@ in the document's registry). Where it is unsupported, `supportsScopedRegistries(
 falls back to the global registry with one console warning. The cross-browser CI found Chromium 153 and macOS WebKit 26.6
 supporting scoped registries and Firefox 155 and the Linux WebKit build (26.6) not, so on those the page reports
 "unsupported" instead of failing. Details: [HTML syntax](/html-modules/api/html-syntax/#scoped-registries);
-live: `examples/scoped.html`.
+live: [`examples/scoped.html`](https://github.com/johnhenry/html-modules/blob/main/examples/scoped.html).

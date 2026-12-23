@@ -2,7 +2,7 @@
 title: "Live HTML (experimental)"
 description: "pixel-canvas html: live HTML through pixel effects, still interactive, with the proposed HTML-in-canvas API."
 sidebar:
-  order: 1
+  order: 4
 ---
 
 `<pixel-canvas html>` draws its own HTML content (a form, text, anything)
@@ -53,6 +53,9 @@ element)`, not the explainer's argument order.
   `wave` or `glitch`, clicks still go where the content really is.
 - **It's never an image.** With `html` the element's role is its content's
   (no `role="img"`), with or without the API.
+- **To save the result, use the `canvas` property.** In 0.1.0, the element's
+  `toBlob()` and `toDataURL()` don't return it with `html`;
+  `element.canvas.toDataURL()` does, as does `toGIF()`.
 - **Pixels read back are privacy-filtered.** The proposal paints a
   privacy-preserving version for readback (no visited-link colors, no
   cross-origin content), and the CPU effects read pixels back, so that's

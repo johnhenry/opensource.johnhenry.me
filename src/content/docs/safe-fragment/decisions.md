@@ -1,11 +1,11 @@
 ---
 title: "Decisions"
-description: "The seven architecture decision records behind safe-fragment: HTML as data, the native-plus-DOMPurify engines, Shadow DOM is not a boundary, unwrap-or-drop for disallowed elements, component templates and idPolicy, why style is a non-goal, and no Trusted Types gated sink."
+description: "The architecture decision records behind safe-fragment: HTML as data, the two engines, unwrap-or-drop, component templates, Trusted Types, email, SVG and MathML, the class allowlist and the parse realm."
 sidebar:
   order: 10
 ---
 
-The seven accepted ADRs, condensed. The full text is in
+The thirteen accepted ADRs, condensed. The full text is in
 [`docs/adr/`](https://github.com/johnhenry/safe-fragment/tree/main/docs/adr) in the repository.
 
 ## ADR 0001: HTML is data, never code
@@ -103,7 +103,7 @@ cannot be reviewed once.
    unregistered custom elements.
 
 Both engines parse in a `<div>` of an inert document, body context, no loads. For DOMPurify that means `KEEP_CONTENT: true`,
-`FORBID_CONTENTS` *replaced* by the list above, `FORCE_BODY: true`, and a hook that drops `is=` instead of force-removing the
+`FORBID_CONTENTS` *replaced* by the list above, `FORCE_BODY: true` (superseded by ADR 0008, below), and a hook that drops `is=` instead of force-removing the
 element. For native, `removeElements` is set to the drop list and unlisted elements are left for `enforceProfile` to unwrap, because
 the native default cannot express "unwrap unknown elements". After enforcement the fragment is rebuilt from fresh elements, so a
 customized built-in's hidden `is` value cannot reach the document. The native config must use the current spec key names
@@ -208,3 +208,48 @@ triggering the violation, and creating our own policy would violate any CSP whos
   and differ only in these engine-baseline removals. `enforceProfile` still removes anything either engine misses, so the security
   outcome is unaffected; only the diagnostic is less complete.
 - This closes safe-fragment#8 as a documented limitation.
+
+## ADR 0008: Findings of the mutation-XSS fuzzer
+
+**Status:** Accepted. Refines ADR 0002 and ADR 0004.
+
+A seeded differential fuzzer runs random and mutated markup through both engines and every built-in profile. **Decision**, from
+what it found: an attribute value that is markup to some parser (`-->`, `]>`, the end tag of a raw-text element, ...) is dropped on
+both engines, so a `title` such as `"a --> b"` is lost; a `data:` or `...script:` value is dropped from non-URL attributes too;
+and both engines parse in standards mode. DOMPurify is now fed `<!DOCTYPE html><xmp></xmp>` before the input, with `FORCE_BODY`
+off, which supersedes the `FORCE_BODY: true` setting in ADR 0004.
+
+## ADR 0009: `email-v1`
+
+**Status:** Accepted.
+
+`cid:` is an allowlisted scheme resolved through the caller's `resolveCid` and never fetched; the answer is checked again.
+Conditional comments are comments. VML and Office XML are dropped with their text through a new profile field,
+`dropElements`. Table-layout attributes come from a fixed list. `style`, `class` and `<style>` stay unsupported, so mail renders
+with its layout but without its CSS, and remote `https:` images load.
+
+## ADR 0010: SVG and MathML are opt-in subsets
+
+**Status:** Accepted.
+
+Foreign content is where many sanitizer bypasses have come from, so nothing is on by default. `svg: "static"` and
+`mathml: "presentation"` allow strict element and attribute lists, with every value checked by a character-scan grammar,
+references limited to the same fragment, and `enforceProfile` still the boundary. Not equal across engines: the native engine
+removes `<use>`.
+
+## ADR 0011: `class` is an allowlist
+
+**Status:** Accepted.
+
+`ui-v1` used to allow any class, so untrusted markup could pick names the host stylesheet gives meaning to. A profile now names
+the tokens or prefixes its content may use (`allowedClasses`), and `ui-v1` and `component-template-v1` name none. An allowlist was
+chosen over prefixing, which would silently rewrite authors' tokens and still collide inside the prefix.
+
+## ADR 0012 and 0013: the parse realm
+
+**Status:** Accepted. 0013 corrects 0012.
+
+Chromium's parser checks the page's CSP while parsing, in every document that shares its execution context. ADR 0012 parsed in a
+hidden `about:blank` iframe; that iframe inherits the page's CSP and still reported, to its own document. ADR 0013 removes the
+iframe right after it is made: documents of a detached window have no policy to check. Off Chromium the page's inert document is
+used. `inertRealm: "document"` opts out and accepts the reports.

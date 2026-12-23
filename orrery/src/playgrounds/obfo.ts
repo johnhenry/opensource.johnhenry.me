@@ -1,5 +1,6 @@
 import type { Playground } from '../registry';
-import obfo, { fill, observe, formFromObject, type Cast, type JsonValue } from '@johnhenry/obfo';
+import obfo, { fill, observe, formFromObject, defaultParse, type Cast, type JsonValue, type ObfoOptions, type Parse } from '@johnhenry/obfo';
+import { signal, computed, effect } from '@johnhenry/signalle';
 import { readState, writeState, copyLink } from '../state';
 import { handoffButton } from '../bus';
 import './obfo.css';
@@ -31,6 +32,8 @@ const PROFILE_FORM = `<label class="fl-f">name <input name="name" value="Ada Lov
   </select>
 </label>
 <label class="fl-f">born <input name="born" type="date" value="1815-12-10"></label>
+<label class="fl-f">callsign (data-obfo-cast="upper") <input name="callsign" value="countess" data-obfo-cast="upper"></label>
+<label class="fl-f">attachments (file input) <input name="attachments" type="file" multiple></label>
 <fieldset class="fl-box" data-obfo-container="{}" data-obfo-name="address">
   <legend>address <code>{}</code></legend>
   <label class="fl-f">street <input name="street" value="12 St James's Square"></label>
@@ -59,7 +62,11 @@ const PROFILE_FORM = `<label class="fl-f">name <input name="name" value="Ada Lov
 <label class="fl-f">bio (textarea) <textarea name="bio" rows="2">Wrote the first published program.
 Called herself an "analyst (&amp; metaphysician)".</textarea></label>
 <p class="fl-note" data-obfo-value data-obfo-name="note">a &lt;p data-obfo-value&gt;: text that reads as a value</p>
-<button type="submit">buttons are ignored</button>`;
+<div class="fl-submits">
+  <button class="btn" type="submit" name="action" value="save">save</button>
+  <button class="btn" type="submit" name="action" value="publish">publish</button>
+  <span class="hint">buttons are read only as the submitter</span>
+</div>`;
 
 const FILL_DEFAULT = `{
   "name": "Grace Hopper",
@@ -97,10 +104,24 @@ const CAST_RULES: { label: string; html: string; note: string }[] = [
   { label: 'select multiple', html: '<select name="v" multiple><option selected>js</option><option>css</option><option selected>html</option></select>', note: 'an array' },
   { label: 'type="date"', html: '<input name="v" type="date" value="2000-01-01">', note: 'the string as held' },
   { label: 'textarea', html: '<textarea name="v">two\nlines</textarea>', note: 'the text' },
+  { label: 'data-obfo-cast="bigint"', html: '<input name="v" value="9007199254740993" data-obfo-cast="bigint">', note: 'a BigInt; the attribute wins over auto' },
+  { label: 'data-obfo-cast="date"', html: '<input name="v" type="date" value="2000-01-01" data-obfo-cast="date">', note: 'a Date, UTC midnight' },
+  { label: 'data-obfo-cast="" (empty number)', html: '<input name="v" type="number" value="" data-obfo-cast="">', note: 'the type is the cast, so 0' },
+  { label: 'data-obfo-cast="null"', html: '<input name="v" value="anything" data-obfo-cast="null">', note: 'always null' },
 ];
 
+/** The custom cast from the reading docs; every other cast falls back to the built-in ones. */
+const upperParse: Parse = (element, cast) => (cast === 'upper' ? (element as HTMLInputElement).value.toUpperCase() : defaultParse(element, cast));
+
+const PLAIN_FORM = `<form>
+  <input name="title" value="Sketch">
+  <input name="pages" type="number" value="12">
+</form>`;
+
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
-const show = (v: unknown) => (v === undefined ? 'undefined' : JSON.stringify(v));
+/** JSON has no BigInt, and writes a File as {}: name them instead. */
+const jsonSafe = (_key: string, v: unknown) => (typeof v === 'bigint' ? `${v}n` : v instanceof File ? `File ${v.name} (${v.size} bytes)` : v);
+const show = (v: unknown) => (v === undefined ? 'undefined' : typeof v === 'bigint' ? `${v}n` : v instanceof Date ? `Date ${Number.isNaN(v.getTime()) ? 'invalid' : v.toISOString()}` : JSON.stringify(v, jsonSafe));
 
 /** Flatten a value to path → leaf, for the "what changed" readout and the cast-mode diff. */
 function flatten(v: unknown, prefix = '', out = new Map<string, unknown>()): Map<string, unknown> {
@@ -114,12 +135,12 @@ function flatten(v: unknown, prefix = '', out = new Map<string, unknown>()): Map
 
 /** Paths where `a` and `b` differ, recursing only while both sides are the same kind of container. */
 function diffPaths(a: unknown, b: unknown, prefix = '', out: [string, unknown, unknown][] = []): [string, unknown, unknown][] {
-  const kind = (v: unknown) => (Array.isArray(v) ? 'array' : v && typeof v === 'object' ? 'object' : 'leaf');
+  const kind = (v: unknown) => (Array.isArray(v) ? 'array' : v && typeof v === 'object' && !(v instanceof File) ? 'object' : 'leaf');
   if (kind(a) !== 'leaf' && kind(a) === kind(b)) {
     const isArr = Array.isArray(a);
     const keys = new Set([...Object.keys(a as object), ...Object.keys(b as object)]);
     for (const k of keys) diffPaths((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k], isArr ? `${prefix}[${k}]` : prefix ? `${prefix}.${k}` : k, out);
-  } else if (JSON.stringify(a) !== JSON.stringify(b)) out.push([prefix || '(root)', a, b]);
+  } else if (show(a) !== show(b)) out.push([prefix || '(root)', a, b]);
   return out;
 }
 
@@ -127,7 +148,7 @@ function diffPaths(a: unknown, b: unknown, prefix = '', out: [string, unknown, u
 function subsetMismatches(written: unknown, read: unknown): string[] {
   const r = flatten(read);
   const bad: string[] = [];
-  for (const [path, value] of flatten(written)) if (JSON.stringify(r.get(path)) !== JSON.stringify(value)) bad.push(`${path}: wrote ${show(value)}, reads ${show(r.get(path))}`);
+  for (const [path, value] of flatten(written)) if (show(r.get(path)) !== show(value)) bad.push(`${path}: wrote ${show(value)}, reads ${show(r.get(path))}`);
   return bad;
 }
 
@@ -154,7 +175,9 @@ const playground: Playground = {
     const st = readState(defaults);
     if (st.cast !== 'auto' && st.cast !== 'none') st.cast = 'auto';
     if (!(st.gen in GEN_PRESETS)) st.gen = 'settings';
-    const opts = () => (st.cast === 'auto' ? { cast: 'auto' as Cast } : {});
+    let custom = false;
+    let debounce = 0;
+    const opts = (): ObfoOptions => ({ ...(st.cast === 'auto' ? { cast: 'auto' as Cast } : {}), ...(custom ? { parse: upperParse } : {}) });
     const offs: (() => void)[] = [];
 
     const root = document.createElement('div');
@@ -167,7 +190,7 @@ const playground: Playground = {
             <button class="btn" data-cast="auto" aria-pressed="false"><code>{ cast: "auto" }</code></button>
             <button class="btn" data-cast="none" aria-pressed="false">no cast (strings)</button>
           </div>
-          <button class="btn" data-copy title="Copy a link to this exact setup">copy link</button>
+          <button class="btn" data-copy title="Copy a link to the cast mode and the generator preset. Edits to the form and JSON are not included.">copy link</button>
         </div>
         <div class="grid-2">
           <div>
@@ -184,6 +207,15 @@ const playground: Playground = {
             <pre class="code fl-json" data-live aria-live="polite"></pre>
             <p class="stat" data-change>edit a field…</p>
             <p class="stat"><b data-count>0</b> <code>observe()</code> callbacks · last event <b data-event>none yet</b></p>
+            <div class="fl-controls">
+              <label>debounce <input type="range" min="0" max="1000" step="50" value="0" data-debounce> <output data-debounce-out>0 ms</output></label>
+              <button class="btn" data-toggle-observe>unsubscribe</button>
+              <label><input type="checkbox" data-parse> custom <code>parse</code> for the <code>upper</code> cast</label>
+            </div>
+            <div data-submitted-box hidden>
+              <p class="stat"><code>obfo(form, { submit: event.submitter })</code> on submit:</p>
+              <pre class="code fl-json small" data-submitted></pre>
+            </div>
             <details class="fl-diff" open>
               <summary>What <code>cast: "auto"</code> changes in this form</summary>
               <table class="fl-table" data-diff></table>
@@ -191,6 +223,12 @@ const playground: Playground = {
             <pre class="code error" data-err hidden></pre>
           </div>
         </div>
+      </section>
+
+      <section class="panel">
+        <h3><code>observe()</code> feeding a signalle <code>signal</code></h3>
+        <p class="hint">The callback above also writes <code>formValue.value = value</code>. A <code>computed()</code> from <a href="https://opensource.johnhenry.me/signalle/" target="_blank" rel="noopener">@johnhenry/signalle</a> derives this line from it, and an <code>effect()</code> puts it on the page.</p>
+        <p class="stat" data-summary aria-live="polite">waiting for the form…</p>
       </section>
 
       <section class="panel">
@@ -233,6 +271,12 @@ const playground: Playground = {
         <table class="fl-table fl-rules" data-rules><thead><tr><th>element</th><th>no cast</th><th><code>cast: "auto"</code></th><th></th></tr></thead><tbody></tbody></table>
       </section>
 
+      <section class="panel">
+        <h3>The <code>container</code> option: a plain form</h3>
+        <p class="hint">A form without <code>data-obfo-container</code> reads as <code>null</code> until you say what it is.</p>
+        <pre class="code fl-json small" data-plain></pre>
+      </section>
+
       <section class="panel what">
         <h3>What's happening</h3>
         <p>The form at the top is ordinary HTML with three kinds of <code>data-obfo-*</code> attributes. <code>data-obfo-container="{}"</code> and <code>"[]"</code> mark objects and arrays (a <code>fieldset</code> or <code>div</code> with a <code>data-obfo-name</code> becomes a key); every other wrapper (labels, legends, layout <code>div</code>s) is looked through; <code>data-obfo-value</code> reads a paragraph's text. <code>observe(form, cb, { cast, immediate: true })</code> calls back a task after each <code>input</code>, <code>change</code> or <code>reset</code>, so a checkbox click (input then change) is one update.</p>
@@ -251,12 +295,27 @@ const playground: Playground = {
     const errEl = $('[data-err]');
     const markup = $<HTMLTextAreaElement>('[data-markup]');
     markup.value = PROFILE_FORM;
-    form.addEventListener('submit', (e) => e.preventDefault());
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      $('[data-submitted-box]').hidden = false;
+      try { $('[data-submitted]').textContent = JSON.stringify(obfo(form, { ...opts(), submit: e.submitter }), jsonSafe, 2); }
+      catch (error) { $('[data-submitted]').textContent = `obfo threw: ${(error as Error).message}`; }
+    });
+
+    const formValue = signal<unknown>(null);
+    const summary = computed<string>(formValue, async (v: unknown) => {
+      if (v === null || v === undefined) return 'waiting for the form…';
+      const leaves = [...flatten(v).values()];
+      return `${Object.keys(v as object).length} top-level keys · ${leaves.length} values · ${leaves.filter((x) => x === true).length} true`;
+    });
+    offs.push(effect(summary, (text) => { $('[data-summary]').textContent = text ?? ''; }), () => summary.dispose());
 
     /* ---------- 1. live object ---------- */
     let count = 0;
     let prev: unknown = undefined;
     let stopObserve: () => void = () => {};
+    let observing = true;
+    const toggle = $<HTMLButtonElement>('[data-toggle-observe]');
 
     function renderDiff() {
       try {
@@ -273,7 +332,8 @@ const playground: Playground = {
       countEl.textContent = String(count);
       const t = event?.target as Element | null;
       eventEl.textContent = event ? `${event.type}${t && t !== form ? ` on ${t.getAttribute('name') ?? t.localName}` : ''}` : 'immediate';
-      live.textContent = JSON.stringify(value, null, 2);
+      live.textContent = JSON.stringify(value, jsonSafe, 2);
+      formValue.value = value;
       if (prev !== undefined) {
         const changed = diffPaths(prev, value);
         changeEl.innerHTML = changed.length
@@ -287,10 +347,13 @@ const playground: Playground = {
     function startObserve() {
       stopObserve();
       prev = undefined;
-      callEl.textContent = `observe(form, cb, { ${st.cast === 'auto' ? 'cast: "auto", ' : ''}immediate: true })`;
+      observing = true;
+      toggle.textContent = 'unsubscribe';
+      callEl.textContent = `observe(form, cb, { ${st.cast === 'auto' ? 'cast: "auto", ' : ''}${custom ? 'parse, ' : ''}${debounce ? `debounce: ${debounce}, ` : ''}immediate: true })`;
       root.querySelectorAll<HTMLButtonElement>('[data-cast]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.cast === st.cast)));
       stopObserve = observe(form, onValue, {
         ...opts(),
+        debounce,
         immediate: true,
         onError: (e) => { errEl.hidden = false; errEl.textContent = `obfo threw while reading: ${(e as Error)?.message ?? e}`; },
       });
@@ -303,6 +366,23 @@ const playground: Playground = {
       writeState(st, defaults);
       startObserve();
     }));
+    toggle.addEventListener('click', () => {
+      if (!observing) { startObserve(); return; }
+      stopObserve();
+      observing = false;
+      toggle.textContent = 'observe again';
+      callEl.textContent = 'unsubscribed: edits are no longer read';
+    });
+    // A new debounce or parse needs a new subscription; while unsubscribed it waits for "observe again".
+    $<HTMLInputElement>('[data-debounce]').addEventListener('input', (e) => {
+      debounce = Number((e.target as HTMLInputElement).value);
+      $('[data-debounce-out]').textContent = `${debounce} ms`;
+      if (observing) startObserve();
+    });
+    $<HTMLInputElement>('[data-parse]').addEventListener('change', (e) => {
+      custom = (e.target as HTMLInputElement).checked;
+      if (observing) startObserve();
+    });
     $('[data-copy]').addEventListener('click', async (e) => {
       const b = e.currentTarget as HTMLButtonElement;
       await copyLink(); b.textContent = 'copied'; setTimeout(() => { b.textContent = 'copy link'; }, 1200);
@@ -335,7 +415,11 @@ const playground: Playground = {
         rtEl.className = 'fl-roundtrip bad'; rtEl.textContent = `fill threw: ${(e as Error).message}`;
       }
     });
-    $('[data-take]').addEventListener('click', () => { fillBox.value = JSON.stringify(obfo(form, opts()), null, 2); });
+    // Script can't set a file input, so file fields are left out of the copy.
+    $('[data-take]').addEventListener('click', () => {
+      const files = new Set([...form.querySelectorAll<HTMLInputElement>('input[type="file"]')].map((i) => i.name));
+      fillBox.value = JSON.stringify(obfo(form, opts()), (k, v) => (files.has(k) ? undefined : jsonSafe(k, v)), 2);
+    });
     $('[data-reset]').addEventListener('click', () => form.reset());
 
     /* ---------- 3. formFromObject ---------- */
@@ -374,7 +458,7 @@ const playground: Playground = {
           genCheck.innerHTML = same
             ? '<b>Reads back as the same JSON</b>, with no options: each input carries its own <code>data-obfo-cast</code>.'
             : '<b>Edited.</b> The object below is what the form holds now; write it back to make it the new source.';
-        }, { immediate: true });
+        }, { immediate: true, onError: (e) => { genErr.hidden = false; genErr.textContent = `obfo threw while reading: ${(e as Error)?.message ?? e}`; } });
       } catch (e) {
         genErr.hidden = false; genErr.textContent = `formFromObject threw: ${(e as Error).message}`;
       }
@@ -412,6 +496,16 @@ const playground: Playground = {
       try { a = show(obfo<{ v: unknown }>(f).v); b = show(obfo<{ v: unknown }>(f, { cast: 'auto' }).v); } catch (e) { b = String(e); }
       return `<tr><td><code>${esc(r.label)}</code></td><td><code>${esc(a)}</code></td><td><code class="fl-auto">${esc(b)}</code></td><td class="hint">${esc(r.note)}</td></tr>`;
     }).join('');
+
+    /* ---------- container option ---------- */
+    const plain = document.createElement('div');
+    plain.innerHTML = PLAIN_FORM;
+    const plainForm = plain.firstElementChild!;
+    $('[data-plain]').textContent = `${PLAIN_FORM}
+
+obfo(form) → ${show(obfo(plainForm))}
+obfo(form, { container: "{}" }) → ${show(obfo(plainForm, { container: '{}' }))}
+obfo(form, { container: "{}", cast: "auto" }) → ${show(obfo(plainForm, { container: '{}', cast: 'auto' }))}`;
 
     return () => { for (const off of offs) { try { off(); } catch {} } root.remove(); };
   },

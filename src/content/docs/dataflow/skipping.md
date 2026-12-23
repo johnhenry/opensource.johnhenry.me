@@ -1,6 +1,6 @@
 ---
 title: "Skipping"
-description: "Skip values (dataflow 0.0.1): SKIP, skip(reason) and isSkip, the skipped status, how a skip spreads, consumesSkip and ctx.skipped, and the coalesce and if/else patterns."
+description: "Skip values: SKIP, skip(reason) and isSkip, the skipped status, how a skip spreads, consumesSkip and ctx.skipped, and the coalesce and if/else patterns."
 sidebar:
   order: 2
 ---
@@ -10,8 +10,8 @@ time": an if/else where only one side applies, a lookup that found nothing, a pa
 as **`skipped`**, and so does every dependent, without running, until one that declared `consumesSkip` decides what to
 do. Inspired by [Rivet's control-flow-excluded values](https://github.com/Ironclad/rivet/blob/main/packages/docs/docs/user-guide/control-flow.md).
 
-New in 0.0.1, and additive: a graph that never skips behaves exactly as in 0.0.0. Under npm's caret rules `^0.0.0`
-matches only `0.0.0`, so a dependent needs `^0.0.1` (or `0.0.1`) to get it.
+Added in `0.0.1`, and additive: a graph that never skips behaves as it did before. Under npm's caret rules `^0.0.0`
+matches only `0.0.0`, so name the release you want.
 
 ```js
 import { createDataflow, SKIP, skip, isSkip } from "@johnhenry/dataflow";

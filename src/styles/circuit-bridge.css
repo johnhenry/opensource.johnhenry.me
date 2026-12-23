@@ -164,7 +164,7 @@
    thematic hue-share. Three landed in the registry's only remaining
    generous (25°) gaps, split the same way leserve's 208 stop was
    (roughly 13°/12°, not a full repack): */
-:root[data-tool='domable']          { --hue: 13; }  /* splits the 0(tester)-25(ai-matey) gap */
+:root[data-tool='domable']          { --hue: 13; }  /* splits the 0(tester)-25(aimatey) gap */
 :root[data-tool='hashish']          { --hue: 58; }  /* splits the 45(circuit)-70(objectify) gap */
 :root[data-tool='http-converter']   { --hue: 83; }  /* splits the 70(objectify)-95(andbox) gap */
 /* signalle: the three 25° gaps above were the only ones wider than the
@@ -180,7 +180,7 @@
    `npm install andbox` separately, and uses andbox's createSandbox()
    directly), not just a shared theme. */
 :root[data-tool='aimatey-middleware-andbox'] { --hue: 95; }
-/* Hue-share: apple-foundation-models takes ai-matey's stop. Real technical
+/* Hue-share: apple-foundation-models takes aimatey's stop. Real technical
    link -- this package IS the on-device Apple Intelligence backend that
    @johnhenry/aimatey-native-apple (part of the aimatey monorepo) wraps as a
    BackendAdapter; aimatey-native-apple's own README documents it as "the
@@ -221,12 +221,10 @@
    three sections added just before it (html-modules 165, mport 230,
    window-algebra 290), so the four stay spread out. */
 :root[data-tool='safe-fragment']    { --hue: 105; } /* splits the 95(andbox)-115(oat) gap */
-/* Hue-share: domkit takes domable's stop. Real technical link -- domkit's
-   package.json carries a hard npm dependency on @johnhenry/domable (six
-   modules domkit originally vendored a second copy of -- simple-element,
-   create-element, text-to-dom, dom-to-text, react-to-dom, dom-to-react --
-   were dropped from domkit 0.0.1 in favor of importing domable directly),
-   not a thematic pairing. */
+/* Hue-share: domkit takes domable's stop. Lineage, not a dependency: six
+   modules domkit once vendored a copy of (simple-element, create-element,
+   text-to-dom, dom-to-text, react-to-dom, dom-to-react) live in domable.
+   @johnhenry/domkit@0.1.1 has no package.json dependencies. */
 :root[data-tool='domkit']           { --hue: 13; }
 /* Hue-share: canvas-fx takes domkit's stop. Real lineage, not a theme:
    it was domkit's src/pixelable/ family until it was split out into
@@ -281,8 +279,9 @@ header.header {
    the registry and npm: @johnhenry/leserve@0.1.0 on the registry has a hard
    dependency on @johnhenry/webwire ^0.0.0 (its serve.mjs imports
    toWebRequest and writeWebResponse from it, and its node-request /
-   node-to-web subpaths re-export webwire's functions); servant reaches it
-   through leserve. Not shared with http-converter or http-fields: neither has
+   node-to-web subpaths re-export webwire's functions). servant does not
+   reach it: @johnhenry/servant@0.3.0 depends on leserve ^0.0.0, and
+   leserve 0.0.0 has no webwire dependency. Not shared with http-converter or http-fields: neither has
    any dependency on webwire in either direction (they handle HTTP text
    formats and Structured Field Values, not Node sockets), so the closeness
    is thematic only. This also avoids a 23rd fallback stop while every gap is
@@ -322,7 +321,7 @@ header.header {
    its README's Family section (fileable, packfile) describes file formats they
    exchange, not a dependency. So it splits the ordinary 25-45 gap ~10/10.
    Three ordinary 20 degree gaps remain: 260-280, 300-320, 320-340. */
-:root[data-tool='sitefile']         { --hue: 35; }  /* splits the 25(ai-matey)-45(circuit) gap */
+:root[data-tool='sitefile']         { --hue: 35; }  /* splits the 25(aimatey)-45(circuit) gap */
 
 /* sigil (adopted 2026-11-07 from the unscoped `liedenticon`): the same
    fallback. Re-checked: every gap between adjacent stops is still 20 degrees

@@ -10,6 +10,8 @@ const STATE_DEFAULTS = {
   temperature: 0.8,
   maxTokens: 200,
   sampling: 'greedy' as 'greedy' | 'random',
+  mode: 'respond' as 'respond' | 'stream',
+  keep: false,
 };
 type State = typeof STATE_DEFAULTS;
 
@@ -34,16 +36,16 @@ const API_ROWS: { swift: string; ts: string }[] = [
   { swift: '(ARC deallocation)', ts: 'await session.close() // API deviation: explicit cleanup' },
 ];
 
-const QUICKSTART_SNIPPET = `import { SystemLanguageModel, LanguageModelSession }
+const QUICKSTART_SNIPPET = `import { LanguageModelSession }
   from '@johnhenry/apple-foundation-models';
 
-const model = SystemLanguageModel.default;
-if (!model.isAvailable) {
-  console.log('Model not available:', model.availability);
-} else {
-  const session = new LanguageModelSession(model);
+// isAvailable is always true in 0.0.0, so catch the failure instead.
+const session = new LanguageModelSession();
+try {
   const response = await session.respond('Write a haiku about TypeScript');
   console.log(response.content);
+} catch (error) {
+  console.error(error.message);
 }`;
 
 const OPTIONS_SNIPPET = `import { LanguageModelSession, SamplingMode }
@@ -51,11 +53,26 @@ const OPTIONS_SNIPPET = `import { LanguageModelSession, SamplingMode }
 
 const session = new LanguageModelSession();
 const options = {
-  sampling: SamplingMode.Random,   // or SamplingMode.Greedy
-  temperature: 0.8,                // 0.0-2.0
+  sampling: SamplingMode.Random,   // accepted, ignored in 0.0.0
+  temperature: 0.8,                // 0.0-2.0; 0, 1 and 2 are dropped in 0.0.0
   maximumResponseTokens: 200,
 };
 const response = await session.respond('Write a creative poem', options);`;
+
+const PRESET_PROMPTS: { label: string; instructions: string; prompt: string }[] = [
+  { label: 'haiku', instructions: STATE_DEFAULTS.instructions, prompt: STATE_DEFAULTS.prompt },
+  {
+    label: 'summarise',
+    instructions: 'Summarise the text in one sentence.',
+    prompt: 'A clip path hides the parts of a drawing outside a shape. The geometry is still in the file, so software that ignores clip paths draws all of it.',
+  },
+  {
+    label: 'extract tags',
+    instructions: 'Reply with three short topic tags, comma separated, and nothing else.',
+    prompt: 'We moved the nightly build to a smaller runner and the integration tests started timing out.',
+  },
+  { label: 'pirate', instructions: 'You are a pirate. Answer in two sentences.', prompt: 'How do I reverse an array in JavaScript?' },
+];
 
 const STREAM_SNIPPET = `const session = new LanguageModelSession(model, undefined, [], instructions);
 for await (const chunk of session.streamResponse(prompt)) {
@@ -79,7 +96,7 @@ const playground: Playground = {
   id: 'afm',
   title: 'Apple On-Device',
   pkg: '@johnhenry/apple-foundation-models',
-  hue: 0,
+  hue: 331,
   blurb: "Apple's on-device language model from JavaScript, when the companion runs on macOS 26 Apple Silicon.",
   docs: 'https://opensource.johnhenry.me/apple-foundation-models/',
   async mount(host) {
@@ -131,9 +148,22 @@ async function buildRoom(host: HTMLElement): Promise<() => void> {
           <h3>Chat</h3>
           <div class="pg-banner-slot" data-el="banner"></div>
 
+          <div class="pg-chat-actions pg-presets" role="group" aria-label="preset prompts">
+            <span class="stat">presets</span>
+            ${PRESET_PROMPTS.map((p, i) => `<button class="btn" type="button" data-preset="${i}">${escapeHtml(p.label)}</button>`).join('')}
+          </div>
+
           <label class="field">
             instructions (system prompt) — <code>new Instructions(text)</code>
             <textarea class="code pg-instructions" rows="2">${escapeHtml(state.instructions)}</textarea>
+          </label>
+
+          <label class="field">
+            call
+            <select class="pg-mode">
+              <option value="respond" ${state.mode === 'respond' ? 'selected' : ''}>respond(): the options below apply</option>
+              <option value="stream" ${state.mode === 'stream' ? 'selected' : ''}>streamResponse(): takes no options</option>
+            </select>
           </label>
 
           <div class="pg-opts">
@@ -147,13 +177,14 @@ async function buildRoom(host: HTMLElement): Promise<() => void> {
               <input type="number" min="1" max="4000" class="pg-max-tokens" value="${state.maxTokens}">
             </label>
             <label class="field">
-              sampling — <code>SamplingMode</code>
+              sampling — <code>SamplingMode</code> (ignored by 0.0.0)
               <select class="pg-sampling">
                 <option value="greedy" ${state.sampling === 'greedy' ? 'selected' : ''}>Greedy (deterministic)</option>
                 <option value="random" ${state.sampling === 'random' ? 'selected' : ''}>Random</option>
               </select>
             </label>
           </div>
+          <p class="pg-hint pg-opts-note"></p>
 
           <label class="field">
             prompt — <code>session.respond(prompt, options)</code>
@@ -161,9 +192,13 @@ async function buildRoom(host: HTMLElement): Promise<() => void> {
           </label>
 
           <div class="pg-chat-actions">
-            <button class="btn primary pg-send" type="button">respond ▸</button>
+            <button class="btn primary pg-send" type="button">send ▸</button>
+            <button class="btn pg-prewarm" type="button" title="session.prewarm(): needs the live model">prewarm</button>
+            <label class="pg-keep" title="Send every prompt to one LanguageModelSession, so the transcript grows"><input type="checkbox" class="pg-keep-box" ${state.keep ? 'checked' : ''}> multi-turn</label>
+            <button class="btn pg-reset" type="button">new conversation</button>
             <span class="stat pg-send-status"></span>
           </div>
+          <p class="stat pg-timing"></p>
 
           <div class="pg-output-wrap">
             <div class="pg-output-label">response</div>
@@ -202,8 +237,8 @@ async function buildRoom(host: HTMLElement): Promise<() => void> {
             <pre class="code">${escapeHtml(STREAM_SNIPPET)}</pre>
           </details>
           <p class="pg-hint">
-            No structured/guided-output type exists in this wrapper (or in Apple's public
-            <code>FoundationModels</code> surface it mirrors) — responses are plain strings.
+            Apple's <code>FoundationModels</code> has guided (structured) generation; this wrapper does not expose it,
+            so responses are plain strings. Tool calling does not work in <code>0.0.0</code>.
           </p>
         </div>
       </div>
@@ -225,6 +260,26 @@ async function buildRoom(host: HTMLElement): Promise<() => void> {
   const outputEl = host.querySelector<HTMLElement>('[data-el="output"]')!;
   const transcriptEl = host.querySelector<HTMLElement>('[data-el="transcript"]')!;
   const copyLinkBtn = host.querySelector<HTMLButtonElement>('.pg-copy-link')!;
+  const modeEl = host.querySelector<HTMLSelectElement>('.pg-mode')!;
+  const keepEl = host.querySelector<HTMLInputElement>('.pg-keep-box')!;
+  const prewarmBtn = host.querySelector<HTMLButtonElement>('.pg-prewarm')!;
+  const resetBtn = host.querySelector<HTMLButtonElement>('.pg-reset')!;
+  const presetsEl = host.querySelector<HTMLElement>('.pg-presets')!;
+  const optsNote = host.querySelector<HTMLElement>('.pg-opts-note')!;
+  const timingEl = host.querySelector<HTMLElement>('.pg-timing')!;
+  let history: unknown[] = []; // the stand-in's transcript; a live one is read from the session
+
+  function syncControls() {
+    const streaming = modeEl.value === 'stream';
+    for (const el of [temperatureEl, maxTokensEl, samplingEl]) el.disabled = streaming;
+    optsNote.textContent = streaming
+      ? 'streamResponse() takes no options, so these are off.'
+      : Number.isInteger(Number(temperatureEl.value))
+        ? '0.0.0 silently drops a whole-number temperature. Pick a fraction.'
+        : '';
+    prewarmBtn.disabled = !isLiveChat();
+    resetBtn.disabled = !keepEl.checked;
+  }
 
   apiRows.innerHTML = API_ROWS.map(
     // data-label backs the stacked-card ::before headers below 560px (see
@@ -250,11 +305,11 @@ async function buildRoom(host: HTMLElement): Promise<() => void> {
         demoUp ? 'server/demos/afm.mjs mounted without throwing' : companionUp ? 'companion is up, but the afm demo failed to mount' : '—',
       ),
       row(
-        'framework available',
+        'package loaded',
         modelUp,
         status
           ? modelUp
-            ? 'SystemLanguageModel.default.isAvailable === true'
+            ? 'isAvailable is always true in 0.0.0: only an answer proves the model works'
             : AVAILABILITY_REASONS[status.reason ?? ''] ?? status.reason ?? status.error ?? 'unavailable'
           : '—',
       ),
@@ -302,7 +357,10 @@ async function buildRoom(host: HTMLElement): Promise<() => void> {
         status = { available: false, reason: 'fetch-failed', os: null, error: String((e as Error)?.message ?? e), availability: null };
       }
     }
-    if (!disposed) renderStatus();
+    if (!disposed) {
+      renderStatus();
+      syncControls();
+    }
   }
 
   function isLiveChat(): boolean {
@@ -311,37 +369,42 @@ async function buildRoom(host: HTMLElement): Promise<() => void> {
 
   function currentRequestBody() {
     return {
-      messages: [
-        { role: 'system', content: instructionsEl.value },
-        { role: 'user', content: promptEl.value },
-      ],
-      options: {
-        temperature: Number(temperatureEl.value),
-        maximumResponseTokens: Number(maxTokensEl.value) || undefined,
-        sampling: samplingEl.value,
-      },
+      mode: modeEl.value,
+      keep: keepEl.checked,
+      instructions: instructionsEl.value,
+      prompt: promptEl.value,
+      options:
+        modeEl.value === 'stream'
+          ? undefined
+          : {
+              temperature: Number(temperatureEl.value),
+              maximumResponseTokens: Number(maxTokensEl.value) || undefined,
+              sampling: samplingEl.value,
+            },
     };
   }
 
-  function appendTranscript(entry: unknown) {
-    transcriptEl.textContent += (transcriptEl.textContent ? '\n' : '') + JSON.stringify(entry);
+  function showTranscript(entries: unknown[]) {
+    transcriptEl.textContent = entries.map((e) => JSON.stringify(e)).join('\n');
   }
 
   async function runStandIn() {
     const reqBody = currentRequestBody();
     outputEl.textContent = '';
-    transcriptEl.textContent = '';
+    timingEl.textContent = '';
     sendStatus.textContent = 'API surface stand-in — not the real model';
-    appendTranscript({ type: 'instructions', instructions: { text: reqBody.messages[0].content } });
-    appendTranscript({ type: 'prompt', content: reqBody.messages[1].content });
+    if (!reqBody.keep) history = [];
+    if (!history.length && reqBody.instructions) history.push({ type: 'instructions', instructions: { text: reqBody.instructions } });
+    history.push({ type: 'prompt', content: reqBody.prompt });
+    showTranscript(history);
 
-    const header = `// API surface stand-in — the real model is not running.\n// This is the exact request the companion's POST /afm/chat would receive:\n${JSON.stringify(reqBody, null, 2)}\n\n// stand-in reply (echoes the shape LanguageModelSession.respond() would return):\n`;
+    const header = `// API surface stand-in — the real model is not running.\n// This is the exact message the companion's WS /afm/session would receive:\n${JSON.stringify(reqBody, null, 2)}\n\n// stand-in reply:\n`;
     outputEl.textContent = header;
 
-    const canned = `[stand-in] With instructions "${truncate(reqBody.messages[0].content, 60)}" and sampling=${reqBody.options.sampling} temperature=${reqBody.options.temperature}, the on-device model would answer "${truncate(
-      reqBody.messages[1].content,
+    const canned = `[stand-in] With instructions "${truncate(reqBody.instructions, 60)}", the on-device model would answer "${truncate(
+      reqBody.prompt,
       60,
-    )}" here. Run \`npm i @johnhenry/apple-foundation-models\` on a macOS 26 Apple Silicon Mac with Apple Intelligence on, then \`npm run node\`, to see a real streamed response.`;
+    )}" here. Run \`npm i @johnhenry/apple-foundation-models\` on a macOS 26 Apple Silicon Mac with Apple Intelligence on, then \`npm run node\`, to see a real response.`;
     const words = canned.split(/(\s+)/);
     for (const w of words) {
       if (disposed) return;
@@ -349,7 +412,8 @@ async function buildRoom(host: HTMLElement): Promise<() => void> {
       outputEl.scrollTop = outputEl.scrollHeight;
       await sleep(18);
     }
-    appendTranscript({ type: 'response', content: canned });
+    history.push({ type: 'response', content: canned });
+    showTranscript(history);
     sendStatus.textContent = 'stand-in done';
   }
 
@@ -360,58 +424,107 @@ async function buildRoom(host: HTMLElement): Promise<() => void> {
     return new Promise((r) => setTimeout(r, ms));
   }
 
-  async function runLive() {
-    if (!companion) return;
-    outputEl.textContent = '';
-    transcriptEl.textContent = '';
-    sendStatus.textContent = 'connecting…';
-    const reqBody = currentRequestBody();
-    appendTranscript({ type: 'instructions', instructions: { text: reqBody.messages[0].content } });
-    appendTranscript({ type: 'prompt', content: reqBody.messages[1].content });
-
-    await new Promise<void>((resolve) => {
-      try {
-        ws = new WebSocket(`${companion!.wsBase}/afm/stream`);
-      } catch (e) {
-        outputEl.textContent = `WebSocket failed: ${String((e as Error)?.message ?? e)}`;
-        sendStatus.textContent = 'error';
-        resolve();
-        return;
-      }
-      let full = '';
-      ws.addEventListener('open', () => {
-        sendStatus.textContent = 'streaming…';
-        ws!.send(JSON.stringify(reqBody));
-      });
-      ws.addEventListener('message', (ev) => {
-        try {
-          const msg = JSON.parse(ev.data as string);
-          if (msg.type === 'chunk') {
-            full += msg.text;
-            outputEl.textContent = full;
-            outputEl.scrollTop = outputEl.scrollHeight;
-          } else if (msg.type === 'done') {
-            appendTranscript({ type: 'response', content: full });
-            sendStatus.textContent = 'done';
-            ws?.close();
-            resolve();
-          } else if (msg.type === 'error') {
-            outputEl.textContent += `\n[error] ${msg.error}${msg.detail ? `: ${msg.detail}` : ''}`;
-            sendStatus.textContent = 'error';
-            ws?.close();
-            resolve();
-          }
-        } catch {
-          /* ignore malformed frame */
-        }
-      });
-      ws.addEventListener('error', () => {
-        sendStatus.textContent = 'connection error';
-        resolve();
-      });
-      ws.addEventListener('close', () => resolve());
+  // One socket for the life of the planet: the companion keeps the session on it.
+  function openSocket(): Promise<WebSocket> {
+    if (ws && ws.readyState === WebSocket.OPEN) return Promise.resolve(ws);
+    return new Promise((resolve, reject) => {
+      const socket = new WebSocket(`${companion!.wsBase}/afm/session`);
+      ws = socket;
+      socket.addEventListener('open', () => resolve(socket));
+      socket.addEventListener('error', () => reject(new Error('could not connect to WS /afm/session (restart the companion?)')));
     });
   }
+
+  /** Send one message and hand each reply frame to `onMessage` until it returns true. */
+  async function exchange(payload: unknown, onMessage: (msg: any) => boolean): Promise<void> {
+    const socket = await openSocket();
+    await new Promise<void>((resolve, reject) => {
+      const done = () => {
+        socket.removeEventListener('message', onFrame);
+        socket.removeEventListener('close', onClose);
+      };
+      const onFrame = (ev: MessageEvent) => {
+        const msg = JSON.parse(ev.data as string);
+        if (msg.type === 'error') {
+          done();
+          reject(new Error(msg.detail ? `${msg.error}: ${msg.detail}` : msg.error));
+        } else if (onMessage(msg)) {
+          done();
+          resolve();
+        }
+      };
+      const onClose = () => {
+        done();
+        reject(new Error('the companion closed the connection'));
+      };
+      socket.addEventListener('message', onFrame);
+      socket.addEventListener('close', onClose);
+      socket.send(JSON.stringify(payload));
+    });
+  }
+
+  async function runLive() {
+    outputEl.textContent = '';
+    timingEl.textContent = '';
+    sendStatus.textContent = 'waiting for the model…';
+    const start = performance.now();
+    let first = 0;
+    let full = '';
+    await exchange(currentRequestBody(), (msg) => {
+      if (msg.type === 'chunk') {
+        first ||= performance.now() - start;
+        full += msg.text;
+        outputEl.textContent = full;
+        outputEl.scrollTop = outputEl.scrollHeight;
+        return false;
+      }
+      if (msg.type !== 'done') return false;
+      outputEl.textContent = msg.content;
+      showTranscript(msg.transcript ?? []);
+      const total = `${Math.round(performance.now() - start)} ms total`;
+      timingEl.textContent = first ? `first chunk after ${Math.round(first)} ms, ${total}` : total;
+      sendStatus.textContent = 'done';
+      return true;
+    });
+  }
+
+  const onPrewarm = async () => {
+    prewarmBtn.disabled = true;
+    sendStatus.textContent = 'prewarming…';
+    try {
+      await exchange({ type: 'prewarm', keep: keepEl.checked, instructions: instructionsEl.value }, (msg) => {
+        if (msg.type !== 'prewarmed') return false;
+        sendStatus.textContent = `prewarm() took ${msg.ms} ms`;
+        return true;
+      });
+    } catch (e) {
+      sendStatus.textContent = `error: ${String((e as Error)?.message ?? e)}`;
+    } finally {
+      syncControls();
+    }
+  };
+  prewarmBtn.addEventListener('click', onPrewarm);
+
+  const onReset = () => {
+    ws?.close(); // the companion closes the session with the socket
+    ws = null;
+    history = [];
+    transcriptEl.textContent = '';
+    outputEl.textContent = '';
+    timingEl.textContent = '';
+    sendStatus.textContent = 'new conversation';
+  };
+  resetBtn.addEventListener('click', onReset);
+
+  const onPreset = (e: Event) => {
+    const btn = (e.target as Element).closest<HTMLButtonElement>('[data-preset]');
+    const preset = btn && PRESET_PROMPTS[Number(btn.dataset.preset)];
+    if (!preset) return;
+    instructionsEl.value = preset.instructions;
+    promptEl.value = preset.prompt;
+    onFieldChange();
+  };
+  presetsEl.addEventListener('click', onPreset);
 
   let sending = false;
   const onSend = async () => {
@@ -424,11 +537,14 @@ async function buildRoom(host: HTMLElement): Promise<() => void> {
       state.temperature = Number(temperatureEl.value);
       state.maxTokens = Number(maxTokensEl.value) || STATE_DEFAULTS.maxTokens;
       state.sampling = samplingEl.value as State['sampling'];
+      state.mode = modeEl.value as State['mode'];
+      state.keep = keepEl.checked;
       syncUrl();
       if (isLiveChat()) await runLive();
       else await runStandIn();
     } catch (e) {
       outputEl.textContent = `error: ${String((e as Error)?.message ?? e)}`;
+      sendStatus.textContent = 'error';
     } finally {
       sending = false;
       sendBtn.disabled = false;
@@ -439,6 +555,7 @@ async function buildRoom(host: HTMLElement): Promise<() => void> {
   const onTemperatureInput = () => {
     temperatureVal.textContent = Number(temperatureEl.value).toFixed(2);
     state.temperature = Number(temperatureEl.value);
+    syncControls();
     syncUrl();
   };
   temperatureEl.addEventListener('input', onTemperatureInput);
@@ -448,8 +565,13 @@ async function buildRoom(host: HTMLElement): Promise<() => void> {
     state.prompt = promptEl.value;
     state.maxTokens = Number(maxTokensEl.value) || STATE_DEFAULTS.maxTokens;
     state.sampling = samplingEl.value as State['sampling'];
+    state.mode = modeEl.value as State['mode'];
+    state.keep = keepEl.checked;
+    syncControls();
     syncUrl();
   };
+  modeEl.addEventListener('change', onFieldChange);
+  keepEl.addEventListener('change', onFieldChange);
   instructionsEl.addEventListener('change', onFieldChange);
   promptEl.addEventListener('change', onFieldChange);
   maxTokensEl.addEventListener('change', onFieldChange);
@@ -482,5 +604,10 @@ async function buildRoom(host: HTMLElement): Promise<() => void> {
     samplingEl.removeEventListener('change', onFieldChange);
     recheckBtn.removeEventListener('click', onRecheck);
     copyLinkBtn.removeEventListener('click', onCopyLink);
+    modeEl.removeEventListener('change', onFieldChange);
+    keepEl.removeEventListener('change', onFieldChange);
+    prewarmBtn.removeEventListener('click', onPrewarm);
+    resetBtn.removeEventListener('click', onReset);
+    presetsEl.removeEventListener('click', onPreset);
   };
 }

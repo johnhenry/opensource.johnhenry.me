@@ -1,4 +1,5 @@
-node_modules/
+# No trailing slash: a worktree may link node_modules instead of holding a directory.
+node_modules
 dist/
 # Mirrored from the installed @erisera-code/circuit at build time.
 public/src/

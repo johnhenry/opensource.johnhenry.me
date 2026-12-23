@@ -37,7 +37,7 @@ const count = (s: string) => rows.filter((r) => r.status === s).length;
             <td>{r.npm}</td>
             <td>{r.jsr ?? '—'}</td>
             <td>{LABEL[r.status as keyof typeof LABEL]}</td>
-            <td>{r.cdn.importMap ? 'import map + esm.sh' : r.cdn.esmSh ? 'esm.sh only' : '—'}</td>
+            <td>{r.cdn.importMap && r.cdn.esmSh ? 'import map + esm.sh' : r.cdn.importMap ? 'import map only' : r.cdn.esmSh ? 'esm.sh only' : '—'}</td>
             <td>{r.summary}</td>
           </tr>
         ))

@@ -27,9 +27,9 @@
 .pg-leserve .lsv-req-row .field:first-child { width: 110px; flex: none; }
 .pg-leserve .lsv-path { flex: 1; }
 
-.pg-leserve #src { min-height: 130px; }
-.pg-leserve #headers { min-height: 64px; }
-.pg-leserve #body { min-height: 84px; }
+.pg-leserve #src-input { min-height: 130px; }
+.pg-leserve #headers-input { min-height: 64px; }
+.pg-leserve #body-input { min-height: 84px; }
 
 /* was #send -- the actual button is #send-btn, so this rule never matched
    anything: no top margin (issue's "Send button is 2px below the Body
@@ -55,6 +55,11 @@
 .pg-leserve .lsv-wire pre.code { min-height: 140px; max-height: 260px; font-size: 12px; flex: 1; }
 
 .pg-leserve #resp-handoff { margin-top: 10px; }
+
+.pg-leserve .lsv-ws .lsv-note { margin: -2px 0 10px; }
+.pg-leserve .lsv-ws-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.pg-leserve .lsv-ws-row input { flex: 1; min-width: 160px; }
+.pg-leserve #ws-log { min-height: 0; max-height: 160px; }
 
 .pg-leserve .lsv-tests .lsv-note { margin: -2px 0 10px; }
 .pg-leserve .lsv-test-results { display: grid; gap: 8px; margin-top: 12px; }

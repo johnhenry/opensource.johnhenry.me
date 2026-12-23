@@ -79,6 +79,10 @@
 .pg-fields .fld-explain p { margin: 0; color: var(--ink-2); font-size: 13px; line-height: 1.6; }
 
 /* Typed decode */
+.pg-fields .fld-priority { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 0 0 10px; }
+.pg-fields .fld-priority[hidden] { display: none; }
+.pg-fields .fld-check { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-2); }
+.pg-fields .fld-typed-out { white-space: pre-wrap; word-break: break-word; }
 .pg-fields .fld-typed p.fld-note { margin: 0 0 8px; }
 .pg-fields .fld-typed-out { min-height: 60px; }
 .pg-fields .fld-typed-out.fld-error-text { color: var(--error); }

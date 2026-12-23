@@ -32,7 +32,7 @@ Zero dependencies. ESM. The serializer touches no DOM, so it runs in Workers, if
   [`promiseState()`](/inspectable/api/#promisestatepromise--wait--0-) first, then serialize what it returns.
 - **`text` is a description, not a parser-grade representation.** Don't `eval` or re-parse it.
 - **Only own, enumerable properties appear.** Getters defined on a class prototype, and non-enumerable own properties,
-  are not in the preview; own accessors show as `getter` without being called.
+  are not in the preview; own accessors on plain objects and class instances show as `getter` without being called.
 
 The [Security model](/inspectable/security/) has the full split between what inspectable guarantees and what is still
 yours.
@@ -42,7 +42,8 @@ yours.
 <Install pkg="@johnhenry/inspectable" />
 
 **Provenance:** a new package, never published under another name. Under npm's caret rules `^0.0.0` matches only
-`0.0.0`; it has since reached `0.1.0`, where `^0.1.0` follows the `0.1.x` releases.
+`0.0.0`; it has since reached `0.1.0`, where `^0.1.0` follows the `0.1.x` releases. `0.1.0` added the bytes of binary
+values (`maxBytes`), `hexDump()` and the `renderValue` hook.
 
 ## Quick start
 
@@ -73,7 +74,8 @@ view.value = preview; // from the worker
 ```
 
 `askWorker` is yours: anything that posts the handle to the Worker and resolves with its reply. `serialize(value,
-options)` is the stateless shortcut when nothing needs to be expanded later.
+options)` is the stateless shortcut when nothing needs to be expanded later. Handles belong to one inspector: they are
+lost when its Worker is terminated. [Preview values from a Worker](/inspectable/worker/) is a complete version.
 
 ## Entry points
 
@@ -81,17 +83,27 @@ options)` is the stateless shortcut when nothing needs to be expanded later.
 | --- | --- |
 | `@johnhenry/inspectable` | The serializer, no DOM: `createInspector`, `serialize`, `toTable`, `promiseState`. |
 | `@johnhenry/inspectable/serialize` | The same serializer as a single file with no imports, for shipping into a Worker or sandbox as source text. |
-| `@johnhenry/inspectable/element` | DOM rendering: `renderPreview`, `renderTable`, `isExpandable`, `ValueInspector`, `defineValueInspector`. Safe to import without a DOM; nothing is defined until you call `defineValueInspector()`. |
+| `@johnhenry/inspectable/element` | DOM rendering: `renderPreview`, `renderTable`, `isExpandable`, `hexDump`, `ValueInspector`, `defineValueInspector`. Safe to import without a DOM; nothing is defined until you call `defineValueInspector()`. |
 | `@johnhenry/inspectable/global` | Registers `<value-inspector>` as a side effect. Throws where there is no `customElements` registry (Node, a Worker). |
 
 ## The pages here
 
+- [Preview values from a Worker](/inspectable/worker/): both sides of the connection, with expansion and release.
 - [The preview tree](/inspectable/preview-tree/): the node shape, every type, and how limits, cycles and hostile values
   show up.
 - [API](/inspectable/api/): `createInspector`, `serialize`, `expand`, `release`, `toTable`, `promiseState`, and the
   rendering functions.
 - [`<value-inspector>`](/inspectable/value-inspector/): the element, its properties, attributes and theming.
 - [Security model](/inspectable/security/): what is guaranteed and what is still yours.
+
+## Limitations
+
+- No paging: a node shows up to `maxEntries` children, and there is no offset. Expand again with a larger limit.
+- Getters defined on a prototype, and non-enumerable own properties, don't appear.
+- The limits don't cap the total size of a preview, or how long serializing takes.
+- A promise previews with no state, and handles don't outlive their inspector.
+
+See the [Security model](/inspectable/security/) before previewing untrusted values.
 
 ## Examples
 
@@ -101,8 +113,9 @@ they show (`npm run examples`, plain Node 26):
 | Example | Demonstrates |
 | --- | --- |
 | `01-a-value-stays-in-its-worker-while-its-preview-crosses.mjs` | A value holding a function and a cycle stays in a real worker thread; only its structured-clone preview crosses, and a deeper level is fetched later by `handle` through `expand()`. |
-| `02-hostile-values-cannot-break-a-preview.mjs` | `serialize()` never invokes getters, reports a revoked Proxy as `unreadable`, cuts cycles, caps a 100,000-item array at `maxEntries` with a `more` count, and always returns JSON-safe output. |
+| `02-hostile-values-cannot-break-a-preview.mjs` | `serialize()` leaves an object's getters uncalled, reports a revoked Proxy as `unreadable`, cuts cycles, caps a 100,000-item array at `maxEntries` with a `more` count, and always returns JSON-safe output. |
 | `03-arrays-of-records-become-tables.mjs` | `toTable()` unions record keys into columns, fills gaps with `null`, and returns `undefined` for values that aren't table-shaped. |
+| `04-binary-values-carry-bytes-for-a-hex-view.mjs` | A preview of binary data carries its first `maxBytes` bytes, enough to draw a hex view across the boundary. |
 
 Example 01 uses `node:worker_threads` as a stand-in for a browser Web Worker; the serializer is the same code in both.
 The element needs a DOM, so it is covered by the repository's happy-dom tests rather than an example.

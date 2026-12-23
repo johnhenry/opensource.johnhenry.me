@@ -1,7 +1,9 @@
 ---
 title: "fileable"
-description: "Declaratively describe filesystem artifacts — files, directories, deletions — using JSX, with Docker-flavored build discipline: content-hash caching, three interchangeable output shapes, and a filesystem-to-JSX reverse mode."
+description: "Declaratively describe filesystem artifacts — files, directories, deletions — using JSX, with Docker-flavored build discipline: content-hash caching, four interchangeable output shapes, and a filesystem-to-JSX reverse mode."
 planet: studio
+sidebar:
+  order: 0
 ---
 
 import Install from '../../../components/Install.astro';
@@ -17,6 +19,8 @@ import Install from '../../../components/Install.astro';
 ## Install
 
 <Install pkg="@johnhenry/fileable" />
+
+Requires Node.js 26 or later.
 
 ## Quick example
 
@@ -35,20 +39,25 @@ await render(template, { outDir: "." });
 // -> dist/hello.txt
 ```
 
-Or via the CLI, pointing at a compiled template module (`.tsx`/`.jsx` need
-pre-compiling — fileable ships no JSX/TS transform of its own):
+Or via the CLI, pointing at a module whose default export is the tree:
 
 ```sh
 fileable build template.js
 ```
+
+`.js`, `.ts` and `.mts` templates load as they are. `.tsx` and `.jsx` load too
+when the template's project has `typescript` 5.x/6.x or `esbuild` installed
+(fileable doesn't bundle a JSX compiler).
+
+Next: the [tutorial](/fileable/tutorial/) renders a small site and then serves it.
 
 ## The three primitives
 
 - **`Dir`** — a directory. `from="glob"` fills it from matched files,
   preserving their subdirectory structure (two different source dirs each
   containing an `index.html` do **not** collide — confirmed the hard way
-  before this was fixed). `as="archive"` materializes the subtree as a
-  `.zip` instead of loose files.
+  before this was fixed). `encode="zip"` writes the subtree as a `.zip`, and
+  `encode="wbn"` as a Web Bundle (`.wbn`), instead of loose files.
 - **`File`** — a file. Nesting a `Dir`/`File` inside another `File` folds
   it into the parent's content instead of giving it its own path — the
   same rule handles "compose fragments into one file" and "compose files
@@ -62,13 +71,21 @@ fileable build template.js
 The bare lowercase `<dir>`/`<file>`/`<rm>` tags are reserved and throw if
 authored directly — always `import { Dir, File, Rm } from "@johnhenry/fileable"`.
 
+Every prop is in the [component reference](/fileable/components/).
+
 ## CLI
 
-```
-fileable build <template> [options]
+```text
+fileable build [template] [options]
+fileable watch [template] [options]
 fileable clean [dir] [options]
 fileable eject <path> [options]
+fileable manifest [dir] [--json]
+fileable --version [--json]
 ```
+
+With no `<template>`, `build` and `watch` read the project manifest
+(`fileable.config.json`, or a `"fileable"` field in `package.json`).
 
 `clean` is `build`'s dual: it removes exactly what a previous `build`
 wrote (from `.fileable-lock.json`), not a guess at what "looks generated."
@@ -77,7 +94,8 @@ it prints the fileable JSX source that would build it, deciding per file
 whether to inline the content or reference it via `src="..."` (text
 inlines, binary references, by default — forcing `inline` on binary
 content throws, since there's no safe way to put raw bytes into source
-text). `--dry-run` works on every command that touches disk.
+text). `--dry-run` previews `build`, `clean` and `eject` without touching disk.
+The [CLI reference](/fileable/cli/) lists every option.
 
 ## Gotchas
 
@@ -87,10 +105,10 @@ Things that aren't obvious from the API surface alone:
   bytes and decide text-vs-binary by a UTF-8 round-trip check, not by file
   extension — a real PNG through `src` comes back byte-for-byte identical,
   loose or inside a `.zip`.
-- **A loose `symlink` can't target content inside an `as="archive"`
-  subtree.** Archive-internal paths aren't real filesystem paths — fileable
+- **A loose `symlink` can't target content inside an `encode="zip"` or
+  `encode="wbn"` subtree.** Archive-internal paths aren't real filesystem paths — fileable
   throws instead of silently creating a symlink to nowhere.
-- **`as="archive"` can't nest, and you can't escape back to loose from
+- **An `encode` container can't nest, and you can't escape back to loose from
   inside one.** Both throw rather than silently doing the wrong thing.
 - **The incremental cache checks the file is still actually there, not
   just that its hash matches.** Delete a build output by hand and rebuild
@@ -99,30 +117,52 @@ Things that aren't obvious from the API surface alone:
   built tree across two `render()` calls with different options (a normal
   SDK pattern) is safe — each call clones before touching anything.
 
+[Limitations](/fileable/limitations/) lists what fileable doesn't do.
+
 ## Family
 
 - **[servable](/servable/)** mounts a fileable tree as static routes, in the same process and without writing to
   disk (`<Group from={tree}>`); fileable is servable's optional peer dependency. The
   [tutorial](/fileable/tutorial/) walks through both halves.
+- **[hostable](/hostable/)** routes several domains and backends on top of servable, so a fileable tree can sit
+  inside a `<Host>` there ([literal cross-package JSX](/hostable/nested-jsx/)). fileable doesn't depend on it.
 - **[packfile](/packfile/)** reads `<Dir encode="wbn">` output with `fromArchive()` and serves it with
-  `createRouter()`; fileable depends on the `wbn` package, not on packfile. File names containing `#`, `?` or `%` don't
-  survive the trip yet ([fileable#20](https://github.com/johnhenry/fileable/issues/20)), and an empty `<Dir>` isn't
-  kept.
-- **[sitefile](/sitefile/)** takes fileable output as a build input: the loose directory (`COPY ./generated/ /`) or an
-  `encode="zip"` archive (`IMPORT gen FROM ./site.zip AS tree`). The `encode="wbn"` archive isn't readable by sitefile
-  yet ([sitefile#141](https://github.com/johnhenry/sitefile/issues/141)). Neither package depends on the other.
+  `createRouter()`; fileable depends on the `wbn` package, not on packfile. File names containing `#`, `?` or `%`
+  read back unchanged since fileable 0.2.0. An empty `<Dir>` isn't kept, since a Web Bundle has no directory entries.
+- **[sitefile](/sitefile/)** takes fileable output as a build input: the loose directory (`COPY ./generated/ /`), an
+  `encode="zip"` archive (`IMPORT gen FROM ./site.zip AS tree`), or an `encode="wbn"` archive (sitefile 0.0.4 or
+  later). Neither package depends on the other.
   sitefile's repository also has an example plugin (`examples/fileable/`, on main) that renders a fileable tree inside
   a build with the in-memory `toFiles()`; `cmd` is refused there, since a plugin cannot start processes.
 
 The table of every hand-off between fileable, packfile and sitefile is on [sitefile's Family page](/sitefile/family/).
 
+## More pages
+
+- [Component reference](/fileable/components/) — every prop of `Dir`, `File` and `Rm`
+- [CLI reference](/fileable/cli/) — commands, options, `--var`, eject modes, exit codes
+- [JavaScript API](/fileable/api/) — `render()`, template helpers, pipeline stages, `reflect()`, errors
+- [In the browser](/fileable/browser/) — `plan()`, `toFiles()` and the JSX-free builders
+- [Security model](/fileable/security/) — what is guaranteed and what is yours to check
+- [Machine interface](/fileable/machine-interface/) — `--json` events, error codes, `watch`, the manifest
+
+## Examples
+
+In the repository's [`examples/`](https://github.com/johnhenry/fileable/tree/main/examples):
+
+| Example | Shows |
+| --- | --- |
+| `01-hello-world` | one `Dir`, one `File` |
+| `02-blog-with-index` | `useCollection()`, `linkTo()`, `markdownToHtml()`, a `symlink`, `Rm` |
+| `03-docs-archive-and-single-page` | the same sources as a `.zip`, a `.wbn` and one `dom-merge` page |
+| `04-build-log` | `onConflict="append"` and `--var` |
+| `05-ipfs-src` | `ipfs://` sources and the `<IPFS>` example primitive |
+
 ## Status
 
-169 tests, zero runtime surprises left unguarded that a scratch-directory
-reproduction could catch — every fix above was verified by actually
-triggering the bug first, not just by reasoning about the code. CI covers
-Node 26 (the package's `engines.node` floor) on both Linux and Windows (symlink-fallback behavior is
-genuinely platform-specific).
+CI runs on Node 26 (the package's `engines.node` floor) on both Linux and Windows (symlink-fallback behavior is
+genuinely platform-specific). The [changelog](https://github.com/johnhenry/fileable/blob/main/CHANGELOG.md) lists
+the behaviour changes to check when upgrading to 0.2.0.
 
 ## License
 

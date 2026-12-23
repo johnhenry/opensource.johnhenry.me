@@ -54,9 +54,10 @@ is removed and a fresh one created) and reject with the same `TimeoutError` / `A
 | `iframeSandbox` | `string[]` | `[]` | Extra sandbox tokens (`allow-scripts` is always set); `'allow-same-origin'` throws unless `dangerouslyAllowSameOrigin`. |
 | `dangerouslyAllowSameOrigin` | `boolean` | `false` | Permit `'allow-same-origin'`, which removes the origin boundary. |
 | `onFrame` | `(iframe) => void` | -- | Called with every new frame (the first and after each restart) before it is attached. |
+| `frameSrc` | `string[]` | unset | Hosts the frame may navigate itself to, as CSP source expressions; `[]` allows none ([below](#framesrc-where-the-frame-may-navigate)). |
 
-The returned sandbox adds `iframe`: the live `HTMLIFrameElement`, replaced after a restart and `null` after
-`dispose()`.
+The returned sandbox adds `iframe`, the live `HTMLIFrameElement` (replaced after a restart and `null` after
+`dispose()`), and `frameWindow`, the window the code runs in (not enumerable; `null` after `dispose()`).
 
 ## Differences from worker mode
 
@@ -76,8 +77,9 @@ The returned sandbox adds `iframe`: the live `HTMLIFrameElement`, replaced after
 - **`csp`** is injected as `<meta http-equiv="Content-Security-Policy">` after andbox's bootstrap script. `evaluate()`
   compiles code with `new Function`, so a policy that restricts scripts must allow `'unsafe-eval'`, plus `blob:` for
   `defineModule()` modules and the hosts you import from. For example,
-  `"default-src 'none'; script-src 'unsafe-eval' blob: https://esm.sh; img-src data:"` leaves the frame no network
-  except module imports from esm.sh.
+  `"default-src 'none'; script-src 'unsafe-eval' blob: https://esm.sh; img-src data:"` blocks the frame's requests
+  except module imports from esm.sh. It does **not** stop the frame from navigating itself, which sends a request too:
+  see [`frameSrc`](#framesrc-where-the-frame-may-navigate).
 - **`iframeSandbox: ['allow-forms', 'allow-popups', ...]`** adds sandbox tokens. `'allow-same-origin'` is refused:
   combined with `allow-scripts` it puts the frame in your origin, where it can reach your page and storage and delete its
   own `sandbox` attribute. `dangerouslyAllowSameOrigin: true` permits it for code you trust completely.
@@ -85,6 +87,29 @@ The returned sandbox adds `iframe`: the live `HTMLIFrameElement`, replaced after
   `nodeWorker` and the wasm limits do not apply; `untrusted: true` still means `mode: 'wasm'`.
 - **Startup is bounded** by `defaultTimeoutMs`: a frame that never completes its handshake (for example a `container`
   that is not in a document) rejects `createSandbox()` and is removed.
+
+## `frameSrc`: where the frame may navigate
+
+A sandboxed frame can always navigate **itself**: `location = 'https://elsewhere/?' + data`, a link it clicks, a
+`<meta http-equiv="refresh">`. andbox notices the unload and replaces the frame, but by then the request, and whatever
+the URL carried, has gone out. Nothing inside the frame can stop it, including `csp`. The embedding document's
+`frame-src` can, because the browser checks it before a child frame's navigation is sent. `frameSrc` (0.3.2,
+[andbox#50](https://github.com/johnhenry/andbox/issues/50)) gives the frame its own embedding document with that
+policy:
+
+```js
+const pane = await createSandbox({
+  mode: 'iframe',
+  container: document.querySelector('#pane'),
+  frameSrc: ['https://example.com'],     // CSP source expressions; [] allows none
+});
+pane.iframe;       // the wrapper: the element in your page (style it, size it)
+pane.frameWindow;  // the window the code runs in (post to it, compare event.source with it)
+```
+
+With `frameSrc`, the frame is nested inside a same-origin wrapper frame, so `sandbox.iframe` (and `onFrame`,
+`container`) refer to the wrapper, and inside the frame your page is `parent.parent`. A blocked navigation sends
+nothing; the frame is replaced as after any navigation. Hosts you do list can still receive data in the URL.
 
 ## Synchronous infinite loops
 
@@ -117,7 +142,8 @@ Still yours:
 
 - **Network.** The frame has `fetch`, `WebSocket`, `import()`, `<img>`, `<form>` and so on, as a `null`-origin client: it
   can exfiltrate anything it was given or computed. Pass a `csp` (`default-src 'none'` plus what the code needs) to
-  restrict it.
+  restrict its requests, and `frameSrc` to restrict where it may navigate itself. `csp` alone does not cover
+  navigation.
 - **CPU and memory.** See [Synchronous infinite loops](#synchronous-infinite-loops). There is no memory cap.
 - **Same process in some browsers.** Where the frame is not site-isolated it shares a process with your page: the origin
   boundary still holds for JavaScript, but a browser memory-safety bug or a Spectre-style read is not stopped by a

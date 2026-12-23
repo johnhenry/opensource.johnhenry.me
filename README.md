@@ -18,12 +18,12 @@ hue (see `src/styles/circuit-bridge.css`).
 | aimatey | `aimatey/` | 25° (family default — see `circuit-bridge.css`) |
 | Circuit | `circuit/` | 45° |
 | objectify | `objectify/` | 70° |
-| fileable | `fileable/` | 70° — shares with objectify: the two are near-exact duals (objectify turns a directory tree into structured data; fileable turns structured JSX into a directory tree, and fileable's own `eject` command runs objectify's exact direction) |
+| fileable | `fileable/` | 70° — shares with objectify. The pairing was made when objectify was described as turning a directory tree into structured data; objectify actually turns TypeScript or Python classes into versioned command-line tools backed by SQLite (see `objectify/`), so the two have no technical link |
 | servable | `servable/` | 70° — shares with fileable/objectify: servable carries a real optional peerDependency on `@johnhenry/fileable` and can mount a fileable `Dir`/`File` tree as static routes (`Group from=`) — a genuine technical link, verified in `package.json`, not just thematic |
 | hostable | `hostable/` | 70° — shares with servable/fileable/objectify: hostable has a real, non-optional npm dependency on `@johnhenry/servable` (`"@johnhenry/servable": "file:../servable"`) — it re-exports most of servable's primitives directly and compiles through servable's own `compile()`. Third package in the `fileable → servable → hostable` lineage, so this hue-share chains all three. |
 | andbox | `andbox/` | 95° |
 | packfile | `packfile/` | 95° — shares with andbox: packfile has a real npm dependency on `@johnhenry/andbox`, whose `createVirtualModuleRegistry()` resolves JS module specifiers for packfile's `createBlobPreview()` |
-| aimatey-middleware-andbox | `aimatey-middleware-andbox/` | 95° — shares with andbox/packfile: a stated peer dependency on `andbox` (its README requires `npm install andbox` separately, and calls `createSandbox()` directly) |
+| aimatey-middleware-andbox | `aimatey-middleware-andbox/` | 95° — shares with andbox/packfile: a peer dependency on `@johnhenry/andbox` (installed separately with `npm install @johnhenry/andbox`; it calls `createSandbox()` directly) |
 | Optical Artifact Transport | `oat/` | 115° |
 | isomorphic-jj | `isomorphic-jj/` | 135° |
 | temporals | `temporals/` | 155° |
@@ -43,7 +43,7 @@ hue (see `src/styles/circuit-bridge.css`).
 | wsh | `wsh/` | 340° |
 | browsermesh | `browsermesh/` | 340° — shares with wsh: browsermesh-netway's `GatewayBackend` is a real wsh-proxied backend, not just a thematic pairing |
 | dialback | `dialback/` | 340° — shares with browsermesh/wsh: dialback carries real optional peerDependencies on `@johnhenry/browsermesh-netway` and `@johnhenry/browsermesh-primitives`, consumed by its own dedicated `dialback/browsermesh` transport module (per-agent Ed25519 identity in place of a shared secret) — a genuine technical link, not just thematic |
-| domable | `domable/` | 13° — no genuine technical link to an existing section (no `@johnhenry/*` dependency either direction, verified in `package.json`), so it takes a new ≈15°-spaced stop splitting the 0°(tester)–25°(ai-matey) gap, the same fallback leserve used |
+| domable | `domable/` | 13° — no genuine technical link to an existing section (no `@johnhenry/*` dependency either direction, verified in `package.json`), so it takes a new ≈15°-spaced stop splitting the 0°(tester)–25°(aimatey) gap, the same fallback leserve used |
 | hashish | `hashish/` | 58° — same fallback as domable, no real dependency either direction; splits the 45°(Circuit)–70°(objectify) gap |
 | http-converter | `http-converter/` | 83° — same fallback; splits the 70°(objectify)–95°(andbox) gap |
 | signalle | `signalle/` | 145° — same fallback, but the registry's three remaining 25°-wide gaps were already claimed by domable/hashish/http-converter above, so signalle instead splits an ordinary 20° grid gap (135°(isomorphic-jj)–155°(temporals)) roughly in half — a tighter ≈10°/10° squeeze than the other three's ≈13°/12° |
@@ -54,15 +54,22 @@ hue (see `src/styles/circuit-bridge.css`).
 | dataflow | `dataflow/` | 250° — same fallback; splits the 240°(agent-query)–260°(jth) gap ≈10°/10° |
 | patchbay | `patchbay/` | 350° — same fallback; splits the 340°(wsh/browsermesh/dialback)–360°(tester, 0°) gap ≈10°/10° |
 | obfo | `obfo/` | 185° — same fallback (no `package.json` dependency on or from any section); splits the 175°(semantic-chunker)–195°(spintax) gap ≈10°/10° |
-| sitefile | `sitefile/` | 35° — same fallback (no `package.json` dependency on or from any section; packfile is a devDependency for an interop test); splits the 25°(ai-matey)–45°(circuit) gap ≈10°/10° |
+| sitefile | `sitefile/` | 35° — same fallback (no `package.json` dependency on or from any section; packfile is a devDependency for an interop test); splits the 25°(aimatey)–45°(circuit) gap ≈10°/10° |
 | sigil | `sigil/` | 270° — same fallback (no dependencies of any kind; nothing depends on it); splits the 260°(jth)–280°(ecmanim) gap ≈10°/10° |
 | constrain | `constrain/` | 310° — same fallback (no `package.json` dependency on or from any family section; window-algebra and ecmanim are named only as optional companions, with no import either way); splits the 300°(raijin)–320°(math/laya-js) gap ≈10°/10° |
 | iteration | `iteration/` | 330° — same fallback (no `package.json` dependency on or from any family section; ships from the math monorepo but is not a dependency of `@johnhenry/math`); splits the 320°(math/laya-js)–340°(wsh) gap ≈10°/10° |
 | combinatorics | `combinatorics/` | 330° — shares with iteration: sibling package in the same monorepo, and the home of the `product`/`permutations`/`combinations` generators; also no `package.json` dependency on a family section |
 | unwrap | `unwrap/` | 202° |
 | svgvs | `svgvs/` | 0° |
+| apple-foundation-models | `apple-foundation-models/` | 25° — shares with aimatey |
+| safe-fragment | `safe-fragment/` | 105° |
+| domkit | `domkit/` | 13° — shares with domable |
+| canvas-fx | `canvas-fx/` | 13° — shares with domkit |
+| data-plot | `data-plot/` | 13° — shares with domkit |
+| webwire | `webwire/` | 208° — shares with leserve |
 
-This table must match `src/styles/circuit-bridge.css` exactly — that file is
+This table must match `src/styles/circuit-bridge.css` exactly
+(`scripts/hue.test.mjs` checks it) — that file is
 the source of truth for what actually renders (see `Head.astro`, which sets
 `data-tool` from the first URL path segment); this table exists so the
 registry can be read without digging through CSS.
@@ -78,13 +85,13 @@ semantic and syntax colors are fixed — only `--hue` changes per section.
 
 ### Adding a new library's docs section
 
-Two ways content gets into `src/content/docs/<name>/`:
+Three ways content gets into `src/content/docs/<name>/`:
 
 - **Hand-author it directly**, like most sections here (css-signals, fileable, objectify, andbox, leserve, packfile,
   letterpress, domable, hashish, http-converter, signalle, mport,
   html-modules, and most of the rest). This is the default.
-- **Sync it from the library's own `docs/`** (window-algebra, constrain, browsermesh, wsh and
-  ecmanim). The library repo is the source of truth for its reference pages;
+- **Sync it from the library's own `docs/`** (window-algebra, constrain, ecmanim, browsermesh, wsh,
+  iteration, combinatorics and unwrap). The library repo is the source of truth for its reference pages;
   the site generates them from a **release tag**, so a page cannot drift
   from what shipped. See "Generated documentation sections" below.
 - **Legacy per-site import** (`node scripts/port-docs.mjs --legacy`, needs
@@ -147,11 +154,14 @@ the browser-support table from the same file.
   `verify:cdn` uses an installed Playwright, falling back to the Orrery's.
 - Put `<Install>` and components only in site-owned pages (the manifest's
   `siteOwned` list). Generated pages are plain `.md`, and the legacy-imported
-  sections (`aimatey`, `circuit`) are re-imported as `.md` too.
+  section `aimatey` is re-imported as `.md` too (`circuit`'s pages are `.mdx`).
+- The `aimatey` and `circuit` pages were corrected in this repo in 2026-12 and
+  their upstream docs do not have those corrections yet. A legacy re-import
+  would overwrite them: port the edits upstream first.
 
 ## Generated documentation sections
 
-`window-algebra`, `constrain`, `ecmanim`, `browsermesh` and `wsh` take their reference pages from
+`window-algebra`, `constrain`, `ecmanim`, `browsermesh`, `wsh`, `iteration`, `combinatorics` and `unwrap` take their reference pages from
 each repo's `docs/` at a pinned release tag. Never edit a generated page here:
 it opens with a comment naming its source repo, tag and path, and the CI job
 below fails if it no longer matches.
@@ -272,8 +282,7 @@ in the repository or the workflow file. A broken build fails the job before
 anything is uploaded, so the live site keeps serving the previous deployment.
 
 The site is static. CI builds it on Node 26 (see `deploy.yml`); `.node-version`,
-`.nvmrc` and `engines.node` still say 24, a leftover from the previous host, and
-should be raised together with the Orrery's Node 26 requirement.
+`.nvmrc` and `engines.node` say 26 too, like the Orrery's own requirement.
 
 ## Orrery (live playground) at /orrery
 
@@ -287,8 +296,8 @@ sections links back to the planet. `planet: <id>` in a page's frontmatter picks 
 `scripts/orrery-links.test.mjs` fails when a planet uses a package it doesn't list, or a section has no planet and isn't
 marked as having none.
 
-Six planets can also talk to an optional Node companion for real servers (leserve, servant, dialback, wsh,
-letterpress, Apple on-device). Run it locally with:
+Eight planets can also talk to an optional Node companion for real servers (leserve, servant, dialback, wsh,
+letterpress, objectify, the agent protocols switchboard and Apple on-device). Run it locally with:
 
 ```bash
 npm run orrery:node     # http://localhost:7777 (+ :7778 leserve, :7779 servant)

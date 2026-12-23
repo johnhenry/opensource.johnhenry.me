@@ -1,5 +1,7 @@
 ---
 title: "Configuration"
+sidebar:
+  order: 6
 description: "Config files, the four-layer priority order, programmatic and workspace overrides, deep-merge semantics, and resetting."
 ---
 

@@ -1,28 +1,28 @@
 ---
 title: "isomorphic-jj"
+sidebar:
+  order: 0
 description: "Jujutsu (jj) version control semantics in pure JavaScript — stable change IDs, fearless undo, first-class conflicts — in Node.js and browsers."
 planet: jj
 ---
 
 import Install from '../../../components/Install.astro';
+import PkgVersion from '../../../components/PkgVersion.astro';
 
 **`@johnhenry/isomorphic-jj`** is a pure-JavaScript reimplementation of
 [Jujutsu (jj)](https://jj-vcs.github.io/jj/)'s version-control *model*:
-stable change IDs that survive rewrites, an operation log that makes
-anything undoable, no staging area, and conflicts as data instead of
+stable change IDs that survive rewrites, an operation log with repo-wide
+undo, no staging area, and conflicts as data instead of
 blockers. It never shells out — Git compatibility comes from
 [isomorphic-git](https://isomorphic-git.org/) underneath — so the same API
 runs in Node.js, browsers, and workers. Ships a CLI (`isojj`), a `/browser`
-entry, and full TypeScript definitions.
+entry, and TypeScript definitions (incomplete; see
+[Limitations](/isomorphic-jj/limitations/#types)).
 
-> Previously published as `isomorphic-jj`. That package's final release is
-> **1.8.0**, a bridge release pointing at this package; it is now
-> deprecated. Renamed to `@johnhenry/isomorphic-jj` on import into the
-> @johnhenry family and restarted at 0.0.0 — but you'll find it at **0.2.0**,
-> because a jj-v0.44 parity pass (`tag.track()`/`untrack()`, the
-> `builtin_log()` revset, `file.search({ nameOnly })`) landed together with
-> the adoption. Same library, same API lineage; the version restart is a new
-> address, not a maturity signal.
+> The same releases are also published unscoped as
+> [`isomorphic-jj`](https://www.npmjs.com/package/isomorphic-jj), the name the
+> library started under. Both are maintained; new projects should install the
+> scoped name.
 
 :::tip Used in production by JJHub
 [JJHub](https://jjhub.erisera.com) — a Jujutsu-native overlay on GitHub with
@@ -42,6 +42,13 @@ For browsers, add `@isomorphic-git/lightning-fs`. Node 26 or newer (`engines.nod
 
 ## Quick start
 
+:::caution[Start in a new directory]
+Do not run `jj.init()` or `jj.git.init()` on a Git repository that already has
+commits. Both move `main` to a new root commit, and your earlier commits drop
+off the branch. See
+[Migration](/isomorphic-jj/migration-from-isomorphic-git/#existing-repositories).
+:::
+
 ```javascript
 import { createJJ } from '@johnhenry/isomorphic-jj';
 import git from 'isomorphic-git';
@@ -56,7 +63,7 @@ await jj.describe({ message: 'First change' });   // no add, no staging
 await jj.new({ message: 'Next change' });          // start the next change
 
 const log = await jj.log({ revset: 'all()' });
-await jj.undo();                                   // any operation, not just commits
+await jj.undo();                                   // the last operation, not just commits (see Limitations)
 ```
 
 ## The working copy IS a change — internalize this before anything else
@@ -84,11 +91,11 @@ Everything Git-shaped — real commits, clone/fetch/push — is delegated to
 isomorphic-git and requires the `git` (and, for remotes, `http`) options at
 `createJJ()` time. Without them you're in storage-only mode: fully
 functional jj semantics, no Git objects. Two consequences worth knowing on
-day one: duration revsets (`last(7d)`, `since(...)`) filter on committer
-timestamps that only exist once a Git backend makes real commits, and
-`git.clone()` produces a git-level clone — running `init()` inside it
-re-roots `refs/heads/main` onto a fresh change, orphaning the fetched
-history. Details in [Bookmarks & remotes](/isomorphic-jj/bookmarks-and-remotes/).
+day one: the date revsets (`last(7d)`, `since(...)`, `between(...)`) match
+nothing, with or without a Git backend, and `git.clone()` produces a git-level
+clone. Running `init()` inside it moves `refs/heads/main` to a new root commit,
+leaving the fetched history off the branch. Details in
+[Bookmarks & remotes](/isomorphic-jj/bookmarks-and-remotes/).
 
 ## Browser storage is real but evictable
 
@@ -96,7 +103,8 @@ The `/browser` entry gives you an IndexedDB-backed filesystem
 (`createBrowserFS()`), capability detection, and quota introspection. Until
 you call `requestPersistentStorage()` (and the browser grants it), your
 repos live in best-effort storage the browser may silently clear. Remote
-operations from a page also need a CORS proxy for most Git hosts. See
+operations from a page also need a CORS proxy for most Git hosts, which you
+wire into the `http` client yourself. See
 [Getting started](/isomorphic-jj/getting-started/#browser).
 
 ## The pages here
@@ -104,13 +112,18 @@ operations from a page also need a CORS proxy for most Git hosts. See
 - [Getting started](/isomorphic-jj/getting-started/) — first repo to first
   commits, Node and browser
 - [Repositories](/isomorphic-jj/repositories/) — repo lifecycle, storage
-  layout, backends, the working-copy model
+  layout, backends, the working-copy model, workspaces, sparse patterns
 - [History](/isomorphic-jj/history/) — changes, log, revsets (and where
-  they diverge from real jj), diff, evolution, undo, conflicts
+  they diverge from real jj), diff, evolution, undo, conflicts, bisect
+- [Files](/isomorphic-jj/files/) — read, search, annotate, move, and remove
+  files through `file.*`
 - [Bookmarks & remotes](/isomorphic-jj/bookmarks-and-remotes/) — bookmarks,
   tags and v0.44 tracking, Git fetch/push interop, auth
 - [Configuration](/isomorphic-jj/configuration/) — config files, layers,
   programmatic overrides
+- [CLI](/isomorphic-jj/cli/) — the `isojj` command and its flags
+- [Limitations](/isomorphic-jj/limitations/) — what is missing or does not work
+  in the current release
 - [Migration from isomorphic-git](/isomorphic-jj/migration-from-isomorphic-git/)
   — side-by-side API comparison and an honest architecture comparison
 - [Examples](/isomorphic-jj/examples/) — the repo's 12 runnable,
@@ -118,14 +131,10 @@ operations from a page also need a CORS proxy for most Git hosts. See
 
 ## Status
 
-Tracks Jujutsu through **v0.44** (as of 0.2.0): the v0.31–v0.43 revset and
-command batch landed in the 1.5 lineage, and the v0.44 pass added tag
-tracking, `builtin_log()`, and `file.search({ nameOnly })` while documenting
-`git_refs()`/`git_head()` as deprecated (real jj removed them in v0.43;
-here they still work). 1730 tests passing, ~97% statement / 91% branch
-coverage. Ready for experimentation and prototyping; some edges (fetch-time
-remote-tracking import, push conflict guards) are consciously deferred —
-the repo's CHANGELOG says which and why.
+The current release is <PkgVersion pkg="@johnhenry/isomorphic-jj" />. It tracks
+Jujutsu through **v0.45.1**. The API can still change, so pin a version and read
+the CHANGELOG before upgrading. Ready for experimentation and prototyping; check
+[Limitations](/isomorphic-jj/limitations/) before you rely on it.
 
 Source: [github.com/johnhenry/isomorphic-jj](https://github.com/johnhenry/isomorphic-jj)
 · API reference in the repo's `API.md`; every example in

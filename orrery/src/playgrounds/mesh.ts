@@ -20,6 +20,8 @@ interface Profile {
 }
 interface ChatEnv { id: string; from: string; name: string; text: string; ts: number; pub: string; sig: string }
 interface ChatEntry extends ChatEnv { ok: boolean; why?: string }
+/** The author's signature over one pixel register, kept so the register can be relayed. */
+interface PixelProof { pub: string; sig: string }
 interface SignedToken { token: ReturnType<CapabilityToken['toJSON']>; sig: string; pub: string }
 
 type NodeEvent =
@@ -98,6 +100,7 @@ async function verifyFrom(claimed: string, pub: string, data: Uint8Array, sig: s
   } catch (e) { return { ok: false, why: (e as Error).message }; }
 }
 const chatBytes = (e: ChatEnv) => enc.encode(JSON.stringify([e.id, e.from, e.name, e.text, e.ts]));
+const pixelBytes = (key: string, color: string | null, ts: number, author: string) => enc.encode(JSON.stringify(['px', key, color, ts, author]));
 
 /* ------------------------------------------------------------------ */
 /* Identity persistence: one localStorage slot per concurrently-open tab */
@@ -156,6 +159,7 @@ class SwarmNode {
   counter: PNCounter = new P.PNCounter();
   pixels: LWWMap<string> = new P.LWWMap<string>();
   chat = new Map<string, ChatEntry>();
+  private proofs = new Map<string, PixelProof>();
   acl = new P.ACLEngine();
   revoked = new Set<string>();
   profiles = new Map<string, Profile>();
@@ -174,7 +178,9 @@ class SwarmNode {
   on(fn: (e: NodeEvent) => void) { this.listeners.push(fn); }
   private fire(e: NodeEvent) { for (const f of this.listeners) { try { f(e); } catch (err) { console.error(err); } } }
 
-  async boot(): Promise<void> {
+  private up: Promise<void> = Promise.resolve();
+  boot(): Promise<void> { return (this.up = this.start()); }
+  private async start(): Promise<void> {
     this.pub = await exportPub(this.identity);
     this.pod.on('phase', (d: { phase: number; name: string }) => this.fire({ kind: 'phase', ...d }));
     this.pod.on('peer:found', (d: { podId: string; kind?: string }) => {
@@ -211,10 +217,20 @@ class SwarmNode {
     this.heartbeat();
   }
 
-  async shutdown() {
+  private down: Promise<void> = Promise.resolve();
+  shutdown(): Promise<void> {
     for (const t of this.timers) clearInterval(t);
     this.timers = [];
-    try { await this.pod.shutdown(); } catch { /* already down */ }
+    this.down = this.down.then(() => this.pod.shutdown()).catch(() => { /* already down */ });
+    return this.down;
+  }
+  /** Boot a fresh Pod (a shut-down one cannot restart). Replicas, ACL and identity stay as they were. */
+  async reboot() {
+    // The page can be hidden mid-boot: let that boot finish, then shut its pod down for good.
+    await this.up.catch(() => {});
+    await this.shutdown();
+    this.pod = new Pod();
+    await this.boot();
   }
 
   /* ---- wire ---- */
@@ -240,7 +256,7 @@ class SwarmNode {
       case T.CRDT_SYNC:
         this.touch(from, {});
         if (p.k === 'counter') this.mergeCounter(p.state);
-        else if (p.k === 'px') this.applyPixel(from, p.key, p.color, p.ts);
+        else if (p.k === 'px') await this.applyPixel(from, p.key, p.color, p.ts, { pub: p.pub, sig: p.sig });
         else if (p.k === 'want') this.sendFull(from);
         else if (p.k === 'full') await this.mergeFull(from, p);
         break;
@@ -328,10 +344,28 @@ class SwarmNode {
     const ts = this.nextTs();
     if (color === null) this.pixels.delete(key, ts, this.podId); else this.pixels.set(key, color, ts, this.podId);
     this.fire({ kind: 'state', what: 'pixels' });
-    this.emit(T.CRDT_SYNC, { k: 'px', key, color, ts });
+    this.sendPixel(key, color, ts).catch(err => this.fire({ kind: 'log', text: `could not sign stroke: ${err}` }));
   }
-  private applyPixel(from: string, key: string, color: string | null, ts: number) {
+  private async sendPixel(key: string, color: string | null, ts: number) {
+    const proof = { pub: this.pub, sig: b64(await this.identity.sign(pixelBytes(key, color, ts, this.podId) as BufferSource)) };
+    this.keepProof(key, ts, this.podId, proof);
+    this.emit(T.CRDT_SYNC, { k: 'px', key, color, ts, ...proof });
+  }
+  /** Keep a signature only while it matches the register this replica holds. */
+  private keepProof(key: string, ts: number, author: string, proof: PixelProof) {
+    const reg = this.pixels.state().get(key)?.state();
+    if (reg?.timestamp === ts && reg.nodeId === author) this.proofs.set(key, { pub: proof.pub, sig: proof.sig });
+  }
+  /** A pod's `from` and a register's `nodeId` are only claims: the signature is what names the author. */
+  private async signedBy(author: string, key: string, color: string | null, ts: number, proof?: PixelProof) {
+    return !!proof && (await verifyFrom(author, proof.pub, pixelBytes(key, color, ts, author), proof.sig)).ok;
+  }
+  private async applyPixel(from: string, key: string, color: string | null, ts: number, proof: PixelProof) {
     if (typeof key !== 'string' || typeof ts !== 'number') return;
+    if (!await this.signedBy(from, key, color, ts, proof)) {
+      this.fire({ kind: 'log', text: `stroke at ${key} dropped: not signed by the pod it names` });
+      return;
+    }
     const verdict = this.canPaint(from, key);
     if (!verdict.allowed) {
       const reason = verdict.reason ?? 'denied';
@@ -341,6 +375,7 @@ class SwarmNode {
     }
     this.lastTs = Math.max(this.lastTs, ts);
     if (color === null) this.pixels.delete(key, ts, from); else this.pixels.set(key, color, ts, from);
+    this.keepProof(key, ts, from, proof);
     this.fire({ kind: 'state', what: 'pixels' });
   }
 
@@ -348,21 +383,24 @@ class SwarmNode {
   sendFull(to?: string) {
     const chat = [...this.chat.values()].sort((a, b) => a.ts - b.ts).slice(-40)
       .map(({ ok: _ok, why: _why, ...env }) => env);
-    this.emit(T.CRDT_SYNC, { k: 'full', counter: this.counter.toJSON(), pixels: this.pixels.toJSON(), chat }, to);
+    this.emit(T.CRDT_SYNC, { k: 'full', counter: this.counter.toJSON(), pixels: this.pixels.toJSON(), proofs: Object.fromEntries(this.proofs), chat }, to);
   }
   private async mergeFull(from: string, p: Record<string, any>) {
     if (p.counter) this.mergeCounter(p.counter);
     if (p.pixels?.entries) {
-      // Every register carries its author (nodeId); drop the ones our ACL won't accept.
+      // Every register carries its author (nodeId); drop the ones that author did not sign or our ACL won't accept.
       const entries: Record<string, { value: string | null; timestamp: number; nodeId: string; tombstone?: boolean }> = {};
       let dropped = 0;
       for (const [k, e] of Object.entries(p.pixels.entries as typeof entries)) {
-        if (this.canPaint(e.nodeId, k).allowed) entries[k] = e; else dropped++;
+        const proof = p.proofs?.[k] as PixelProof | undefined;
+        if (await this.signedBy(e.nodeId, k, e.tombstone ? null : e.value, e.timestamp, proof) && this.canPaint(e.nodeId, k).allowed) entries[k] = e;
+        else dropped++;
       }
       const incoming = P.LWWMap.fromJSON<string>({ entries });
       const before = JSON.stringify(this.pixels.toJSON());
       this.pixels = this.pixels.merge(incoming);
-      if (dropped) this.fire({ kind: 'log', text: `full sync from ${nameOf(from)}: ${dropped} register(s) filtered by ACL` });
+      for (const [k, e] of Object.entries(entries)) this.keepProof(k, e.timestamp, e.nodeId, p.proofs[k]);
+      if (dropped) this.fire({ kind: 'log', text: `full sync from ${nameOf(from)}: ${dropped} register(s) filtered (ACL or signature)` });
       if (JSON.stringify(this.pixels.toJSON()) !== before) this.fire({ kind: 'state', what: 'pixels' });
     }
     if (Array.isArray(p.chat)) for (const env of p.chat as ChatEnv[]) await this.acceptChat(env);
@@ -456,7 +494,7 @@ const playground: Playground = {
   id: 'mesh',
   title: 'Browsermesh Swarm',
   pkg: '@johnhenry/browsermesh-primitives',
-  hue: 140,
+  hue: 228,
   blurb: 'Open this planet in two tabs: they find each other, share a CRDT, and sign with Ed25519 identities.',
   docs: 'https://opensource.johnhenry.me/browsermesh/',
   mount(host) {
@@ -528,6 +566,7 @@ const playground: Playground = {
           <div class="cap-box">
             <header><h3>Capabilities <span class="chip">ACLEngine</span></h3></header>
             <div class="cap-log" data-r="caplog"><div class="empty">Revoke a peer's paint grant (in the peer list) and its next stroke lands here as a rejected write.</div></div>
+            <p class="hint">The check that rejects a write is your own <code>ACLEngine</code>. The <code>CapabilityToken</code> sent with a grant or revoke only describes it: the class has no <code>sign()</code> or <code>verify()</code>, so this planet signs the token's JSON itself with the pod key.</p>
           </div>
         </section>
       </div>
@@ -554,9 +593,9 @@ const playground: Playground = {
           <li><b>Identity.</b> <code>PodIdentity.generate()</code> makes an Ed25519 keypair; your podId is <code>base64url(SHA-256(publicKey))</code>. It's stored in <code>localStorage</code> under a per-tab slot claimed with a Web Lock, so a reload keeps your identity but a second tab gets its own.</li>
           <li><b>Discovery.</b> A <code>Pod</code> from <code>@johnhenry/browsermesh-pod</code> boots through six phases and announces itself with HELLO on a <code>BroadcastChannelTransport</code>; existing pods answer HELLO_ACK. Same protocol as the "two peers, one message" tutorial, over a real browser channel instead of an in-process bus.</li>
           <li><b>Wire.</b> Every app frame is <code>encodeMeshMessage({ type: MESH_TYPE.*, from, payload })</code>: announces, heartbeats, CRDT syncs, capability grants and NACKs.</li>
-          <li><b>CRDTs.</b> The counter is a <code>PNCounter</code> (per-node tallies, merge = max). Pixels are an <code>LWWMap</code>: each cell is a last-writer-wins register tagged with its author, so concurrent strokes converge in every replica without coordination. Joiners get full state and merge it.</li>
-          <li><b>Capabilities.</b> Each replica runs an <code>ACLEngine</code>. Every peer gets an <code>AccessGrant</code> on <code>mesh://pixels/**</code>; revoking marks it revoked, sends a signed <code>CapabilityToken</code> in a <code>CAP_REVOKE</code> frame, and further writes fail <code>check()</code> with a reason, get a NACK, and are filtered out of later full syncs.</li>
-          <li><b>Signatures.</b> Chat envelopes carry the sender's public key and an Ed25519 signature. Receivers check the key hashes to the claimed podId and verify with <code>PodIdentity.verify</code>. "Send tampered" alters the text after signing, and every peer rejects it.</li>
+          <li><b>CRDTs.</b> The counter is a <code>PNCounter</code> (per-node tallies, merge = max). Pixels are an <code>LWWMap</code>: each cell is a last-writer-wins register tagged with its author and signed by it, so concurrent strokes converge in every replica without coordination. Joiners get full state and merge the registers whose signatures verify.</li>
+          <li><b>Capabilities.</b> Each replica runs an <code>ACLEngine</code>. Every peer gets an <code>AccessGrant</code> on <code>mesh://pixels/**</code>; revoking marks it revoked, sends a <code>CapabilityToken</code> (its JSON signed by this planet) in a <code>CAP_REVOKE</code> frame, and further writes fail <code>check()</code> with a reason, get a NACK, and are filtered out of later full syncs.</li>
+          <li><b>Signatures.</b> Pixel strokes and chat envelopes carry the author's public key and an Ed25519 signature (the pod message's <code>from</code> alone proves nothing). Receivers check the key hashes to the claimed podId and verify with <code>PodIdentity.verify</code>. "Send tampered" alters the text after signing, and every peer rejects it.</li>
         </ol>
       </section>
       <pre class="code err" data-r="err" hidden></pre>`;
@@ -940,8 +979,18 @@ const playground: Playground = {
     canvas.addEventListener('pointercancel', stop);
 
     /* ---- lifecycle ---- */
-    const onHide = () => { me?.pod.shutdown().catch(() => {}); for (const p of pilots) p.node.pod.shutdown().catch(() => {}); };
+    const nodes = () => [...(me ? [me] : []), ...pilots.map(p => p.node)];
+    const onHide = () => { for (const n of nodes()) n.shutdown(); };
+    // A page restored from the back/forward cache keeps its DOM and state, but its pods said GOODBYE: boot them again.
+    const onShow = (ev: PageTransitionEvent) => {
+      if (!ev.persisted) return;
+      Promise.all(nodes().map(n => n.reboot())).then(() => {
+        root.querySelectorAll('.phases li').forEach(li => { li.classList.add('done'); li.classList.remove('now'); });
+        queue('peers');
+      }).catch(showErr);
+    };
     addEventListener('pagehide', onHide);
+    addEventListener('pageshow', onShow);
 
     timers.push(window.setInterval(() => {
       if (!state.auto) return;
@@ -975,6 +1024,7 @@ const playground: Playground = {
       cancelAnimationFrame(raf);
       for (const t of timers) clearInterval(t);
       removeEventListener('pagehide', onHide);
+      removeEventListener('pageshow', onShow);
       me?.shutdown();
       for (const p of pilots) p.node.shutdown();
       pilots.length = 0;

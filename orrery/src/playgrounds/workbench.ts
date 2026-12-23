@@ -5,12 +5,15 @@ import { XSS_PAYLOAD, XSS_TITLE } from './workbench-modules';
 
 // window-algebra: the shell (state, layouts, <wa-stage>, window chrome, palette, keyboard input).
 import { createState, createWindowManager, THEME_CSS, RULES_CSS, type WindowManager } from '@johnhenry/window-algebra';
+import * as explain from '@johnhenry/window-algebra/explain';
 import { lazySurface, PALETTE_CSS, createOverlay } from '@johnhenry/window-algebra/browser';
 // constrain's adapter for window-algebra 0.3+: links between floating windows, kept in the manager's extension-data slot.
 import { floatingWindows, createSnap, linkRules, createLinkOverlay, createGroups } from '@johnhenry/constrain/window-algebra';
 import { defineWindowAlgebraElement, type WindowAlgebraElement } from '@johnhenry/window-algebra/element';
 // html-modules: how the components inside the windows are written: real .html files, defined by the loader.
-import { createHTMLModules } from '@johnhenry/html-modules';
+import { createHTMLModules, scanHTMLModule } from '@johnhenry/html-modules';
+// mport's htmlGraph(): the integrity manifest of an html-modules graph, which the loader can then enforce.
+import { htmlGraph } from '@johnhenry/mport/core';
 // ... and its adapter for safe-fragment: the `sanitize` hook for the less-trusted module.
 import { safeFragmentSanitizer } from '@johnhenry/html-modules/safe-fragment';
 // safe-fragment: untrusted note bodies through <safe-fragment profile="article-v1">.
@@ -196,6 +199,9 @@ const LAYOUTS = [
   { id: 'rows', label: 'Rows', spec: { type: 'rows' } },
   { id: 'spiral', label: 'Spiral', spec: { type: 'spiral' } },
   { id: 'monocle', label: 'Monocle', spec: { type: 'monocle' } },
+  { id: 'tabs', label: 'Tabs', spec: { type: 'tabs' } },
+  { id: 'bsp', label: 'BSP', spec: { type: 'bsp' } },
+  { id: 'tree', label: 'Dock tree', spec: { type: 'tree' } },
 ] as const;
 type LayoutId = (typeof LAYOUTS)[number]['id'];
 
@@ -206,7 +212,12 @@ const TITLES: Record<ToolId, string> = { notes: 'Notes', clips: 'Clips (untruste
 /** The profile switcher: "auto" is the per-note choice (markup -> article-v1, none -> plain-text-v1); the rest force one profile on every note. */
 const PROFILES = ['article-v1', 'ui-v1', 'email-v1', 'plain-text-v1'] as const;
 type ProfileChoice = 'auto' | (typeof PROFILES)[number];
-const DEFAULTS = { l: 'master-stack', w: 'notes,clips', p: '', pf: 'auto', fr: false, lk: true };
+const DEFAULTS = { l: 'master-stack', w: 'notes,clips', p: '', pf: 'auto', fr: false, lk: true, th: 'page' };
+/** Layout modifiers (serializable entries in the layout spec) the desk can switch on. */
+const MODIFIERS = [['mirror', 'Mirror'], ['smart-gaps', 'Smart gaps']] as const;
+const WORKSPACES = [['main', 'Desk'], ['side', 'Side']] as const;
+/** 'page' keeps the orrery's tokens; 'light' and 'dark' put data-theme on the stage, so window-algebra's own tokens apply. */
+const THEMES = [['page', 'Page'], ['light', 'Library light'], ['dark', 'Library dark']] as const;
 
 /** window-algebra 0.1.3: command types the manager applies and logs but never makes an undo step (`history.ignore`). */
 const IGNORED = ['window/focus', 'window/raise'] as const;
@@ -463,17 +474,21 @@ const EXPLAIN = `
   <li><b>Selection is not an edit (0.1.3).</b> The manager is created with <code>history: { ignore: ['window/focus', 'window/raise'] }</code>: clicking a window focuses and raises it, the command is applied and logged, but it is not an undo step, so Undo goes straight back to the last real change. Turn on <b>focus/raise in undo history</b> to see the old behaviour: the desk then marks those commands <code>history: true</code> (a command's own flag wins over the list), and every click lands on the undo stack. The stack is listed beside the buttons. For window-algebra on a zoomed, pannable canvas (the <code>coordinates</code> hook), see the <a href="#/notebook">Patchbay Notebook</a>.</li>
   <li><b>Floating windows are keyboard-reachable.</b> <b>Float focused</b> is <code>wm.toggleFloating()</code>. With input <code>keyboard: true</code>, <kbd>Alt+Shift+Arrows</kbd> move the focused floating window by <code>floatStep</code> (10 px) and <kbd>Ctrl+Alt+Shift+Arrows</kbd> resize it; the readout shows the placement. The Sanitizer report opens floating.</li>
   <li><b>Pop-out.</b> <b>Pop out</b> (or the chrome's own button) uses <code>attachPopouts</code>: the window's live DOM, shadow roots and all, moves into a real browser window and back. It needs a user gesture and a browser that allows pop-ups; a blocked one is reported, not thrown.</li>
+  <li><b>Layouts are data.</b> <b>Tabs</b>, <b>BSP</b> and the <b>Dock tree</b> change what a drag means: drop on an edge to split, or on the middle of a window in the dock tree to add it as a tab. <b>Mirror</b> and <b>Smart gaps</b> are layout <code>modifiers</code>. <b>Right to left</b> is <code>config.direction</code>, and the theme buttons put <code>data-theme</code> on the stage.</li>
+  <li><b>Workspaces.</b> Send the focused window to the other workspace (<code>window/move-to-workspace</code>), make it sticky (<code>window/toggle-sticky</code>), or put it in the scratchpad (<code>window/to-scratchpad</code>, <code>scratchpad/toggle</code>).</li>
+  <li><b>Why?</b> <code>createWindowManager({ explain })</code> with <code>@johnhenry/window-algebra/explain</code>: <b>Why?</b> lists the reasons <code>wm.explain()</code> gives for the focused window. Undo and Redo show <code>wm.undoLabel</code> / <code>wm.redoLabel</code> as their tooltips.</li>
   <li><b>The rest of the shell:</b> built-in chrome (<code>chrome: true</code>), the command palette (<kbd>Ctrl/Cmd+Shift+P</kbd>), and persistence plus two-tab sync, below.</li>
 </ul>
 <h4>safe-fragment</h4>
 <ul>
   <li><b>Every note body is untrusted.</b> It is handed to <code>&lt;safe-fragment&gt;</code> as a property and rendered under a versioned <b>profile</b>. The switcher re-renders all notes under <code>article-v1</code>, <code>ui-v1</code>, <code>email-v1</code> or <code>plain-text-v1</code>, so you can see what each one keeps; <em>auto</em> picks <code>plain-text-v1</code> for notes with no markup. The report is on every card, in the <em>Sanitizer report</em> window (with an independent hazard count over the raw input and the live DOM), and the "handlers that ran" counter watches a canary the payloads try to set. The control button renders the raw note with <em>no</em> sanitizer in a sandboxed iframe so you can see it fire.</li>
-  <li><b>Sanitize an untrusted component template.</b> <em>Clips</em> is a module "from somewhere else". html-modules' <code>sanitize</code> hook, wired to safe-fragment by <code>@johnhenry/html-modules/safe-fragment</code>, cleaned its template under <code>article-v1</code> before the component was defined; what it removed is listed under the clip.</li>
-  <li><b>Strict CSP, Trusted Types.</b> The frame below is a separate page with <code>require-trusted-types-for 'script'</code> and <code>trusted-types dompurify</code>, no inline script or style. safe-fragment renders hostile notes in it with <b>zero</b> <code>securitypolicyviolation</code> events (counted on the page and on safe-fragment's parse realm); a raw <code>innerHTML</code> of the same string throws and <em>does</em> raise one, shown as the control. Chromium and Firefox use the native Sanitizer API; WebKit uses the DOMPurify engine, the one policy name the page allows. One honest limit: on Chromium a note containing an inline <code>style=</code> attribute makes the parse realm report <code>style-src-attr</code> even though the output is clean, so the frame's demo notes carry none.</li>
+  <li><b>Sanitize an untrusted component template.</b> <em>Clips</em> is a module "from somewhere else". html-modules' <code>sanitize</code> hook, wired to safe-fragment by <code>@johnhenry/html-modules/safe-fragment</code>, cleaned its template under <code>article-v1</code> before the component was defined; what it removed is listed under the clip. The native Sanitizer engine does not report everything it removes (scripts, handler attributes, <code>javascript:</code> links), so that list is shorter there than under DOMPurify.</li>
+  <li><b>Strict CSP, Trusted Types.</b> The frame below is a separate page with <code>require-trusted-types-for 'script'</code> and <code>trusted-types dompurify</code>, no inline script or style. The frame counts every <code>securitypolicyviolation</code> event while safe-fragment renders hostile notes (on the page and on safe-fragment's parse realm), and a raw <code>innerHTML</code> of the same string throws and <em>does</em> raise one, shown as the control. The count for safe-fragment depends on the browser: the test engines report none, while a Chromium 156 build reports <code>script-src-attr</code> violations for the notes' <code>on*</code> attributes. No handler runs in either case, and the counter shows what your browser reports. Chromium and Firefox use the native Sanitizer API; WebKit uses the DOMPurify engine, the one policy name the page allows. One honest limit: on Chromium a note containing an inline <code>style=</code> attribute makes the parse realm report <code>style-src-attr</code> even though the output is clean, so the frame's demo notes carry none.</li>
 </ul>
 <h4>html-modules</h4>
 <ul>
   <li>Every component is a <code>.html</code> module: a data-bound template (<code>{{heading}}</code>, <code>props="value:number"</code>), a form-associated <code>&lt;kit--field&gt;</code> and a real <code>form-role="submit"</code> button (Enter submits; the preset presses it), and <code>notes.html</code> importing <code>kit.html</code>. They are plain static files under <code>public/workbench/components/</code>, defined by the loader.</li>
+  <li><b>Integrity manifest.</b> <b>Load a tampered component</b> hashes <code>kit.html</code> with mport's <code>htmlGraph()</code>, then asks a second loader (<code>{ integrity, strict: true }</code>) to load it unchanged and with one comment added. The changed copy is refused. It loads without defining anything, so the desk is untouched.</li>
 </ul>
 <p><b>Persistence and tabs.</b> The windows (<code>wm.serialize()</code> / <code>wm.load()</code>) and the notes survive a reload, under this planet's own keys (<code>orrery:workbench:*</code>). Open the planet in a second tab: the layout follows through <code>&lt;wa-stage&gt;</code>'s <code>sync</code> option (<code>attachSync</code> on a <code>BroadcastChannel</code> named <code>orrery-workbench</code>; undo and redo sync too), and notes follow through the <code>storage</code> event, because <code>attachSync</code> carries window state only. <em>Reset desk</em> clears both.</p>
 <p><b>What this page is not.</b> Vite bundles the libraries into the orrery, and the orrery itself has no strict CSP; the frame is the proof that safe-fragment holds under one.</p>`;
@@ -529,6 +544,20 @@ function mountDesk(host: HTMLElement, boot: Boot): () => void {
         <span class="wb-label">Layout</span>${LAYOUTS.map((l) => `<button class="wb-chip" data-layout="${l.id}" aria-pressed="false">${l.label}</button>`).join('')}
         <span class="wb-sep"></span><span class="wb-label">Windows</span>${TOOL_IDS.map((id) => `<button class="wb-chip" data-open="${id}" aria-pressed="false">${TITLES[id].split(' (')[0]}</button>`).join('')}
       </div>
+      <div class="wb-row" role="group" aria-label="Look">
+        <span class="wb-label">Modifiers</span>${MODIFIERS.map(([id, text]) => `<button class="wb-chip" data-mod="${id}" aria-pressed="false">${text}</button>`).join('')}
+        <label class="wb-toggle" title="config/set { direction }"><input type="checkbox" data-rtl> right to left</label>
+        <span class="wb-sep"></span><span class="wb-label">Theme</span>${THEMES.map(([id, text]) => `<button class="wb-chip" data-theme-pick="${id}" aria-pressed="false">${text}</button>`).join('')}
+      </div>
+      <div class="wb-row wb-feature" role="group" aria-label="Workspaces">
+        <span class="wb-label">Workspace</span>${WORKSPACES.map(([id, text]) => `<button class="wb-chip" data-ws="${id}" aria-pressed="false">${text}</button>`).join('')}
+        <button class="btn" data-act="send" title="window/move-to-workspace">Send focused across</button>
+        <button class="btn" data-act="sticky" title="window/toggle-sticky: the window shows on every workspace">Toggle sticky</button>
+        <button class="btn" data-act="stash" title="window/to-scratchpad">To scratchpad</button>
+        <button class="btn" data-act="scratch" title="scratchpad/toggle">Show / hide scratchpad</button>
+        <button class="btn" data-act="why" title="wm.explain() on the focused window">Why?</button>
+        <div class="wb-link-msg" data-why role="status" aria-live="polite"></div>
+      </div>
       <div class="wb-row wb-feature" role="group" aria-label="History">
         <span class="wb-label">History</span>
         <button class="btn" data-act="undo" disabled>Undo</button>
@@ -561,11 +590,16 @@ function mountDesk(host: HTMLElement, boot: Boot): () => void {
         <span class="wb-label">Profile</span>${(['auto', ...PROFILES] as const).map((p) => `<button class="wb-chip" data-profile="${p}" aria-pressed="false">${p}</button>`).join('')}
         <span class="wb-why">safe-fragment renders every note under the profile you pick: the badge, the removed list and the rendered HTML change. Auto keeps notes with no markup as plain text.</span>
       </div>
+      <div class="wb-row wb-feature" role="group" aria-label="Component integrity">
+        <span class="wb-label">Integrity</span>
+        <button class="btn" data-act="tamper">Load a tampered component</button>
+        <span class="wb-why" data-integrity role="status" aria-live="polite">createHTMLModules({ integrity, strict: true }) refuses a component whose bytes changed.</span>
+      </div>
     </div>
     <wa-stage class="wb-stage" aria-label="Workbench windows"></wa-stage>
     <section class="panel wb-tt" aria-label="Strict CSP and Trusted Types proof">
       <h3>Strict CSP and Trusted Types, with safe-fragment inside</h3>
-      <p class="wb-why">A separate page (<code>workbench/tt.html</code>) with <code>require-trusted-types-for 'script'</code>, <code>trusted-types dompurify</code> and no inline script or style. safe-fragment renders hostile notes in it with zero violations; a raw <code>innerHTML</code> of the same string is refused, and that refusal is the one violation. The import-map half of the no-bundler story, an inline map allowed only by its hash, is on the <a href="#/mport?tab=frame">Import Router</a> planet.</p>
+      <p class="wb-why">A separate page (<code>workbench/tt.html</code>) with <code>require-trusted-types-for 'script'</code>, <code>trusted-types dompurify</code> and no inline script or style. The frame counts the violations safe-fragment's rendering of hostile notes causes, which depends on the browser (some Chromium builds report <code>script-src-attr</code> for <code>on*</code> attributes; no handler runs). A raw <code>innerHTML</code> of the same string is refused, and that refusal is reported as the control's violation. The import-map half of the no-bundler story, an inline map allowed only by its hash, is on the <a href="#/mport?tab=frame">Import Router</a> planet.</p>
       <div class="wb-tt-status" data-tt-status role="status">waiting for the frame…</div>
       <iframe class="wb-tt-frame" data-tt-frame title="Strict CSP frame: safe-fragment rendering untrusted notes under Trusted Types" src="${FRAME_URL}"></iframe>
     </section>
@@ -591,7 +625,7 @@ function mountDesk(host: HTMLElement, boot: Boot): () => void {
   // constrain's links: two policies (a preference that solves the group, a requirement that refuses a placement no link can live with)
   // and the registration of the slot the links are saved in. The seed manager gets them too, so a saved desk's links load.
   const floating = floatingWindows({ stage: null });
-  const seed = createWindowManager({ state: createState({ layout: startLayout.spec as any, config: { gap: 8, inset: 8 } }), policies: floating.policies, extensionData: floating.extensionData } as any);
+  const seed = createWindowManager({ state: createState({ layout: { ...startLayout.spec } as any, workspaces: WORKSPACES.map(([id]) => id), config: { gap: 8, inset: 8 } }), policies: floating.policies, extensionData: floating.extensionData } as any);
   // Focus/raise in undo history (the toggle): off = the manager's `history.ignore`; on = mark them `history: true`.
   let focusInHistory = init.fr === true;
   const mark = <C extends { type: string }>(command: C): C => (focusInHistory && isIgnoredType(command.type) ? { ...command, history: true } : command);
@@ -610,6 +644,8 @@ function mountDesk(host: HTMLElement, boot: Boot): () => void {
   // Restore the saved desk (load validates and migrates it; null means it was unusable), else open what the link asks for.
   const savedWm = store.read(WM_KEY);
   const restored = !!savedWm && !!seed.load(savedWm);
+  // A desk saved by an older version of this planet has one workspace.
+  for (const [id] of WORKSPACES) if (!(seed.getState() as any).workspaces[id]) seed.dispatch({ type: 'workspace/create', id } as any);
   for (const id of Object.keys(seed.getState().windows)) if (!(TOOL_IDS as string[]).includes(id)) seed.close(id); // windows an older version of this planet saved
   if (!restored) {
     for (const id of wanted) openOn(seed, id);
@@ -623,10 +659,25 @@ function mountDesk(host: HTMLElement, boot: Boot): () => void {
     }
   }
   // --- the window manager: state is data; the stage renders it ---
-  const wm: WindowManager = createWindowManager({ state: seed.getState(), history: { limit: 100, ignore: [...IGNORED] }, policies: floating.policies, extensionData: floating.extensionData } as any);
+  const wm: WindowManager = createWindowManager({ state: seed.getState(), history: { limit: 100, ignore: [...IGNORED] }, policies: floating.policies, extensionData: floating.extensionData, explain } as any);
   const connection = floating.connect(wm as any);
   floating.stage.observe(stage);
   const layoutNow = () => layoutOn(wm);
+  const specNow = (): { type: string; modifiers?: { type: string }[] } => {
+    const s = wm.getState() as any;
+    return s.workspaces[s.activeWorkspace].layout;
+  };
+  const modsNow = () => (specNow().modifiers ?? []).map((m) => m.type);
+  /** Change the layout and keep the modifiers that are switched on. */
+  const useLayout = (spec: { type: string }) => {
+    const modifiers = specNow().modifiers;
+    wm.setLayout({ ...spec, ...(modifiers?.length ? { modifiers } : {}) } as any);
+  };
+  const toggleModifier = (type: string) => {
+    const spec = specNow();
+    const rest = (spec.modifiers ?? []).filter((m) => m.type !== type);
+    wm.setLayout({ ...spec, modifiers: modsNow().includes(type) ? rest : [...rest, { type }] } as any);
+  };
   const openTool = (id: ToolId) => openOn(wm, id);
   const closeTool = (id: ToolId) => { if ((wm.getState().windows as Wins)[id]) wm.close(id); };
   const openNow = () => openIdsOn(wm);
@@ -658,7 +709,15 @@ function mountDesk(host: HTMLElement, boot: Boot): () => void {
 
   // --- UI state ---
   let preset = String(init.p ?? '');
-  const syncUrl = () => writeState({ l: layoutNow(), w: openNow().join(','), p: preset, pf: ctx.profile, fr: focusInHistory, lk: linksOn }, defaults);
+  let theme = THEMES.some(([id]) => id === init.th) ? String(init.th) : 'page';
+  const syncUrl = () => writeState({ l: layoutNow(), w: openNow().join(','), p: preset, pf: ctx.profile, fr: focusInHistory, lk: linksOn, th: theme }, defaults);
+  const setTheme = (next: string) => { theme = next; setAttr(stage, 'data-theme', next === 'page' ? undefined : next); };
+  setTheme(theme);
+  const rtlBox = $<HTMLInputElement>('[data-rtl]');
+  const onRtl = () => wm.dispatch({ type: 'config/set', direction: rtlBox.checked ? 'rtl' : 'ltr' } as any);
+  rtlBox.addEventListener('change', onRtl);
+  const whyEl = $('[data-why]');
+  const integrityEl = $('[data-integrity]');
   const frBox = $<HTMLInputElement>('[data-fr]');
   frBox.checked = focusInHistory;
   const stackEl = $('[data-undo-stack]');
@@ -696,7 +755,14 @@ function mountDesk(host: HTMLElement, boot: Boot): () => void {
       <span class="wb-stage-chip"><b>window-algebra</b> ${open.length} windows · ${esc(layout)} · ${past.length} undo step${past.length === 1 ? '' : 's'} · ${wm.log.length} logged</span><span class="wb-arrow">→</span>
       <span class="wb-stage-chip"><b>safe-fragment</b> ${esc(boot.engine)} engine · ${esc(ctx.profile)} · ${removed} removed · <span class="${executed() ? 'bad' : 'ok'}">${executed()} ran</span></span><span class="wb-arrow">→</span>
       <span class="wb-stage-chip"><b>html-modules</b> ${boot.components} components</span>`;
+    const mods = modsNow();
+    for (const b of root.querySelectorAll<HTMLElement>('[data-mod]')) b.setAttribute('aria-pressed', String(mods.includes(b.dataset.mod!)));
+    for (const b of root.querySelectorAll<HTMLElement>('[data-ws]')) b.setAttribute('aria-pressed', String(b.dataset.ws === state.activeWorkspace));
+    for (const b of root.querySelectorAll<HTMLElement>('[data-theme-pick]')) b.setAttribute('aria-pressed', String(b.dataset.themePick === theme));
+    rtlBox.checked = state.config.direction === 'rtl';
     // history
+    undoBtn.title = wm.undoLabel ? `Undo: ${wm.undoLabel}` : 'Nothing to undo';
+    redoBtn.title = wm.redoLabel ? `Redo: ${wm.redoLabel}` : 'Nothing to redo';
     undoBtn.disabled = !wm.canUndo;
     redoBtn.disabled = !wm.canRedo;
     historyEl.textContent = `${past.length} undo step${past.length === 1 ? '' : 's'} · ${wm.log.length} logged`;
@@ -821,7 +887,7 @@ function mountDesk(host: HTMLElement, boot: Boot): () => void {
   const onEq = () => setEqualWidth(eqBox.checked);
   eqBox.addEventListener('change', onEq);
 
-  const unsubscribe = wm.subscribe((state, events, command) => { trackHistory(state, events, command); saveWm(); refresh(); syncUrl(); });
+  const unsubscribe = wm.subscribe((state, events, command) => { whyEl.textContent = ''; trackHistory(state, events, command); saveWm(); refresh(); syncUrl(); });
   sanitizeListeners.add(refresh);
   refresh();
   syncUrl();
@@ -852,7 +918,12 @@ function mountDesk(host: HTMLElement, boot: Boot): () => void {
     connection.prune(); selectedLink = null; view.select(null); setLinksOn(true);
     ctx.notes = SEED_NOTES(); ctx.selected = null; ctx.profile = 'auto'; ctx.rendered.clear(); (window as any)[NS] = [];
     saveNotes();
-    wm.setLayout(LAYOUTS[0].spec as any);
+    for (const [id] of [...WORKSPACES].reverse()) { // ends on the first workspace
+      wm.dispatch({ type: 'workspace/activate', id } as any);
+      wm.setLayout({ ...LAYOUTS[0].spec } as any);
+    }
+    wm.dispatch({ type: 'config/set', direction: 'ltr' } as any);
+    setTheme('page');
     for (const id of ['notes', 'clips'] as ToolId[]) openTool(id);
     focusOn(wm, 'notes');
     ctx.emit();
@@ -871,6 +942,47 @@ function mountDesk(host: HTMLElement, boot: Boot): () => void {
       back(); later(back, 80); later(back, 300);
     }
   }
+  const focused = () => (wm.getState() as any).focus.window as string | null;
+  /** Workspace, sticky and scratchpad commands: dispatch, and say what happened. */
+  function run(command: Record<string, unknown>, done: string) {
+    const r: any = wm.dispatch(command as any);
+    say(r?.ok === false ? `refused: ${r.reason}` : done);
+  }
+  function onWindow(act: 'send' | 'sticky' | 'stash') {
+    const id = focused();
+    if (!id) { say('focus a window first (click its title bar)'); return; }
+    const state = wm.getState() as any;
+    if (act === 'send') {
+      const [other, text] = WORKSPACES.find(([w]) => w !== state.activeWorkspace)!;
+      run({ type: 'window/move-to-workspace', id, workspace: other }, `${id} moved to the ${text} workspace`);
+    } else if (act === 'sticky') run({ type: 'window/toggle-sticky', id }, state.windows[id].sticky ? `${id} is no longer sticky` : `${id} is sticky: it shows on both workspaces`);
+    else run({ type: 'window/to-scratchpad', id }, `${id} is in the scratchpad: Show / hide scratchpad brings it back`);
+  }
+  function why() {
+    const id = focused();
+    if (!id) { say('focus a window first (click its title bar)'); return; }
+    const answer: any = wm.explain(id);
+    const lines = Object.entries(answer)
+      .filter(([, v]: [string, any]) => v?.reasons?.length)
+      .map(([topic, v]: [string, any]) => h('div', {}, `${topic}: ${v.reasons.map((r: any) => explain.describeReason(r)).join(' ')}`));
+    whyEl.replaceChildren(h('b', {}, `Why is ${id} like this?`), ...lines);
+  }
+  /** Hash kit.html, then load it twice under strict integrity: as served, and with one comment added. */
+  async function tamper() {
+    integrityEl.textContent = 'hashing kit.html…';
+    const url = new URL(`${UI_BASE}kit.html`, location.origin).href;
+    const { integrity } = await htmlGraph(url, { scan: scanHTMLModule } as any);
+    const load = (fetchImpl: typeof fetch) => createHTMLModules({ integrity, strict: true, fetch: fetchImpl }).load(url);
+    await load((input, options) => fetch(input, options));
+    let verdict = 'the changed copy loaded (unexpected)';
+    try {
+      await load(async (input, options) => new Response(`${await (await fetch(input, options)).text()}<!-- tampered -->`, { headers: { 'content-type': 'text/html' } }));
+    } catch (e) {
+      verdict = `the changed copy was refused: ${/Integrity check failed/.test((e as Error).message) ? 'integrity check failed' : (e as Error).message}`;
+    }
+    if (disposed) return;
+    integrityEl.textContent = `kit.html as served loaded; ${verdict}`;
+  }
   function togglePop() {
     const out = poppedOut();
     if (out.length) { for (const id of out) stage.popouts?.popIn(id); say('popped back in'); return; }
@@ -885,7 +997,7 @@ function mountDesk(host: HTMLElement, boot: Boot): () => void {
     if (name === 'layout') {
       const i = LAYOUTS.findIndex((l) => l.id === layoutNow());
       const next = LAYOUTS[(i + 1) % LAYOUTS.length];
-      wm.setLayout(next.spec as any);
+      useLayout(next.spec);
       say(`layout → ${next.id} (the windows kept their state; Undo goes back)`);
     } else if (name === 'xss') {
       preset = 'xss';
@@ -911,11 +1023,14 @@ function mountDesk(host: HTMLElement, boot: Boot): () => void {
   }
 
   const onClick = async (e: Event) => {
-    const t = (e.target as HTMLElement).closest<HTMLElement>('[data-preset],[data-act],[data-layout],[data-open],[data-profile]');
+    const t = (e.target as HTMLElement).closest<HTMLElement>('[data-preset],[data-act],[data-layout],[data-open],[data-profile],[data-mod],[data-ws],[data-theme-pick]');
     if (!t || (t as HTMLButtonElement).disabled) return;
     try {
       if (t.dataset.preset) await applyPreset(t.dataset.preset);
-      else if (t.dataset.layout) { const l = LAYOUTS.find((x) => x.id === t.dataset.layout)!; wm.setLayout(l.spec as any); }
+      else if (t.dataset.layout) { const l = LAYOUTS.find((x) => x.id === t.dataset.layout)!; useLayout(l.spec); }
+      else if (t.dataset.mod) toggleModifier(t.dataset.mod);
+      else if (t.dataset.ws) run({ type: 'workspace/activate', id: t.dataset.ws }, `workspace: ${t.textContent}`);
+      else if (t.dataset.themePick) { setTheme(t.dataset.themePick); refresh(); syncUrl(); }
       else if (t.dataset.profile) {
         ctx.profile = t.dataset.profile as ProfileChoice;
         say(ctx.profile === 'auto' ? 'profile: auto (per note)' : `every note now renders under ${ctx.profile}`);
@@ -925,6 +1040,10 @@ function mountDesk(host: HTMLElement, boot: Boot): () => void {
         if (openNow().includes(id)) closeTool(id); else openTool(id);
       } else if (t.dataset.act === 'palette') stage.palette?.open();
       else if (t.dataset.act === 'reset') resetDesk();
+      else if (t.dataset.act === 'send' || t.dataset.act === 'sticky' || t.dataset.act === 'stash') onWindow(t.dataset.act);
+      else if (t.dataset.act === 'scratch') run({ type: 'scratchpad/toggle' }, 'scratchpad toggled');
+      else if (t.dataset.act === 'why') why();
+      else if (t.dataset.act === 'tamper') await tamper();
       else if (t.dataset.act === 'undo') { if (past.length) future.unshift(past.pop()!); lastGesture = null; wm.undo(); refresh(); say('undo'); }
       else if (t.dataset.act === 'redo') { if (future.length) past.push(future.shift()!); lastGesture = null; wm.redo(); refresh(); say('redo'); }
       else if (t.dataset.act === 'float') floatFocused();
@@ -975,6 +1094,7 @@ function mountDesk(host: HTMLElement, boot: Boot): () => void {
     removeEventListener('message', onMessage);
     controls.removeEventListener('click', onClick);
     frBox.removeEventListener('change', onFr);
+    rtlBox.removeEventListener('change', onRtl);
     stage.removeEventListener('pointerdown', onStagePointerDown, true);
     linksBox.removeEventListener('change', onLinksBox);
     eqBox.removeEventListener('change', onEq);
@@ -996,7 +1116,7 @@ const playground: Playground = {
   title: 'Untrusted Desk',
   pkg: '@johnhenry/window-algebra',
   hue: 165,
-  blurb: 'A tiling desk of notes you should not trust. window-algebra runs the windows (undo/redo, keyboard-movable floating windows, pop-out, saved layouts, two-tab sync); safe-fragment renders every note under a switchable profile, and a strict-CSP, Trusted Types frame proves it. Components are html-modules.',
+  blurb: 'A tiling desk of notes you should not trust. window-algebra runs the windows (undo/redo, keyboard-movable floating windows, pop-out, saved layouts, two-tab sync), and Constrain links floating windows so a drag or resize carries their partners (Shift-release to link, Alt to bypass); safe-fragment renders every note under a switchable profile, and a strict-CSP, Trusted Types frame proves it. Components are html-modules.',
   docs: 'https://opensource.johnhenry.me/window-algebra/',
   mount(host) {
     const shell = h('div', { class: 'pg-workbench wb-shell' });

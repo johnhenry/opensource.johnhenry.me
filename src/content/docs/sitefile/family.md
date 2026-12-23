@@ -2,7 +2,7 @@
 title: "Family"
 description: "sitefile, fileable and packfile: which one to use, and every hand-off between them (directories, zips, Web Bundles), with what works today and the limits."
 sidebar:
-  order: 6
+  order: 9
 ---
 
 Three family packages produce or consume static file trees. None depends on another at runtime; they meet at file
@@ -23,8 +23,9 @@ serves a files map or a Web Bundle's own exchanges.
 The npm releases on 2026-12-14 are `@johnhenry/sitefile` 0.0.10, `@johnhenry/fileable` 0.2.1 and
 `@johnhenry/packfile` 0.2.2. Every row was built with both tools on 2026-11-07 against 0.0.0, 0.1.1 and 0.2.0. The
 fixes that were waiting for a release then have all shipped, and the table below gives the version each one arrived
-in, from the three changelogs and test suites. The rows have not been built again by hand with the current versions:
-sitefile's interop test still runs against packfile 0.2.0 and fileable 0.1.1.
+in, from the three changelogs and test suites. The rows between sitefile and packfile were run again by hand with
+sitefile 0.0.10 and packfile 0.2.2; the fileable rows have not been run again with fileable 0.2.1. sitefile's
+interop test still runs against packfile 0.2.0 and fileable 0.1.1.
 
 | From | To | How | Status |
 | --- | --- | --- | --- |
@@ -35,16 +36,16 @@ sitefile's interop test still runs against packfile 0.2.0 and fileable 0.1.1.
 | fileable, `encode="wbn"` | packfile | `fromArchive()`, `createRouter()` | Works; tested in fileable. Names with `#`, `?` or `%` need fileable 0.2.0 or later |
 | sitefile, `EXPORT / AS wbn BASE <url>` | packfile | `fromWebBundle(buffer, { baseURL })`, then `createRouter()` | Works; tested in both repositories |
 | sitefile, `EXPORT / AS wbn BASE <url> COMPRESSION gzip` | packfile `fromArchive()` | `fromArchive(buffer)`, or `fromArchive(buffer, { baseURL })` | Works with sitefile 0.0.1 or later ([sitefile#143](https://github.com/johnhenry/sitefile/issues/143)) and packfile 0.2.1 or later ([packfile#18](https://github.com/johnhenry/packfile/issues/18)). packfile 0.2.2 also reads the plain `.wbn` this way |
-| sitefile `HEADER` / `REDIRECT` | packfile `createWebBundleRouter()` | `createWebBundleRouter(new wbn.Bundle(bytes), { baseURL })` | Works since sitefile 0.0.1: each response carries its HEADER values, and exact-path 301/302/303/307/308 REDIRECTs are 3xx responses with `location` ([sitefile#144](https://github.com/johnhenry/sitefile/issues/144)). Splats, `200` rewrites and `404` rules stay in `/_redirects` only |
+| sitefile `HEADER` / `REDIRECT` | packfile `createWebBundleRouter()` (from `@johnhenry/packfile/web-bundle`) | `createWebBundleRouter(new wbn.Bundle(bytes), { baseURL })` | Works since sitefile 0.0.1: each response carries its HEADER values, and exact-path 301/302/303/307/308 REDIRECTs are 3xx responses with `location` ([sitefile#144](https://github.com/johnhenry/sitefile/issues/144)). Splats, `200` rewrites and `404` rules stay in `/_redirects` only |
 | packfile `toArchive()` | sitefile | `IMPORT … AS tree` | Works since sitefile 0.0.4 ([sitefile#141](https://github.com/johnhenry/sitefile/issues/141)); tested in sitefile |
 
 ## fileable → sitefile
 
-```
+```dockerfile
 COPY ./generated/ /
 ```
 
-```
+```dockerfile
 IMPORT gen FROM ./generated/site.zip AS tree
 COPY gen:/ /
 ```
@@ -80,8 +81,9 @@ const handler = createRouter(files);   // (Request | path) => Promise<Response>
 - **The bundle's entry at the bare base URL is skipped.** sitefile stores the index page there as well as at
   `/index.html`; read it as `index.html`.
 - **`HEADER` and `REDIRECT` rules need `createWebBundleRouter()`.** Since sitefile 0.0.1 the bundle's responses carry
-  the HEADER values and exact-path REDIRECTs, which `createWebBundleRouter(new wbn.Bundle(bytes), { baseURL })`
-  serves. `createRouter()` serves a files map, so it answers with the files only, `/_headers` and `/_redirects`
+  the HEADER values and exact-path REDIRECTs, which `createWebBundleRouter(new wbn.Bundle(bytes), { baseURL })`,
+  imported from `@johnhenry/packfile/web-bundle`, serves (`wbn` is the npm package packfile uses).
+  `createRouter()` serves a files map, so it answers with the files only, `/_headers` and `/_redirects`
   among them as ordinary files. Splat rules, `200` rewrites and `404` rules are only in `/_redirects`, for a host that
   reads it.
 
@@ -110,4 +112,4 @@ Limits:
 - `createRouter()` works out `Content-Type` from its own MIME table rather than the one fileable wrote; they agree on
   the common extensions.
 
-For fileable trees served without writing anything to disk, see [servable's mount](/fileable/tutorial/).
+For fileable trees served without writing anything to disk, see [servable's mount](/servable/mounting-fileable/).

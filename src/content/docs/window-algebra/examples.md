@@ -1,6 +1,6 @@
 ---
 title: "Examples"
-description: "Seven self-verifying Node scripts over the pure core, the interactive browser demos with their capability checklist, and the tests and benchmark that back them."
+description: "Twelve self-verifying Node scripts over the pure core, the interactive browser demos with their capability checklist, and the tests and benchmark that back them."
 sidebar:
   order: 7
 ---
@@ -19,6 +19,11 @@ Two kinds of example live in the window-algebra repository.
 | `05-rules-scratchpad-urgency-and-outputs-are-pure-policy.mjs` | Policy is decided in the pure core. Window rules fill in fields at `window/create`, and the caller's explicit fields win. Malformed rules are rejected. The scratchpad hides a window and brings it back floating and centered. `focus/urgent` crosses workspaces and clears the hint. Focusing a window behind a modal is redirected to the modal. Two outputs each derive their own workspace, and an output cannot give away its last workspace. |
 | `06-popup-snap-and-size-hint-math-needs-no-dom.mjs` | `positionPopup` flips a menu above an anchor near the bottom edge only when `flip` allows that axis; `slide` and `resize` move it back into the stage or shrink it to fit. Snap zones resolve to halves and quarters, magnetism pulls an edge within 8 px onto a neighbour, and terminal-style size increments round 650×390 to 81×24 cells. Resizing a 16:9 window from its east edge adjusts the height. |
 | `07-grid-snapping-and-stage-bounds-compose-deterministically.mjs` | Geometry policies compose: a grid-snapping preference, a stage-bounds requirement and a linked window (a companion) run as one ordered pipeline instead of competing move/resize handlers. Preferences are weighed, requirements cannot be undone by a later policy, multi-window results are atomic, a dry run changes nothing and `replay(wm.origin, wm.log, wm.extensions)` lands exactly. |
+| `08-transactions-batches-and-results-are-one-step.mjs` | Every command returns one result shape (`ok`, `outcome`, `edits`). A transaction runs a callback on a staged manager and commits it as one undo step, one render and one notification, or keeps nothing. A dry run (`simulate`) never commits. |
+| `09-an-edit-session-is-one-labeled-undo-step.mjs` | `wm.beginEdit` gives a custom grip, a keyboard shortcut or a script what a pointer drag gets: an intent on every command, the geometry policies, partial edits and one undo step, with `update`, `commit`, `cancel` and disposal. |
+| `10-extension-data-rides-along-with-state-and-checkall-guards-links.mjs` | Links between windows kept in the extension-data slot are saved, undone and replayed with the state. A geometry policy reads them, and `checkAll` refuses an edit that would break one. |
+| `11-explain-says-what-was-asked-accepted-and-why.mjs` | The opt-in `/explain` entry: `wm.inspect` keeps requested, accepted and measured geometry apart, `wm.explain` returns coded reasons, and a dry run explains a command before it is made. |
+| `12-a-checkpoint-lets-a-host-share-the-undo-stack.mjs` | `wm.checkpoint(label)` records one undo step with no change to the state, so a host's own changes share the undo stack; the host pairs its action with the step by listening. |
 
 ## Running
 

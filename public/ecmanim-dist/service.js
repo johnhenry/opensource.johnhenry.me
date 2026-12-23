@@ -1,7 +1,7 @@
 // ecmanim/service — the render service: a coordinator (HTTP control plane
 // over a SQLite job queue) plus pull-model workers, signed webhooks, and
-// pluggable artifact storage. See website/src/content/docs/guides/
-// render-service.md for the security model and deployment guide.
+// pluggable artifact storage. See "Render service" in docs/cli.md for the
+// commands, and the README for the entry point.
 export { startCoordinator } from "./service/coordinator.js";
 export { ServiceWorker } from "./service/worker.js";
 export { validateJobSpec, sanitizeRenderOptions, isUnsafeScenePath, artifactExtension, JOB_STATES, RENDER_OPTION_ALLOWLIST } from "./service/protocol.js";

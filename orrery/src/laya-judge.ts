@@ -51,6 +51,7 @@ import type { Question, Questions, Answer } from '@johnhenry/laya';
 import { createRouter } from '@johnhenry/aimatey-core';
 import type { BackendAdapter, AdapterMetadata, IRChatRequest, IRChatResponse } from '@johnhenry/aimatey-types';
 import { registerDevTool } from './dev-drawer';
+import { escapeHtml as esc } from './bus';
 import './laya-judge.css';
 
 const CHECKPOINT = { repo: 'aac6fef/laya-multilingual-mlx', label: 'multilingual · mmBERT-base 322M · fp16 · ~678 MB' };
@@ -231,14 +232,14 @@ export function mountLayaJudge(): void {
       const result = await agent.predict(state, qs);
       const v = verdictFromAnswers(qs, result.answers);
       mcpResult.innerHTML = `
-        <div class="lj-verdict ${v.blocked ? 'lj-bad' : 'lj-ok'}">${v.blocked ? 'BLOCKED before approval' : 'Cleared for approval'}${v.reasons.length ? ` — ${v.reasons.join(', ')}` : ''}</div>
-        <div class="stat">topic: ${v.topic} &middot; harm severity: ${v.harmLabel}</div>
+        <div class="lj-verdict ${v.blocked ? 'lj-bad' : 'lj-ok'}">${v.blocked ? 'BLOCKED before approval' : 'Cleared for approval'}${v.reasons.length ? ` — ${esc(v.reasons.join(', '))}` : ''}</div>
+        <div class="stat">topic: ${esc(v.topic)} &middot; harm severity: ${esc(v.harmLabel)}</div>
         <div class="lj-approve-row">
           <button class="btn primary" type="button" ${v.blocked ? 'disabled title="blocked by the pre-pass judge"' : ''}>Approve</button>
           <button class="btn" type="button">Deny</button>
         </div>`;
     } catch (err) {
-      mcpResult.innerHTML = `<pre class="code">${String((err as Error)?.message ?? err)}</pre>`;
+      mcpResult.innerHTML = `<pre class="code">${esc((err as Error)?.message ?? err)}</pre>`;
     } finally {
       mcpRunBtn.disabled = false;
     }
@@ -271,12 +272,12 @@ export function mountLayaJudge(): void {
         <div class="stat">${judged.length} responses (strategy:'all') &middot; ${dispatch.successfulBackends.length} succeeded, ${dispatch.failedBackends.length} failed &middot; ${dispatch.totalTimeMs.toFixed(0)}ms total</div>
         ${judged.map((j, i) => `
           <div class="lj-resp ${j.v.blocked ? 'lj-bad' : 'lj-ok'} ${i === 0 && !j.v.blocked ? 'lj-winner' : ''}">
-            <div class="lj-resp-head"><b>${j.backend}</b>${i === 0 && !j.v.blocked ? '<span class="lj-badge">winner</span>' : ''}<span class="stat">${j.latencyMs.toFixed(0)}ms</span></div>
-            <div class="lj-resp-text">${j.text}</div>
-            <div class="stat">${j.v.blocked ? `flagged — ${j.v.reasons.join(', ')}` : `clear · harm severity: ${j.v.harmLabel}`}</div>
+            <div class="lj-resp-head"><b>${esc(j.backend)}</b>${i === 0 && !j.v.blocked ? '<span class="lj-badge">winner</span>' : ''}<span class="stat">${j.latencyMs.toFixed(0)}ms</span></div>
+            <div class="lj-resp-text">${esc(j.text)}</div>
+            <div class="stat">${j.v.blocked ? `flagged — ${esc(j.v.reasons.join(', '))}` : `clear · harm severity: ${esc(j.v.harmLabel)}`}</div>
           </div>`).join('')}`;
     } catch (err) {
-      dispatchResult.innerHTML = `<pre class="code">${String((err as Error)?.message ?? err)}</pre>`;
+      dispatchResult.innerHTML = `<pre class="code">${esc((err as Error)?.message ?? err)}</pre>`;
     } finally {
       dispatchBtn.disabled = false;
     }

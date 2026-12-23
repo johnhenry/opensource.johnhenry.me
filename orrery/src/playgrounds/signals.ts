@@ -11,93 +11,67 @@ import {
   cycle,
   gamepad,
   audio,
-  microphoneAnalyser,
+  framed,
+  functionsCss,
   type Signals,
 } from '@johnhenry/css-signals';
 import { readState, writeState, copyLink } from '../state';
 import './signals.css';
+import './signals.rules.css';
+import rulesSource from './signals.rules.css?raw';
+import { time } from './signals.time-source';
+import timeSourceText from './signals.time-source.ts?raw';
 
 // ---- deep-linkable state --------------------------------------------------
 // Persisted: which widgets are expanded, the range input value, the cycle
-// color index. NOT persisted: the microphone toggle (it re-requests a live
+// color index. (`expanded` lists the open widgets among the original eight;
+// widgets added since are listed in `folded` when closed, so an older link
+// does not close them.) NOT persisted: the microphone toggle (it re-requests a live
 // device permission, so a shared link should never auto-enable it).
 const WIDGET_IDS = ['spotlight', 'sprite', 'clock', 'ring', 'confetti', 'range', 'cycle', 'gamepad'] as const;
-type WidgetId = (typeof WIDGET_IDS)[number];
-const STATE_DEFAULTS = { size: 50, cycleIndex: 0, expanded: [...WIDGET_IDS] as WidgetId[] };
+const LATER_IDS = ['zones', 'facts', 'text', 'smooth', 'custom'] as const;
+type WidgetId = (typeof WIDGET_IDS)[number] | (typeof LATER_IDS)[number];
+const isLater = (id: WidgetId) => (LATER_IDS as readonly string[]).includes(id);
+const STATE_DEFAULTS = { size: 50, cycleIndex: 0, expanded: [...WIDGET_IDS] as WidgetId[], folded: [] as WidgetId[] };
 
 const PREFIX = 'room';
 const WASD = ['KeyW', 'KeyA', 'KeyS', 'KeyD'];
 const CONFETTI_COUNT = 10; // one --room-random-{2i} / {2i+1} pair (x, y) per piece
 const RANDOM_COUNT = CONFETTI_COUNT * 2;
 const AUDIO_BINS = 8;
+
+/**
+ * The microphone behind an AnalyserNode, as css-signals' microphoneAnalyser() gives it, except that nothing here waits on
+ * the AudioContext. Where the browser holds audio back (Firefox does, for a page with no microphone permission of its
+ * own) resume() never settles, and a caller waiting for it is left with the stream open and no stop() to close it. The
+ * context starts by itself once the browser allows it; stop() ends the tracks at once and closes the context behind it.
+ */
+async function openMicrophone(fftSize = 256): Promise<{ analyser: AnalyserNode; stop: () => Promise<void> }> {
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+  const context = new AudioContext();
+  const stop = async () => {
+    for (const track of stream.getTracks()) track.stop();
+    if (context.state !== 'closed') void context.close().catch(() => {});
+  };
+  try {
+    if (context.state === 'suspended') void context.resume().catch(() => {});
+    const analyser = context.createAnalyser();
+    analyser.fftSize = fftSize;
+    context.createMediaStreamSource(stream).connect(analyser);
+    return { analyser, stop };
+  } catch (err) {
+    await stop();
+    throw err;
+  }
+}
+
 const SWATCHES = ['#ff6b6b', '#4dd0e1', '#ffd166', '#9b5de5', '#06d6a0'];
-
-/** The actual CSS rules the planet ships, shown verbatim in the "stylesheet" panel. */
-const STYLESHEET_SOURCE = `/* pointer() -> spotlight + tilt, pure var()/calc(), no JS per frame */
-.pg-spotlight {
-  background: radial-gradient(
-    220px circle at calc(var(--room-pointer-x-progress) * 100%) calc(var(--room-pointer-y-progress) * 100%),
-    color-mix(in srgb, var(--accent) 40%, transparent), transparent 70%
-  );
-}
-.pg-tilt-card {
-  transform: perspective(600px)
-    rotateX(calc((0.5 - var(--room-pointer-y-progress)) * 24deg))
-    rotateY(calc((var(--room-pointer-x-progress) - 0.5) * 24deg));
-}
-
-/* keyboard({ keys: [WASD] }) -> sprite translate, diagonals are a sum of two calc() products */
-.pg-sprite {
-  transform: translate3d(
-    calc((var(--room-key-KeyD, 0) - var(--room-key-KeyA, 0)) * 70px),
-    calc((var(--room-key-KeyS, 0) - var(--room-key-KeyW, 0)) * 70px),
-    0
-  );
-}
-
-/* date() -> analog clock hands, rotated straight from --room-date-* */
-.pg-hand-hour   { transform: rotate(calc((var(--room-date-hour) + var(--room-date-minute) / 60) * 30deg)); }
-.pg-hand-minute { transform: rotate(calc((var(--room-date-minute) + var(--room-date-second) / 60) * 6deg)); }
-.pg-hand-second { transform: rotate(calc(var(--room-date-second) * 6deg)); }
-
-/* scroll() -> a conic-gradient ring, no listener needed where scroll-driven animations exist */
-.pg-ring {
-  background: conic-gradient(var(--accent) calc(var(--room-scroll-y-progress, 0) * 360deg), var(--line) 0);
-}
-
-/* random() -> confetti scatter; --px/--py alias one of the pool per piece, re-rolled by reset() */
-.pg-confetti span {
-  left: calc(var(--px) * 92%);
-  top: calc(var(--py) * 78%);
-  background: hsl(calc(var(--px) * 360) 80% 60%);
-  transform: rotate(calc(var(--py) * 360deg));
-}
-
-/* input() -> range slider resizes and recolors a shape, no change handler of our own */
-.pg-blob {
-  width: calc(var(--room-input-size, 50) * 1.6px);
-  height: calc(var(--room-input-size, 50) * 1.6px);
-  background: hsl(calc(var(--room-input-size, 50) * 3.6) 70% 55%);
-}
-
-/* cycle() -> click steps through data-signal-values; the swatch just reads the result */
-.pg-swatch { background: var(--room-cycle-accent, #ff6b6b); }
-
-/* gamepad() -> a dot nudged by the left stick, no JS position math */
-.pg-pad-dot {
-  transform: translate(calc(var(--room-gamepad-0-axis-0, 0) * 40px), calc(var(--room-gamepad-0-axis-1, 0) * 40px));
-  opacity: calc(0.35 + var(--room-gamepad-0-connected, 0) * 0.65);
-}
-
-/* audio() -> bar heights from --room-audio-bin-{i}, aliased per bar via --lvl */
-.pg-bars span { height: calc(var(--lvl, 0) * 100%); }
-`;
 
 const playground: Playground = {
   id: 'signals',
   title: 'Signal Sky',
   pkg: '@johnhenry/css-signals',
-  hue: 25,
+  hue: 325,
   blurb: 'Pointer, scroll, time and keys become typed CSS variables. No JS in the styling loop.',
   docs: 'https://opensource.johnhenry.me/css-signals/',
   mount(host) {
@@ -116,7 +90,7 @@ function escapeHtml(s: string): string {
 
 function buildRoom(host: HTMLElement): () => void {
   const state = readState(STATE_DEFAULTS);
-  const isExpanded = (id: WidgetId) => state.expanded.includes(id);
+  const isExpanded = (id: WidgetId) => (isLater(id) ? !state.folded.includes(id) : state.expanded.includes(id));
   const fold = (id: WidgetId, label: string) =>
     `<button class="pg-fold" type="button" data-fold="${id}" aria-expanded="${isExpanded(id)}" title="collapse/expand this widget">${isExpanded(id) ? '−' : '+'}</button>` +
     `<span class="pg-fold-label" aria-hidden="true">${label}</span>`;
@@ -152,7 +126,7 @@ function buildRoom(host: HTMLElement): () => void {
         <div class="${widgetClass('sprite', 'pg-sprite-field')}" data-widget="sprite">
           ${fold('sprite', 'WASD sprite')}
           <div class="pg-sprite" aria-hidden="true"></div>
-          <p class="pg-hint">click here, then hold <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></p>
+          <p class="pg-hint">hold <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>, no click needed</p>
         </div>
 
         <div class="${widgetClass('clock', 'pg-clock-block')}" data-widget="clock">
@@ -164,6 +138,16 @@ function buildRoom(host: HTMLElement): () => void {
             <div class="pg-clock-pin"></div>
           </div>
           <p class="pg-hint">date-hour/minute/second</p>
+        </div>
+
+        <div class="${widgetClass('zones', 'pg-zones-block')}" data-widget="zones">
+          ${fold('zones', 'three zones')}
+          <div class="pg-zones">
+            <span>local <span class="pg-zone-local"></span></span>
+            <span>UTC <span class="pg-zone-utc"></span></span>
+            <span>Asia/Tokyo <span class="pg-zone-tokyo"></span></span>
+          </div>
+          <p class="pg-hint">three date() sources</p>
         </div>
 
         <div class="${widgetClass('ring', 'pg-ring-block')}" data-widget="ring">
@@ -185,6 +169,42 @@ function buildRoom(host: HTMLElement): () => void {
             <input type="range" data-signal="size" min="10" max="100" value="${state.size}">
           </label>
           <div class="pg-blob"></div>
+        </div>
+
+        <div class="${widgetClass('text', 'pg-text-block')}" data-widget="text">
+          ${fold('text', 'text + checkbox')}
+          <label class="field">
+            name
+            <input type="text" data-signal="name" value="Ada" maxlength="24">
+          </label>
+          <label class="pg-audio-toggle-row"><input type="checkbox" data-signal="glow"> glow</label>
+          <div class="pg-name-tag"></div>
+        </div>
+
+        <div class="${widgetClass('smooth', 'pg-smooth-block')}" data-widget="smooth">
+          ${fold('smooth', 'smoothing')}
+          <label class="field">
+            pointer smoothing (0 to 1000 ms)
+            <input type="range" data-signal="smooth" min="0" max="1000" step="50" value="0">
+          </label>
+          <p class="pg-hint">a CSS transition on the pointer progress values; move the pointer and watch the tilt card</p>
+        </div>
+
+        <div class="${widgetClass('facts', 'pg-facts-block')}" data-widget="facts">
+          ${fold('facts', 'page facts')}
+          <div class="pg-facts">
+            <span>viewport <span class="pg-viewport-size"></span></span>
+            <span class="pg-badges"><span class="pg-badge-top">top level</span><span class="pg-badge-iframe">in an iframe</span></span>
+            <span class="pg-gate-mode"></span>
+          </div>
+          <div class="pg-gate-track"><div class="pg-gate-bar"></div></div>
+          <p class="pg-hint">the bar follows pointer-x-progress</p>
+        </div>
+
+        <div class="${widgetClass('custom', 'pg-custom-block')}" data-widget="custom">
+          ${fold('custom', 'custom source')}
+          <div class="pg-time-second"></div>
+          <pre class="code pg-time-source"></pre>
         </div>
 
         <div class="${widgetClass('cycle', 'pg-cycle-block')}" data-widget="cycle">
@@ -213,7 +233,7 @@ function buildRoom(host: HTMLElement): () => void {
 
         <div class="panel pg-inspector">
           <h3>live inspector</h3>
-          <p class="pg-hint">every <code>--room-*</code> property, read via <code>getComputedStyle</code> on an rAF loop — the one place this planet's JS reads a CSS value back.</p>
+          <p class="pg-hint">the planet's <code>--room-*</code> properties, read via <code>getComputedStyle</code> on an rAF loop — the one place this planet's JS reads a CSS value back.</p>
           <div class="pg-inspector-list"></div>
         </div>
 
@@ -234,10 +254,13 @@ function buildRoom(host: HTMLElement): () => void {
   const audioStatus = host.querySelector<HTMLElement>('.pg-audio-status')!;
   const bars = Array.from(host.querySelectorAll<HTMLElement>('.pg-bars span'));
 
-  stylesheetPre.textContent = STYLESHEET_SOURCE;
+  stylesheetPre.textContent = rulesSource;
+  host.querySelector<HTMLElement>('.pg-time-source')!.textContent = timeSourceText;
 
   const randomSource = random({ count: RANDOM_COUNT, seed: 7 });
   const gamepadSource = gamepad({ limit: 1 });
+  // The --room-map() @function, for the lifetime of the instance.
+  const helpers = { name: 'helpers', start: ({ adoptCss }: { adoptCss: (css: string) => () => void }) => adoptCss(functionsCss(PREFIX)) };
 
   const signals: Signals = createSignals({ prefix: PREFIX, target: stage }).use(
     pointer(),
@@ -245,6 +268,11 @@ function buildRoom(host: HTMLElement): () => void {
     viewport(),
     keyboard({ keys: WASD }),
     date(),
+    date({ utc: true }),
+    date({ timeZone: 'Asia/Tokyo' }),
+    framed(),
+    helpers,
+    time(),
     randomSource,
     input(),
     cycle(),
@@ -263,9 +291,11 @@ function buildRoom(host: HTMLElement): () => void {
     widget.classList.toggle('collapsed', !nowExpanded);
     btn.setAttribute('aria-expanded', String(nowExpanded));
     btn.textContent = nowExpanded ? '−' : '+';
-    state.expanded = nowExpanded
-      ? [...state.expanded, id]
-      : state.expanded.filter((x) => x !== id);
+    if (isLater(id)) {
+      state.folded = nowExpanded ? state.folded.filter((x) => x !== id) : [...state.folded, id];
+    } else {
+      state.expanded = nowExpanded ? [...state.expanded, id] : state.expanded.filter((x) => x !== id);
+    }
     syncUrl();
   };
   for (const btn of foldBtns) btn.addEventListener('click', onFoldClick);
@@ -315,8 +345,10 @@ function buildRoom(host: HTMLElement): () => void {
     'key-alt', 'key-ctrl', 'key-meta', 'key-shift', 'key-KeyW', 'key-KeyA', 'key-KeyS', 'key-KeyD',
     'date-second', 'date-minute', 'date-hour', 'date-hour24', 'date-am', 'date-pm',
     'date-weekday', 'date-monthday', 'date-month', 'date-year',
+    'date-utc-hour24', 'date-utc-minute', 'date-asia-tokyo-hour24', 'date-asia-tokyo-minute',
+    'framed-top', 'framed-iframe', 'time-second',
     ...Array.from({ length: RANDOM_COUNT }, (_, i) => `random-${i}`),
-    'input-size',
+    'input-size', 'input-name', 'input-glow', 'input-smooth',
     'cycle-accent', 'cycle-accent-index',
     'gamepad-0-connected', 'gamepad-0-axis-0', 'gamepad-0-axis-1',
   ];
@@ -358,21 +390,35 @@ function buildRoom(host: HTMLElement): () => void {
   rerollBtn.addEventListener('click', onReroll);
 
   // ---- opt-in microphone audio() ----
+  // The audio source gets its own instance, so turning the mic off can dispose it
+  // (there is no way to remove one source). It writes only audio-* keys.
   let audioStop: (() => Promise<void>) | null = null;
   let audioBusy = false;
+  let disposed = false;
   const onAudioToggle = async () => {
     if (audioBusy) return;
     if (audioToggle.checked) {
       audioBusy = true;
       audioStatus.textContent = 'requesting microphone…';
       try {
-        const mic = await microphoneAnalyser();
-        audioStop = mic.stop;
-        signals.use(audio({ analyser: mic.analyser, bins: AUDIO_BINS }));
+        const mic = await openMicrophone();
+        // The planet may have been torn down while the permission prompt was open.
+        if (disposed) {
+          await mic.stop();
+          return;
+        }
+        const audioSignals = createSignals({ prefix: PREFIX, target: stage });
+        audioStop = () => {
+          audioSignals.dispose();
+          return mic.stop();
+        };
+        audioSignals.use(audio({ analyser: mic.analyser, bins: AUDIO_BINS }));
         for (let i = 0; i < AUDIO_BINS; i++) bars[i].style.setProperty('--lvl', `var(--room-audio-bin-${i}, 0)`);
         includeAudioKeys = true;
         audioStatus.textContent = 'microphone live';
       } catch (err) {
+        await audioStop?.();
+        audioStop = null;
         audioToggle.checked = false;
         audioStatus.textContent = `microphone denied: ${(err as Error)?.message ?? err}`;
       } finally {
@@ -394,6 +440,7 @@ function buildRoom(host: HTMLElement): () => void {
   audioToggle.addEventListener('change', onAudioToggle);
 
   return () => {
+    disposed = true;
     cancelAnimationFrame(raf);
     rerollBtn.removeEventListener('click', onReroll);
     for (const btn of foldBtns) btn.removeEventListener('click', onFoldClick);

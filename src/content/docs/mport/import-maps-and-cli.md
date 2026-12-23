@@ -33,7 +33,7 @@ Pass the lockfile back in with `createRouter(routes, { lock })` and the same ver
 
 Two specifiers that map one key to different URLs (`react@18` and `react@19`) make `build()` throw a `ResolutionError` that points at `scopes`; give the second version its own scope as above, or let mport do it (next section). To put the result in a server-rendered page, see [`renderImportMap()` and `renderModulePreload()`](/mport/api/lockfiles-and-import-maps/#renderimportmap).
 
-### Two versions of one package: `conflicts: "scope"`
+## Two versions of one package: `conflicts: "scope"`
 
 An import map maps a key to one URL, so `react@18` and `react@19` in one build used to be an error. `build(specifiers, { conflicts: "scope" })` keeps the first listed version in `imports` and reads each other package's registry manifest to scope the right version to the package that depends on it. The result also carries a `conflicts` report, and each handled key is traced as a `conflict` event.
 
@@ -48,7 +48,7 @@ const { importMap, conflicts } = await router.build(
 
 The default stays `"error"`: which version the page's own code gets is a decision, not a default. Dependents are the packages in the build, not their transitive dependencies, and scopes only affect bare imports, so they change nothing for esm.sh or jsDelivr `+esm`. Details and limits: [API › Conflicting versions](/mport/api/router/#conflicting-versions-conflicts-scope).
 
-### Integrity for the whole graph: `graph`
+## Integrity for the whole graph: `graph`
 
 `verified()` hashes the entry file only, and on esm.sh that file is a stub that re-exports from `/react@19.2.0/es2022/react.mjs`. `build(specifiers, { graph: true })` fetches each module, follows its static imports on the same origin (with `parseImports()`), and records a hash for every file: as the import map's `integrity` (the browser verifies each one) and as the lockfile's top-level `files` map. The next build refuses a file whose bytes changed, with an `IntegrityError`.
 
@@ -60,7 +60,20 @@ const { importMap, lock, graph } = await router.build(["react@^19"], { graph: { 
 
 It is a build-time download of everything, a tokenizer-level parser and same-origin only: [API › Whole-graph integrity](/mport/api/router/#whole-graph-integrity-graph).
 
-### Packages that import their own dependencies: `dependencies`
+## Integrity for html-modules graphs: `html`
+
+[html-modules](/html-modules/) pages load `.html` files that import each other. `build(specifiers, { html: [url] })` walks `<html-import src>` and `<html-export src>` (and the JavaScript they import), hashes every file, and writes the hashes where `graph` writes its own: the import map's `integrity` and the lockfile's `files`. `integrityManifest()` extracts the URL → hash object that `createHTMLModules({ integrity, strict: true })` takes, so html-modules refuses a file anywhere in the graph whose bytes differ. `htmlGraph(url)` does the walk on its own.
+
+```js
+import { integrityManifest } from "@johnhenry/mport";
+
+const { importMap } = await router.build([], { html: ["https://cdn.example/ui/kit.html"] });
+const integrity = integrityManifest({ importMap });
+```
+
+It needs the optional peer `@johnhenry/html-modules` to read the HTML (or your own `scan`). Details and limits: [API › HTML module graphs](/mport/api/router/#html-module-graphs-html).
+
+## Packages that import their own dependencies: `dependencies`
 
 A raw file CDN (jsDelivr, unpkg) or `local()` serves a package's files as published, so a package that does `import("dompurify")` keeps that bare specifier, and the browser resolves it through **your** import map, which holds only what you listed. `build(specifiers, { dependencies: true })` reads each resolved package's manifest and routes its `dependencies` as entries of their own:
 
@@ -72,7 +85,7 @@ const { importMap, dependencies } = await router.build(["safe-fragment@1"], { de
 
 Ranges are respected and a range an existing entry does not satisfy meets the normal `conflicts` handling; it follows dependencies of dependencies up to `dependencyDepth` (default 5) and reports what it added, skipped (a `file:` or `github:` range, a dependency a raw CDN cannot serve) and cut off. **esm.sh and jsDelivr `+esm` are not expanded**: they rewrite a module's imports to URLs themselves, so the map needs nothing more for them. Only `dependencies` count, not dev, peer or optional ones. CLI: `mport build --dependencies [--dependency-depth N]`. Details: [API › Including dependencies](/mport/api/router/#including-dependencies-dependencies); [example 19](/mport/examples/).
 
-### Content-Security-Policy for the inline import map
+## Content-Security-Policy for the inline import map
 
 A server that renders each response can put a nonce on the import map (`renderImportMap(map, { nonce })`). A **static site** cannot, and can allow the inline `<script type="importmap">` only by the hash of its exact text. mport owns that text, so it computes the hash:
 
@@ -121,7 +134,7 @@ export default {
 };
 ```
 
-Flags: `--config`, `--out importmap.json`, `--lock mport.lock.json`, `--relock`, `--conflicts error|scope`, `--graph` (`--max-files`, `--max-depth`), `--dependencies` (`--dependency-depth`), `--trace`, `--json`. A function config receives the parsed lockfile (`undefined` with `--relock` or when there is none): `export default ({ lock }) => createRouter(routes, { lock })`. A prebuilt router can't take a lockfile, so `--lock`/`--relock` with one is an error and `build` leaves the lock file alone. Details: [API › The CLI](/mport/api/cli/).
+Flags: `--config`, `--out importmap.json`, `--lock mport.lock.json`, `--relock`, `--conflicts error|scope`, `--graph` (`--max-files`, `--max-depth`), `--dependencies` (`--dependency-depth`), `--html <url>` and `--manifest <file>` (an html-modules graph and its integrity manifest), `--trace`, `--json`. A function config receives the parsed lockfile (`undefined` with `--relock` or when there is none): `export default ({ lock }) => createRouter(routes, { lock })`. A prebuilt router can't take a lockfile, so `--lock`/`--relock` with one is an error and `build` leaves the lock file alone. Details: [API › The CLI](/mport/api/cli/).
 
 ### Keeping a lockfile current: `mport outdated` and `mport update`
 

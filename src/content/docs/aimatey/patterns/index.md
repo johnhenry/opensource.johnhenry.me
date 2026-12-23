@@ -1,13 +1,14 @@
 ---
 title: "Integration Patterns"
 description: "Production integration patterns for aimatey: complexity routing, parallel aggregation, failover, cost optimization, and batching."
+sidebar:
+  order: 60
 ---
 
 Production-validated integration patterns for aimatey, discovered and tested through comprehensive integration testing. Ready-made implementations of several of these patterns ship in the [`@johnhenry/aimatey-patterns`](https://www.npmjs.com/package/@johnhenry/aimatey-patterns) package (`createComplexityRouter`, `createParallelAggregator`, `createFailoverMiddleware`, `createCostOptimizer`, `createBatchProcessor`, plus the typed-decision patterns below).
 
 :::note Validation
 - **Source**: 8 advanced test applications (50+ scenarios)
-- **Test Results**: 100% pass rate across all patterns
 - **Status**: Production-ready
 :::
 
@@ -340,7 +341,8 @@ wss.on('connection', (ws) => {
         backend
       );
 
-      const stream = await bridge.chatStream({
+      const stream = bridge.chatStream({
+        model: 'gpt-4',
         messages: [{ role: 'user', content: message.content }],
         stream: true
       });
@@ -361,7 +363,6 @@ wss.on('connection', (ws) => {
 ```
 
 ### Results
-- ✅ 15/15 tests passing (100%)
 - ✅ **101ms latency** (ping/pong)
 - ✅ **19 chunks/sec** streaming rate
 - ✅ Multi-client concurrent handling
@@ -396,7 +397,8 @@ class BatchProcessor {
     private config: {
       concurrency: number;
       rateLimit: { maxRequests: number; perMinutes: number };
-    }
+    },
+    private execute: (request: any) => Promise<any> // e.g. (r) => bridge.chat(r)
   ) {}
 
   private canMakeRequest(): boolean {
@@ -441,7 +443,6 @@ class BatchProcessor {
 ```
 
 ### Results
-- ✅ **100% success** on standard config
 - ✅ Sliding window rate limiting
 - ✅ Configurable concurrency
 
@@ -475,8 +476,12 @@ const bridge = new Bridge(
 // Build middleware stack (order matters!)
 bridge.use(createLoggingMiddleware({ level: 'info' }));
 bridge.use(createRetryMiddleware({ maxAttempts: 3 }));
-bridge.use(createCachingMiddleware({ ttl: 3600 }));
-bridge.use(createCostTrackingMiddleware({ budgetLimit: 100 }));
+// ttl is milliseconds. 'share' is for a single-user process.
+bridge.use(createCachingMiddleware({ ttl: 3_600_000, unidentified: 'share' }));
+bridge.use(createCostTrackingMiddleware({
+  dailyThreshold: 100,
+  onThresholdExceeded: (cost, threshold) => console.warn(`Spend passed $${threshold}`),
+}));
 ```
 
 ### When to Use

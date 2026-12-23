@@ -62,6 +62,16 @@
 .pg-notebook .nb-stage { height: min(74vh, 720px); min-height: 440px; border: 1px solid var(--line); border-radius: 12px; cursor: grab; }
 .pg-notebook .nb-stage:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .pg-notebook .nb-stage.is-active { border-color: var(--accent-border); }
+/* while Space is held a drag pans: keep it from also reaching the cells */
+.pg-notebook .nb-stage[data-patchbay-space] .nb-wm * { pointer-events: none !important; }
+/* these keep their touch drag even before the canvas is tapped */
+.pg-notebook .nb-stage .nb-port.out, .pg-notebook .nb-stage [data-wm-handle] { touch-action: none; }
+.pg-notebook .nb-under { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.pg-notebook .nb-map { width: 180px; height: 120px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg-inset); cursor: pointer; }
+.pg-notebook .nb-map rect { vector-effect: non-scaling-stroke; }
+.pg-notebook .nb-map-cell { fill: var(--accent-soft); stroke: var(--accent-border); }
+.pg-notebook .nb-map-view { fill: none; stroke: var(--ink-2); }
+.pg-notebook .nb-crossed { margin: 6px 0 0; font-family: var(--f-mono); font-size: 11px; white-space: pre-wrap; word-break: break-word; color: var(--ink-2); }
 .pg-notebook .nb-wm { position: absolute; left: 0; top: 0; width: 0; height: 0; }
 .pg-notebook .nb-wires { z-index: 0; }
 .pg-notebook .nb-wm { z-index: 1; }

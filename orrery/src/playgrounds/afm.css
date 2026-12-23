@@ -163,3 +163,7 @@
 .pg-afm .pg-snippet-block { margin: 10px 0; }
 .pg-afm .pg-snippet-block summary { cursor: pointer; color: var(--ink-2); font-size: 13px; margin-bottom: 6px; }
 .pg-afm .pg-snippet-block pre.code { margin-top: 6px; }
+
+.pg-afm .pg-presets { flex-wrap: wrap; }
+.pg-afm .pg-keep { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+.pg-afm .pg-opts-note:empty, .pg-afm .pg-timing:empty { display: none; }

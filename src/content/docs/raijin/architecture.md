@@ -1,6 +1,8 @@
 ---
 title: "Architecture"
 description: "How the six raijin packages compose, the block lifecycle from transaction submission through PBFT to state commitment, and where DA fits."
+sidebar:
+  order: 2
 ---
 
 raijin is a dependency diamond with `raijin-core` at the bottom and the SDK at the top:
@@ -37,7 +39,7 @@ What happens between "user clicks send" and "balance updated", with the package 
 7. **Execute + finalize** (`consensus` → `core`) — the committed block goes to `StateMachine.applyBlock()`: per transaction, verify signature → check nonce → dispatch on `data[0]` → write accounts. Failures become `revert` receipts in place; there's no block-level rollback and none is needed, because executors check every precondition before writing. PBFT then fills the block's `stateRoot`/`receiptRoot` in with the real, post-execution values (left zeroed since step 3); the block hash of that completed header (`blockHash`) is what the next block's `parentHash` must equal.
 8. **Advance** (`validator`) — `onBlockFinalized` fires; the node prunes included txs from the mempool, `BlockProducer.advance()` bumps the height and sets the parent hash, and (if a `checkpoint` is configured) the new chain tip is saved so a restart resumes here. The loop returns to step 3.
 
-If the leader stalls instead: each validator's view timer (`viewTimeout`, default 10 s) expires, it broadcasts a view change for `view + 1`, and once `quorumSize()` view-change messages accumulate everyone rotates — `ValidatorSet.leaderForView()` is round-robin, so the next validator in the array takes over.
+If the leader stalls instead: each validator's view timer (`viewTimeout`, default 10 s) expires, it broadcasts a view change for `view + 1`, and once `quorumSize()` view-change messages accumulate everyone rotates — `ValidatorSet.leaderForView()` is round-robin, so the next validator in the array takes over. A validator that has asked to leave a view votes no more in it. Each view-change carries the last block its sender saw prepared, with the signatures to prove it; the new leader re-proposes that block and followers check that it did ([Consensus](/raijin/consensus/#view-changes)).
 
 ## What "state commitment" currently means
 

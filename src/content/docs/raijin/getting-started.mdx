@@ -1,11 +1,14 @@
 ---
 title: "Getting started"
 description: "The smallest working raijin node, driven through @johnhenry/raijin-sdk — Wallet, RaijinClient, and ClientTransport."
+sidebar:
+  order: 1
 ---
 
 import Install from '../../../components/Install.astro';
+import PkgVersion from '../../../components/PkgVersion.astro';
 
-The smallest real thing you can build is a one-validator chain in a single process, driven through the SDK. It's genuinely end-to-end — real Ed25519 keys, real signature verification, real consensus (with a quorum of 1) — and it runs in Node ≥ 24 or any modern browser. This page is also the `@johnhenry/raijin-sdk` (0.1.0) API reference. The package exports `Wallet`, `RaijinClient`, the types `ClientTransport`, `BuildTxOptions`, `GenerateOptions` and `ImportOptions`, and re-exports the wire codec from core (`encodeMessage`, `decodeMessage`, `WireFormatError`, `WireValue`).
+The smallest real thing you can build is a one-validator chain in a single process, driven through the SDK. It's genuinely end-to-end — real Ed25519 keys, real signature verification, real consensus (with a quorum of 1) — and it runs in Node ≥ 24 or any modern browser. It uses `@johnhenry/raijin-sdk` (<PkgVersion pkg="@johnhenry/raijin-sdk" />); the [SDK page](/raijin/sdk/) is its API reference.
 
 <Install pkg="@johnhenry/raijin-sdk @johnhenry/raijin-validator @johnhenry/raijin-core" />
 
@@ -102,31 +105,6 @@ receipt.status // 'success' — or 'revert' with receipt.revertReason
 `node.submitTransaction()` now validates on the way in: a bad signature, a duplicate sender+nonce, or a pool with nothing cheaper to evict makes it **throw** instead of producing a revert receipt a block later (a wrong *nonce* is still a revert receipt). In this in-process transport that surfaces as a rejected `client.submitTransaction()`; a remote transport decides how to report it.
 
 The complete runnable script — including subscribing to blocks and demonstrating that a post-signing mutation produces an `'invalid signature'` revert — is [`examples/07-sdk-end-to-end.mjs`](https://github.com/johnhenry/raijin/blob/main/examples/07-sdk-end-to-end.mjs) in the repo (`npm run example:07`).
-
-## SDK API reference
-
-### `Wallet` — key management and tx building
-
-| Member | Signature | Notes |
-| --- | --- | --- |
-| `Wallet.generate(opts?)` | `({ extractable? }) → Promise<Wallet>` | New Ed25519 keypair. Throws where Web Crypto lacks Ed25519 (pre-20 Node, old browsers). **Non-extractable by default**; pass `{ extractable: true }` only if the key has to be exported. |
-| `Wallet.fromKey(pkcs8, opts?)` | `(Uint8Array, { extractable? }) → Promise<Wallet>` | Import a PKCS8 private key; public key is derived. **Non-extractable by default**, same as `generate()` — `fromKey` is the persistence path, so it is the one most likely to be handed to code that never asked for an exportable key. |
-| `wallet.publicKey` | `Uint8Array` | 32 raw bytes — this is the address everywhere in raijin. |
-| `wallet.sign(message)` | `→ Promise<Uint8Array>` | 64-byte deterministic Ed25519 signature. |
-| `wallet.buildTx(opts)` | `(BuildTxOptions) → Promise<Transaction>` | Builds and signs. `BuildTxOptions = { to, value, nonce, data?, chainId }`; **`chainId` is required** (no default), `data` defaults to empty. |
-| `wallet.exportPrivateKey()` | `→ Promise<Uint8Array>` | PKCS8; round-trips through `fromKey`. Throws unless the wallet was created with `{ extractable: true }`. |
-
-Three facts worth engraving:
-
-- The signature covers `encodeTx(tx)` — every field *except* the signature — so any post-`buildTx` mutation invalidates it.
-- `hash(encodeTxSigned(tx))` is the `txHash` receipts carry, the same id the block's `txRoot` leaves and the mempool's dedup key use, which is how you correlate submissions to results. Signature *verification* still runs over the unsigned `encodeTx(tx)` bytes, because that is what was signed.
-- **`chainId` is required** because it is the only field separating one deployment from another: a default would give every chain that never chose one the same id, and a signed transfer on either would be valid on the other. It is part of the signed bytes; the reference state machine does not additionally check it against a configured chain.
-
-Note also that the state machine reads `tx.data[0]` as the transaction type; empty `data` means plain transfer. **Private keys are non-extractable unless you ask**, on both `generate()` and `fromKey()` — in a browser that is the strongest guarantee WebCrypto offers.
-
-### `RaijinClient` — typed pass-through to your transport
-
-`submitTransaction(tx)`, `getAccount(address)` (unknown addresses return zero accounts, not errors), `getBlock(number)` (`null` if missing), and `subscribe(handler)` which returns its own unsubscribe function. All reliability semantics — timeouts, retries, which validator you're actually talking to — belong to your `ClientTransport`, not the client. A transport that talks to a remote node can send `encodeMessage(tx)` (re-exported from `raijin-core`'s [wire codec](/raijin/core/#wire-codec)) instead of inventing a JSON replacer.
 
 ## Where next
 

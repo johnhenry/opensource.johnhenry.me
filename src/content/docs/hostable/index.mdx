@@ -2,6 +2,8 @@
 title: "hostable"
 description: "Declaratively describe an API gateway using JSX — routes across multiple domains/backend services by Host header, on top of servable's single-app (Request) => Response dispatcher."
 planet: studio
+sidebar:
+  order: 0
 ---
 
 import Install from '../../../components/Install.astro';
@@ -34,6 +36,8 @@ re-exported from servable directly, unchanged.
 
 <Install pkg="@johnhenry/hostable" />
 
+Requires Node.js 26 or later.
+
 ## Quick example
 
 ```tsx
@@ -55,11 +59,37 @@ const gateway = (
 const compiled = await compile(gateway);
 ```
 
+To run it, pass `compiled` to `serve()`:
+
+```ts
+import { serve } from "@johnhenry/hostable/adapters/node";
+
+serve(compiled, { port: 3000 });
+```
+
+```sh
+curl -H "Host: a.example.com" http://localhost:3000/health
+# {"ok":true}
+```
+
+Or make the compiled gateway the module's default export and use
+[`hostable serve`](/hostable/cli/).
+
+## Matching a domain
+
+`<Host name="a.example.com">` matches one hostname. `<Host pattern="*.example.com">`
+matches many, in `URLPattern` hostname syntax. Give exactly one of the two. A route
+outside any `<Host>` answers every hostname.
+
 ## Primitives
 
 Mostly **reused, not reimplemented** — `@johnhenry/servable` is a real
-dependency, and everything except `Gateway`/`Upstream` is a direct
-re-export from it. `Host` — the domain-axis scope this package is named
+dependency, and `Group`/`Host`/`Route`/`Use`/`ErrorBoundary`/`NotFound`/
+`Redirect`/`Response` are re-exported from it unchanged, as are the helpers
+[`linkTo`, `warn`, `markdownToHtml`, `setCookie`, `sse`, `streamBody`,
+`upgradeWebSocket` and `serveFile`](/servable/api/). hostable's own exports are
+`Gateway`, `Upstream`, `compile`, `lower`, `describeRoutes`, `fromFetchFn`,
+`fromNullableRouter`, `HostableError`, `isDescriptor` and `isFetchLike`. `Host` — the domain-axis scope this package is named
 after — used to be implemented here as a hostable-only pre-transform; it's
 a genuine servable primitive now (see servable's own [API](/servable/api/)
 and [Adding a new primitive](/servable/adding-a-primitive/) for the full
@@ -72,13 +102,17 @@ reference.
 
 ## The pages here
 
-- [API](/hostable/api/) — `Upstream`'s forwarding modes, `ipfs://`
-  upstreams, ecosystem integration (dialback, browsermesh), adapters,
-  non-goals
+- [API](/hostable/api/) — `Upstream`'s forwarding modes and limits, `ipfs://`
+  upstreams, `compile()` and route listing, ecosystem integration (dialback,
+  browsermesh), adapters, non-goals
+- [Command line](/hostable/cli/) — `hostable serve` and `hostable routes`
 - [Literal cross-package JSX](/hostable/nested-jsx/) — writing fileable,
   servable, and hostable's tags in one nested JSX expression
 - [Adding a new primitive](/hostable/adding-a-primitive/) — why this
   package almost never needs a new *tag*, and the `ipfs://` worked example
+
+A fileable tree can be mounted under a `<Host>`; see [fileable](/fileable/) and
+[servable's mounting guide](/servable/mounting-fileable/).
 
 ## License
 

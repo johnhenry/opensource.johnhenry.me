@@ -6,7 +6,9 @@ import './notebook.css';
  *
  *   @johnhenry/patchbay       the canvas. createViewport + attachViewport pan and zoom the world (wheel, ⌘/Ctrl+wheel,
  *                             drag on empty canvas, keyboard); createWires draws one wire per dependency and redraws it
- *                             when a cell moves; connectDrag is the drag-to-connect gesture from a cell's output port.
+ *                             when a cell moves; connectDrag is the drag-to-connect gesture from a cell's output port
+ *                             (dropped on empty canvas, it makes a cell); anchorOf measures the ports; visibleRect,
+ *                             boundsOf and centerOn drive the minimap and "go to cell".
  *   @johnhenry/window-algebra the cells as floating windows on that canvas: createWindowManager + createDomRenderer +
  *                             attachInput, with `coordinates` (patchbay's) so drags and resizes track the cursor 1:1 at
  *                             any zoom, `config.bounds: "none"` for an unbounded world, and undo/redo with
@@ -24,7 +26,7 @@ import './notebook.css';
  *                             handles when it reruns.
  * ──────────────────────────────────────────────────────────────────────────── */
 import '@johnhenry/patchbay/patchbay.css';
-import { createViewport, attachViewport, createWires, connectDrag, boundsOf, type Coordinates } from '@johnhenry/patchbay';
+import { createViewport, attachViewport, createWires, connectDrag, boundsOf, anchorOf, type Coordinates } from '@johnhenry/patchbay';
 import { createWindowManager, createState, THEME_CSS, RULES_CSS, type WindowManager } from '@johnhenry/window-algebra';
 import { createDomRenderer, attachInput, htmlSurface, createFrameScheduler } from '@johnhenry/window-algebra/browser';
 import { createDataflow, skip, type NodeState } from '@johnhenry/dataflow';
@@ -59,7 +61,7 @@ const CELLS: CellDef[] = [
   { id: 'message', title: 'message · coalesce', kind: 'code', deps: ['big', 'small'], consumesSkip: true, note: 'consumesSkip: runs even when an input skipped (that input arrives as undefined).',
     code: '// whichever branch produced a value\nif (big !== undefined) return `big: ${big.n}`;\nif (small !== undefined) return small;\nreturn SKIP;', place: { x: 760, y: 470, width: 330, height: 290 } },
   { id: 'report', title: 'report · manual', kind: 'code', deps: ['squares', 'n'], autorun: false, note: 'autorun: false. It keeps its last value and turns stale until you run it.',
-    code: 'return {\n  total: squares.reduce((a, b) => a + b, 0),\n  scale: (x) => x * n,          // a function: stays in the Worker\n  byIndex: new Map(squares.map((s, i) => [i, s])),\n  nested: { deeper: { deepest: [n, n * 2] } },\n};', place: { x: 760, y: 20, width: 350, height: 410 } },
+    code: 'return {\n  total: squares.reduce((a, b) => a + b, 0),\n  scale: (x) => x * n,          // a function: stays in the Worker\n  byIndex: new Map(squares.map((s, i) => [i, s])),\n  nested: { deeper: { deepest: [n, n * 2] } },\n  odd: {                        // awkward values\n    get secret() { return 1; }, // a getter: not called\n    gone: (() => { const r = Proxy.revocable({}, {}); r.revoke(); return r.proxy; })(),\n    error: new Error("just data"),\n    symbol: Symbol("s"),\n    set: new Set(squares.slice(0, 3)),\n  },\n};', place: { x: 760, y: 20, width: 350, height: 410 } },
 ];
 const BROKEN_SQUARES = 'throw new Error("squares broke (on purpose)");';
 
@@ -101,6 +103,8 @@ export function stats() { return { values: [...__nbValues.keys()], handles: __nb
 const J = JSON.stringify;
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 const IGNORED = ['window/focus', 'window/raise'] as const;
+const MAX_CELLS = 12;
+const SVG_NS = 'http://www.w3.org/2000/svg';
 const DEFAULTS = { n: 30, slow: true };
 type CellResult = { preview: Preview; handles: number } | undefined;
 
@@ -114,6 +118,7 @@ interface CellView {
   slider?: HTMLInputElement;
   sliderOut?: HTMLElement;
   out: HTMLElement;
+  crossed: HTMLElement;
   viewer: ValueInspector;
   edited: boolean;
 }
@@ -121,11 +126,11 @@ interface CellView {
 const EXPLAIN = `
 <p><b>Five libraries, one notebook.</b> Every cell's code runs in one <b>andbox</b> Worker; <b>dataflow</b> decides when; the values stay in the Worker and only <b>inspectable</b> previews cross to the page; the cells are <b>window-algebra</b> floating windows on a <b>patchbay</b> canvas, and the wires are the dependencies.</p>
 <ul>
-  <li><b>What reruns</b> (<a href="https://opensource.johnhenry.me/dataflow/" target="_blank" rel="noopener">dataflow</a>). Move the slider: <code>n</code> reruns, then <code>squares</code>, <code>big</code> and <code>small</code> (in parallel, each once), then <code>message</code>. Slow motion adds a 350 ms pause inside the Worker before each run, so you can see <em>running</em>. One branch always returns <code>SKIP</code> or <code>skip(reason)</code>: it shows <em>skipped</em>, and the skip spreads to anything that depends on it, except <code>message</code>, which declares <code>consumesSkip</code> and coalesces. <code>report</code> is manual (<code>autorun: false</code>): it keeps its value and turns <em>stale</em> until you press ▶. <b>Break squares</b> makes it throw: it shows <em>error</em> and <code>report</code> shows <em>waiting</em>, not a cascade of errors.</li>
+  <li><b>What reruns</b> (<a href="https://opensource.johnhenry.me/dataflow/" target="_blank" rel="noopener">dataflow</a>). Move the slider: <code>n</code> reruns, then <code>squares</code>, <code>big</code> and <code>small</code> (in parallel, each once), then <code>message</code>. Slow motion adds a 350 ms pause inside the Worker before each run, so you can see <em>running</em>. One branch always returns <code>SKIP</code> or <code>skip(reason)</code>: it shows <em>skipped</em>, and the skip spreads to anything that depends on it, except <code>message</code>, which declares <code>consumesSkip</code> and coalesces. <code>report</code> is manual (<code>autorun: false</code>): it keeps its value and turns <em>stale</em> until you press ▶. <b>Break squares</b> makes it throw: <code>squares</code> shows <em>error</em> and <code>report</code> shows <em>waiting</em>, not a cascade of errors. When you fix it, the waiting <code>report</code> runs again by itself, manual or not.</li>
   <li><b>Where values live</b> (<a href="https://opensource.johnhenry.me/andbox/" target="_blank" rel="noopener">andbox</a>). dataflow's <code>run(id)</code> is one <code>sandbox.evaluate()</code> that calls the planet's runtime module (<code>defineModule</code>) in the Worker. The value is kept in a <code>Map</code> there, so a function or a <code>Map</code> in <code>report</code> never has to survive <code>postMessage</code>. A run that takes more than 4 s is hard-killed; the notebook then resets the graph and reruns it in a fresh Worker.</li>
-  <li><b>What crosses</b> (<a href="https://opensource.johnhenry.me/inspectable/" target="_blank" rel="noopener">inspectable</a>). Inside the Worker, <code>createInspector().serialize(value, { scope: cellId })</code> returns a preview tree; a node deeper than one level carries a <code>handle</code>. Open <code>nested</code> in <code>report</code>: <code>&lt;value-inspector&gt;</code> calls its <code>expand(handle)</code>, which is another <code>evaluate()</code>. When a cell reruns, <code>release(cellId)</code> drops its handles.</li>
-  <li><b>The canvas</b> (<a href="https://opensource.johnhenry.me/patchbay/" target="_blank" rel="noopener">patchbay</a>). Drag empty canvas to pan; once you have clicked the canvas the wheel pans it (before that it scrolls the page); <kbd>⌘</kbd>/<kbd>Ctrl</kbd>+wheel or pinch to zoom, or focus the canvas and use <kbd>+</kbd> <kbd>-</kbd> <kbd>0</kbd> and the arrows. Each dependency is a <code>createWires</code> wire coloured by its source's status. Drag from a cell's right-hand port (●) onto another cell: <code>connectDrag</code> adds the dependency (a cycle is refused by dataflow and shows as an error). Remove one with the ✕ on an input chip.</li>
-  <li><b>The cells</b> (<a href="https://opensource.johnhenry.me/window-algebra/" target="_blank" rel="noopener">window-algebra</a>). Drag a cell's title bar to move it and its corner to resize it; both track the cursor at any zoom because <code>createDomRenderer</code> and <code>attachInput</code> get patchbay's <code>coordinates</code> (<code>toStage</code>, <code>scale</code>). Undo and redo walk moves and resizes; clicking a cell focuses and raises it but is not an undo step, because the manager is created with <code>history: { ignore: ['window/focus', 'window/raise'] }</code>. Undo covers the windows, not the code or the wires.</li>
+  <li><b>What crosses</b> (<a href="https://opensource.johnhenry.me/inspectable/" target="_blank" rel="noopener">inspectable</a>). Inside the Worker, <code>createInspector().serialize(value, { scope: cellId })</code> returns a preview tree; a node deeper than one level carries a <code>handle</code>. Open <code>nested</code> in <code>report</code>: <code>&lt;value-inspector&gt;</code> calls its <code>expand(handle)</code>, which is another <code>evaluate()</code>. When a cell reruns, <code>release(cellId)</code> drops its handles. <code>report.odd</code> holds awkward values: the getter is shown without being called, and the revoked Proxy is <em>unreadable</em>. Tick <b>show what crossed</b> to see the JSON the page received.</li>
+  <li><b>The canvas</b> (<a href="https://opensource.johnhenry.me/patchbay/" target="_blank" rel="noopener">patchbay</a>). Drag empty canvas (or hold <kbd>Space</kbd> and drag anywhere on it) to pan; once you have clicked the canvas the wheel pans it (before that it scrolls the page, and so does a finger until you tap it); <kbd>⌘</kbd>/<kbd>Ctrl</kbd>+wheel or pinch to zoom, or focus the canvas and use <kbd>+</kbd> <kbd>-</kbd> <kbd>0</kbd> and the arrows. Each dependency is a <code>createWires</code> wire coloured by its source's status. Drag from a cell's right-hand port (●) onto another cell: <code>connectDrag</code> adds the dependency (a cycle is refused by dataflow and shows as an error). Remove one with the ✕ on an input chip. Drop the wire on empty canvas to make a new cell that reads it (<code>onDrop</code>). The minimap under the canvas is <code>visibleRect</code> and <code>boundsOf</code>; click it, or pick a cell under <b>Go to</b>, to <code>centerOn</code> that point.</li>
+  <li><b>The cells</b> (<a href="https://opensource.johnhenry.me/window-algebra/" target="_blank" rel="noopener">window-algebra</a>). Drag a cell's title bar to move it and its corner to resize it; both track the cursor at any zoom because <code>createDomRenderer</code> and <code>attachInput</code> get patchbay's <code>coordinates</code> (<code>toStage</code>, <code>scale</code>). Undo and redo walk moves and resizes; clicking a cell focuses and raises it but is not an undo step, because the manager is created with <code>history: { ignore: ['window/focus', 'window/raise'] }</code>. Undo covers the windows, not the code or the wires: undoing a new cell removes its window, and redo brings it back.</li>
 </ul>
 <p><b>Honest limits.</b> andbox's Worker is a separate context, not a security boundary (see its docs); this notebook runs code you type in your own browser. Undo is for window geometry only.</p>`;
 
@@ -174,12 +179,16 @@ const playground: Playground = {
           <span class="stat" data-el="zoom" data-zoom="1">100%</span>
           <button class="btn" data-act="zoom-in" aria-label="Zoom in">+</button>
           <button class="btn" data-act="fit">Fit</button>
+          <label class="nb-check">wheel <select data-el="wheel"><option value="pan">pans</option><option value="zoom">zooms</option></select></label>
+          <label class="nb-check">wire curve <input type="range" min="0" max="1" step="0.05" value="0.5" data-el="curve"></label>
+          <label class="nb-check">Go to <select data-el="goto"><option value="">cell…</option></select></label>
           <span class="nb-sep"></span>
           <span class="nb-label">Windows</span>
           <button class="btn" data-act="undo" disabled>Undo</button>
           <button class="btn" data-act="redo" disabled>Redo</button>
           <span class="stat" data-el="history" data-steps="0">0 undo steps</span>
           <span class="nb-why">clicks focus and raise cells without adding a step (<code>history.ignore</code>)</span>
+          <label class="nb-check"><input type="checkbox" data-el="crossed"> show what crossed</label>
         </div>
         <div class="nb-legend" aria-label="Status legend">
           ${['idle', 'running', 'done', 'waiting', 'skipped', 'error', 'stale'].map((s) => `<span class="nb-pill is-${s}">${s}</span>`).join('')}
@@ -191,6 +200,10 @@ const playground: Playground = {
           <svg class="patchbay-wires nb-wires" aria-hidden="true"></svg>
           <div class="nb-wm"></div>
         </div>
+      </div>
+      <div class="nb-under">
+        <svg class="nb-map" data-el="map" role="img" aria-label="Minimap: click to center the canvas there"></svg>
+        <span class="stat" data-el="pointer">Point at the canvas to read client, screen and world coordinates.</span>
       </div>
       <div class="nb-roles">
         ${[
@@ -217,19 +230,62 @@ const playground: Playground = {
     const breakBtn = $<HTMLButtonElement>('[data-act="break"]');
     const slowBox = $<HTMLInputElement>('[data-el="slow"]');
     slowBox.checked = slow;
+    const wheelSelect = $<HTMLSelectElement>('[data-el="wheel"]');
+    const curveInput = $<HTMLInputElement>('[data-el="curve"]');
+    const gotoSelect = $<HTMLSelectElement>('[data-el="goto"]');
+    const crossedBox = $<HTMLInputElement>('[data-el="crossed"]');
+    const map = $<SVGSVGElement>('[data-el="map"]');
+    const pointerEl = $('[data-el="pointer"]');
 
     /* ---- patchbay: the viewport ---- */
     const viewport = createViewport({ minZoom: 0.25, maxZoom: 2.5 });
-    const { coordinates, detach: detachViewport } = attachViewport(viewport, { container: stage, world });
-    const coords: Coordinates = coordinates;
-    // The canvas sits in a scrolling page: a plain wheel over it scrolls the page until the canvas is clicked (then the wheel pans
-    // it, patchbay's default). ⌘/Ctrl+wheel and pinch always zoom. A capture listener on an ancestor keeps the event from patchbay.
+    let attached = attachViewport(viewport, { container: stage, world });
+    // One object for window-algebra and the wires, so re-attaching (the wheel toggle) doesn't strand them.
+    const coords: Coordinates = {
+      toWorld: (x, y) => attached.coordinates.toWorld(x, y),
+      toStage: (x, y) => attached.coordinates.toStage(x, y),
+      toLocal: (x, y) => attached.coordinates.toLocal(x, y),
+      scale: () => attached.coordinates.scale(),
+    };
+    // The canvas sits in a scrolling page: a plain wheel over it scrolls the page until the canvas is clicked (then the wheel is
+    // patchbay's), and a finger scrolls the page until the canvas is tapped. ⌘/Ctrl+wheel always reaches patchbay.
     let canvasActive = false;
-    on(document, 'pointerdown', (e: PointerEvent) => { canvasActive = stage.contains(e.target as Node); stage.classList.toggle('is-active', canvasActive); }, { capture: true });
+    const setActive = (active: boolean) => {
+      canvasActive = active;
+      stage.classList.toggle('is-active', active);
+      stage.style.touchAction = active ? 'none' : 'pan-y';
+    };
+    setActive(false);
+    on(document, 'pointerdown', (e: PointerEvent) => {
+      const inside = stage.contains(e.target as Node);
+      if (!inside) setActive(false);
+      else if (e.pointerType !== 'touch') setActive(true);
+    }, { capture: true });
+    // A finger that scrolls ends in pointercancel, so only a tap or a drag the canvas kept gets here.
+    on(stage, 'pointerup', (e: PointerEvent) => { if (e.pointerType === 'touch') setActive(true); }, { capture: true });
     on(root, 'wheel', (e: WheelEvent) => {
       if (!stage.contains(e.target as Node) || e.ctrlKey || e.metaKey || canvasActive) return;
       e.stopPropagation();
     }, { capture: true });
+    // patchbay 0.0.0 leaves Space to the page, which scrolls it. Cancel that for the canvas.
+    on(document, 'keydown', (e: KeyboardEvent) => {
+      if (e.key === ' ' && (e.target === stage || (e.target === document.body && stage.matches(':hover')))) e.preventDefault();
+    });
+    // If the window loses focus while Space is held, the keyup never comes: send one.
+    on(window, 'blur', () => { document.dispatchEvent(new KeyboardEvent('keyup', { key: ' ' })); });
+    on(wheelSelect, 'change', () => {
+      attached.detach();
+      attached = attachViewport(viewport, { container: stage, world, wheel: wheelSelect.value === 'zoom' ? 'zoom' : 'pan' });
+      setActive(canvasActive);
+    });
+    on(stage, 'pointermove', (e: PointerEvent) => {
+      const screen = coords.toLocal(e.clientX, e.clientY);
+      const at = coords.toWorld(e.clientX, e.clientY);
+      const r = stage.getBoundingClientRect();
+      const seen = viewport.visibleRect({ width: r.width, height: r.height });
+      const pair = (x: number, y: number) => `${Math.round(x)}, ${Math.round(y)}`;
+      pointerEl.textContent = `client ${pair(e.clientX, e.clientY)} · screen ${pair(screen.x, screen.y)} · world ${pair(at.x, at.y)} · visible ${Math.round(seen.width)} × ${Math.round(seen.height)} world units`;
+    });
     const showZoom = () => { const z = viewport.zoom; zoomEl.textContent = `${Math.round(z * 100)}%`; zoomEl.dataset.zoom = z.toFixed(3); };
     offs.push(viewport.subscribe(showZoom) as unknown as () => void);
     showZoom();
@@ -240,7 +296,7 @@ const playground: Playground = {
     const codeOf = new Map<string, string>(CELLS.map((c) => [c.id, c.code]));
     const states = new Map<string, NodeState<CellResult>>();
 
-    for (const def of CELLS) {
+    function createView(def: CellDef): CellView {
       const el = document.createElement('div');
       el.className = 'nb-cell';
       el.dataset.cell = def.id;
@@ -256,7 +312,7 @@ const playground: Playground = {
         ${def.kind === 'input'
           ? `<label class="nb-slider"><input type="range" min="0" max="100" step="1" data-el="slider" aria-label="n"><output data-el="slider-out"></output></label><p class="nb-note">${esc(def.note)}</p>`
           : `<textarea class="nb-code" spellcheck="false" data-patchbay-ignore aria-label="${esc(def.id)} code" data-el="code"></textarea><p class="nb-note">${esc(def.note)} <span class="nb-hint">⌘/Ctrl+Enter applies an edit.</span></p>`}
-        <div class="nb-out" data-patchbay-ignore data-el="out"><value-inspector open></value-inspector><div class="nb-msg" data-el="msg"></div></div>`;
+        <div class="nb-out" data-patchbay-ignore data-el="out"><value-inspector open></value-inspector><pre class="nb-crossed" data-el="crossed-json" hidden></pre><div class="nb-msg" data-el="msg"></div></div>`;
       const view: CellView = {
         def, el,
         status: el.querySelector('[data-el="status"]')!,
@@ -266,6 +322,7 @@ const playground: Playground = {
         slider: el.querySelector<HTMLInputElement>('[data-el="slider"]') ?? undefined,
         sliderOut: el.querySelector<HTMLElement>('[data-el="slider-out"]') ?? undefined,
         out: el.querySelector('[data-el="out"]')!,
+        crossed: el.querySelector('[data-el="crossed-json"]')!,
         viewer: el.querySelector('value-inspector') as ValueInspector,
         edited: false,
       };
@@ -278,7 +335,10 @@ const playground: Playground = {
         return (r as any) ?? undefined;
       };
       views.set(def.id, view);
+      gotoSelect.add(new Option(def.id, def.id));
+      return view;
     }
+    for (const def of CELLS) createView(def);
 
     /* ---- window-algebra: the cells as floating windows on the canvas ---- */
     // Seed the windows on a throwaway manager, so the real manager's undo history starts at this arrangement.
@@ -322,6 +382,7 @@ const playground: Playground = {
       void events;
       showHistory();
       scheduleWires();
+      drawMap();
     });
     function showHistory() {
       undoBtn.disabled = !wm.canUndo;
@@ -340,10 +401,13 @@ const playground: Playground = {
         const [id, side] = endpoint.split(':') as [string, 'in' | 'out'];
         const port = portOf(id, side);
         if (!port || !port.isConnected) return undefined;
-        const r = port.getBoundingClientRect();
-        return coords.toWorld(r.left + r.width / 2, r.top + r.height / 2);
+        return anchorOf(port, coords.toWorld, { side: 'center' });
       },
     });
+    const wireShape = () => {
+      const curvature = Number(curveInput.value);
+      return { curvature, minHandle: curvature === 0 ? 0 : 30 };
+    };
     let wireRaf = 0;
     // After a state change the renderer commits on the next frame; measure the ports the frame after that.
     function scheduleWires() {
@@ -357,13 +421,42 @@ const playground: Playground = {
           const key = `${dep}->${id}`;
           keep.push(key);
           const st = states.get(dep)?.status ?? 'idle';
-          wires.set(key, { from: `${dep}:out`, to: `${id}:in`, className: `nb-wire is-${st}`, title: `${dep} → ${id} (${dep} is ${st})` });
+          wires.set(key, { from: `${dep}:out`, to: `${id}:in`, className: `nb-wire is-${st}`, shape: wireShape(), title: `${dep} → ${id} (${dep} is ${st})` });
         }
       }
       wires.retain(keep);
       scheduleWires();
     }
     offs.push(viewport.subscribe(() => scheduleWires()) as unknown as () => void);
+    on(curveInput, 'input', drawWires);
+
+    /* ---- patchbay: the minimap and "go to" (visibleRect, boundsOf, centerOn) ---- */
+    const stageSize = () => ({ width: stage.clientWidth, height: stage.clientHeight });
+    const placements = () => Object.values((wm.getState() as any).windows) as Array<{ id: string; placement: { x: number; y: number; width: number; height: number } }>;
+    function drawMap() {
+      const seen = viewport.visibleRect(stageSize());
+      const rects = placements().map((w) => w.placement);
+      const all = boundsOf([...rects, seen]);
+      if (!all || !(all.width > 0) || !(all.height > 0)) return;
+      map.setAttribute('viewBox', `${all.x} ${all.y} ${all.width} ${all.height}`);
+      map.replaceChildren(...[...rects, seen].map((r) => {
+        const el = document.createElementNS(SVG_NS, 'rect');
+        for (const key of ['x', 'y', 'width', 'height'] as const) el.setAttribute(key, String(r[key]));
+        el.setAttribute('class', r === seen ? 'nb-map-view' : 'nb-map-cell');
+        return el;
+      }));
+    }
+    offs.push(viewport.subscribe(() => drawMap()) as unknown as () => void);
+    on(map, 'click', (e: MouseEvent) => {
+      const matrix = map.getScreenCTM();
+      if (!matrix) return;
+      viewport.centerOn(new DOMPoint(e.clientX, e.clientY).matrixTransform(matrix.inverse()), stageSize());
+    });
+    on(gotoSelect, 'change', () => {
+      const p = placements().find((w) => w.id === gotoSelect.value)?.placement;
+      if (p) viewport.centerOn({ x: p.x + p.width / 2, y: p.y + p.height / 2 }, stageSize());
+      gotoSelect.value = '';
+    });
 
     /* ---- andbox: one Worker sandbox, with the runtime module defined in it ---- */
     let sandbox: Sandbox | null = null;
@@ -438,8 +531,10 @@ const playground: Playground = {
       view.el.dataset.version = String(state.version);
       view.meta.textContent = `v${state.version} · run ${state.runId}${flow.autorun(id) === false ? ' · manual' : ''}${flow.consumesSkip(id) ? ' · consumesSkip' : ''}`;
       const msg = view.out.querySelector<HTMLElement>('[data-el="msg"]')!;
+      paintCrossed(view, state);
       if (state.status === 'done' && state.result) {
         view.viewer.hidden = false;
+        view.viewer.toggleAttribute('raw-strings', state.result.preview.type === 'string');
         if (view.viewer.value !== state.result.preview) view.viewer.value = state.result.preview;
         msg.textContent = '';
       } else if (state.status === 'skipped') {
@@ -459,6 +554,14 @@ const playground: Playground = {
         msg.textContent = 'not run yet';
       }
     }
+
+    /** The preview exactly as it arrived from the Worker, when asked for. */
+    function paintCrossed(view: CellView, state: NodeState<CellResult> | undefined) {
+      const preview = crossedBox.checked && state?.status === 'done' ? state.result?.preview : undefined;
+      view.crossed.hidden = !preview;
+      view.crossed.textContent = preview ? JSON.stringify(preview, null, 2) : '';
+    }
+    on(crossedBox, 'change', () => { for (const [id, view] of views) paintCrossed(view, states.get(id)); });
 
     function paintInputs(id: string) {
       const view = views.get(id)!;
@@ -488,7 +591,7 @@ const playground: Playground = {
       view.el.classList.remove('is-edited');
       flow.invalidate(id); // autorun: reruns; manual: stale
     }
-    for (const view of views.values()) {
+    function wireView(view: CellView) {
       if (view.code) {
         const ta = view.code;
         on(ta, 'input', () => { view.edited = true; view.el.classList.add('is-edited'); });
@@ -514,7 +617,8 @@ const playground: Playground = {
           event: e,
           from: coords.toWorld(r.left + r.width / 2, r.top + r.height / 2),
           toWorld: coords.toWorld,
-          hitTest: (x, y) => (document.elementFromPoint(x, y)?.closest<HTMLElement>('.nb-cell')?.dataset.cell) || undefined,
+          hitTest: (x, y) => (document.elementFromPoint(x, y)?.closest<HTMLElement>('wm-view')?.dataset.view) || undefined,
+          shape: wireShape(),
           onHover: (target) => { for (const v of views.values()) v.el.classList.toggle('is-target', v.def.id === target && target !== from); },
           onConnect: (target) => {
             if (target === from) return;
@@ -522,8 +626,36 @@ const playground: Playground = {
             if (list.includes(from)) return;
             setDeps(target, [...list, from]);
           },
+          onDrop: (point) => {
+            // Only a release over the canvas itself makes a cell.
+            const screen = viewport.toScreen(point);
+            const size = stageSize();
+            if (screen.x < 0 || screen.y < 0 || screen.x > size.width || screen.y > size.height) return;
+            addCell(from, point);
+          },
         });
       });
+    }
+    for (const view of views.values()) wireView(view);
+
+    let made = 0;
+    /** A wire dropped on empty canvas: a new cell that reads the source. */
+    function addCell(from: string, at: { x: number; y: number }) {
+      if (views.size >= MAX_CELLS) return;
+      const id = `x${++made}`;
+      const def: CellDef = {
+        id, title: `${id} · from ${from}`, kind: 'code', deps: [from], code: `return ${from};`,
+        note: `Made by dropping a wire from ${from} on empty canvas.`,
+        place: { x: Math.round(at.x), y: Math.round(at.y) - 20, width: 300, height: 230 },
+      };
+      deps.set(id, [from]);
+      codeOf.set(id, def.code);
+      wireView(createView(def));
+      paintInputs(id);
+      wm.create({ id, title: def.title, mode: 'floating', placement: def.place } as any);
+      flow.set(id, { deps: [from] });
+      flow.invalidate(id);
+      drawWires();
     }
     function setN(v: number) {
       n = Math.max(0, Math.min(100, Math.round(v)));
@@ -576,6 +708,7 @@ const playground: Playground = {
 
     /* ---- boot ---- */
     drawWires();
+    drawMap();
     requestAnimationFrame(() => { if (!disposed) fit(); });
     const ro = new ResizeObserver(() => scheduleWires());
     ro.observe(stage);
@@ -598,7 +731,7 @@ const playground: Playground = {
       unsubscribeWm();
       detachInput();
       renderer.destroy();
-      detachViewport();
+      attached.detach();
       wires.clear();
       const sb = sandbox; sandbox = null;
       void sb?.dispose().catch(() => {});

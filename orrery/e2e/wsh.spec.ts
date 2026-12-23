@@ -19,15 +19,20 @@ function watch(page: Page) {
   page.on('console', (m) => { if (m.type() === 'error') errors.push(`console: ${m.text()}`); });
   return errors;
 }
-/** Errors that are about this planet (not the favicon, nor a companion probe that finds nothing). */
-const mine = (errors: string[]) => errors.filter((e) => !/favicon|manifest|apple-touch|ERR_CONNECTION_REFUSED|orrery\.json|downloadable font/i.test(e));
+/**
+ * Errors that are about this planet (not the favicon, nor a companion probe that finds nothing). Also not WebKit's
+ * wording for the socket the companion drops when the test rotates its host key. (Linux WebKit sometimes fails a key
+ * generation: the site-wide identity panel and this planet both catch that, and the assertions above fail if the
+ * planet cannot make a key.)
+ */
+const mine = (errors: string[]) => errors.filter((e) => !/favicon|manifest|apple-touch|ERR_CONNECTION_REFUSED|orrery\.json|downloadable font|127\.0\.0\.1:7780\/' failed: The network connection was lost/i.test(e));
 
 const status = (page: Page) => page.locator('.status').first();
 const termText = (page: Page) => page.locator('.xterm-rows').first().innerText();
 
 async function connect(page: Page, mode: 'page' | 'live') {
+  // One load only: a reload aborts the planet's companion requests, which WebKit reports as page errors.
   await page.goto(`./${PLANET}`);
-  await page.reload();
   if (mode === 'live') {
     await page.click('[data-companion-connect]');
     await expect(page.locator('.companion-banner.live')).toBeVisible();
@@ -43,7 +48,8 @@ async function exercise(page: Page, where: string) {
   await page.keyboard.type('whoami\r');
   await expect.poll(() => termText(page)).toMatch(/guest\s+\(key [0-9a-f]{16}/);
   await page.keyboard.type('ls\r');
-  await expect.poll(() => termText(page)).toContain('notes.md');
+  // Long listings wrap, so join the terminal rows before looking for a name.
+  await expect.poll(async () => (await termText(page)).replace(/\n/g, '')).toContain('notes.md');
 
   // exec: its own QMux stream (announced by the transport, or primed), exit code 0.
   await page.fill('[data-r=exec]', 'echo exec-works');
@@ -87,7 +93,7 @@ test.describe('companion (real @johnhenry/wsh/server)', () => {
 
     // fileWrite is a real server feature (the in-page host has none): write a note, see it listed.
     await expect(page.locator('[data-r=noterow]')).toBeVisible();
-    await page.fill('[data-r=notename]', `e2e-${Date.now() % 100000}.txt`);
+    await page.fill('[data-r=notename]', 'e2e-note.txt'); // one fixed name: runs overwrite it instead of filling the sandbox
     await page.click('[data-a=note]');
     await expect(page.locator('[data-r=fmsg]')).toContainText('wrote');
 

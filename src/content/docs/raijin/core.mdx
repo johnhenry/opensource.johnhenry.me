@@ -1,11 +1,14 @@
 ---
 title: "Core"
 description: "@johnhenry/raijin-core — the state machine, transaction/block types, SHA-256 + Merkle hashing, canonical binary encoding, the wire codec, durable state, and genesis."
+sidebar:
+  order: 4
 ---
 
 import Install from '../../../components/Install.astro';
+import PkgVersion from '../../../components/PkgVersion.astro';
 
-**`@johnhenry/raijin-core`** (0.2.0) is the bottom of the dependency graph: types (`Transaction`, `Block`, `Account`, receipts), the deterministic state transition function (`StateMachine`), `StateStore` implementations (`InMemoryStateStore` and the IndexedDB-backed `PersistentStateStore`), SHA-256/Merkle hashing, the canonical binary encoding that signatures and hashes are computed over, a canonical wire codec for anything that crosses a process boundary, and genesis derivation. Zero dependencies; only `globalThis.crypto.subtle`. Works in the browser and in Node.
+**`@johnhenry/raijin-core`** (<PkgVersion pkg="@johnhenry/raijin-core" />) is the bottom of the dependency graph: types (`Transaction`, `Block`, `Account`, receipts), the deterministic state transition function (`StateMachine`), `StateStore` implementations (`InMemoryStateStore` and the IndexedDB-backed `PersistentStateStore`), SHA-256/Merkle hashing, the canonical binary encoding that signatures and hashes are computed over, a canonical wire codec for anything that crosses a process boundary, and genesis derivation. Zero dependencies; only `globalThis.crypto.subtle`. Works in the browser and in Node.
 
 <Install pkg="@johnhenry/raijin-core" />
 
@@ -156,6 +159,10 @@ interface KVBackend {
 - `checkStateStoreConformance({ create, reopen? })` throws unless a store is root-equivalent to `InMemoryStateStore`, and, with `reopen`, survives a restart. Run it from any test runner against your own `StateStore`.
 
 To resume a *validator* (not just state) after a restart, also pass `checkpoint` to `ValidatorNode`; see [Validator](/raijin/validator/#persistence-and-restarts).
+
+## Other exported types and constants
+
+`DomainTag` (a value of the `Domain` registry), `WIRE_VERSION` (the wire codec's version, `1`), `GenesisAccount` (`{ address, balance, nonce?, reputation? }`), `KVBatch` (`{ puts, deletes }`), `IndexedDbKVBackendOptions` (`{ name, storeName?, indexedDB? }`) and `StateStoreConformanceOptions` (`{ create, reopen? }`).
 
 ## Errors
 

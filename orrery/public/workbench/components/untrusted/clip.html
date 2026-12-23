@@ -6,14 +6,15 @@
   <!-- Stylesheets are NOT sanitized (safe-fragment cannot carry <style>): this one is the desk's own. -->
   <style>
     :host { display: block; }
-    article { padding: 8px 10px; border: var(--wa-border-width, 1px) dashed var(--wa-color-border); border-radius: var(--wa-radius-md, 8px); font-size: 13px; color: var(--wa-color-fg); }
+    /* A plain <div>: article-v1 has no <article> (the sanitizer would unwrap it) and drops class. */
+    div { padding: 8px 10px; border: var(--wa-border-width, 1px) dashed var(--wa-color-border); border-radius: var(--wa-radius-md, 8px); font-size: 13px; color: var(--wa-color-fg); }
     h3 { margin: 0 0 6px; font-size: 14px; border-bottom: 1px dashed currentColor; }
     p { margin: 6px 0 0; }
     a { color: var(--wa-color-accent); }
     img { max-width: 2rem; height: auto; vertical-align: middle; }
   </style>
   <template>
-    <article>
+    <div>
       <h3>{{heading}}</h3>
       <p>Hello from a module you do not fully trust. It has <strong>bold</strong>, <em>italic</em> and
          <a href="https://opensource.johnhenry.me/html-modules/" target="_blank">a link</a>.</p>
@@ -24,6 +25,6 @@
       <svg onload="window.__orreryWorkbenchPwned = (window.__orreryWorkbenchPwned || []).concat('clip: svg onload')" width="10" height="10"><circle r="4"/></svg>
       <form action="javascript:window.__orreryWorkbenchPwned = 1"><input name="x" onfocus="window.__orreryWorkbenchPwned = 2" autofocus></form>
       <p onclick="window.__orreryWorkbenchPwned = (window.__orreryWorkbenchPwned || []).concat('clip: onclick')">Clickable text.</p>
-    </article>
+    </div>
   </template>
 </html-export>

@@ -3,7 +3,7 @@
 // function" handling cannot drift between backends — it previously did: the
 // browser copies forgot finalizeSections() on the construct-function path, so
 // section-based features saw a dangling open section.
-import { Scene } from "./Scene.js";
+import { Scene, runAndDispose } from "./Scene.js";
 import { inSceneRun } from "../core/noise.js";
 /**
  * Duck-typed replacement for `instanceof Scene`. A scene file can import
@@ -49,7 +49,7 @@ export async function runConstruct(sceneOrConstruct, scene, props) {
     // (see "Scene runs" in core/noise.ts), so a re-run draws the same numbers.
     await inSceneRun(async () => {
         if (typeof sceneOrConstruct === "function" && !isSceneLike(sceneOrConstruct)) {
-            await sceneOrConstruct(scene, props);
+            await runAndDispose(scene, async () => { await sceneOrConstruct(scene, props); });
             scene.finalizeSections();
         }
         else {

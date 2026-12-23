@@ -43,3 +43,16 @@
 .pg-unwrap .uw-schema { font-size: 13px; color: var(--ink-2); }
 .pg-unwrap .uw-schema summary { cursor: pointer; margin-bottom: 6px; }
 .pg-unwrap pre.code:empty { display: none; }
+
+.pg-unwrap .uw-verify { display: grid; gap: 6px; justify-items: start; margin-top: 10px; font-size: 13px; color: var(--ink-2); }
+.pg-unwrap .uw-verify > label:not(.uw-key) { display: grid; gap: 6px; justify-self: stretch; }
+.pg-unwrap .uw-verify > .uw-key { justify-self: stretch; margin-top: 0; }
+.pg-unwrap .uw-verify textarea.code { min-height: 40px; }
+.pg-unwrap .uw-more { margin-top: 10px; font-size: 13px; color: var(--ink-2); }
+.pg-unwrap .uw-more summary { cursor: pointer; margin-bottom: 6px; }
+.pg-unwrap .uw-actions > .uw-key { flex: 1 1 180px; margin-top: 0; }
+.pg-unwrap [data-hash-box] .uw-key { margin: 0 0 8px; }
+.pg-unwrap textarea[data-a], .pg-unwrap textarea[data-b], .pg-unwrap textarea[data-formats], .pg-unwrap textarea[data-proto] { min-height: 130px; }
+.pg-unwrap .uw-safe { max-height: 420px; overflow: auto; }
+.pg-unwrap [data-diff] { margin-top: 8px; }
+.pg-unwrap .uw-report li.title { border-top: 0; color: var(--ink-2); }

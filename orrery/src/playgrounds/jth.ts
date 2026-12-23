@@ -38,7 +38,8 @@ import './jth.css';
 // real, published CDN mirror instead. Same version, same package, just
 // reached by an absolute URL the Worker's native `import()` can actually
 // resolve without help.
-const JTH_RUNTIME_VERSION = '0.0.0';
+const JTH_RUNTIME_VERSION = '0.1.1';
+const JTH_HTML_VERSION = '0.1.0';
 const RUNTIME_IMPORT_MAP = {
   '@johnhenry/jth-runtime': `https://esm.sh/@johnhenry/jth-runtime@${JTH_RUNTIME_VERSION}`,
   '@johnhenry/jth-stdlib': `https://esm.sh/@johnhenry/jth-stdlib@${JTH_RUNTIME_VERSION}`,
@@ -46,7 +47,7 @@ const RUNTIME_IMPORT_MAP = {
   // ops (h-tag, h-render, …) are opt-in per @johnhenry/jth-html's own README
   // ("the compiler preamble only auto-loads jth-stdlib"), so it's only
   // sandboxImport()'d when that tab actually runs a program, not eagerly.
-  '@johnhenry/jth-html': `https://esm.sh/@johnhenry/jth-html@${JTH_RUNTIME_VERSION}`,
+  '@johnhenry/jth-html': `https://esm.sh/@johnhenry/jth-html@${JTH_HTML_VERSION}`,
 };
 
 /**
@@ -159,37 +160,76 @@ const PRESETS: Preset[] = [
 0 #[ ++ ] 1000000000 times;
 peek;`,
   },
+  {
+    id: 'errors',
+    label: 'errors',
+    note: '<code>try</code> runs a block and, if it throws, pushes the Error as a value. <code>error?</code> tests the top of the stack.',
+    src: `#[ "oops" throw ] try;
+error? peek;
+
+clear;
+#[ 2 3 + ] try;
+dup peek;
+error? peek;`,
+  },
+  {
+    id: 'stats',
+    label: 'statistics',
+    note: '<code>Σ</code>, <code>mean</code>, <code>median</code> and <code>max</code> consume the whole stack, so <code>clear</code> between groups.',
+    src: `1 2 3 4 5 Σ peek;
+clear;
+2 4 4 4 5 5 7 9 mean peek;
+clear;
+3 1 2 median peek;
+clear;
+3 7 1 max peek;`,
+  },
+  {
+    id: 'dynamic',
+    label: 'dynamic ops',
+    note: 'A number prefixed to an operator is its <b>left</b> operand: <code>20 3-</code> is 3 - 20. The sandbox policy blocks these names in every mode but “off”.',
+    src: `10 3+ peek;
+20 3- peek;
+100 10log peek;
+2 3 *** peek;`,
+  },
+  {
+    id: 'unfold',
+    label: 'bend / fold',
+    note: '<code>bend</code> grows an array from a seed, <code>fold</code> collapses one, and <code>fanout</code> runs one value through several blocks.',
+    src: `1 #[ 32 <= ] #[ dup 2 * ] bend peek;
+0 #[ + ] fold peek;
+
+clear;
+5 #[ 2 * ] #[ 1 + ] fanout peek-all;`,
+  },
 ];
 
 /* ------------------------------------------------------------- op docs ---
- * registry.getMeta() returns {} for every stdlib operator (see ROADMAP.md
- * §5's "jth" upstream finding) -- jth-stdlib documents operators only as
- * category examples (its README's table), not one-by-one. These
- * descriptions are hand-written for this room from that table, the
- * language's own postfix-stack conventions, and this file's presets; a few
- * (Σ/Π, fanout/compose/bend, the meta/pipe ops) are best-effort rather than
- * verified against every edge case -- try an operator in the Run pane for
- * ground truth.
+ * These descriptions were hand-written for this room against jth 0.0.0,
+ * whose registry.getMeta() returned {} for every stdlib operator. The planet
+ * now runs 0.1.x, where `registry.info(name)` carries a description per
+ * operator; this table has not been replaced with it yet.
  */
 const OP_CATEGORIES: Array<{ name: string; ops: Array<[string, string]> }> = [
   { name: 'Stack', ops: [
     ['noop', 'does nothing; passes the stack through unchanged'],
-    ['∅', 'pushes the empty/nil value — symbolic form, see clear'],
+    ['∅', 'does nothing (alias of noop)'],
     ['clear', 'empties the entire stack'],
-    ['...', "spreads a top-of-stack array's items onto the stack — symbolic alias for spread"],
+    ['...', "spreads a top-of-stack array's items onto the stack (alias: spread)"],
     ['spread', "a → ...a — pushes each item of a top-of-stack array as its own stack item"],
     ['drop', 'a → — discards the top of the stack'],
-    ['dupe', 'a → a a — duplicate the top of the stack (alias: dup, copy)'],
+    ['dupe', 'a → a a — duplicate the top of the stack (alias: dup)'],
     ['dup', 'a → a a — duplicate the top of the stack'],
-    ['copy', 'a → a a — duplicate the top of the stack'],
+    ['copy', 'duplicates the whole stack'],
     ['swap', 'a b → b a — swap the top two items'],
-    ['reverse', 'reverses the order of an array (or the stack, context-dependent)'],
+    ['reverse', 'reverses the whole stack'],
     ['count', 'pushes the number of items currently on the stack'],
     ['depth', 'same as count — current stack depth'],
-    ['collect', 'a1..aN N → [a1..aN] — pop N items and collect them into one array'],
+    ['collect', 'gathers every stack item into one array'],
     ['peek', 'prints the top of the stack without consuming it'],
     ['peek-all', 'prints the entire stack without consuming it'],
-    ['apply', 'block → … — runs a block against the current stack, like $'],
+    ['apply', 'block → … — runs a block against the current stack (alias: exec, $)'],
     ['exec', 'same as apply — execute a block in place'],
     ['over', 'a b → a b a — copy the second-from-top item to the top'],
     ['rot', 'a b c → b c a — rotate the top three items'],
@@ -202,14 +242,14 @@ const OP_CATEGORIES: Array<{ name: string; ops: Array<[string, string]> }> = [
     ['/', 'a b → a÷b'],
     ['÷', 'a b → a÷b — symbolic alias for /'],
     ['**', 'a b → a**b (power)'],
-    ['%', 'a b → a%b (remainder)'],
-    ['%%', 'a b → floor-mod (result takes the sign of b)'],
+    ['%', 'a b → a mod b (result takes the sign of b)'],
+    ['%%', 'a b → remainder (result takes the sign of a)'],
     ['++', 'a → a+1 (increment)'],
     ['--', 'a → a-1 (decrement)'],
-    ['Σ', 'sum — reduces items with +'],
-    ['Π', 'product — reduces items with *'],
+    ['Σ', 'sum of every item on the stack'],
+    ['Π', 'product of every item on the stack'],
     ['abs', 'a → |a|'],
-    ['|𝑥|', 'a → |a| — symbolic alias for abs'],
+    ['|𝑥|', 'alias for abs; registered, but the lexer rejects this name in source'],
     ['√', 'a → sqrt(a) — symbolic alias for sqrt'],
     ['sqrt', 'a → sqrt(a)'],
     ['floor', 'a → Math.floor(a)'],
@@ -217,8 +257,8 @@ const OP_CATEGORIES: Array<{ name: string; ops: Array<[string, string]> }> = [
     ['round', 'a → Math.round(a)'],
     ['trunc', 'a → Math.trunc(a)'],
     ['log', 'a → natural log of a'],
-    ['min', 'a b → the smaller of the two'],
-    ['max', 'a b → the larger of the two'],
+    ['min', 'smallest of every item on the stack'],
+    ['max', 'largest of every item on the stack'],
     ['plus', 'word alias for +'],
     ['minus', 'word alias for -'],
     ['mul', 'word alias for *'],
@@ -227,14 +267,14 @@ const OP_CATEGORIES: Array<{ name: string; ops: Array<[string, string]> }> = [
     ['pow', 'word alias for **'],
   ] },
   { name: 'Comparison', ops: [
-    ['=', 'a b → a=b — equality test (used throughout this room\'s own presets)'],
-    ['==', 'a b → a=b — alias for ='],
+    ['=', 'a b → a===b — strict equality'],
+    ['==', 'a b → a==b — loose equality ("1" 1 == is true)'],
     ['<', 'a b → a<b'],
     ['<=', 'a b → a≤b'],
     ['>', 'a b → a>b'],
     ['>=', 'a b → a≥b'],
     ['<=>', 'a b → -1 / 0 / 1 — three-way "spaceship" comparison'],
-    ['eq?', 'word alias for =='],
+    ['eq?', 'word alias for = (strict)'],
     ['ne?', 'word alias for !='],
     ['!=', 'a b → a≠b'],
     ['lt?', 'word alias for <'],
@@ -248,23 +288,23 @@ const OP_CATEGORIES: Array<{ name: string; ops: Array<[string, string]> }> = [
     ['xor', 'a b → exclusive or'],
     ['nand', 'a b → not (a&&b)'],
     ['nor', 'a b → not (a||b)'],
-    ['~~', 'a → !!a — coerce to boolean'],
+    ['~~', 'a → !a — logical NOT (alias: not)'],
     ['not', 'a → !a'],
   ] },
   { name: 'Control flow', ops: [
-    ['if', 'cond block → runs block only when cond is truthy'],
-    ['elseif', 'chained after if: cond block → another conditional branch'],
-    ['else', 'chained after if/elseif: block → runs when no earlier branch matched'],
-    ['when', 'cond block → like if, standalone (no elseif/else chain needed)'],
-    ['drop-when', 'cond → drops the value beneath cond when cond is truthy'],
-    ['keep-if', 'cond → keeps the value beneath cond when cond is truthy, else drops it'],
-    ['drop-if', 'cond → drops the value beneath cond when cond is truthy'],
-    ['times', 'n block → runs block n times against the same stack (see the fibonacci preset)'],
+    ['if', 'block cond → runs block when cond is truthy and starts a chain; false-block true-block cond → picks one of the two'],
+    ['elseif', 'block cond → another branch of the chain started by if'],
+    ['else', 'block → runs when no earlier branch of the chain matched'],
+    ['when', 'value cond → keeps value only if cond is truthy'],
+    ['drop-when', 'value cond → drops value if cond is truthy'],
+    ['keep-if', 'value cond → keeps value only if cond is truthy (same result as when)'],
+    ['drop-if', 'value cond → drops value if cond is truthy (same result as drop-when)'],
+    ['times', 'block n → runs block n times against the same stack (see the fibonacci preset)'],
     ['while', 'cond-block body-block → runs body while cond-block leaves a truthy top'],
     ['until', 'cond-block body-block → runs body until cond-block leaves a truthy top'],
     ['break', 'exits the innermost times/while/until loop early'],
-    ['try', 'block → runs block, catching any error it throws'],
-    ['throw', 'message → throws a jth runtime error with message'],
+    ['try', 'block → runs block; if it throws, pushes the Error'],
+    ['throw', 'message → throws an error with that message'],
     ['error?', 'a → boolean, true when a is an error value'],
   ] },
   { name: 'String', ops: [
@@ -273,7 +313,7 @@ const OP_CATEGORIES: Array<{ name: string; ops: Array<[string, string]> }> = [
     ['lower', 's → s.toLowerCase()'],
     ['trim', 's → s.trim()'],
     ['strcat', 'a b → a+b, concatenated as strings'],
-    ['strseq', 'a b → the two strings interleaved (see the "strings" preset)'],
+    ['strseq', 'a b → b followed by a (reverse concat)'],
     ['startsWith', 's prefix → boolean'],
     ['endsWith', 's suffix → boolean'],
     ['indexOf', 's sub → index of sub in s, or -1'],
@@ -288,67 +328,67 @@ const OP_CATEGORIES: Array<{ name: string; ops: Array<[string, string]> }> = [
     ['array?', 'a → boolean'],
     ['nil?', 'a → boolean, true for null/undefined'],
     ['function?', 'a → boolean, true for a block'],
-    ['empty?', "a → boolean, true for '', [], or nil"],
+    ['empty?', "a → boolean, true for '', [], {}, or nil"],
     ['contains?', 'collection item → boolean'],
   ] },
   { name: 'Serialization', ops: [
-    ['into-json', 'value → JSON string (alias: to-json)'],
+    ['into-json', 'value → JSON string'],
     ['from-json', 'JSON string → parsed value'],
-    ['into-lines', 'array → newline-joined string (alias: to-lines)'],
+    ['into-lines', 'array → newline-joined string'],
     ['from-lines', 'string → array of lines'],
-    ['to-json', 'value → JSON string'],
-    ['to-lines', 'array → newline-joined string'],
+    ['to-json', 'JSON string → parsed value (legacy name for from-json)'],
+    ['to-lines', 'string → array of lines (legacy name for from-lines)'],
   ] },
   { name: 'Array', ops: [
     ['push', 'array item → array with item appended'],
     ['pop', "array → array with its last item removed"],
     ['shift', "array → array with its first item removed"],
     ['unshift', 'array item → array with item prepended'],
-    ['suppose', 'cond block-a block-b → runs block-a if cond is truthy, else block-b'],
-    ['flatten', 'nested-array → flattened one level'],
+    ['suppose', 'collection item → the array or Set with item added'],
+    ['flatten', 'flattens every array on the stack into separate items'],
     ['map', 'array block → a new array, block applied to each item'],
     ['filter', 'array block → items for which block leaves a truthy top'],
     ['reduce', 'array seed block → folds block over the array from seed'],
     ['fold', 'alias for reduce'],
-    ['bend', 'array block → block mapped over the array via a child stack (see map)'],
+    ['bend', 'seed predicate-block step-block → array unfolded from seed; step leaves "value nextSeed"'],
   ] },
   { name: 'Dictionary', ops: [
     ['keys', 'object → array of its keys'],
     ['values', 'object → array of its values'],
     ['entries', 'object → array of [key, value] pairs'],
     ['merge', "a b → shallow-merged object, b's keys win"],
-    ['record', 'k1 v1 … kN vN N·2 → object built from the key/value pairs'],
+    ['record', 'v1 k1 … vN kN → one object from the whole stack (value first, then key)'],
   ] },
   { name: 'Combinators', ops: [
-    ['each', 'array block → runs block once per item, for side effects (e.g. peek)'],
-    ['fanout', 'value block-a block-b → runs both blocks against the same value, pushing both results'],
+    ['each', 'items… block → runs block on each stack item separately and keeps the results'],
+    ['fanout', 'value block… → runs each block on the value and pushes every result'],
     ['zip', 'array-a array-b → array of paired [a,b] items'],
-    ['compose', 'block-a block-b → one block equivalent to running a then b in sequence'],
+    ['compose', 'block-a block-b → one block that runs a then b'],
   ] },
   { name: 'Async', ops: [
     ['_', 'promise → awaits it and pushes the resolved value'],
-    ['__', 'array-of-promises → Promise.all, pushes the resolved array'],
+    ['__', 'awaits every item on the stack (Promise.all) and leaves the results on the stack'],
   ] },
   { name: 'Meta', ops: [
-    ['$', 'block → executes it against the current stack'],
-    ['$$', 'block → executes it, spreading array arguments across it'],
-    ['<<-', 'pipe: applies a block to a value'],
-    ['->>', 'pipe: applies a value into a block'],
+    ['$', 'block → executes it (alias of apply)'],
+    ['$$', 'array → runs its items against the stack; takes an array, not a block'],
+    ['<<-', 'rewind: moves every stack item back into the queue of items still to run'],
+    ['->>', 'skip: pushes the rest of the queue as values instead of running it'],
   ] },
   { name: 'Iterator', ops: [
     ['next', "iterator → the iterator's next value (advances it)"],
     ['iter', 'array → a JS iterator over it, for use with next/..'],
-    ['..', 'iterator → drains it into an array ("exhaust")'],
+    ['..', 'iterator → array of what is left; registered, but the lexer reads .. as two . operators, so it cannot be written'],
   ] },
   { name: 'Sequences', ops: [
-    ['fibonacci', 'generates Fibonacci-sequence values, for use with iterator ops'],
+    ['fibonacci', 'a b → b a a+b — one Fibonacci step'],
   ] },
   { name: 'Statistics', ops: [
-    ['x̄', 'array → arithmetic mean — symbolic alias for mean'],
-    ['mean', 'array → arithmetic mean'],
-    ['median', 'array → median value'],
-    ['mode', 'array → most frequent value'],
-    ['modes', 'array → every value tied for most frequent'],
+    ['x̄', 'mean of every item on the stack (alias of mean)'],
+    ['mean', 'arithmetic mean of every item on the stack'],
+    ['median', 'median of every item on the stack'],
+    ['mode', 'most frequent item on the stack'],
+    ['modes', 'array of every stack item tied for most frequent'],
   ] },
 ];
 const OP_DOCS: Record<string, string> = Object.fromEntries(OP_CATEGORIES.flatMap((c) => c.ops));
@@ -675,7 +715,7 @@ const playground: Playground = {
       </div>
       <section class="panel opexplorer">
         <header class="sec-h"><h2>Operator explorer</h2>
-          <span class="stat"><b data-s="op-count">0</b> operators from <code>registry.names()</code> — descriptions hand-written for this room (<code>getMeta()</code> returns <code>{}</code> for every stdlib op)</span></header>
+          <span class="stat"><b data-s="op-count">0</b> operator names described — hand-written for this room</span></header>
         <p class="explain">Dynamic pattern operators (<code>2+</code>, <code>3*</code>, hyperoperators like <code>***</code>) aren't listed here — they're regex-matched at resolve time, not enumerable via <code>registry.names()</code>, which is exactly why <code>jth-eval</code>'s <code>"restricted"</code> sandbox mode below has to deny them outright instead of allow-listing them.</p>
         <div class="op-controls">
           <input class="op-filter" placeholder="filter by name or description…" spellcheck="false">
@@ -703,7 +743,7 @@ const playground: Playground = {
           <li><b>Lex → parse → generate.</b> Every keystroke (debounced) runs <code>transform(source, { preamble: true })</code> from <code>@johnhenry/jth-compiler</code>. The middle column is its real output: each statement becomes one <code>processN(stack, [...])</code> call, operators are looked up with <code>registry.resolve()</code>, blocks become arrow functions.</li>
           <li><b>Run.</b> By default the compiler's no-preamble output (<code>transform(source, { preamble: false })</code>) runs inside an <code>@johnhenry/andbox</code> sandbox — a real Worker, not the main thread. It <code>sandboxImport()</code>s <code>@johnhenry/jth-runtime</code> / <code>@johnhenry/jth-stdlib</code> from their CDN mirror (a Worker can't resolve bare package specifiers on its own), and <code>evaluate()</code>'s timeout — or the Kill button — <code>worker.terminate()</code>s it, which is the only thing that can stop a synchronous loop like <code>times</code> mid-flight. Toggle "run on main thread (legacy)" to go back to the old <code>run(source, { captureLog: true })</code> path and watch why that matters: it has a <code>timeoutMs</code> too, but a timer can't preempt code that never yields, so a runaway loop there freezes the whole tab.</li>
           <li><b>Step.</b> The stack machine walks the parser's AST and pushes each item through the runtime's own <code>processN</code> with the real registry operators, snapshotting the stack after every token. Blocks and user words are traced too, so you can watch <code>times</code>, <code>if</code> and <code>map</code> call back into them. Dashed boxes are an inner stack that <code>map</code>/<code>filter</code>/<code>reduce</code> create for each element. The stepper always runs on the main thread and is capped at 2,500 frames, so it stays safe even for the runaway preset.</li>
-          <li><b>Sandbox policy.</b> <code>@johnhenry/jth-eval</code>'s <code>buildAllowlist(sandbox)</code> turns a <code>SandboxOption</code> (<code>true</code> / <code>"restricted"</code> / a name array) into the same allowlist its own <code>evalJth()</code> enforces — computed here on the main thread, since it's a pure <code>Set</code> computation over <code>registry.names()</code>, not an execution. Every operator call in the program is checked against it before anything runs; a violation is reported the same way <code>evalJth()</code> itself would throw it (<code>JthRuntimeError</code>, <code>code: "OP_NOT_ALLOWED"</code>), and the program never reaches the Worker at all — exactly what jth-eval's own docs promise ("the whole program is rejected before any statement runs"). What we deliberately <em>don't</em> do is call <code>evalJth()</code> itself here: its <code>timeout</code> option is a <code>Promise.race</code>, not a real preemption (its own README says so), so a permitted-but-runaway program would freeze the tab exactly like the "legacy" toggle above. Once a program clears the policy check, it still runs the normal way — inside the andbox Worker — so <code>worker.terminate()</code> stays the one thing that can actually stop it.</li>
+          <li><b>Sandbox policy.</b> <code>@johnhenry/jth-eval</code>'s <code>buildAllowlist(sandbox)</code> turns a <code>SandboxOption</code> (<code>true</code> / <code>"restricted"</code> / a name array) into the same allowlist its own <code>evalJth()</code> enforces — computed here on the main thread, since it's a pure <code>Set</code> computation over <code>registry.names()</code>, not an execution. Every operator call in the program is checked against it before anything runs, except calls to the program's own <code>:name</code> words; inline JS and <code>::name</code> are rejected too. A violation is reported as <code>OP_NOT_ALLOWED</code> and the program never reaches the Worker. This is stricter than <code>evalJth()</code> in one way: <code>evalJth()</code> rejects a blocked operator only when execution reaches it. What we deliberately <em>don't</em> do is call <code>evalJth()</code> itself here: its <code>timeout</code> option is a <code>Promise.race</code>, not a real preemption (its own README says so), so a permitted-but-runaway program would freeze the tab exactly like the "legacy" toggle above. Once a program clears the policy check, it still runs the normal way — inside the andbox Worker — so <code>worker.terminate()</code> stays the one thing that can actually stop it.</li>
         </ol>
       </details>`;
     host.appendChild(root);
@@ -744,40 +784,51 @@ const playground: Playground = {
       return false;
     }
     /**
-     * Generic AST walk collecting every `OperatorCall` name and flagging any
-     * `InlineJSExpression`, anywhere in the tree (block bodies, array/object
-     * literals, nested blocks…) -- deliberately shape-agnostic (recurses into
-     * any nested object/array it finds) rather than hand-modeling every node
-     * type parse() can produce, so it stays correct if the AST shape grows.
+     * Generic AST walk collecting every `OperatorCall` name that needs the
+     * allowlist, and flagging `((inline JS))` and `::name`, anywhere in the tree
+     * -- deliberately shape-agnostic (recurses into any nested object/array it
+     * finds) rather than hand-modeling every node type parse() can produce.
+     *
+     * A program's own `:name` words are allowed, as in `evalJth()`: at top level
+     * once defined, and inside a block (which runs later) wherever defined.
      */
-    function walkForOps(n: unknown, names: Set<string>, inlineJs: { v: boolean }) {
+    interface Walk { used: Set<string>; defined: Set<string>; words: Set<string>; inlineJs: boolean; valueDefs: Set<string> }
+    function definedWords(n: unknown, words: Set<string>) {
       if (!n || typeof n !== 'object') return;
-      if (Array.isArray(n)) { for (const item of n) walkForOps(item, names, inlineJs); return; }
+      if ((n as Node).type === 'Definition') words.add((n as Node).name as string);
+      for (const v of Object.values(n)) definedWords(v, words);
+    }
+    function walkForOps(n: unknown, w: Walk, inBlock: boolean) {
+      if (!n || typeof n !== 'object') return;
+      if (Array.isArray(n)) { for (const item of n) walkForOps(item, w, inBlock); return; }
       const node = n as Node;
-      if (typeof node.type === 'string') {
-        if (node.type === 'OperatorCall') names.add(node.name as string);
-        if (node.type === 'InlineJSExpression') inlineJs.v = true;
-      }
+      if (node.type === 'OperatorCall' && !w.defined.has(node.name) && !(inBlock && w.words.has(node.name))) w.used.add(node.name);
+      if (node.type === 'Definition') w.defined.add(node.name);
+      if (node.type === 'ValueDefinition') w.valueDefs.add(`::${node.name}`);
+      if (node.type === 'InlineJSExpression') w.inlineJs = true;
+      const inside = inBlock || node.type === 'BlockLiteral';
       for (const [k, v] of Object.entries(node)) {
         if (k === 'type' || k === 'line' || k === 'column' || k === 'name') continue;
-        if (v && typeof v === 'object') walkForOps(v, names, inlineJs);
+        if (v && typeof v === 'object') walkForOps(v, w, inside);
       }
     }
     /**
      * The policy half of the sandbox: `buildAllowlist()` from `@johnhenry/jth-eval`
      * turns the current `SandboxOption` into the same allowlist `evalJth()` itself
-     * enforces, and every operator call in the program is checked against it
-     * before anything runs -- see the explain panel's "Sandbox policy" item for
+     * enforces, and every operator call in the program that is not one of its
+     * own words is checked against it before anything runs -- see the explain panel's "Sandbox policy" item for
      * why we stop here and hand off to andbox rather than calling `evalJth()`.
      */
-    function checkSandboxPolicy(programAst: { body: Node[] }): { blocked: string[]; inlineJs: boolean; allowlist: Set<string> | null } {
+    function checkSandboxPolicy(programAst: { body: Node[] }): { violations: string[]; allowlist: Set<string> | null } {
       const allowlist = buildAllowlist(currentSandboxOption());
-      if (!allowlist) return { blocked: [], inlineJs: false, allowlist: null };
-      const names = new Set<string>();
-      const inlineJs = { v: false };
-      walkForOps(programAst.body, names, inlineJs);
-      const blocked = [...names].filter((n) => !allowlist.has(n));
-      return { blocked, inlineJs: inlineJs.v, allowlist };
+      if (!allowlist) return { violations: [], allowlist: null };
+      const w: Walk = { used: new Set(), defined: new Set(), words: new Set(), inlineJs: false, valueDefs: new Set() };
+      definedWords(programAst.body, w.words);
+      walkForOps(programAst.body, w, false);
+      const violations = [...w.used].filter((n) => !allowlist.has(n));
+      violations.push(...w.valueDefs);
+      if (w.inlineJs) violations.push('((inline JS))');
+      return { violations, allowlist };
     }
 
     const timers = new Set<ReturnType<typeof setTimeout>>();
@@ -912,12 +963,11 @@ const playground: Playground = {
       outJs.innerHTML = highlightJS(lastJs, null);
       renderGutter(null);
 
-      // sandbox policy gate -- checked BEFORE anything runs, matching
-      // evalJth()'s own "rejected before any statement runs" behavior for a
-      // blocked operator or inline JS. See checkSandboxPolicy()'s doc comment.
+      // sandbox policy gate -- checked BEFORE anything runs. See
+      // checkSandboxPolicy()'s doc comment.
       const policy = checkSandboxPolicy(ast);
       if (policy.allowlist) {
-        const violations = [...policy.blocked, ...(policy.inlineJs ? ['((inline JS))'] : [])];
+        const { violations } = policy;
         if (violations.length) {
           sandboxReport.innerHTML = `<span class="op-not-allowed">OP_NOT_ALLOWED</span> ${violations.map((v) => esc(v)).join(', ')}`;
           stat('runms', 'blocked by sandbox policy');

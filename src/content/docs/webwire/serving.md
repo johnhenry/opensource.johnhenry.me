@@ -5,9 +5,42 @@ sidebar:
   order: 3
 ---
 
-The server direction uses two functions: [`toWebRequest()`](/webwire/api/#towebrequestreq-options)
-on the way in and [`writeWebResponse()`](/webwire/api/#writewebresponseresponse-res-options)
-on the way out. Everything between them is your own code in `Request`/`Response` terms.
+For most servers, [`toNodeListener()`](/webwire/api/#tonodelistenerhandler-options)
+is all you need: it takes a `(request, info) => Response` handler and returns the
+listener for `http.createServer()`. It is built from
+[`toWebRequest()`](/webwire/api/#towebrequestreq-options) on the way in and
+[`writeWebResponse()`](/webwire/api/#writewebresponseresponse-res-options) on the way
+out, which the rest of this page uses directly. Everything between them is your own
+code in `Request`/`Response` terms.
+
+## HTTPS and HTTP/2
+
+The same listener works with all three of Node's server modules:
+
+```js
+import { readFileSync } from "node:fs";
+import https from "node:https";
+import http2 from "node:http2";
+import { toNodeListener } from "@johnhenry/webwire";
+
+const tls = { key: readFileSync("key.pem"), cert: readFileSync("cert.pem") };
+const listener = toNodeListener((request) => new Response(request.url));
+
+https.createServer(tls, listener).listen(8443);
+http2.createSecureServer(tls, listener).listen(8444);
+```
+
+Over HTTP/2 the host comes from `:authority` and there is no reason phrase.
+
+## Cancellation
+
+`request.signal` aborts when the client disconnects. Under `toNodeListener()` that
+is automatic; with `toWebRequest()`, pass `res`:
+
+```js
+const request = toWebRequest(req, { res });
+const upstream = await fetch("https://example.com/slow", { signal: request.signal });
+```
 
 ## The shape of a handler
 
@@ -27,7 +60,7 @@ async function handle(request) {
 http.createServer(async (req, res) => {
   let request;
   try {
-    request = toWebRequest(req);
+    request = toWebRequest(req, { res });
   } catch (err) {
     res.statusCode = err.status ?? 500;
     return res.end("bad request");
@@ -57,9 +90,9 @@ Only do this when a proxy you control sets that header and strips the client's c
 The first header present wins, with no checks, so a client that can send
 `X-Forwarded-Host` directly chooses `request.url`'s host. The scheme is not derived from
 `X-Forwarded-Proto`. It is `https:` only when the connection to your server is itself TLS
-(`req.socket.encrypted`, from 0.0.1; 0.0.0 always used `http:`). Behind a TLS-terminating
-proxy it is `http:`, so read the forwarded protocol yourself if you need it. Header names
-in `hostHeaders` are case-insensitive from 0.0.1.
+(`req.socket.encrypted`). Behind a TLS-terminating proxy it is `http:`, so read the
+forwarded protocol yourself if you need it. Header names in `hostHeaders` are
+case-insensitive.
 
 ## Streaming bodies
 
@@ -87,9 +120,9 @@ await writeWebResponse(new Response(stream), res);
 
 A real `Response` always has a stream (or no) body, so no `Content-Length` is set and
 Node uses chunked transfer encoding, unless you set a `content-length` header yourself.
-If the client goes away mid-stream the source stream is cancelled and `onError` is
-called with `ERR_STREAM_PREMATURE_CLOSE`. See
-[Errors after the headers are sent](#errors-after-the-headers-are-sent).
+If the client goes away mid-stream the source stream is cancelled; this is not reported
+to `onError`. With `bufferLimit`, a body that ends within that many bytes is sent with
+a `content-length` instead; leave it at its default of `0` for server-sent events.
 
 ## Cookies
 
@@ -134,11 +167,12 @@ by that `Response` instance, so `response.clone()` or a new `Response` wrapped a
 its body will not carry them. See the caveats in
 [Limitations](/webwire/limitations/#trailers-are-silently-dropped-if-the-response-has-a-content-length).
 
-## Errors after the headers are sent
+## When the body fails
 
-Once a streamed body starts, there is no status code left to send. `writeWebResponse()`
-therefore reports a failing body to `onError` and destroys the connection; the
-promise still resolves.
+`writeWebResponse()` reports a failing body to `onError`, and the promise still
+resolves. If the body failed before its first byte, or had already been read, the
+client gets a `500`. After that there is no status code left to send, so the
+connection is destroyed and the client sees a reset or a truncated chunked body.
 
 ```js
 await writeWebResponse(response, res, {
@@ -146,9 +180,29 @@ await writeWebResponse(response, res, {
 });
 ```
 
-The client sees a reset connection or a truncated chunked body, not an error status.
-Errors thrown before the body starts (an invalid header name, say) reject the promise
-instead, and nothing has been sent yet, so you can still write a 500.
+An error thrown while setting the headers (an invalid header name, say) rejects the
+promise instead, and nothing has been sent yet, so you can still write a 500.
+
+## Testing
+
+A listener can be tested against a throwaway server on a free port:
+
+```js
+import { test } from "node:test";
+import assert from "node:assert";
+import http from "node:http";
+import { once } from "node:events";
+import { toNodeListener } from "@johnhenry/webwire";
+
+test("greets", async () => {
+  const server = http.createServer(toNodeListener(() => new Response("hello")));
+  server.listen(0);
+  await once(server, "listening");
+  const response = await fetch(`http://localhost:${server.address().port}/`);
+  assert.strictEqual(await response.text(), "hello");
+  server.close();
+});
+```
 
 ## WebSocket upgrades
 
