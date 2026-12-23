@@ -13,7 +13,8 @@ import type { Playground } from '../registry';
 import { createRouter, createRoute, createRequest, createResponse, HTTPExpression } from '@johnhenry/letterpress';
 import type { Router } from '@johnhenry/letterpress';
 import { probeCompanion, hasDemo, companionBanner, type Companion } from '../companion';
-import { readState, writeState, copyLink } from '../state';
+import { readState, writeState, copyLink, linkCode } from '../state';
+import { receive, handoffBanner, escapeHtml as escapeHandoff } from '../bus';
 import './letterpress.css';
 
 /**
@@ -279,9 +280,25 @@ interface LPState {
   path: string;
   headers: string;
   body: string;
+  /** Router source, only when it has been edited away from the preset's. */
+  src: string;
   [key: string]: unknown;
 }
-const DEFAULTS: LPState = { preset: 'notes', method: 'GET', path: '/notes', headers: '', body: '' };
+const DEFAULTS: LPState = { preset: 'notes', method: 'GET', path: '/notes', headers: '', body: '', src: '' };
+
+const METHODS = ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'];
+interface PathRequest { method: string; path: string }
+
+/** The request paths in Spintax's "Send paths to Letterpress" handoff. Anything else in the payload is dropped. */
+function handedPaths(payload: unknown): PathRequest[] {
+  const list = (payload as { requests?: unknown } | null)?.requests;
+  if (!Array.isArray(list)) return [];
+  return list.flatMap((r: { method?: unknown; path?: unknown } | null) =>
+    typeof r?.path === 'string' && r.path.startsWith('/') && typeof r.method === 'string' && METHODS.includes(r.method)
+      ? [{ method: r.method, path: r.path }]
+      : [],
+  ).slice(0, 50);
+}
 
 const playground: Playground = {
   id: 'letterpress',
@@ -293,6 +310,8 @@ const playground: Playground = {
 
   async mount(host) {
     const state = readState<LPState>(DEFAULTS);
+    const handoff = receive('letterpress');
+    const paths = handoff?.kind === 'spintax-fuzz-paths' ? handedPaths(handoff.payload) : [];
 
     let companion: Companion | null = null;
     try { companion = await probeCompanion(); } catch { companion = null; }
@@ -321,7 +340,7 @@ const playground: Playground = {
           <div class="panel lp-composer-panel">
             <h3 style="margin:0;font-family:var(--f-display);font-size:15px;">Request composer</h3>
             <div class="lp-row">
-              <select id="lp-method"><option>GET</option><option>POST</option><option>PUT</option><option>PATCH</option><option>DELETE</option></select>
+              <select id="lp-method">${METHODS.map((m) => `<option>${m}</option>`).join('')}</select>
               <input id="lp-path" placeholder="/notes/1" />
               <button class="btn primary" id="lp-send">Send →</button>
             </div>
@@ -332,6 +351,7 @@ const playground: Playground = {
               <textarea class="code" id="lp-body" rows="4" placeholder='{"title":"New note"}'></textarea>
             </label>
             <div class="lp-examples" id="lp-examples"></div>
+            <div id="lp-handoff"></div>
           </div>
         </div>
 
@@ -395,12 +415,16 @@ const playground: Playground = {
     const whatEl = host.querySelector('#lp-what') as HTMLElement;
     const copyBtn = host.querySelector('#lp-copy') as HTMLButtonElement;
 
+    // Router source that came with the link and is not a preset's is not compiled until Run.
+    const gate = linkCode(PRESETS.map((p) => p.source), [state.src], () => { recompile(); void dispatch(); });
+
     let router: Router | null = null;
     let currentRoutes: ParsedRoute[] = [];
     let lastMatchIndex = -1;
 
     function persist() {
-      writeState({ preset: presetSel.value, method: methodSel.value, path: pathInput.value, headers: headersInput.value, body: bodyInput.value }, DEFAULTS);
+      const src = sourceEl.value === findPreset(presetSel.value).source ? '' : sourceEl.value;
+      writeState({ preset: presetSel.value, method: methodSel.value, path: pathInput.value, headers: headersInput.value, body: bodyInput.value, src }, DEFAULTS);
     }
 
     function renderExamples(preset: PresetDef) {
@@ -452,6 +476,15 @@ const playground: Playground = {
     function recompile() {
       const src = sourceEl.value;
       currentRoutes = parseRoutes(src);
+      if (gate.held) {
+        router = null;
+        compileErrorEl.hidden = true;
+        compileStatusEl.textContent = 'not compiled yet';
+        compileStatusEl.classList.remove('err');
+        renderRouteTable(currentRoutes, -1);
+        updateHighlight(null);
+        return;
+      }
       const { router: r, error } = compileRouter(src);
       router = r;
       if (error) {
@@ -469,7 +502,10 @@ const playground: Playground = {
     }
 
     function buildHeaders(): string {
-      return headersInput.value.split('\n').map((l) => l.trim()).filter(Boolean).join('\n');
+      // createRequest splits a header line on ": ", so give it that form however the colon was typed.
+      return headersInput.value.split('\n').map((l) => l.trim()).filter(Boolean)
+        .map((l) => l.replace(/^([^:]+?)\s*:\s*(?=\S)/, '$1: '))
+        .join('\n');
     }
 
     async function buildRequest(): Promise<Request> {
@@ -486,6 +522,13 @@ const playground: Playground = {
 
     async function dispatch() {
       persist();
+      if (gate.held) {
+        matchInfoEl.textContent = 'Press Run above to compile the router from this link.';
+        respStatusEl.textContent = '—';
+        respHeadersEl.textContent = '';
+        respBodyEl.textContent = '';
+        return;
+      }
       let request: Request;
       try {
         request = await buildRequest();
@@ -578,9 +621,9 @@ const playground: Playground = {
     }
 
     // wire up
-    presetSel.addEventListener('change', () => { loadPreset(presetSel.value, true); persist(); dispatch(); });
-    resetBtn.addEventListener('click', () => { loadPreset(presetSel.value, false); });
-    sourceEl.addEventListener('input', recompile);
+    presetSel.addEventListener('change', () => { gate.release(); loadPreset(presetSel.value, true); persist(); dispatch(); });
+    resetBtn.addEventListener('click', () => { gate.release(); loadPreset(presetSel.value, false); persist(); });
+    sourceEl.addEventListener('input', () => { recompile(); persist(); });
     sourceEl.addEventListener('scroll', syncHighlightScroll);
     methodSel.addEventListener('change', () => { persist(); dispatch(); });
     pathInput.addEventListener('input', () => persist());
@@ -600,6 +643,32 @@ const playground: Playground = {
     pathInput.value = state.path;
     headersInput.value = state.headers;
     bodyInput.value = state.body;
+    if (state.src) {
+      sourceEl.value = state.src;
+      recompile();
+      if (gate.held) (host.querySelector('.lp-editor-wrap') as HTMLElement).before(gate.notice);
+    }
+    if (handoff && paths.length) {
+      const box = host.querySelector('#lp-handoff') as HTMLElement;
+      box.appendChild(handoffBanner(handoff, escapeHandoff(`${paths.length} request path${paths.length === 1 ? '' : 's'} — click one to send it.`)));
+      const list = document.createElement('div');
+      list.className = 'lp-examples';
+      const use = (r: PathRequest) => {
+        methodSel.value = r.method;
+        pathInput.value = r.path;
+        headersInput.value = '';
+        bodyInput.value = '';
+      };
+      for (const r of paths) {
+        const b = document.createElement('button');
+        b.className = 'chip';
+        b.textContent = `${r.method} ${r.path}`;
+        b.addEventListener('click', () => { use(r); void dispatch(); });
+        list.appendChild(b);
+      }
+      box.appendChild(list);
+      use(paths[0]);
+    }
     await dispatch();
 
     return () => {

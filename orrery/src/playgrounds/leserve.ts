@@ -14,6 +14,8 @@ import { basicAuth, bearerAuth, apiKeyAuth } from '@johnhenry/leserve/auth';
 import { json as leJson, text as leText, form as leForm, buffer as leBuffer, respond as leRespond, redirect as leRedirect, error as leError } from '@johnhenry/leserve/body';
 // @ts-expect-error — no .d.ts shipped for this subpath; see comment above.
 import { testHandler } from '@johnhenry/leserve/test-harness';
+// @ts-expect-error — no .d.ts shipped for this subpath; see comment above.
+import { setTrailers, getTrailers } from '@johnhenry/leserve/trailers';
 import { probeCompanion, hasDemo, companionBanner, type Companion } from '../companion';
 import { handoffButton } from '../bus';
 import { readState, writeState, copyLink, linkCode } from '../state';
@@ -41,6 +43,7 @@ interface LeTestClient {
   patch(path: string, body?: unknown, headers?: HeadersInit): Promise<unknown>;
   delete(path: string, headers?: HeadersInit): Promise<unknown>;
 }
+const getTrailersTyped = getTrailers as (response: Response) => Promise<HeadersInit> | undefined;
 const testHandlerTyped = testHandler as (handler: LeHandler, options?: { base?: string; context?: unknown }) => LeTestClient;
 
 /**
@@ -74,8 +77,8 @@ interface Preset {
   src: string;
   note: string;
   /** Always runs through the in-page evaluator, even when the companion is live — see the
-   *  "Composed middleware" preset below, whose source calls leserve/compose+auth+body helpers
-   *  that only this planet's compiler (compileHandler) injects; the companion's own hot-swap
+   *  "Composed middleware" preset below (and the ones after it), whose source calls leserve
+   *  helpers that only this planet's compiler (compileHandler) injects; the companion's own hot-swap
    *  compiler (server/demos/leserve.mjs) only injects Request/Response/Headers/URL. */
   alwaysInPage?: boolean;
 }
@@ -220,6 +223,75 @@ const PRESETS: Preset[] = [
   );
 })()`,
   },
+  {
+    id: 'keys',
+    name: 'API key + Basic auth',
+    method: 'GET',
+    path: '/',
+    headers: 'x-api-key: orrery-key\nauthorization: Basic b3JyZXJ5OnNlY3JldA==',
+    body: '',
+    note: 'apiKeyAuth() and basicAuth() composed: a request needs both. The Authorization value is base64 for orrery:secret. Remove either header to see which middleware answers with the 401. Always runs in the in-page evaluator.',
+    alwaysInPage: true,
+    src: `compose(
+  apiKeyAuth((key) => key === "orrery-key"),
+  basicAuth((username, password) => username === "orrery" && password === "secret"),
+  () => respond({ ok: true }),
+)`,
+  },
+  {
+    id: 'limit',
+    name: 'Body limit (413)',
+    method: 'POST',
+    path: '/?limit=32',
+    headers: 'content-type: application/json',
+    body: '{"message":"this body is longer than thirty-two bytes"}',
+    note: 'json(request, { limit }) throws an error with status 413 once the body passes the limit, and serve() turns that into a 413 response. Raise ?limit= in the path, or shorten the body, to get through. Always runs in the in-page evaluator.',
+    alwaysInPage: true,
+    src: `async (request) => {
+  const limit = Number(new URL(request.url).searchParams.get("limit")) || 32;
+  return respond({ received: await json(request, { limit }) });
+}`,
+  },
+  {
+    id: 'helpers',
+    name: 'error() and redirect()',
+    method: 'GET',
+    path: '/missing',
+    headers: '',
+    body: '',
+    note: 'error(message, status) builds a JSON error response; redirect(url, status) builds an empty response with a Location header. Try the path /old. Always runs in the in-page evaluator.',
+    alwaysInPage: true,
+    src: `(request) => {
+  const { pathname } = new URL(request.url);
+  if (pathname === "/old") return redirect("/new", 301);
+  return error("Nothing at " + pathname, 404);
+}`,
+  },
+  {
+    id: 'trailers',
+    name: 'Trailers',
+    method: 'GET',
+    path: '/',
+    headers: '',
+    body: '',
+    note: 'setTrailers() attaches headers that serve() sends after the body; here the count is only known once the body has been produced. A browser fetch() cannot read HTTP trailers, so this preset always runs in the in-page evaluator, which reads them back with getTrailers().',
+    alwaysInPage: true,
+    src: `() => {
+  let resolveTrailers;
+  const trailers = new Promise((resolve) => (resolveTrailers = resolve));
+  const body = new ReadableStream({
+    start(controller) {
+      const bytes = new TextEncoder().encode("hello");
+      controller.enqueue(bytes);
+      controller.close();
+      resolveTrailers({ "x-byte-count": String(bytes.length) });
+    },
+  });
+  const response = new Response(body);
+  setTrailers(response, trailers);
+  return response;
+}`,
+  },
 ];
 
 interface RoomState {
@@ -261,16 +333,24 @@ function compileHandler(src: string): (request: Request, context: unknown) => un
   const factory = new Function(
     'Request', 'Response', 'Headers', 'URL',
     'compose', 'basicAuth', 'bearerAuth', 'apiKeyAuth',
-    'json', 'text', 'form', 'buffer', 'respond', 'redirect', 'error',
+    'json', 'text', 'form', 'buffer', 'respond', 'redirect', 'error', 'setTrailers',
     `"use strict"; return (\n${src}\n);`,
   );
   const fn = factory(
     Request, Response, Headers, URL,
     compose, basicAuth, bearerAuth, apiKeyAuth,
-    leJson, leText, leForm, leBuffer, leRespond, leRedirect, leError,
+    leJson, leText, leForm, leBuffer, leRespond, leRedirect, leError, setTrailers,
   );
   if (typeof fn !== 'function') throw new Error('Handler source must evaluate to a function: (request, context) => Response');
   return fn as (request: Request, context: unknown) => unknown;
+}
+
+/** What serve() answers when the handler throws: the error's own 4xx/5xx status and message, else a plain 500. */
+function thrownResponse(err: unknown): Response {
+  const e = err as { status?: unknown; message?: string } | null;
+  const status = typeof e?.status === 'number' && Number.isInteger(e.status) && e.status >= 400 && e.status <= 599 ? e.status : 500;
+  console.error('[leserve] handler threw:', err);
+  return new Response(status === 500 ? 'Internal Server Error' : e?.message || 'Error', { status });
 }
 
 function escapeHtml(s: string): string {
@@ -301,7 +381,7 @@ async function runTestSuite(
       const status = ok ? `${(res as Response).status} ${(res as Response).statusText || ''}`.trim() : '';
       results.push({ name, pass: ok, detail: ok ? `→ ${status}` : 'did not resolve to a Response' });
     } catch (err) {
-      const expected = activePresetId === 'throws';
+      const expected = activePresetId === 'throws' || (activePresetId === 'limit' && (err as { status?: number })?.status === 413);
       results.push({
         name,
         pass: expected,
@@ -383,6 +463,16 @@ const playground: Playground = {
           <div><div class="stat">Response</div><pre class="code" id="wire-res"></pre></div>
         </div>
       </div>
+      <div class="panel lsv-ws">
+        <h3>WebSocket echo <span class="chip">onWebSocket()</span></h3>
+        <p class="lsv-note" id="ws-note"></p>
+        <div class="lsv-ws-row">
+          <button class="btn" id="ws-connect" type="button">Connect</button>
+          <input id="ws-input" value="hello" spellcheck="false" aria-label="WebSocket message" />
+          <button class="btn" id="ws-send" type="button">Send message</button>
+        </div>
+        <pre class="code" id="ws-log" aria-live="polite">(not connected)</pre>
+      </div>
       <div class="panel lsv-tests">
         <h3>In-room tests <span class="chip">leserve/test-harness</span></h3>
         <p class="lsv-note">Runs <code>testHandler(handler)</code> from <code>@johnhenry/leserve/test-harness</code> directly
@@ -453,6 +543,43 @@ const playground: Playground = {
     let companion: Companion | null = null;
     let live = false;
 
+    const wsNote = q<HTMLParagraphElement>('#ws-note');
+    const wsConnect = q<HTMLButtonElement>('#ws-connect');
+    const wsInput = q<HTMLInputElement>('#ws-input');
+    const wsSend = q<HTMLButtonElement>('#ws-send');
+    const wsLog = q<HTMLPreElement>('#ws-log');
+    let socket: WebSocket | null = null;
+    let wsLines: string[] = [];
+    function wsSay(line: string) {
+      wsLines = [...wsLines, line].slice(-20);
+      wsLog.textContent = wsLines.join('\n');
+    }
+    function renderWs() {
+      const state = socket?.readyState;
+      wsConnect.disabled = !live;
+      wsConnect.textContent = state === WebSocket.OPEN || state === WebSocket.CONNECTING ? 'Disconnect' : 'Connect';
+      wsSend.disabled = state !== WebSocket.OPEN;
+      wsNote.textContent = live
+        ? `The companion wraps its handler in onWebSocket(), so upgrade requests to :${LESERVE_PORT} are echoed back and everything else reaches your handler.`
+        : 'WebSocket upgrades need a real Node server. Start the companion to use this panel.';
+    }
+    wsConnect.addEventListener('click', () => {
+      if (socket && socket.readyState <= WebSocket.OPEN) { socket.close(); return; }
+      const ws = new WebSocket(`ws://localhost:${LESERVE_PORT}/`);
+      socket = ws;
+      ws.addEventListener('open', () => { wsSay('open'); renderWs(); });
+      ws.addEventListener('message', (e) => wsSay(`< ${String(e.data)}`));
+      ws.addEventListener('close', () => { wsSay('closed'); renderWs(); });
+      renderWs();
+    });
+    const wsSubmit = () => {
+      if (socket?.readyState !== WebSocket.OPEN) return;
+      wsSay(`> ${wsInput.value}`);
+      socket.send(wsInput.value);
+    };
+    wsSend.addEventListener('click', wsSubmit);
+    wsInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') wsSubmit(); });
+
     function renderBanner() {
       banner.innerHTML = '';
       banner.appendChild(
@@ -469,13 +596,11 @@ const playground: Playground = {
       companion = await probeCompanion();
       live = hasDemo(companion, 'leserve');
       renderBanner();
+      renderWs();
     }
 
-    let running = false;
     async function run() {
-      if (running) return;
-      running = true;
-      inflight?.abort();
+      inflight?.abort(); // a newer run (a preset change mid-stream, say) replaces the one in flight
       const ctl = new AbortController();
       inflight = ctl;
       sendBtn.disabled = true;
@@ -522,7 +647,12 @@ const playground: Playground = {
           res = await fetch(req.clone(), { signal: ctl.signal });
         } else {
           const handler = compileHandler(src);
-          const out = await handler(req.clone(), { remoteAddress: '127.0.0.1 (in-page)', raw: null, state: new Map() });
+          let out: unknown;
+          try {
+            out = await handler(req.clone(), { remoteAddress: '127.0.0.1 (in-page)', raw: null, state: new Map() });
+          } catch (e) {
+            out = thrownResponse(e);
+          }
           if (!(out instanceof Response)) throw new Error('Handler must return a Response (or a Promise of one).');
           res = out;
         }
@@ -564,15 +694,16 @@ const playground: Playground = {
 
         wireReq.textContent = await reqWirePromise;
         wireRes.textContent = await resWirePromise;
+
+        const trailers = await getTrailersTyped(res);
+        if (ctl.signal.aborted) return;
+        if (trailers) new Headers(trailers).forEach((v, k) => { respHeaders.textContent += `\n(trailer) ${k}: ${v}`; });
       } catch (err) {
         if (ctl.signal.aborted) return;
         statusLine.innerHTML = '<span class="lsv-code s5">ERR</span>';
         respBody.textContent = `${(err as Error)?.message ?? err}`;
       } finally {
-        if (!ctl.signal.aborted) {
-          sendBtn.disabled = false;
-          running = false;
-        }
+        if (!ctl.signal.aborted) sendBtn.disabled = false;
       }
     }
 
@@ -636,6 +767,7 @@ const playground: Playground = {
     return () => {
       disposed = true;
       inflight?.abort();
+      socket?.close();
     };
   },
 };

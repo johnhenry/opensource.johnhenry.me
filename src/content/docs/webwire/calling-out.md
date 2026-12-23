@@ -81,15 +81,8 @@ argument. A Node `Readable` is accepted directly, so you can hand over `nodeRes`
 const response = toWebResponse(nodeRes, nodeRes);   // streams; nothing is buffered
 ```
 
-Do this only for statuses that may have a body. In 0.0.0, for `204` and `304` the
-`Response` constructor threw if any body was passed, even an empty one, so branch (from
-0.0.1, `toWebResponse()` does this for 204, 205 and 304 itself, and the
-branch is harmless):
-
-```js
-const noBody = nodeRes.statusCode === 204 || nodeRes.statusCode === 304;
-const response = toWebResponse(nodeRes, noBody ? null : nodeRes);
-```
+For 204, 205 and 304, `toWebResponse()` ignores the body you pass, so you do not need to
+branch on the status.
 
 ## A reverse proxy end to end
 
@@ -121,8 +114,7 @@ http.createServer(async (req, res) => {
   requestOptions.headers.host = UPSTREAM.host;           // see the note below
 
   const out = http.request(requestOptions, async (nodeRes) => {
-    const noBody = nodeRes.statusCode === 204 || nodeRes.statusCode === 304;
-    await writeWebResponse(toWebResponse(nodeRes, noBody ? null : nodeRes), res);
+    await writeWebResponse(toWebResponse(nodeRes, nodeRes), res);
   });
   out.on("error", () => { if (!res.headersSent) { res.statusCode = 502; res.end(); } });
 
