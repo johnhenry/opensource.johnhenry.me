@@ -1,5 +1,9 @@
 ---
 title: "Migration from isomorphic-git"
+sidebar:
+  order: 9
+sidebar:
+  order: 9
 description: "Side-by-side API comparison, what actually changes in your mental model, an honest architecture comparison, and a phased migration path."
 ---
 
@@ -20,10 +24,23 @@ Consequences you should know up front:
   as long as you want Git objects or remotes. "Full migration" means your
   *code* stops calling it directly — not that it's uninstalled.
 - Colocated repos are ordinary Git repos plus `.jj/` JSON. Teammates on
-  git/isomorphic-git see normal commits and never notice. Reverting is
-  `rm -rf .jj/`.
+  git/isomorphic-git see normal commits. Reverting is `rm -rf .jj/`.
 - Everything isomorphic-git supports transport-wise (smart HTTP, CORS
   proxies, `onAuth`) applies unchanged — same engine underneath.
+
+## Existing repositories
+
+:::danger[Do not initialize over existing history]
+`jj.git.init()` (and `jj.init()` with `git` passed to `createJJ()`) does **not**
+import an existing repository. It moves `main` to a new root commit, and the
+commits you had drop off the branch.
+:::
+
+Try the library in a new repository. If you have already run `init` on a real
+one, the old commits are still in `.git/` until Git prunes them. Find the old tip
+with `git reflog` or `git fsck --lost-found` and give it a name, for example
+`git branch before-jj <sha>`. To be safe, record `git rev-parse main` or copy the
+repository before any experiment.
 
 ## API side-by-side
 
@@ -60,11 +77,9 @@ fear that makes people avoid history editing in git.
 
 ## Migration path
 
-**Phase 1 — coexist.** Add `@johnhenry/isomorphic-jj` next to
-isomorphic-git and point both at the same directory. Existing repos work:
-`jj.git.init()` on a repo that already has `.git/` just adds the `.jj/`
-metadata. Keep committing however you do today; use `jj.log()`'s revsets
-for the read paths first.
+**Phase 1 — try it beside your code.** Add `@johnhenry/isomorphic-jj` next to
+isomorphic-git and use it in new repositories. It cannot yet adopt a repository
+that already has commits (see [above](#existing-repositories)).
 
 **Phase 2 — replace write paths.** Swap `add`+`commit` pairs for
 `write`+`describe`, merges for `jj.merge()`, resets for `jj.undo()`. This
@@ -77,12 +92,13 @@ code just no longer imports it (except to pass the module into
 
 ## FAQ, condensed
 
-- **Same repos?** Yes — colocated `.git` + `.jj`; all Git tools work.
+- **Same repos?** New ones are colocated `.git` + `.jj`, and Git tools work on
+  them. Existing history is not imported.
 - **Team impact?** None visible. From Git's side it's normal commits.
-- **Escape hatch?** Delete `.jj/`; all commits live in `.git/`.
+- **Escape hatch?** Delete `.jj/`; the commits live in `.git/`.
 - **Performance?** Git ops are isomorphic-git speed by construction; jj
-  metadata is JSON — fast in Node, fine in browsers, paginate big
-  histories (`limit`/`offset`).
+  metadata is JSON — fast in Node, fine in browsers, cap big
+  queries with `limit` (there is no `offset`).
 - **Learning curve?** One page of concepts: working copy is a change,
   `describe` then `new`, bookmarks are for pushing, undo is total. The
   [Getting started](/isomorphic-jj/getting-started/) page covers all four.
