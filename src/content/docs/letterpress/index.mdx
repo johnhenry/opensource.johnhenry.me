@@ -2,6 +2,8 @@
 title: "letterpress"
 description: "A tagged-template-string HTTP routing library — define and match request handlers with plain JavaScript syntax, no config objects or decorators."
 planet: letterpress
+sidebar:
+  order: 0
 ---
 
 import Install from '../../../components/Install.astro';
@@ -22,6 +24,9 @@ below runs its router through leserve's `serve()`.
 ## Install
 
 <Install pkg="@johnhenry/letterpress" />
+
+Requires Node 26 or newer. The main entry and `./rewrite` also run in
+browsers; `./fs` is Node only.
 
 ## Quick example
 
@@ -79,31 +84,48 @@ This is a protected resource
 `;
 ```
 
-And a router accepts a custom `errorHandler`:
+And a router accepts a custom `errorHandler`, passed to `createRouter()`
+(leserve's `serve()` has no such option):
 
 ```javascript
-const errorHandler = (error, request) => {
-  console.error("Error:", error);
-  return new Response("An error occurred", { status: 500 });
-};
-
-serve({ port: 8080 }, router, { errorHandler });
+const router = createRouter({
+  errorHandler: (error, request) => {
+    console.error("Error:", error);
+    return new Response("An error occurred", { status: 500 });
+  },
+});
 ```
 
 ## What's in it
 
 - **`createRouter`** / **`createRoute`** — build a router and individual
-  route handlers.
+  route handlers. `router.mount()` puts a sub-router under a path prefix.
 - **`HTTPExpression`** — a tagged-template function for matching requests
   against a method/path/header pattern, independent of routing.
 - **`createRequest`** / **`createResponse`** — build `Request`/`Response`
   objects from raw HTTP-message-shaped template literals.
-- **`createFSRouter`** — build a `Router` from a filesystem-based route
-  directory.
+- **`tagRequest`** / **`tagResponse`** — stricter parsers for the same job
+  that do not guess headers.
+- **`createRewriter`** (from `./rewrite`) — rewrite request paths and request
+  or response headers, by rule.
+- **`createFSRouter`** (from `./fs`) — route requests to files in a directory.
 - **`deconstruct`** / **`cook`** — the lower-level tagged-template
   primitives the rest of the library is built on.
 
 See [API](/letterpress/api/) for the full reference.
+
+## Limitations
+
+- **Output is not escaped.** A substitution is put into the response body as
+  it is, and the default `Content-Type` is `text/html`. Escape anything that
+  comes from the request (params, query, headers, body) before you put it in
+  an HTML template.
+- **`createFSRouter` runs `index.html` as JavaScript.** The file is used as a
+  template literal, so `${...}` in it is evaluated. Treat such files as code,
+  and never let users write them.
+
+The [API page](/letterpress/api/#matching-rules) lists the matching rules that
+may surprise you.
 
 ## License
 
