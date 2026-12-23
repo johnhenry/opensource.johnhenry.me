@@ -1,0 +1,119 @@
+/* pointer() -> spotlight + tilt, pure var()/calc(), no JS per frame */
+.pg-spotlight {
+  background: radial-gradient(
+    220px circle at calc(var(--room-pointer-x-progress) * 100%) calc(var(--room-pointer-y-progress) * 100%),
+    color-mix(in srgb, var(--accent) 40%, transparent), transparent 70%
+  );
+}
+.pg-tilt-card {
+  transform: perspective(600px)
+    rotateX(calc((0.5 - var(--room-pointer-y-progress)) * 24deg))
+    rotateY(calc((var(--room-pointer-x-progress) - 0.5) * 24deg));
+  transition: transform 60ms linear;
+}
+
+/* the properties are registered, so a plain transition smooths them (slider: 0-1000 ms) */
+.pg-signals {
+  transition:
+    --room-pointer-x-progress calc(var(--room-input-smooth, 0) * 1ms) ease-out,
+    --room-pointer-y-progress calc(var(--room-input-smooth, 0) * 1ms) ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pg-signals { transition: none; }
+}
+
+/* keyboard({ keys: [WASD] }) -> sprite translate, diagonals are a sum of two calc() products */
+.pg-sprite {
+  transform: translate3d(
+    calc((var(--room-key-KeyD, 0) - var(--room-key-KeyA, 0)) * 70px),
+    calc((var(--room-key-KeyS, 0) - var(--room-key-KeyW, 0)) * 70px),
+    0
+  );
+  transition: transform 90ms linear;
+}
+
+/* date() -> analog clock hands, rotated straight from --room-date-* */
+.pg-hand-hour   { transform: rotate(calc((var(--room-date-hour) + var(--room-date-minute) / 60) * 30deg)); }
+.pg-hand-minute { transform: rotate(calc((var(--room-date-minute) + var(--room-date-second) / 60) * 6deg)); }
+.pg-hand-second { transform: rotate(calc(var(--room-date-second) * 6deg)); }
+
+/* three date() sources -> three zones, printed with counter() */
+.pg-zone-local::after {
+  counter-set: h var(--room-date-hour24) m var(--room-date-minute);
+  content: counter(h, decimal-leading-zero) ':' counter(m, decimal-leading-zero);
+}
+.pg-zone-utc::after {
+  counter-set: h var(--room-date-utc-hour24) m var(--room-date-utc-minute);
+  content: counter(h, decimal-leading-zero) ':' counter(m, decimal-leading-zero);
+}
+.pg-zone-tokyo::after {
+  counter-set: h var(--room-date-asia-tokyo-hour24) m var(--room-date-asia-tokyo-minute);
+  content: counter(h, decimal-leading-zero) ':' counter(m, decimal-leading-zero);
+}
+
+/* viewport() -> bare numbers, which vw/vh units cannot give counter() */
+.pg-viewport-size::after {
+  counter-set: w var(--room-viewport-width) h var(--room-viewport-height);
+  content: counter(w) ' x ' counter(h);
+}
+
+/* framed() -> the badge that applies is lit */
+.pg-badge-top    { opacity: calc(0.25 + 0.75 * var(--room-framed-top)); }
+.pg-badge-iframe { opacity: calc(0.25 + 0.75 * var(--room-framed-iframe)); }
+
+/* functionsCss('room') -> --room-map() where @function exists, calc() elsewhere */
+.pg-gate-bar { width: calc(var(--room-pointer-x-progress) * 100%); }
+.pg-gate-mode::after { content: 'calc() fallback'; }
+@supports (width: --room-map(1, 0, 1, 0px, 1px)) {
+  .pg-gate-bar { width: --room-map(var(--room-pointer-x-progress), 0, 1, 0%, 100%); }
+  .pg-gate-mode::after { content: '@function --room-map()'; }
+}
+
+/* scroll() -> a conic-gradient ring. The target here is this planet's own element, not :root,
+   so css-signals computes the value with a scroll listener (native scroll timelines apply to :root only) */
+.pg-ring {
+  background: conic-gradient(var(--accent) calc(var(--room-scroll-y-progress, 0) * 360deg), var(--line) 0);
+}
+
+/* random() -> confetti scatter; --px/--py alias one of the pool per piece, re-rolled by reset() */
+.pg-confetti span {
+  left: calc(var(--px) * 92%);
+  top: calc(var(--py) * 78%);
+  background: hsl(calc(var(--px) * 360) 80% 60%);
+  transform: rotate(calc(var(--py) * 360deg));
+  transition: left 400ms ease-out, top 400ms ease-out, transform 400ms ease-out, background 400ms ease-out;
+}
+
+/* input() -> range slider resizes and recolors a shape, no change handler of our own */
+.pg-blob {
+  width: calc(var(--room-input-size, 50) * 1.6px);
+  height: calc(var(--room-input-size, 50) * 1.6px);
+  background: hsl(calc(var(--room-input-size, 50) * 3.6) 70% 55%);
+  transition: width 80ms linear, height 80ms linear, background 80ms linear;
+}
+
+/* input() text -> a quoted string for content; checkbox -> 0 or 1 */
+.pg-name-tag::after { content: var(--room-input-name, ''); }
+.pg-name-tag { box-shadow: 0 0 calc(var(--room-input-glow, 0) * 18px) var(--accent); }
+
+/* cycle() -> click steps through data-signal-values; the swatch just reads the result */
+.pg-swatch {
+  background: var(--room-cycle-accent, #ff6b6b);
+  transition: background 150ms ease-out;
+}
+
+/* a custom source (time-second) */
+.pg-time-second::after {
+  counter-set: s var(--room-time-second, 0);
+  content: counter(s, decimal-leading-zero);
+}
+
+/* gamepad() -> a dot nudged by the left stick, no JS position math */
+.pg-pad-dot {
+  transform: translate(calc(var(--room-gamepad-0-axis-0, 0) * 40px), calc(var(--room-gamepad-0-axis-1, 0) * 40px));
+  opacity: calc(0.35 + var(--room-gamepad-0-connected, 0) * 0.65);
+  transition: transform 60ms linear;
+}
+
+/* audio() -> bar heights from --room-audio-bin-{i}, aliased per bar via --lvl */
+.pg-bars span { height: calc(var(--lvl, 0) * 100%); }

@@ -2,7 +2,7 @@
 title: "Browser support"
 description: "What css-signals does in each browser, what has actually been verified where, and how to run the self-checking page yourself."
 sidebar:
-  order: 4
+  order: 6
 ---
 
 Everything works in current evergreen browsers through the JS paths; the native paths are an upgrade. Support facts below were checked in September 2026 from web sources and by running the library — **verify against [caniuse](https://caniuse.com/) before relying on any of it.**
