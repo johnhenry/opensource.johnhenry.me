@@ -15,6 +15,10 @@
 // atomically. The request-handling semantics (a middleware short-circuits
 // by returning a Response; anything else falls through to the next one,
 // then to route matching, then 404) are exactly servant's own.
+//
+// Who may reach :7779: browser pages from the origins the companion allows
+// (server/index.mjs), and clients on this machine unless ORRERY_HOST is set.
+// The checks are made here, for HTTP and for WebSocket upgrades (which skip use()).
 import { start, use, addEventListener } from '@johnhenry/servant/controls';
 
 export const id = 'servant';
@@ -23,10 +27,31 @@ export const describe = 'real @johnhenry/servant HTTP+WS server on :7779, hot-sw
 const PORT = 7779;
 const TRACE_MAX = 200;
 
+const ALLOWED_ORIGINS = [
+  /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/,
+  /^https:\/\/opensource\.johnhenry\.me$/,
+  ...(process.env.ORRERY_ALLOWED_ORIGINS || '').split(',').map((o) => o.trim()).filter(Boolean).map((o) => new RegExp('^' + o.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace('\\*', '.*') + '$')),
+];
+const LOOPBACK = /^(::1|(::ffff:)?127\.\d+\.\d+\.\d+)$/;
+
+/** Why a request is turned away, or null. A request with no Origin header (curl) is not from a web page. */
+function refusal(request, peer) {
+  if (!process.env.ORRERY_HOST && !LOOPBACK.test(peer || '')) return 'this demo answers this machine only (set ORRERY_HOST to change that)';
+  const origin = request.headers.get('origin');
+  if (origin && !ALLOWED_ORIGINS.some((re) => re.test(origin))) return 'origin not allowed (set ORRERY_ALLOWED_ORIGINS)';
+  return null;
+}
+
+/** servant's error rule: a 400-599 `.status` keeps its status and message, anything else is a bare 500. */
+function errorResponse(err) {
+  const status = Number.isInteger(err?.status) && err.status >= 400 && err.status <= 599 ? err.status : 500;
+  return new Response(status === 500 ? 'Internal Server Error' : err.message || 'Error', { status });
+}
+
 export const DEFAULT_SCRIPT = `// Servant Hall script — evaluated with new Function(ctx) (local dev tool).
-// ctx.use(name, fn): fn(request) => Response short-circuits; anything else continues.
-// ctx.route(method, path, fn): fn(request, params) => Response | Promise<Response>.
-// ctx.ws(fn): fn(ws) runs the real servant "websocket" event — ws is a real 'ws' socket.
+// ctx.use(name, fn): fn(request, ctx) => Response short-circuits; anything else continues.
+// ctx.route(method, path, fn): fn(request, params, ctx) => Response | Promise<Response>.
+// ctx.ws(fn): fn(ws, request) runs on the real servant "websocket" event — ws is a real 'ws' socket.
 
 ctx.use('logging', (req) => {
   console.log(\`[servant] \${req.method} \${new URL(req.url).pathname}\`);
@@ -75,7 +100,7 @@ function compile(scriptSrc) {
   let wsHandler = null;
   const ctx = {
     use(name, fn) { middlewares.push({ name: String(name), fn }); },
-    route(method, path, fn) { routes.push({ method: String(method).toUpperCase(), path: String(path), fn }); },
+    route(method, path, fn) { routes.push({ method: String(method).toUpperCase(), path: String(path), pattern: new URLPattern({ pathname: String(path) }), fn }); },
     ws(fn) { wsHandler = fn; },
   };
   // eslint-disable-next-line no-new-func -- explicit, documented local dev tool; see AGENTS.md Phase 4.
@@ -84,20 +109,12 @@ function compile(scriptSrc) {
   return { middlewares, routes, wsHandler };
 }
 
-/** Same param-splitting match servant's own routes.find() uses, so behavior stays faithful. */
+/** First route whose method and path both match, as servant picks one. */
 function matchRoute(routes, method, pathname) {
   for (const r of routes) {
     if (r.method !== method) continue;
-    const pathParts = r.path.split('/');
-    const urlParts = pathname.split('/');
-    if (pathParts.length !== urlParts.length) continue;
-    const params = {};
-    let ok = true;
-    for (let i = 0; i < pathParts.length; i++) {
-      if (pathParts[i].startsWith(':')) params[pathParts[i].slice(1)] = urlParts[i];
-      else if (pathParts[i] !== urlParts[i]) { ok = false; break; }
-    }
-    if (ok) return { route: r, params };
+    const found = r.pattern.exec({ pathname });
+    if (found) return { route: r, params: found.pathname.groups };
   }
   return null;
 }
@@ -115,42 +132,51 @@ export async function mount(app) {
   }
 
   // ---- the real servant server, port 7779 -------------------------------
-  await start({ port: PORT, host: process.env.ORRERY_HOST || '127.0.0.1' });
+  // `hostname` needs servant 0.3.0; 0.2.0 ignores it and listens on every
+  // interface, which is why refusal() also checks the peer address.
+  await start({ port: PORT, hostname: process.env.ORRERY_HOST || '127.0.0.1' });
 
   // CORS for the browser planet (vite :5173 or a deployed site) calling this port directly.
-  const CORS = {
-    'access-control-allow-origin': '*',
-    'access-control-allow-headers': '*',
-    'access-control-allow-methods': '*',
-    'access-control-allow-private-network': 'true',
-    'access-control-max-age': '600',
-  };
-  const withCors = (res) => {
+  // The Origin is reflected, never `*`; a disallowed one never gets this far.
+  const withCors = (res, request) => {
+    const origin = request.headers.get('origin');
+    if (!origin) return res;
     const headers = new Headers(res.headers);
-    for (const [k, v] of Object.entries(CORS)) headers.set(k, v);
+    headers.set('access-control-allow-origin', origin);
+    headers.set('access-control-allow-headers', '*');
+    headers.set('access-control-allow-methods', '*');
+    headers.set('access-control-allow-private-network', 'true');
+    headers.set('access-control-max-age', '600');
+    headers.append('vary', 'Origin');
     return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
   };
-  use(async (request) => (request.method === 'OPTIONS' ? withCors(new Response(null, { status: 204 })) : undefined));
+  use(async (request, ctx) => {
+    const why = refusal(request, ctx.remoteAddress);
+    if (why) return new Response(why, { status: 403 });
+    return request.method === 'OPTIONS' ? withCors(new Response(null, { status: 204 }), request) : undefined;
+  });
 
-  use(async (request) => {
+  use(async (request, ctx) => {
     const url = new URL(request.url);
     const steps = [];
     for (const mw of state.active.middlewares) {
       try {
-        const out = await mw.fn(request);
+        const out = await mw.fn(request, ctx);
         if (out instanceof Response) {
           steps.push({ name: mw.name, status: 'short-circuited', detail: `${out.status}` });
           pushTrace({ ts: Date.now(), method: request.method, path: url.pathname, steps, outcome: 'short-circuited', by: mw.name, status: out.status });
-          return withCors(out);
+          return withCors(out, request);
         }
         steps.push({ name: mw.name, status: 'allowed' });
       } catch (err) {
-        steps.push({ name: mw.name, status: 'denied', detail: String(err?.message || err) });
-        pushTrace({ ts: Date.now(), method: request.method, path: url.pathname, steps, outcome: 'error', by: mw.name });
-        return withCors(new Response(`Middleware "${mw.name}" threw: ${err?.message || err}`, { status: 500 }));
+        steps.push({ name: mw.name, status: 'error', detail: String(err?.message || err) });
+        const failed = errorResponse(err);
+        pushTrace({ ts: Date.now(), method: request.method, path: url.pathname, steps, outcome: 'error', by: mw.name, status: failed.status });
+        return withCors(failed, request);
       }
     }
     request.__servantTrace = steps; // handed to the fetch listener below via closure-free carry
+    request.__servantCtx = ctx;
     return undefined; // not a Response -> real servant continues to routing/fetch dispatch
   });
 
@@ -168,25 +194,33 @@ export async function mount(app) {
     const hit = matchRoute(state.active.routes, event.request.method, url.pathname);
     if (!hit) {
       pushTrace({ ts: Date.now(), method: event.request.method, path: url.pathname, steps, outcome: 'not-found', status: 404 });
-      event.respondWith(withCors(new Response(`No route for ${event.request.method} ${url.pathname} in the current script.`, { status: 404 })));
+      event.respondWith(withCors(new Response(`No route for ${event.request.method} ${url.pathname} in the current script.`, { status: 404 }), event.request));
       return;
     }
     try {
-      const result = await hit.route.fn(event.request, hit.params);
+      const ctx = event.request.__servantCtx;
+      ctx.params = { ...hit.params };
+      const result = await hit.route.fn(event.request, ctx.params, ctx);
       const response = result instanceof Response ? result : new Response(String(result ?? ''), { status: 200 });
       pushTrace({ ts: Date.now(), method: event.request.method, path: url.pathname, steps, outcome: 'routed', matchedRoute: `${hit.route.method} ${hit.route.path}`, status: response.status });
-      event.respondWith(withCors(response));
+      event.respondWith(withCors(response, event.request));
     } catch (err) {
-      pushTrace({ ts: Date.now(), method: event.request.method, path: url.pathname, steps, outcome: 'error', status: 500 });
-      event.respondWith(withCors(new Response(`Route handler threw: ${err?.message || err}`, { status: 500 })));
+      const failed = errorResponse(err);
+      steps.push({ name: 'route handler', status: 'error', detail: String(err?.message || err) });
+      pushTrace({ ts: Date.now(), method: event.request.method, path: url.pathname, steps, outcome: 'error', status: failed.status });
+      event.respondWith(withCors(failed, event.request));
     }
   });
 
-  addEventListener('websocket', (ws) => {
+  addEventListener('websocket', (event) => {
+    const { socket, request } = event;
+    socket.on('error', () => {}); // an error ends this socket only
+    const why = refusal(request, request.raw?.socket?.remoteAddress);
+    if (why) return socket.close(1008, why);
     pushTrace({ ts: Date.now(), method: 'WS', path: '/', steps: [], outcome: 'connected' });
     try {
-      if (state.active.wsHandler) state.active.wsHandler(ws);
-      else ws.close();
+      if (state.active.wsHandler) state.active.wsHandler(socket, request);
+      else socket.close();
     } catch (err) {
       pushTrace({ ts: Date.now(), method: 'WS', path: '/', steps: [], outcome: 'error', detail: String(err?.message || err) });
     }
