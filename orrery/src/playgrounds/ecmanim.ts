@@ -171,6 +171,179 @@ class Ripple extends Scene {
   }
 }`,
   },
+  {
+    id: 'tex',
+    name: 'TeX',
+    note: 'MathTex turns LaTeX into Bézier glyphs through MathJax; TransformMatchingTex moves the parts both equations share and fades the rest. Here ecmanim fetches MathJax from cdn.jsdelivr.net the first time.',
+    source: `import { Scene, MathTex, Text, Write, FadeIn, TransformMatchingTex, Indicate,
+  initMathTex, GOLD, TEAL } from "@johnhenry/ecmanim/browser";
+
+class Pythagoras extends Scene {
+  async construct() {
+    await initMathTex(); // load MathJax once, before the first MathTex
+
+    const title = new Text("MathTex + TransformMatchingTex", { fontSize: 0.45, color: TEAL });
+    title.moveTo([0, 2.8, 0]);
+    await this.play(new FadeIn(title), { runTime: 0.5 });
+
+    const sum = new MathTex("a^2", "+", "b^2", "=", "c^2");
+    sum.scale(2);
+    await this.play(new Write(sum), { runTime: 1.5 });
+    await this.wait(0.6);
+
+    const solved = new MathTex("a^2", "=", "c^2", "-", "b^2");
+    solved.scale(2);
+    await this.play(new TransformMatchingTex(sum, solved), { runTime: 1.6 });
+    await this.play(new Indicate(solved, { color: GOLD }));
+    await this.wait(1);
+  }
+}`,
+  },
+  {
+    id: 'charts',
+    name: 'Charts',
+    note: 'BarChart and PieChart draw the same numbers; then dataJoin keys a row of bars by name, so each one enters, moves or leaves as the data changes.',
+    source: `import { Scene, BarChart, PieChart, Rectangle, Text, VGroup, Create, FadeIn,
+  FadeOut, Transform, dataJoin, BLUE, TEAL, GOLD, PINK } from "@johnhenry/ecmanim/browser";
+
+const COLORS = { ada: BLUE, grace: TEAL, alan: GOLD, edsger: PINK };
+const WEEKS = [
+  [["ada", 8], ["grace", 5], ["alan", 3]],
+  [["grace", 9], ["ada", 7], ["edsger", 4]],
+  [["edsger", 10], ["grace", 8], ["ada", 6]],
+];
+
+const row = ([name, value], i) => {
+  const y = 1.6 - i * 1.6;
+  const width = value * 0.8;
+  const bar = new Rectangle({ width, height: 1, color: COLORS[name], fillColor: COLORS[name], fillOpacity: 0.7 });
+  bar.moveTo([-3.5 + width / 2, y, 0]);
+  const label = new Text(name, { fontSize: 0.4 });
+  label.moveTo([-4.6, y, 0]);
+  return new VGroup(bar, label);
+};
+
+class Charts extends Scene {
+  async construct() {
+    const bars = new BarChart([8, 5, 3], {
+      barNames: ["ada", "grace", "alan"], yRange: [0, 10, 2],
+      xLength: 5, yLength: 4, barColors: [BLUE, TEAL, GOLD],
+    });
+    bars.shift([-3.5, 0, 0].map((v, i) => v - bars.getCenter()[i]));
+    const pie = new PieChart([8, 5, 3], { radius: 2, colors: [BLUE, TEAL, GOLD] });
+    pie.shift([3.5, 0, 0]);
+    await this.play(new Create(bars), new Create(pie), { runTime: 1.8 });
+    await this.wait(1);
+    await this.play(new FadeOut(bars), new FadeOut(pie));
+
+    let join = dataJoin([], WEEKS[0], (d) => d[0], { make: row });
+    await this.play(join.animation, { runTime: 0.8 });
+    for (const week of WEEKS.slice(1)) {
+      join = dataJoin(join.mobs, week, (d) => d[0], {
+        make: row,
+        update: (mob, d, i) => new Transform(mob, row(d, i)),
+        runTime: 1.2,
+      });
+      await this.play(join.animation);
+      await this.wait(0.5);
+    }
+  }
+}`,
+  },
+  {
+    id: 'camera',
+    name: 'Camera',
+    note: 'followCamera() tracks a moving dot with a dead zone; a CameraImpact and shakeCamera() are layered on top without touching the frame it follows.',
+    source: `import { MovingCameraScene, Dot, Text, VGroup, CameraImpact, FadeIn,
+  GOLD, PINK, GREY } from "@johnhenry/ecmanim/browser";
+
+class CameraMoves extends MovingCameraScene {
+  async construct() {
+    const grid = [];
+    for (let x = -12; x <= 12; x += 2) {
+      for (let y = -6; y <= 6; y += 2) grid.push(new Dot({ point: [x, y, 0], radius: 0.06, color: GREY }));
+    }
+    const at = (t) => [6 * Math.sin(t * 0.9), 2 * Math.sin(t * 1.8), 0];
+    const runner = new Dot({ point: at(0), radius: 0.3, color: GOLD });
+    const label = new Text("follow · impact · shake", { fontSize: 0.4, color: PINK });
+    await this.play(new FadeIn(new VGroup(...grid)), new FadeIn(runner), { runTime: 0.6 });
+
+    let t = 0;
+    runner.addUpdater((m, dt) => { t += dt; m.moveTo(at(t)); label.moveTo([at(t)[0], at(t)[1] + 0.8, 0]); });
+    label.moveTo([0, 0.8, 0]);
+    this.add(label);
+
+    this.followCamera(at, { duration: 7, deadZone: { width: 2, height: 1.2 } });
+    this.camera.addEffect(new CameraImpact({ magnitude: 0.6 }), { start: this.time + 2 });
+    await this.wait(4);
+    this.shakeCamera({ duration: 0.8, amplitude: 0.25, roll: 0.03 });
+    await this.wait(3);
+    runner.clearUpdaters();
+  }
+}`,
+  },
+  {
+    id: 'particles',
+    name: 'Particles',
+    note: 'A ParticleSystem is closed-form and seeded: a steady fountain plus a burst() at a chosen time, the same pixels on every run.',
+    source: `import { Scene, ParticleSystem, Text, FadeIn, GOLD, PINK, TEAL, BLUE } from "@johnhenry/ecmanim/browser";
+
+class Particles extends Scene {
+  async construct() {
+    const title = new Text("ParticleSystem", { fontSize: 0.45, color: TEAL });
+    title.moveTo([0, 3.3, 0]);
+
+    const fountain = new ParticleSystem({
+      emitterPoint: [-3, -3, 0], rate: 120, lifetime: [1.5, 2.5], speed: [4, 6],
+      spread: 0.5, gravity: -4, size: [0.12, 0.04], colorRamp: [TEAL, BLUE], seed: 7,
+    });
+    const sparks = new ParticleSystem({
+      emitterPoint: [3, 0.5, 0], rate: 0, lifetime: [1, 2.2], speed: [1, 4],
+      spread: 2 * Math.PI, drag: 0.8, gravity: -1.5, size: [0.14, 0.02],
+      colorRamp: [GOLD, PINK], blendMode: "add", seed: 11,
+    });
+    sparks.burst(1, 240).burst(3, 240);
+
+    this.add(fountain, sparks);
+    await this.play(new FadeIn(title), { runTime: 0.5 });
+    await this.wait(5);
+  }
+}`,
+  },
+  {
+    id: 'shapes',
+    name: 'Booleans and tables',
+    note: 'Union and Difference cut new outlines from two shapes; Matrix, Table and Graph are laid out mobjects you animate like any other. Matrix entries are MathTex, so MathJax is fetched from cdn.jsdelivr.net here too.',
+    source: `import { Scene, Circle, Square, Union, Difference, Matrix, Table, Graph, Text,
+  Create, FadeIn, initMathTex, BLUE, TEAL, GOLD } from "@johnhenry/ecmanim/browser";
+
+class BooleansAndTables extends Scene {
+  async construct() {
+    await initMathTex(); // Matrix entries are MathTex
+    const circle = () => new Circle({ radius: 0.9 }).shift([-0.4, 0, 0]);
+    const square = () => new Square({ sideLength: 1.6 }).shift([0.4, 0.3, 0]);
+    const union = new Union(circle(), square(), { color: TEAL, fillOpacity: 0.5 });
+    union.shift([-4, 1.8, 0]);
+    const cut = new Difference(square(), circle(), { color: GOLD, fillOpacity: 0.5 });
+    cut.shift([-0.8, 1.8, 0]);
+
+    const matrix = new Matrix([[1, 2], [3, 4]]);
+    matrix.shift([3.8, 1.8, 0]);
+
+    const table = new Table([["12", "19"], ["7", "24"]], { col_labels: [new Text("Mon"), new Text("Tue")] });
+    table.scale(0.6);
+    table.shift([-3.5, -1.7, 0].map((v, i) => v - table.getCenter()[i]));
+
+    const graph = new Graph([1, 2, 3, 4, 5], [[1, 2], [2, 3], [3, 4], [4, 5], [5, 1], [1, 3]], { layout: "circular", layout_scale: 1.5 });
+    graph.shift([3.5, -1.7, 0]);
+
+    await this.play(new Create(union), new Create(cut), { runTime: 1.2 });
+    await this.play(new FadeIn(matrix), new FadeIn(table), { runTime: 1 });
+    await this.play(new Create(graph), { runTime: 1.2 });
+    await this.wait(1.5);
+  }
+}`,
+  },
 ];
 
 /* ------------------------------------------------ scenes from the Math Observatory */
@@ -1935,6 +2108,8 @@ const playground: Playground = {
             <button class="btn primary em-play" disabled>▶ Play</button>
             <label class="em-speed">speed <input type="range" min="0.25" max="3" step="0.25" value="1"> <span class="chip">1×</span></label>
             <button class="btn em-dl" disabled>⤓ Download WebM</button>
+            <button class="btn em-svg" disabled title="Save the frame on the canvas as SVG (Stop first to hold a frame)">⤓ SVG frame</button>
+            <button class="btn em-inspect" disabled title="Run inspectScene() on the frame on the canvas">Inspect frame</button>
             <button class="btn em-link" title="Copy a link to this scene and speed">🔗 copy link</button>
           </div>
         </div>
@@ -1950,6 +2125,7 @@ const playground: Playground = {
               <span class="em-frames mono">frame 0</span>
               <span class="em-anim mono"></span>
             </div>
+            <pre class="code em-report" hidden></pre>
             <p class="em-note"></p>
             <div class="em-explain">
               <b>What's happening</b>
@@ -1995,6 +2171,9 @@ const playground: Playground = {
     const picker = $<HTMLDivElement>('.em-picker');
     const playBtn = $<HTMLButtonElement>('.em-play');
     const dlBtn = $<HTMLButtonElement>('.em-dl');
+    const svgBtn = $<HTMLButtonElement>('.em-svg');
+    const inspectBtn = $<HTMLButtonElement>('.em-inspect');
+    const reportEl = $<HTMLPreElement>('.em-report');
     const speedIn = $<HTMLInputElement>('.em-speed input');
     const speedChip = $<HTMLSpanElement>('.em-speed .chip');
     const loading = $<HTMLDivElement>('.em-loading');
@@ -2021,6 +2200,8 @@ const playground: Playground = {
     let playing = false;
     let recording = false;
     let editing = false;
+    // The scene and mobject list behind the frame on the canvas (SVG + Inspect).
+    let shown: { scene: any; camera: any; mobjects: any[]; id: string } | null = null;
     // Per-preset edited source (in-memory only — not deep-linked). Stage's
     // docstring promise ("what you read is exactly what runs") extends here:
     // compile()/record() always read this, never the preset's original text.
@@ -2065,6 +2246,7 @@ const playground: Playground = {
       const cls = p.source.match(/class\s+(\w+)/)?.[1] ?? 'scene';
       fileEl.textContent = `${cls}.ts`;
       errEl.hidden = true;
+      reportEl.hidden = true;
       if (editing) codeTextarea.value = effectiveSource();
       syncUrl();
       if (autoplay && lib) void run();
@@ -2114,6 +2296,10 @@ const playground: Playground = {
       if (!lib || !mods || disposed) return;
       const my = ++runId;
       errEl.hidden = true;
+      reportEl.hidden = true;
+      shown = null;
+      svgBtn.disabled = inspectBtn.disabled = true;
+      const id = current.id;
       let SceneClass: any;
       try {
         SceneClass = compile(mods, effectiveSource());
@@ -2132,6 +2318,8 @@ const playground: Playground = {
       scene.frameHandler = async (mobjects: any[]) => {
         if (my !== runId || disposed) throw new Cancelled();
         renderer.renderScene(mobjects);
+        shown = { scene, camera: scene.camera ?? camera, mobjects, id };
+        svgBtn.disabled = inspectBtn.disabled = false;
         frame++;
         if (frame % 3 === 0) {
           timeEl.textContent = `t = ${(scene.time ?? frame / FPS).toFixed(2)}s`;
@@ -2209,6 +2397,39 @@ const playground: Playground = {
           dlBtn.disabled = false;
           dlBtn.textContent = label;
         }
+      }
+    });
+
+    on(svgBtn, 'click', () => {
+      if (!lib || !shown) return;
+      reportEl.hidden = true;
+      if (shown.mobjects.some((m) => m._isParticles)) {
+        reportEl.hidden = false;
+        reportEl.textContent = 'ParticleSystem draws on Canvas 2D only, so the SVG would leave the particles out. Pick another scene.';
+        return;
+      }
+      try {
+        const svg = lib.mobjectsToSVG(shown.mobjects, { pixelWidth: W, pixelHeight: H, camera: shown.camera, background: BG });
+        const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${shown.id}.svg`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      } catch (e) {
+        showError(e);
+      }
+    });
+    on(inspectBtn, 'click', () => {
+      if (!lib || !shown) return;
+      try {
+        const report = lib.inspectScene(shown.scene);
+        const head = `inspectScene at t = ${(shown.scene.time ?? 0).toFixed(2)}s: ` +
+          (report.problems.length ? `${report.problems.length} problem${report.problems.length === 1 ? '' : 's'}` : 'no problems');
+        reportEl.textContent = [head, ...report.problems.map((p) => `${p.severity}  ${p.check}: ${p.message}`)].join('\n');
+        reportEl.hidden = false;
+      } catch (e) {
+        showError(e);
       }
     });
 
