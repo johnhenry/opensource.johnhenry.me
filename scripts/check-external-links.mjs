@@ -36,6 +36,44 @@ export function npmRegistryEquivalent(url) {
   return `https://registry.npmjs.org/${match[1]}`;
 }
 
+/**
+ * How long to wait before asking again after a 429 or 503. `Retry-After` is
+ * seconds or an HTTP date; without a usable one, back off 2 s, 4 s, 8 s...
+ * Never longer than `cap`.
+ */
+export function retryDelayMs(retryAfter, attempt, now = Date.now(), cap = 60000) {
+  let ms = NaN;
+  if (retryAfter != null && retryAfter !== '') {
+    ms = /^\s*\d+(\.\d+)?\s*$/.test(retryAfter) ? Number(retryAfter) * 1000 : Date.parse(retryAfter) - now;
+  }
+  if (!Number.isFinite(ms) || ms < 0) ms = 2000 * 2 ** attempt;
+  return Math.min(ms, cap);
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// One request at a time per host, HOST_GAP_MS apart: GitHub answers a burst of
+// anonymous requests with 429, which made live links look dead.
+const HOST_GAP_MS = 250;
+const RETRIES = 3;
+const hostQueue = new Map();
+function perHost(host, task) {
+  const run = (hostQueue.get(host) ?? Promise.resolve()).then(task);
+  hostQueue.set(host, run.then(() => sleep(HOST_GAP_MS), () => sleep(HOST_GAP_MS)));
+  return run;
+}
+
+/** fetch, queued per host, retried when the server says it is rate limiting. */
+async function politeFetch(url) {
+  const host = new URL(url).hostname;
+  for (let attempt = 0; ; attempt++) {
+    const res = await perHost(host, () => fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(20000) }));
+    if ((res.status !== 429 && res.status !== 503) || attempt >= RETRIES) return res;
+    await res.body?.cancel();
+    await sleep(retryDelayMs(res.headers.get('retry-after'), attempt));
+  }
+}
+
 function walk(dir) {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
     const full = path.join(dir, e.name);
@@ -94,7 +132,7 @@ if (isMain) {
       const botBlocked = BOT_BLOCKED.some((re) => re.test(host));
       const checkUrl = npmRegistryEquivalent(url) ?? url;
       try {
-        const res = await fetch(checkUrl, { redirect: 'follow', signal: AbortSignal.timeout(20000) });
+        const res = await politeFetch(checkUrl);
         if (!res.ok) {
           // A bot-blocked host answering 403 is the known "reachable in a
           // browser, refuses scripts" case — assume fine. Any other failure

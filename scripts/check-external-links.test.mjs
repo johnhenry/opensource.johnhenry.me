@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { npmRegistryEquivalent, extractExternalLinks } from './check-external-links.mjs';
+import { npmRegistryEquivalent, extractExternalLinks, retryDelayMs } from './check-external-links.mjs';
 
 test('npmRegistryEquivalent: scoped package URL maps to registry API', () => {
   assert.equal(
@@ -96,4 +96,14 @@ test('extractExternalLinks: resource hints are not links, real links and stylesh
 test('extractExternalLinks: the same origin as a real <a> link is still checked', () => {
   const html = '<link rel="preconnect" href="https://example.com"><a href="https://example.com">site</a>';
   assert.deepEqual(extractExternalLinks(html), ['https://example.com']);
+});
+
+test('retryDelayMs: Retry-After in seconds, as a date, missing, and capped', () => {
+  assert.equal(retryDelayMs('7', 0), 7000);
+  const now = Date.parse('2026-01-01T00:00:00Z');
+  assert.equal(retryDelayMs('Thu, 01 Jan 2026 00:00:30 GMT', 0, now), 30000);
+  assert.equal(retryDelayMs(null, 0), 2000);
+  assert.equal(retryDelayMs('soon', 2), 8000);
+  assert.equal(retryDelayMs('Thu, 01 Jan 2025 00:00:00 GMT', 1, now), 4000, 'a date in the past falls back to the backoff');
+  assert.equal(retryDelayMs('3600', 0), 60000);
 });
