@@ -678,7 +678,9 @@ const playground: Playground = {
       <div class="muted" data-r="e2estatus" style="margin-top:8px">idle</div>
       <pre class="code" data-r="e2elog" style="max-height:170px;overflow:auto;font-size:11px;margin-top:8px"></pre>
       <div class="muted" style="margin-top:8px">"real key exchange" calls <code>WshClient.initiateE2E()</code> on the live connection — a genuine
-      <code>KEY_EXCHANGE</code> message goes out (watch the handshake viewer), but this demo host doesn't implement the responder side yet, so it times out.
+      <code>KEY_EXCHANGE</code> message goes out (watch the handshake viewer), but neither demo host answers it, so it times out. In current wsh releases only a
+      reverse host (<code>createReverseHost</code>) answers this exchange; <code>createWshServer</code> does not. For a direct connection, newer releases than the one this planet runs can seal the
+      whole session with <code>sealSession</code>.
       "local loopback" builds two real <code>WshSession</code>s in-page, hands both a fresh AES-256-GCM key standing in for what a completed exchange would
       produce, and calls the real <code>enableE2E()</code>/<code>write()</code> on each — including a tampered frame to show authentication failing.</div>`;
     const btnE2eLive = q<HTMLButtonElement>(e2ePanel, '[data-a=live]');
@@ -1064,7 +1066,6 @@ const playground: Playground = {
         const d = new TextDecoder();
         s.onData = (b) => { bytes += b.byteLength; const t = d.decode(b, { stream: true }).replace(/\x1b\[[0-9;?]*[A-Za-z]/g, ''); eout.textContent = (eout.textContent + t).slice(-24000); eout.scrollTop = eout.scrollHeight; };
         const exit = new Promise<number>((res) => { s.onExit = (c) => res(c); });
-        await s.write(new Uint8Array([0])); // primer: lets the host discover our client-initiated stream
         emeta.textContent = `channel ${s.channelId} · data_mode ${s.dataMode} · running…`;
         const code = await exit;
         emeta.textContent = `channel ${s.channelId} · data_mode ${s.dataMode} · exit ${code} · ${fmtB(bytes)} in ${((performance.now() - t0) / 1000).toFixed(2)} s`;
@@ -1089,7 +1090,8 @@ const playground: Playground = {
           term.write('\r\n\x1b[2m[pty channel closed — “new PTY” opens another]\x1b[0m\r\n');
         };
         term.focus();
-        if (greet) setTimeout(() => typeInto(greet), 450);
+        // Greet only this PTY: after a quick reconnect the late greeting would land in the new shell, between the user's keys.
+        if (greet) setTimeout(() => { if (pty === s) typeInto(greet); }, 450);
       } catch (e) { errEl.textContent = `open pty failed: ${(e as Error).message}`; }
     }
     let recTick = 0;
@@ -1291,10 +1293,10 @@ const playground: Playground = {
       e2eLine('client.initiateE2E(sessionId, "X25519") — watch the handshake viewer for the real wire message');
       try {
         const r = await client.initiateE2E(client.sessionId ?? 'orrery-demo', 'X25519', 1500);
-        e2eLine(`unexpected success: hybrid=${r.hybrid}, peer public key ${r.peerPublicKey.byteLength}B — this demo host doesn't speak KEY_EXCHANGE, so this shouldn't happen`);
+        e2eLine(`unexpected success: hybrid=${r.hybrid}, peer public key ${r.peerPublicKey.byteLength}B — neither demo host speaks KEY_EXCHANGE, so this shouldn't happen`);
         e2eStatus.textContent = 'exchanged (unexpected)';
       } catch (e) {
-        e2eLine(`timed out: ${(e as Error).message} — expected: this demo host logs unknown message types and never answers`);
+        e2eLine(`timed out: ${(e as Error).message} — expected: neither demo host answers KEY_EXCHANGE`);
         e2eStatus.textContent = 'real exchange timed out (host has no responder) — see loopback demo below';
       } finally {
         btnE2eLive.disabled = false;
@@ -1377,7 +1379,7 @@ const playground: Playground = {
         btnMcpCall.disabled = tools.length === 0;
       } catch (e) {
         mcpStat.textContent = `discover() timed out: ${(e as Error).message}`;
-        mcpTools.textContent = 'expected — this demo host logs MCP_DISCOVER as an unhandled message type and never sends MCP_TOOLS back. Check the handshake viewer.';
+        mcpTools.textContent = 'No MCP_TOOLS reply arrived in time. Check the handshake viewer and the connection, then try again.';
       } finally {
         btnMcpDiscover.disabled = false;
       }
