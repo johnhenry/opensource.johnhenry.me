@@ -7,7 +7,7 @@ import type { SanitizationReport } from '@johnhenry/safe-fragment';
  * Its <meta> CSP has `require-trusted-types-for 'script'` and `trusted-types dompurify`, no inline script or style, no eval.
  *
  * Two things are measured, separately:
- *   - safe-fragment's own rendering of untrusted notes: how many `securitypolicyviolation` events it causes (expected: 0);
+ *   - safe-fragment's own rendering of untrusted notes: how many `securitypolicyviolation` events it causes (measured: 0 in the e2e engines; some Chromium builds report `script-src-attr`, see site issue #74);
  *   - the control, a raw `el.innerHTML = ...` on the same payload: it throws a TypeError and DOES cause a violation.
  * Violations are attributed by phase: events that arrive while the control runs (and its settle time) are the control's,
  * every other one is counted against safe-fragment. Nothing here assigns a string to an HTML sink, because that would throw.

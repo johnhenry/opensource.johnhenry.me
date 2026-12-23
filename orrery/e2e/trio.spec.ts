@@ -254,3 +254,24 @@ test('scenes pause when their window is off screen, and leaving the planet stops
   expect(await page.evaluate(() => (window as any).__trioDrawsAfterLeave)).toBe(0);
   expect(mine(errors)).toEqual([]);
 });
+
+test('a scripted edit session: commit is one undo step, cancel leaves none', async ({ page }) => {
+  const errors = errorsOf(page);
+  await open(page);
+  const total = async () => Number(await pos(page).getAttribute('data-total'));
+  const width = async () => Math.round((await page.locator('wa-stage wm-view[data-view="chart"]').boundingBox())!.width);
+  const w0 = await width(), t0 = await total();
+  await page.locator('[data-act="scripted"]').click();
+  await expect(page.locator('[data-msg]')).toContainText('committed');
+  await expect.poll(width).toBeLessThan(w0 - 50);
+  expect(await total()).toBe(t0 + 1);
+  await expect(pos(page)).toContainText('Scripted resize');
+  const w1 = await width();
+  await page.locator('[data-act="scriptedcancel"]').click();
+  await expect(page.locator('[data-msg]')).toContainText('cancelled');
+  await expect.poll(width).toBe(w1);
+  expect(await total()).toBe(t0 + 1);
+  await page.locator('[data-act="undo"]').click();
+  await expect.poll(width).toBe(w0);
+  expect(mine(errors)).toEqual([]);
+});
