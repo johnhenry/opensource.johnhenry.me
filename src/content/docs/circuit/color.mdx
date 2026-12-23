@@ -1,6 +1,8 @@
 ---
 title: Color
-description: Neutral scale, semantic states, and the nine-hue registry.
+description: Neutral scale, surface roles, semantic states, and the theme hues.
+sidebar:
+  order: 2
 ---
 
 import { Aside } from '@astrojs/starlight/components';
@@ -28,7 +30,7 @@ Fixed — never rotates with `--hue`. Twelve stops; `750` and `900` are dark-mod
 
 Fixed across every theme — `success`, `warning`, `error`, and `info` never rotate with `--hue`.
 
-<Aside type="tip">This page's own `:::tip` and `:::caution` asides (like this one) are rendered using these exact tokens, remapped onto Starlight's built-in aside colors — see the <a href="https://github.com/erisera-code/circuit/blob/main/docs/src/styles/circuit-bridge.css">bridge CSS</a>.</Aside>
+<Aside type="tip">This page's own `:::tip` and `:::caution` asides (like this one) are rendered using these exact tokens, remapped onto Starlight's built-in aside colors — see the <a href="https://github.com/johnhenry/opensource.johnhenry.me/blob/main/src/styles/circuit-bridge.css">bridge CSS this site uses</a>.</Aside>
 
 | Token | Light | Dark |
 |---|---|---|
@@ -37,9 +39,44 @@ Fixed across every theme — `success`, `warning`, `error`, and `info` never rot
 | `--error`   | `#d13c30` | `#f0665a` |
 | `--info`    | `#1d6fbf` | `#5fa8e8` |
 
+## Surface roles
+
+Use these rather than the neutral steps. They change between light and dark.
+
+| Token | Role |
+|---|---|
+| `--bg` | page background |
+| `--bg-panel` | cards and panels |
+| `--bg-inset` | inset areas and fields |
+| `--ink`, `--ink-2`, `--ink-3` | main, secondary and faint text |
+| `--line` | borders and dividers |
+| `--code-bg`, `--code-ink` | code blocks |
+
+Each semantic colour also has a translucent `-soft` tint for backgrounds: `--success-soft`, `--warning-soft`, `--error-soft`, `--info-soft`.
+
+## Syntax colours
+
+`--sx-kw`, `--sx-str`, `--sx-fn`, `--sx-cm`, `--sx-num`, `--sx-tag`, `--sx-attr`, `--sx-punct`, `--sx-type` and `--sx-bool` colour code. They have light and dark values and never rotate with `--hue`.
+
+## Scrim and categorical ramp
+
+Added in 0.2.0. `--scrim` is the wash behind dialogs and other modal layers. `--cat-1` to `--cat-6` are for data that is not a status, such as labels, series and lanes.
+
+| Token | Light | Dark |
+|---|---|---|
+| `--scrim` | `rgba(15, 23, 42, 0.45)` | `rgba(2, 6, 23, 0.65)` |
+| `--cat-1` (blue) | `#2563eb` | `#60a5fa` |
+| `--cat-2` (teal) | `#0d9488` | `#2dd4bf` |
+| `--cat-3` (violet) | `#7c3aed` | `#a78bfa` |
+| `--cat-4` (pink) | `#db2777` | `#f472b6` |
+| `--cat-5` (amber) | `#d97706` | `#fbbf24` |
+| `--cat-6` (lime) | `#65a30d` | `#a3e635` |
+
 ## Hue registry
 
-Nine erisera products, one color wheel, zero collisions. The three existing closed products — two closed erisera products and the blog — each reserve their hue plus a ±20° buffer; every new OSS theme sits outside all buffers.
+This is the registry for the erisera tool themes in `themes.css`. It does not set the section colours on this docs site, which share a separate set of stops.
+
+Nine erisera products share one color wheel. The three existing closed products — two closed erisera products and the blog — each reserve their hue plus a ±20° buffer; every new OSS theme sits outside all buffers.
 
 | Product | Hue | Status |
 |---|---|---|
@@ -53,7 +90,7 @@ Nine erisera products, one color wheel, zero collisions. The three existing clos
 | ecmanim | 285° | shipped |
 | clawser | 340° | shipped |
 
-Blocked union: `[122°, 219°]`. Free arcs: `(45°, 122°)` and `(219°, 365°)`. Adding a 7th OSS tool? Pick a hue in a free arc, ≥20° from every existing stop. The [showcase](/circuit/showcase/) has the full wheel diagram.
+Blocked union: `[122°, 219°]`. Free arcs: `(45°, 122°)` and `(219°, 365°)`. A new OSS theme in `themes.css` takes a hue in a free arc, at least 20° from every existing stop. The [showcase](/circuit/showcase/) has the full wheel diagram.
 
 ## Accent formula
 

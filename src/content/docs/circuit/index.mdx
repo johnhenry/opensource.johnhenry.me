@@ -2,6 +2,8 @@
 title: circuit
 description: The erisera OSS design system — one set of tokens, one accent hue per tool.
 planet: circuit
+sidebar:
+  order: 1
 ---
 
 import { Aside } from '@astrojs/starlight/components';
@@ -40,11 +42,33 @@ npm install @erisera-code/circuit
 @import '@erisera-code/circuit/tokens.css';
 @import '@erisera-code/circuit/themes.css';
 @import '@erisera-code/circuit/components.css';
+@import '@erisera-code/circuit/palette.css';   /* only if you use palette.js */
 ```
+
+Or import all four as one bundle:
+
+```css
+@import '@erisera-code/circuit/index.css';
+```
+
+The logo marks are importable too, for example `@erisera-code/circuit/marks/matey.svg` (see [Logo & marks](/circuit/marks/)).
 
 ```html
 <html class="theme-matey">        <!-- or theme-mcp-query, theme-ecmanim, theme-clawser, theme-andbox, theme-objectify -->
 <html class="theme-matey dark">   <!-- dark mode -->
 ```
+
+## Where to go next
+
+- [Theming and dark mode](/circuit/theming/): the three theme states and `theme-toggle.js`.
+- [Applications](/circuit/applications/): the same tokens under a `--circuit-` prefix, as CSS or as JavaScript data.
+- [Components reference](https://github.com/erisera-code/circuit/blob/main/packages/circuit/COMPONENTS.md): markup for every `.c-*` class.
+
+Two sibling packages are published from the same repository:
+
+| Package | What it is |
+|---|---|
+| [`@erisera-code/circuit-engine`](/circuit/engine/) | Class-free CSS that styles bare semantic HTML, with swappable designs. |
+| [`@erisera-code/circuit-react`](/circuit/react/) | React components built on Radix, with their own CSS and `--ds-*` tokens. |
 
 Source: [github.com/erisera-code/circuit](https://github.com/erisera-code/circuit)

@@ -1,6 +1,8 @@
 ---
 title: Spacing & elevation
 description: A 4px base unit, five radii, and a shadow system that changes strategy in dark mode.
+sidebar:
+  order: 4
 ---
 
 ## Spacing scale
@@ -40,10 +42,25 @@ Shadows change strategy in dark mode — a soft drop shadow reads as fog on a da
 | `--shadow-sm` | subtle drop shadow | `none` |
 | `--shadow-md` | panel elevation | `0 0 0 1px var(--line)` |
 | `--shadow-lg` | modal elevation | border + large soft shadow |
-| `--shadow-accent` | glow tinted by the live accent | same, brighter dark-mode accent |
+| `--shadow-accent` | glow tinted by the live accent | same value (no dark override) |
 
 ```css
 --shadow-accent: 0 6px 18px -4px hsl(var(--hue) 95% 46% / 0.35);
 ```
 
 This is the one shadow that changes per tool — it's derived from `--hue` like everything else in the accent family.
+
+## Motion
+
+| Token | Value |
+|---|---|
+| `--t-fast` | `150ms ease` |
+| `--t-base` | `200ms ease` |
+
+## Grid texture
+
+`tokens.css` also ships one utility class, `.circuit-grid`, a faint 24px grid for page backgrounds. It has light and dark versions.
+
+```html
+<main class="circuit-grid">…</main>
+```
