@@ -1,23 +1,54 @@
 ---
 title: "sigil"
 description: "Deterministic SVG and PNG identicons from any string: an email, a username or a hex digest. Zero dependencies, plain ES modules."
+sidebar:
+  order: 0
 ---
 
 import Install from '../../../components/Install.astro';
+import versions from '../../../data/package-versions.json';
 
 **`@johnhenry/sigil`** turns any string into a small, symmetric, colored
 identicon, as SVG markup or a PNG. The same string always gives the same
-image. Zero dependencies, shipped as plain ES modules, runs in Node and
-browsers.
+image. Zero dependencies, shipped as plain ES modules, runs in Node (26 or
+newer) and browsers. Source:
+[github.com/johnhenry/sigil](https://github.com/johnhenry/sigil), package:
+[npm](https://www.npmjs.com/package/@johnhenry/sigil).
 
 > Previously published as `liedenticon` (last unscoped release 1.0.1).
 > Renamed to `@johnhenry/sigil` (repo: johnhenry/sigil) and restarted at
 > 0.0.0 on joining the @johnhenry family: a new address, not a sign of
-> immaturity. Hex hashes render exactly as they did in 1.0.1.
+> immaturity. Hex hashes render exactly as they did in 1.0.1 for images under
+> 256px (1.0.1 wrote corrupt PNGs from 256px up).
+
+## Try it
+
+<div class="not-content">
+  <p><label>Any string <input id="sigil-input" value="ada@example.com" autocomplete="off" /></label></p>
+  <p style="display:flex;gap:1.5rem;align-items:flex-end;flex-wrap:wrap">
+    <span><span id="sigil-svg" style="display:block;width:128px;height:128px"></span>SVG</span>
+    <span><img id="sigil-png" width="128" height="128" style="display:block" alt="PNG identicon of the string above" />PNG</span>
+  </p>
+</div>
+
+<script type="module" set:html={`
+  import { SVG, PNG } from "https://cdn.jsdelivr.net/npm/@johnhenry/sigil@${versions.packages["@johnhenry/sigil"].npm}/src/index.js";
+  const input = document.querySelector("#sigil-input");
+  const draw = () => {
+    document.querySelector("#sigil-svg").innerHTML = new SVG(input.value, { size: 128 });
+    document.querySelector("#sigil-png").src = new PNG(input.value, { size: 128 });
+  };
+  input.addEventListener("input", draw);
+  draw();
+`} />
 
 ## Install
 
 <Install pkg="@johnhenry/sigil" />
+
+The package needs Node.js 26 or newer. In a browser there is no build step:
+import `src/index.js` from a CDN. The repository has runnable scripts in
+[`examples/`](https://github.com/johnhenry/sigil/tree/main/examples).
 
 ## Quick start
 
@@ -72,23 +103,73 @@ await writeFile("ada.png", Buffer.from(icon.toString(false), "base64"));
 | Option | Default | Meaning |
 | --- | --- | --- |
 | `size` | `64` | Width and height in pixels. |
-| `padding` | `0` | A fraction of `size` (`0.2`) or a percentage string (`"20%"`). |
+| `padding` | `0` | Space on each side: a fraction of `size` (`0.2`) or a percentage string (`"20%"`). |
 | `foreground` | derived | The cell color. By default a hue taken from the hash. |
 | `background` | transparent | The background color. |
 | `saturation` | `0.75` | Saturation (0-1) of the derived foreground. |
 | `brightness` | `0.5` | Lightness (0-1) of the derived foreground. |
 
-`null` for either color means "use the default". Colors can be hex strings of
-1, 2, 3, 4, 6 or 8 digits (with or without `#`; the 2, 4 and 8 digit forms
-carry alpha), numbers (`0xRRGGBB`, or `0xRRGGBBAA` above `0xffffff`), or
-`[r, g, b]` / `[r, g, b, a]` arrays. `colorToArray(color)` normalizes any of
-them to `[r, g, b, a]`.
+**Numeric options are not validated.** Pass `size` as a positive number (a
+whole number for PNG), `padding` as at least 0 and below 0.5, and `saturation`
+and `brightness` from 0 to 1. Outside those ranges you get a blank or broken
+image, or an unrelated error. Don't pass values from a request or a URL
+straight through: convert them to numbers and check the range first. Leave
+`saturation` and `brightness` out, rather than passing `null`, to get their
+defaults.
+
+Cells are whole pixels. The grid is centered and any remainder becomes extra
+padding (at the default size of 64, cells are 12px with a 2px margin), so
+`size` minus the padding on both sides must leave at least 5 pixels.
+
+## Colors
+
+`foreground` and `background` take:
+
+- hex strings of 1, 2, 3, 4, 6 or 8 digits, with or without `#`. 1 and 2
+  digits are greys; the 2, 4 and 8 digit forms carry alpha.
+- numbers: `0xRRGGBB`, or `0xRRGGBBAA` above `0xffffff`.
+- arrays: `[r, g, b]` or `[r, g, b, a]`, every channel from 0 to 255,
+  **alpha included**: `[255, 0, 0, 0.5]` is nearly invisible, half
+  transparent red is `[255, 0, 0, 128]`.
+
+`null` means "use the default". `colorToArray(color)` returns any of these as
+`[r, g, b, a]`.
+
+A bad color throws: `TypeError` for a wrong type or a malformed array,
+`RangeError` for a number outside `0` to `0xffffffff`, and `Error` for a
+string that isn't hex or has another length. A hash that isn't a string throws
+`TypeError`.
+
+## API reference
+
+`@johnhenry/sigil` exports `SVG`, `PNG`, `Graphic`, `render`, `normalizeHash`
+and `colorToArray`. `@johnhenry/sigil/graphic` exports `Graphic` (as the
+default), `render` and `normalizeHash`. Both ship TypeScript declarations.
+
+| Export | Signature | Result |
+| --- | --- | --- |
+| `SVG` | `new SVG(hash, options?)` | `toString(preamble = false, base64 = false)`: markup, or a data URI with `preamble`. `base64` without `preamble` is bare base64. |
+| `PNG` | `new PNG(hash, options?)` | `toString(preamble = true)`: a data URI, or bare base64 with `false`. |
+| `Graphic` | `new Graphic(hash, options?)` | The base class. Sets `image` to what `renderImage` returns (`null` in the base class). |
+| `render` | `render(hash, { size, padding, background, foreground }, image, rectangle)` | Returns `image`. |
+| `normalizeHash` | `normalizeHash(string)` | The hex string that will be drawn. |
+| `colorToArray` | `colorToArray(color)` | `[r, g, b, a]`. |
+
+`render` does **not** normalize its hash: pass it through `normalizeHash`
+first, or a string such as an email draws the wrong pattern. It takes
+`padding` as a number (percentage strings are parsed by `Graphic` only), calls
+`image.color(input)` once for the background and once for the foreground, and
+calls `rectangle(x, y, width, height, color, image)` once for each of the 25
+cells with whichever of the two results applies.
 
 ## Adding a new output format
 
-`SVG` and `PNG` extend `Graphic`, which validates the options and derives the
-colors, then calls `renderImage`. The exported `render` helper walks the
-mirrored 5x5 grid and calls your `rectangle` function once per cell:
+`SVG` and `PNG` extend `Graphic`. It checks that the hash is a string,
+normalizes it, parses `padding`, fills in default colors, and then calls
+`renderImage(hash, size, padding, background, foreground)` from its
+constructor. It does not check the other options. A subclass implements
+`renderImage`, returning the image (stored as `this.image`), and `toString`.
+`render` needs an `image` object with a `color()` method:
 
 ```javascript
 import Graphic, { render } from "@johnhenry/sigil/graphic";
@@ -112,6 +193,11 @@ console.log(String(new Text("ada@example.com")));
 
 ## Honest limitations
 
+- **SVG and PNG colors can differ by one.** SVG rounds color channels and PNG
+  truncates them: the derived color for `ada@example.com` is `172,32,223` in
+  SVG and `172,31,223` in PNG.
+- **The SVG has `width` and `height` but no `viewBox`**, so resizing it with
+  CSS does not scale the drawing. Set `size` to the size you want.
 - **Not a security feature.** An identicon helps people tell accounts apart at
   a glance; it does not prove identity. There are 2^15 patterns and similar
   hues are easy to confuse.
