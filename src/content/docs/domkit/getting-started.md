@@ -46,8 +46,8 @@ Add domkit's optional stylesheets (the shared theme, and the element's
 own), and adjust them with a custom property:
 
 ```html
-<link rel="stylesheet" href="https://esm.sh/@johnhenry/domkit/theme.css" />
-<link rel="stylesheet" href="https://esm.sh/@johnhenry/domkit/tabbed-ui/index.css" />
+<link rel="stylesheet" href="https://unpkg.com/@johnhenry/domkit/theme.css" />
+<link rel="stylesheet" href="https://unpkg.com/@johnhenry/domkit/tabbed-ui/index.css" />
 <style>
   tabbed-ui { --domkit-accent: rebeccapurple; }
 </style>
@@ -82,7 +82,7 @@ Replace the Appearance panel's text with a form containing a
 
 ```html
 <script type="module" src="https://esm.sh/@johnhenry/domkit/stylable-select/global.mjs"></script>
-<link rel="stylesheet" href="https://esm.sh/@johnhenry/domkit/stylable-select/index.css" />
+<link rel="stylesheet" href="https://unpkg.com/@johnhenry/domkit/stylable-select/index.css" />
 ```
 
 ```html

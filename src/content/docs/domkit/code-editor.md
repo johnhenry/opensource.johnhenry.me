@@ -23,7 +23,7 @@ to use them.
 
 ```html
 <script type="module" src="https://esm.sh/@johnhenry/domkit/code-editor/global.mjs"></script>
-<link rel="stylesheet" href="https://esm.sh/@johnhenry/domkit/code-editor/index.css" />
+<link rel="stylesheet" href="https://unpkg.com/@johnhenry/domkit/code-editor/index.css" />
 
 <form>
   <label for="code">Script</label>
