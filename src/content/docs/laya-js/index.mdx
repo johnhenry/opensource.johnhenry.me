@@ -6,6 +6,8 @@ sidebar:
 planet: laya
 ---
 
+import Install from '../../../components/Install.astro';
+
 laya-js runs the published [Laya](https://github.com/NandhaKishorM/laya) checkpoints in JavaScript. You give it a **state** (text or JSON) and a set of typed **questions**, and it returns calibrated answers:
 
 - **choice**: pick one of N labels
@@ -20,17 +22,28 @@ It loads the fp16 safetensors that [laya-mlx](https://github.com/mizorewww/laya-
 
 On MLX the answers are bit-identical to Python laya-mlx.
 
-**Try it in the browser:** [the demos](https://johnhenry.github.io/laya-js/): the [playground](https://johnhenry.github.io/laya-js/playground/) and [Laya plays Snake](https://johnhenry.github.io/laya-js/snake/). Both run entirely on your GPU over WebGPU. The weights download once from Hugging Face; nothing is sent to a server.
+**Try it in the browser:** [the demos](https://johnhenry.github.io/laya-js/): the [playground](https://johnhenry.github.io/laya-js/playground/), and Laya playing [Snake](https://johnhenry.github.io/laya-js/snake/), [Flappy Bird](https://johnhenry.github.io/laya-js/flappy/), [Checkers](https://johnhenry.github.io/laya-js/checkers/), [Tetris](https://johnhenry.github.io/laya-js/tetris/) and [Dino Run](https://johnhenry.github.io/laya-js/dino/). The model runs on your GPU over WebGPU, and the weights download once from Hugging Face.
+
+## Install
+
+<Install pkg="@johnhenry/laya" />
+
+That is enough for the CPU reference. For real speed add a GPU backend: `@johnhenry/backend-mlx` or `@johnhenry/backend-webgpu` ([Getting started](/laya-js/getting-started/#install)).
 
 ## What's here
 
 It is a family of 14 packages on npm under `@johnhenry/*`, not a single port. Most of the building blocks are useful without Laya: the tensor-backend contract, the three backends, the ModernBERT encoder, the Hugging Face cache, the language detector and the Python-compatible JSON.
 
 - [Getting started](/laya-js/getting-started/): install, then ask your first question from code or the CLI.
+- [Questions and answers](/laya-js/questions-and-answers/): the three question types and every field of the answer.
 - [Runtimes](/laya-js/runtimes/): Node, Bun, Deno and browsers, and which backend each one gets.
 - [Backends](/laya-js/backends/): MLX, WebGPU and CPU; the async op contract; f16 vs f32; speed.
 - [Quantized checkpoints](/laya-js/quantized-checkpoints/): q8 and q4, `laya quantize`, and what they cost in accuracy and save in memory.
-- [Packages](/laya-js/packages/): all 14 packages, their current versions, and their licenses.
+- [Router and presets](/laya-js/router-and-presets/): pick a checkpoint by language, and use ready-made question sets.
+- [API](/laya-js/api/): `load()`, the agent, and shortlists.
+- [CLI](/laya-js/cli/): `laya predict`, `bench` and `quantize`.
+- [Standalone libraries](/laya-js/libraries/): the parts that are useful without Laya.
+- [Packages](/laya-js/packages/): all 14 packages, their versions, and their licenses.
 
 ## What changed since 0.1
 
@@ -40,6 +53,9 @@ It is a family of 14 packages on npm under `@johnhenry/*`, not a single port. Mo
 - **Faster WebGPU** (`backend-webgpu` 0.3): 4–15% faster than 0.2 across the latency grid, plus runtime hooks (custom elementwise kernels, `wrapBuffer`, the exported `Runtime`) that math-plus builds on.
 - **`backend-cpu` is now an alias** (0.3) that re-exports [`@johnhenry/math-plus-tensor-cpu`](/math/math-plus-tensor/).
 - **Quantized checkpoints** (`laya` 0.2 and 0.3): `laya quantize --bits 8|4`, dequantize-on-load, and since 0.3 weights that stay quantized on the GPU: 52–55% of fp16 device memory for q8, 28% for q4.
+- **General dtypes** (`tensor-backend` 0.4): the contract names 13. `backend-mlx` 0.5 implements the integer ones, and `f64` on the CPU device; `backend-webgpu` 0.6 adds `u32`.
+- **Faster quantized WebGPU** (`backend-webgpu` 0.5): q8 and q4 are no longer slower than fp16.
+- **Preset state builders** (`laya-presets` 0.2): `triageState`, `guardState`, `moderationState`, `routerState`.
 - **Live demos** on [GitHub Pages](https://johnhenry.github.io/laya-js/), rebuilt on every push to `main`.
 - **Provenance**: every package is published from GitHub Actions through npm trusted publishing, with a provenance attestation.
 
@@ -48,12 +64,12 @@ It is a family of 14 packages on npm under `@johnhenry/*`, not a single port. Mo
 | I want to... | Start with |
 |---|---|
 | Ask Laya typed questions from JS/TS | `@johnhenry/laya` (`load()` + `predict()`), plus a GPU backend next to it |
-| Ask from a shell, benchmark a machine, or write a q8/q4 checkpoint | `@johnhenry/laya-cli` (`npx @johnhenry/laya-cli predict`, `laya quantize`) |
+| Ask from a shell, benchmark a machine, or write a q8/q4 checkpoint | `@johnhenry/laya-cli` ([`laya predict`, `laya quantize`](/laya-js/cli/)) |
 | Pick the English or multilingual checkpoint automatically | `@johnhenry/laya-router` |
-| Use ready-made triage / email / moderation questions | `@johnhenry/laya-presets` |
+| Use ready-made triage / email / moderation / guardrail / routing questions | `@johnhenry/laya-presets` |
 | Run at native speed on Apple Silicon | `@johnhenry/backend-mlx` |
 | Run on a GPU in the browser (or in Node/Bun/Deno) | `@johnhenry/backend-webgpu` |
-| Run anywhere, slowly but exactly | `@johnhenry/backend-cpu` (or `@johnhenry/math-plus-tensor-cpu`, which it re-exports) |
+| Run anywhere, slowly but exactly | `@johnhenry/math-plus-tensor-cpu` (`@johnhenry/backend-cpu` is a deprecated alias of it) |
 | Write a new backend | `@johnhenry/tensor-backend`: the op contract plus a conformance suite |
 | Run a ModernBERT / mmBERT encoder | `@johnhenry/modernbert` |
 | Download and cache Hugging Face files like `huggingface_hub` | `@johnhenry/hf-cache` |
@@ -81,10 +97,10 @@ All 12 configurations pick the same answer as Python on every question (756/756)
 
 | tokens | 16 | 33 | 64 | 93 | 128 | 256 | 512 |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| MLX (JS) | 20.0 | 23.6 | 23.6 | 41.7 | 39.0 | 80.4 | 154.4 |
-| WebGPU (Node/Dawn) | 14.6 | 24.1 | 37.9 | 53.8 | 67.2 | 130.2 | 252.2 |
+| MLX (JS) | 20.4 | 23.8 | 23.6 | 40.8 | 44.4 | 81.8 | 148.3 |
+| WebGPU (Node/Dawn) | 14.6 | 24.3 | 37.9 | 54.5 | 67.6 | 128.0 | 252.6 |
 
-Python laya-mlx's full `predict()` at 93 tokens takes 46.2 ms (P50) on the same machine: JS on MLX is at parity, because both call the same MLX kernels. WebGPU takes 1.3–1.7× as long as MLX from 64 tokens up; the gap is GEMM throughput (≈1.95 vs ≈3 TFLOP/s), since WGSL can't reach Apple's matrix units at full speed. Batch 3 and 16, the WebGPU 0.2 comparison and the Snake numbers are on the [Backends](/laya-js/backends/#speed) page and in [docs/RESULTS.md](https://github.com/johnhenry/laya-js/blob/main/docs/RESULTS.md).
+A full `predict()` at 93 tokens takes 42.1 ms (P50) in JS on MLX and 41.5 ms in Python laya-mlx on the same machine: parity, because both call the same MLX kernels. WebGPU takes 1.3–1.7× as long as MLX from 64 tokens up; the gap is GEMM throughput (≈1.95 vs ≈3 TFLOP/s), since WGSL can't reach Apple's matrix units at full speed. Batch 3 and 16, the WebGPU 0.2 comparison and the Snake numbers are on the [Backends](/laya-js/backends/#speed) page and in [docs/RESULTS.md](https://github.com/johnhenry/laya-js/blob/main/docs/RESULTS.md).
 
 **Quantized.** q8 keeps 63/63 argmax on all three checkpoints (max |Δp| ≤ 0.047) at half the download and half the device memory. q4 is 28% of the size but changes 1–5 of 63 answers per checkpoint. See [Quantized checkpoints](/laya-js/quantized-checkpoints/).
 
@@ -106,4 +122,4 @@ Model weights are not distributed with any package, and neither are quantized co
 
 ## Source
 
-[github.com/johnhenry/laya-js](https://github.com/johnhenry/laya-js): an npm workspaces monorepo with every package, the three examples (a terminal Snake, the browser Snake and the web playground), and the parity fixtures generated from Python.
+[github.com/johnhenry/laya-js](https://github.com/johnhenry/laya-js): an npm workspaces monorepo with every package, the examples (six browser demos, five terminal games and [`laya-server`](https://github.com/johnhenry/laya-js/tree/main/examples/laya-server), a local server that lets the playground compare backends), and the parity fixtures generated from Python.

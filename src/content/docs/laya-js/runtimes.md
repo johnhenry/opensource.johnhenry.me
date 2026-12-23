@@ -2,7 +2,7 @@
 title: Runtimes
 description: Running laya-js on Node, Bun, Deno and in browsers — which backends each runtime gets, how MLX is loaded (koffi, bun:ffi, Deno.dlopen), permissions, and what is tested.
 sidebar:
-  order: 2
+  order: 3
 ---
 
 The same packages run on four runtimes. What differs is how the native MLX library is loaded, where WebGPU comes from, and where the model cache lives.
@@ -44,7 +44,7 @@ Deno 2 runs both GPU backends.
 deno run --allow-ffi --allow-read --allow-env --allow-net --conditions=source main.ts
 ```
 
-**JSR.** Every package except `laya`, `laya-cli` and the native bundle has a `jsr.json` and is set up for JSR trusted publishing, but none is published there yet. `laya` stays npm-only because it picks its I/O module per runtime with a package.json `imports` split (`#io`) that JSR can't express.
+**JSR.** Every package except `laya`, `laya-cli` and the native bundle is published on [JSR](https://jsr.io/@johnhenry) as well as npm. `laya` stays npm-only because it picks its I/O module per runtime with a package.json `imports` split (`#io`) that JSR can't express.
 
 ## Browsers
 
