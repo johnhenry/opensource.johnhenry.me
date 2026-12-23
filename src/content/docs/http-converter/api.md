@@ -1,7 +1,33 @@
 ---
 title: "API"
 description: "The string, HAR, cURL, fetch, body, and random modules, plus utilities and the full exports table."
+sidebar:
+  order: 3
 ---
+
+## Object shapes
+
+Every converter reads or writes these two plain objects:
+
+```typescript
+interface HttpRequest {
+  method: string;
+  url: string;
+  httpVersion?: string; // '1.1', without the "HTTP/" prefix
+  headers: Record<string, string | string[]>; // parsers lowercase the names
+  body?: string | null;
+}
+
+interface HttpResponse {
+  httpVersion?: string;
+  statusCode: number;
+  statusText?: string;
+  headers: Record<string, string | string[]>;
+  body?: string | null;
+}
+```
+
+A header that appears more than once becomes an array. Bodies are strings.
 
 ## String module
 
@@ -49,6 +75,11 @@ const httpString2 = await string.stringifyRequest({
 - `stringifyRequest(request)` — stringify HTTP request (async)
 - `stringifyResponse(response)` — stringify HTTP response (async)
 
+`stringifyRequest(request, { absoluteUrl })` and `stringify` take
+`absoluteUrl` (default `true`): `false` writes only the path and query in
+the request line. `parseRequest` and `parseResponse` throw when the first
+line is not a request line or status line.
+
 ## HAR module
 
 Convert to/from HAR (HTTP Archive) format:
@@ -63,7 +94,8 @@ const harEntry = await har.fromRequest({
   headers: { 'accept': 'application/json' }
 });
 
-// Convert response to HAR (can merge with request); fromResponse is async
+// Convert response to HAR (can merge with request); fromResponse is async.
+// `response` is an HttpResponse object here; see "Limitations" below.
 const completeEntry = await har.fromResponse(response, request);
 
 // Convert back to HTTP objects
@@ -74,8 +106,29 @@ const httpResponse = har.toResponse(harEntry);
 - `fromRequest(request, options)` — convert request to HAR entry (async)
 - `fromResponse(response, request, options)` — convert response to HAR
   entry (async)
-- `toRequest(harEntry)` — convert HAR entry to request
+- `toRequest(entryOrHar, options)` — convert a HAR entry, or a whole HAR
+  file (`{ log: { entries } }`), to a request. Throws when there is no such
+  entry.
 - `toResponse(harEntry)` — convert HAR entry to response
+
+`toRequest` options:
+
+| Option | Default | Effect |
+| --- | --- | --- |
+| `entryIndex` | `0` | Which entry to use from a whole HAR file |
+| `preserveHeaderCase` | `false` | Keep header names as recorded instead of lowercasing them |
+| `includeCookies` | `true` | Build a `cookie` header from `request.cookies[]` |
+
+`fromRequest` and `fromResponse` take `startedDateTime` (default: now),
+`time`, `timings`, `serverIPAddress`, `connection` and `comment`, which are
+copied into the entry:
+
+```javascript
+const timed = await har.fromRequest(
+  { method: 'GET', url: 'https://api.example.com/users', headers: {} },
+  { time: 42, timings: { wait: 42 }, comment: 'first call' }
+);
+```
 
 `har.toResponse` decodes base64-encoded HAR content (`content.encoding ===
 "base64"`, a spec-documented marker for binary/non-UTF8 bodies) rather than
@@ -102,7 +155,9 @@ const request = curl.toRequest(`curl -X POST 'https://api.example.com/users' \
   -d '{"name": "Jane"}'`);
 
 // Generate fetch() code
-const fetchCode = curl.toFetchCode(command);
+const fetchCode = curl.toFetchCode(
+  "curl -X POST 'https://api.example.com/users' -d 'name=Jane'"
+);
 ```
 
 - `fromRequest(request, options)` — convert request to cURL command (async)
@@ -110,20 +165,33 @@ const fetchCode = curl.toFetchCode(command);
   character-level tokenizer with correct single/double-quote and
   backslash-escape handling (including Chrome/Firefox's "Copy as cURL"
   escaped-apostrophe pattern, `'it'\''s'`) — throws on non-cURL input or an
-  unterminated quote rather than silently mangling it
+  unterminated quote. See "Limitations" for the flags it reads
 - `toFetchCode(curlCommand)` — generate `fetch()` code from cURL
+
+`fromRequest` options:
+
+| Option | Default | Effect |
+| --- | --- | --- |
+| `pretty` | `false` | One argument per line, joined with `\` |
+| `compressed` | `true` | Add `--compressed` (skipped when the request has an `accept-encoding` header) |
+| `verbose` | `false` | Add `-v` |
+| `followRedirects` | `false` | Add `-L` |
+| `insecure` | `false` | Add `-k` |
+| `maxTime` | `null` | Add `--max-time <seconds>` |
+| `proxy` | `null` | Add `--proxy <url>` |
 
 ## Fetch module
 
 Convert between Fetch API and HTTP objects:
 
 ```javascript
-import * as fetch from '@johnhenry/http-converter/fetch';
+// Named fetchConv so that it does not hide the global fetch()
+import * as fetchConv from '@johnhenry/http-converter/fetch';
 
 // Convert to Fetch parameters (fromRequest is async)
-const { url, options } = await fetch.fromRequest({
+const { url, options } = await fetchConv.fromRequest({
   method: 'POST',
-  url: '/api/users',
+  url: 'https://api.example.com/users',
   headers: { 'content-type': 'application/json' },
   body: '{"name": "Alice"}'
 });
@@ -132,13 +200,31 @@ const { url, options } = await fetch.fromRequest({
 const response = await fetch(url, options);
 
 // Convert Response to HTTP object
-const httpResponse = await fetch.toResponse(response, true);
+const httpResponse = await fetchConv.toResponse(response, true);
 
 // Generate fetch() code (toCode is async)
-const code = await fetch.toCode(request, { pretty: true, async: true });
+const code = await fetchConv.toCode(
+  { method: 'GET', url: 'https://api.example.com/users', headers: {} },
+  { pretty: true, async: true }
+);
+
+// Read fetch() source text, without running it
+const parsed = fetchConv.parse(`await fetch("https://api.example.com/users", {
+  "headers": { "content-type": "application/json" },
+  "body": "{}",
+  "method": "POST"
+});`);
+// { method: 'POST', url: 'https://api.example.com/users', httpVersion: '1.1',
+//   headers: { 'content-type': 'application/json' }, body: '{}' }
 ```
 
-- `fromRequest(request)` — convert request to Fetch parameters (async)
+- `parse(source)` — parse `fetch(url, init)` source text, such as devtools
+  "Copy as fetch", to a request. The text is never evaluated, so only
+  literals are accepted: a variable, `JSON.stringify(...)`, `new Headers(...)`
+  or a `${...}` substitution throws an error. A leading `const x =` or
+  `await` is allowed
+- `fromRequest(request)` — convert request to Fetch parameters (async). `GET`
+  and `HEAD` bodies are left out
 - `toRequest(url, options)` — convert Fetch parameters to request
 - `fromResponse(response, body)` — convert response to Fetch-like object
 - `toResponse(fetchResponse, includeBody)` — convert Fetch `Response` to
@@ -146,7 +232,9 @@ const code = await fetch.toCode(request, { pretty: true, async: true });
 - `toCode(request, options)` — generate `fetch()` code (async); every
   interpolated string is built with `JSON.stringify()`, not manual quote
   wrapping, so a value containing a single quote (`?q=O'Brien`) still
-  generates syntactically valid JavaScript
+  generates syntactically valid JavaScript. Options: `pretty` (default
+  `true`) and `async` (default `true`, which adds `const response = await`
+  and `const data = await response.json();`)
 - `createMockResponse(httpResponse)` — create mock `Response` object
 
 ## Utilities
@@ -162,7 +250,9 @@ import { detectType, normalizeHeaders } from '@johnhenry/http-converter';
 detectType('GET / HTTP/1.1'); // 'request'
 detectType('HTTP/1.1 200 OK'); // 'response'
 detectType('curl -X GET'); // 'curl'
-detectType({ log: {}, entries: [] }); // 'har'
+detectType('fetch("/api")'); // 'fetch'
+detectType('{"log":{"entries":[]}}'); // 'har' (a HAR file as JSON text)
+detectType({ log: { entries: [] } }); // 'har'
 
 // Normalize headers from various formats
 normalizeHeaders({ 'Content-Type': 'text/html' });
@@ -176,6 +266,10 @@ normalizeHeaders(new Headers({ 'Content-Type': 'text/html' })); // Fetch Headers
 - `buildUrl(baseUrl, queryParams)` — build URL with query parameters
 - `getByteSize(str)` — calculate byte size of string
 - `formatHeaders(headers)` — format headers object as an HTTP header block
+- `getStatusPhrase(statusCode)` — the reason phrase for a status code, or
+  `''`. Import it from `@johnhenry/http-converter/core/utils`; the root
+  export does not have it. `parseResponse` and `har.fromResponse` use it to
+  fill an empty `statusText`
 
 ## Body module
 
@@ -265,3 +359,40 @@ and `randomBody(options?)` are the individual generators behind
 | `@johnhenry/http-converter/fetch` | Fetch API conversion |
 | `@johnhenry/http-converter/body` | Body parsing and formatting |
 | `@johnhenry/http-converter/random` | Random HTTP request generation |
+| `@johnhenry/http-converter/core/utils` | The utility functions, plus `getStatusPhrase` |
+
+## Limitations
+
+These apply to the current release.
+
+**Parsing cURL.** `curl.toRequest` reads `-X`/`--request`, `-H`/`--header`,
+`-d`/`--data`/`--data-raw`/`--data-binary`, `--data-urlencode`, `-u`, `-A`,
+`-e`, `-b`, and `-F` (which sets only the content type; the form fields are
+dropped). It accepts and ignores `-L`, `-v`, `-s`, `-k`, `--compressed`,
+`--max-time`, `--connect-timeout` and `-m`.
+
+- Other flags are skipped without an error. If a skipped flag takes a value,
+  as `-o` does, the value can be read as the URL.
+- Attached forms (`-XPOST`, `--request=PUT`), `-I`, `-G`, and `$'...'`
+  quoting are not supported.
+- A repeated `-d` replaces the earlier body.
+- A URL without a scheme gets `https://` in front, so give a full URL.
+- Backslash line continuations are not handled. This includes the output of
+  `fromRequest(..., { pretty: true })`. Join the lines first:
+  `curl.toRequest(text.replace(/\\\r?\n/g, ' '))`.
+
+**Fetch source.** `fetch.parse` accepts literals only (see above).
+
+**Raw HTTP.** `parse` (auto-detect) expects an uppercase method followed by
+a path or an `http(s)` URL, and a response status line needs a version such
+as `HTTP/1.1`.
+
+**Native objects and HAR.** `har.fromResponse` does not read the body of a
+native `Response`. Convert it first:
+`har.fromResponse(await fetchConv.toResponse(response), request)`.
+`fromResponse` also marks a body that looks like base64 (for example `true`)
+with `encoding: "base64"`; delete `content.encoding` on such an entry if the
+body is plain text. A HAR round trip keeps only method, URL, HTTP version,
+headers and body.
+
+**Mock responses.** `createMockResponse` throws for status 204 and 304.
