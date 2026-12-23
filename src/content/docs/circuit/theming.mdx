@@ -1,0 +1,61 @@
+---
+title: Theming and dark mode
+description: Picking a hue, the three light and dark states, and theme-toggle.js.
+sidebar:
+  order: 8
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+## Pick a hue
+
+Use one of the classes in `themes.css`, or set `--hue` yourself. Either way, put it on the root element.
+
+```html
+<html class="theme-mcp-query">
+```
+
+```css
+:root { --hue: 250; }
+```
+
+<Aside type="caution">
+`--accent` is computed on `:root`, so elements below it inherit the finished colour. Setting `--hue` or a theme class on a `div` does not change that subtree's accent. A subtree that also has `.light`, `.dark` or `data-theme` does pick it up, because those rules compute the accent again on the same element.
+</Aside>
+
+## Light, dark, or the system setting
+
+`tokens.css` has three states:
+
+| State | Markup | Result |
+|---|---|---|
+| system (default) | no class and no attribute | follows `prefers-color-scheme` |
+| dark | `class="dark"` or `data-theme="dark"` | always dark |
+| light | `class="light"` or `data-theme="light"` | always light, even on a dark system |
+
+The classes and the attribute work on any element, so one panel can be dark inside a light page.
+
+## `theme-toggle.js`
+
+It turns a button into a system, dark, light cycle. It writes the label (`◐ auto`, `● dark`, `○ light`) and `aria-pressed`, and saves an explicit choice in `localStorage` under `circuit-theme`.
+
+```html
+<button id="mode" type="button"></button>
+```
+
+```js
+import { initThemeToggle } from '@erisera-code/circuit/theme-toggle.js';
+
+const theme = initThemeToggle({ button: document.getElementById('mode') });
+
+theme.set('dark');
+theme.get(); // 'dark'
+```
+
+| Option | Default | Meaning |
+|---|---|---|
+| `root` | `document.documentElement` | Element that gets the `dark` or `light` class. |
+| `button` | none | The button that cycles the states. |
+| `useDataAttribute` | `false` | Also set `data-theme`, as Starlight does. The class is set either way. |
+
+`set()` takes `'system'`, `'dark'` or `'light'`. Do not store any other value under `circuit-theme`: it is not checked when it is read back.

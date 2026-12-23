@@ -7,12 +7,14 @@ import { readState, writeState, copyLink } from '../state';
 // ratios ourselves below (WCAG formula) since the library doesn't ship one.
 // (Typed via src/types.d.ts's ambient declaration — see ROADMAP 4.6's chrome.ts, which needed the same import.)
 import { createCommandPalette } from '@erisera-code/circuit/palette.js';
+import { initThemeToggle } from '@erisera-code/circuit/theme-toggle.js';
 import '@erisera-code/circuit/palette.css';
 import './circuit.css';
 
 // ---------------------------------------------------------------------------
 // The seven marks that ship in @erisera-code/circuit/marks/*
 // ---------------------------------------------------------------------------
+import circuitPkg from '../../node_modules/@erisera-code/circuit/package.json?raw';
 import matey from '../../node_modules/@erisera-code/circuit/src/marks/matey.svg?raw';
 import circuitMark from '../../node_modules/@erisera-code/circuit/src/marks/circuit.svg?raw';
 import objectify from '../../node_modules/@erisera-code/circuit/src/marks/objectify.svg?raw';
@@ -20,6 +22,8 @@ import andbox from '../../node_modules/@erisera-code/circuit/src/marks/andbox.sv
 import mcpQuery from '../../node_modules/@erisera-code/circuit/src/marks/mcp-query.svg?raw';
 import ecmanim from '../../node_modules/@erisera-code/circuit/src/marks/ecmanim.svg?raw';
 import clawser from '../../node_modules/@erisera-code/circuit/src/marks/clawser.svg?raw';
+
+const VERSION: string = JSON.parse(circuitPkg).version;
 
 const MARKS: Array<{ id: string; svg: string }> = [
   { id: 'matey', svg: matey },
@@ -42,23 +46,6 @@ const THEMES: Array<{ cls: string; hue: number }> = [
   { cls: 'theme-ecmanim', hue: 285 },
   { cls: 'theme-clawser', hue: 340 },
 ];
-/** themes.css's own doc comment: "Blocked union: [122°, 219°]." -- reserved for existing closed erisera products' ±20° buffers. */
-const HUE_BLOCKED: [number, number] = [122, 219];
-/**
- * Which ORRERY planet (registry.ts `id`) each themes.css class is really
- * "for" -- matey and clawser are erisera products with no ORRERY room
- * (nothing to check them against here), the rest are the OSS tools this
- * site actually runs live. See ROADMAP.md P0.4: planet hues have drifted
- * from this registry before (objectify 105 vs 70, andbox 330 vs 95, mcpq
- * 205 vs 250, ecmanim 45 vs 285, at the time that item was written).
- */
-const THEME_ROOM_MAP: Record<string, string> = {
-  'theme-objectify': 'objectify',
-  'theme-andbox': 'andbox',
-  'theme-mcp-query': 'mcpq',
-  'theme-ecmanim': 'ecmanim',
-};
-
 // ---------------------------------------------------------------------------
 // Token groups, read straight off tokens.css
 // ---------------------------------------------------------------------------
@@ -91,13 +78,13 @@ function relLuminance(r: number, g: number, b: number): number {
   return 0.2126 * srgbToLin(r) + 0.7152 * srgbToLin(g) + 0.0722 * srgbToLin(b);
 }
 /** Resolve any CSS color (hex/hsl/rgb/named/var-computed) to [r,g,b,a] via a throwaway element. */
-function resolveRGBA(colorValue: string): [number, number, number, number] {
+function resolveRGBA(scope: HTMLElement, colorValue: string): [number, number, number, number] {
   const probe = document.createElement('span');
   probe.style.color = colorValue;
   probe.style.display = 'none';
-  document.body.appendChild(probe);
+  scope.appendChild(probe);
   const computed = getComputedStyle(probe).color; // "rgb(r, g, b)" or "rgba(r, g, b, a)"
-  document.body.removeChild(probe);
+  probe.remove();
   const m = computed.match(/[\d.]+/g);
   if (!m || m.length < 3) return [0, 0, 0, 1];
   return [parseFloat(m[0]), parseFloat(m[1]), parseFloat(m[2]), m[3] !== undefined ? parseFloat(m[3]) : 1];
@@ -108,13 +95,13 @@ function compositeOverBackdrop(rgba: [number, number, number, number], backdrop:
   const [br, bg, bb] = backdrop;
   return [r * a + br * (1 - a), g * a + bg * (1 - a), b * a + bb * (1 - a)];
 }
-function contrastRatio(fg: string, bg: string): number {
+function contrastRatio(scope: HTMLElement, fg: string, bg: string): number {
   // Tokens like --success-soft are translucent surface tints meant to sit on --bg-panel,
   // not opaque colors — composite both sides over that real backdrop before measuring.
-  const [pbr, pbg, pbb] = resolveRGBA('var(--bg-panel)');
+  const [pbr, pbg, pbb] = resolveRGBA(scope, 'var(--bg-panel)');
   const backdrop: [number, number, number] = [pbr, pbg, pbb];
-  const [r1, g1, b1] = compositeOverBackdrop(resolveRGBA(fg), backdrop);
-  const [r2, g2, b2] = compositeOverBackdrop(resolveRGBA(bg), backdrop);
+  const [r1, g1, b1] = compositeOverBackdrop(resolveRGBA(scope, fg), backdrop);
+  const [r2, g2, b2] = compositeOverBackdrop(resolveRGBA(scope, bg), backdrop);
   const L1 = relLuminance(r1, g1, b1);
   const L2 = relLuminance(r2, g2, b2);
   const lighter = Math.max(L1, L2);
@@ -153,7 +140,7 @@ const playground: Playground = {
 
         <section class="panel" id="dial-section">
           <h2>Hue dial</h2>
-          <p class="hint">Drag the slider, click a ring dot (one per ORRERY planet), or type a value. <code>--hue</code> is set live on this planet's root element only — every other planet stays on its own hue.</p>
+          <p class="hint">Drag the slider or the dial, click a ring dot (one per ORRERY planet), or pick a theme. <code>--hue</code> is set live on this planet's root element only — every other planet stays on its own hue.</p>
           <div class="dial-wrap">
             <div class="dial" id="dial">
               <div class="needle" id="needle"></div>
@@ -172,7 +159,7 @@ const playground: Playground = {
                 </label>
               </div>
               <div class="row presets">
-                ${playgrounds.map((p) => `<button data-hue="${p.hue}" title="${esc(p.title)}">${p.id} ${p.hue}°</button>`).join('')}
+                ${THEMES.map((t) => `<button type="button" data-hue="${t.hue}" title="${t.cls}">${t.cls.slice(6)} ${t.hue}°</button>`).join('')}
               </div>
               <div class="foot-row">
                 <button class="btn" id="copy-link">copy link</button>
@@ -189,6 +176,26 @@ const playground: Playground = {
           </div>
         </section>
 
+        <section class="panel" id="copy-section">
+          <h2>Copy theme</h2>
+          <p class="hint">What a page needs to use the hue on the dial. A hue that matches a <code>themes.css</code> class uses the class.</p>
+          <div class="c-codebox"><pre id="theme-css"></pre></div>
+          <div class="foot-row" style="margin-top:12px">
+            <button class="btn" type="button" id="copy-theme">copy theme</button>
+            <span class="copied" id="copied-theme" role="status"></span>
+          </div>
+        </section>
+
+        <section class="panel" id="toggle-section">
+          <h2>Theme toggle</h2>
+          <p class="hint"><code>initThemeToggle()</code> from <code>theme-toggle.js</code>, pointed at the box below in place of the whole page. It cycles auto, dark, light and saves the choice in <code>localStorage</code> as <code>circuit-theme</code>. In auto, the box follows the page.</p>
+          <div class="toggle-box" id="toggle-box">
+            <button type="button" class="c-btn secondary" id="theme-toggle"></button>
+            <span class="c-badge accent">accent</span>
+            <span>Text on <code>--bg</code></span>
+          </div>
+        </section>
+
         <section class="panel" id="tokens-section">
           <h2>Token table</h2>
           <p class="hint">Every custom property from <code>tokens.css</code>, grouped, with a live swatch and its computed value.</p>
@@ -197,17 +204,11 @@ const playground: Playground = {
 
         <section class="panel" id="components-section">
           <h2>Components, light &amp; dark</h2>
-          <p class="hint">The same <code>components.css</code> markup, twice — one wrapper carries <code>.light</code>, the other <code>.dark</code>. Tokens.css supports scoping either class on any element, not just <code>&lt;html&gt;</code>. Every class below is a real selector from <code>components.css</code>: <code>c-header</code>, <code>c-side</code>, <code>c-btn</code>, <code>c-badge</code>, <code>c-field</code>, <code>c-tabbar</code>, <code>c-codebox</code>, <code>c-termbox</code>, <code>c-callout</code>, <code>c-paramlist</code>.</p>
+          <p class="hint">The same <code>components.css</code> markup, twice — one wrapper carries <code>.light</code>, the other <code>.dark</code>. Tokens.css supports scoping either class on any element, not just <code>&lt;html&gt;</code>. Every class below is a real selector from <code>components.css</code>: <code>c-header</code>, <code>c-side</code>, <code>c-btn</code>, <code>c-badge</code>, <code>c-field</code>, <code>c-tabbar</code>, <code>c-codebox</code>, <code>c-termbox</code>, <code>c-callout</code>, <code>c-paramlist</code>, <code>c-codegroup</code>, <code>c-crumb</code>, <code>c-fieldnote</code>, <code>c-pager</code>.</p>
           <div class="showcase-halves">
             <div class="showcase-half light" id="showcase-light"><div class="half-label">.light</div></div>
             <div class="showcase-half dark" id="showcase-dark"><div class="half-label">.dark</div></div>
           </div>
-        </section>
-
-        <section class="panel" id="audit-section">
-          <h2>Hue registry check <span class="stat">P0.4</span></h2>
-          <p class="hint">themes.css's own doc comment names a registry: every erisera product gets a <code>--hue</code> at least 20° from every other, and the union <code>[122°, 219°]</code> is reserved for existing closed products' buffers. This checks ORRERY's live <code>registry.ts</code> against that source of truth — the six <code>theme-*</code> classes above (skipping <code>matey</code>/<code>clawser</code>, which have no ORRERY planet) and every planet's hue against the blocked arc.</p>
-          <div class="contrast-table audit-table" id="audit-table"></div>
         </section>
 
         <section class="panel" id="themes-section">
@@ -218,7 +219,7 @@ const playground: Playground = {
 
         <section class="panel" id="marks-section">
           <h2>Marks</h2>
-          <p class="hint">Every SVG in <code>marks/*</code> — each drawn with a fixed <code>stroke</code>/<code>fill</code> of <code>hsl(25 95% 46%)</code> in the source file (the package's own default accent), shown here at native color.</p>
+          <p class="hint">Every SVG in <code>marks/*</code>, shown at its own colour. Each file has one hue written into it, so the marks do not follow the dial.</p>
           <div class="marks-grid" id="marks-grid"></div>
         </section>
 
@@ -226,8 +227,12 @@ const playground: Playground = {
           <h2>Contrast ratios</h2>
           <p class="hint"><code>palette.js</code> exports a command palette, not a contrast helper — so these ratios are computed here with the standard WCAG relative-luminance formula, against the <em>live</em> resolved colors (they update as you spin the dial).</p>
           <div class="contrast-table" id="contrast-table"></div>
+          <h3>Every text role on every surface</h3>
+          <p class="hint">At the dialled hue, in the page's current theme. AA for body text needs 4.5:1. <code>--ink-3</code> is the faint role.</p>
+          <p class="stat" id="sweep-summary" role="status"></p>
+          <div class="sweep-wrap"><table class="sweep" id="sweep"></table></div>
           <div class="foot-row" style="margin-top:12px">
-            <button class="btn" id="open-palette"><span class="kbd-hint">⌘K </span>open Circuit's own command palette</button>
+            <button class="btn" id="open-palette">open Circuit's own command palette</button>
             <span class="stat">real <code>createCommandPalette()</code> from <code>palette.js</code></span>
           </div>
         </section>
@@ -253,6 +258,35 @@ const playground: Playground = {
       renderProofRows();
       renderTokenTable();
       renderContrast();
+      renderSweep();
+      renderThemeCss();
+    }
+
+    // ---- copy theme ----
+    function renderThemeCss() {
+      const theme = THEMES.find((t) => t.hue === hue);
+      host.querySelector<HTMLElement>('#theme-css')!.textContent = [
+        "@import '@erisera-code/circuit/tokens.css';",
+        ...(theme ? ["@import '@erisera-code/circuit/themes.css';"] : []),
+        "@import '@erisera-code/circuit/components.css';",
+        ...(theme ? ['', `/* <html class="${theme.cls}"> */`] : ['', `:root { --hue: ${hue}; }`]),
+      ].join('\n');
+    }
+
+    // ---- AA sweep ----
+    function renderSweep() {
+      const roles = ['--ink', '--ink-2', '--ink-3', '--accent', '--success', '--warning', '--error', '--info'];
+      const surfaces = ['--bg', '--bg-panel', '--bg-inset'];
+      let pass = 0;
+      const rows = roles.map((role) => `<tr><th scope="row">${role}</th>${surfaces.map((surface) => {
+        const ratio = contrastRatio(root, `var(${role})`, `var(${surface})`);
+        const ok = ratio >= 4.5;
+        if (ok) pass++;
+        return `<td><span class="grade ${ok ? 'aa' : 'fail'}">${ratio.toFixed(2)} ${ok ? 'pass' : 'FAIL'}</span></td>`;
+      }).join('')}</tr>`);
+      host.querySelector<HTMLElement>('#sweep')!.innerHTML =
+        `<thead><tr><th scope="col">text</th>${surfaces.map((v) => `<th scope="col">on ${v}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody>`;
+      host.querySelector<HTMLElement>('#sweep-summary')!.textContent = `${pass} of ${roles.length * surfaces.length} pairs reach 4.5:1`;
     }
 
     // ---- proof rows: accent moves, everything else visibly does not ----
@@ -308,7 +342,7 @@ const playground: Playground = {
     function componentsMarkup(): string {
       return `
         <header class="c-header">
-          <div class="c-logo"><span class="co">erisera</span><span class="tool">circuit</span><span class="ver">v0.1.1</span></div>
+          <div class="c-logo"><span class="co">erisera</span><span class="tool">circuit</span><span class="ver">v${VERSION}</span></div>
           <nav><a href="#" aria-current="page">Guide</a><a href="#">API</a><a href="#">Examples</a></nav>
         </header>
         <div class="demo-row">
@@ -324,6 +358,19 @@ const playground: Playground = {
           <span class="c-badge neutral">neutral</span>
         </div>
         <input class="c-field" placeholder="c-field input" />
+        <div>
+          <input class="c-field is-error" value="not-an-email" aria-label="Email" />
+          <div class="c-fieldnote">Enter a valid email address.</div>
+        </div>
+        <div class="c-crumb">Docs<span class="sep">/</span>Reference<span class="sep">/</span><span class="cur">Tokens</span></div>
+        <div class="c-codegroup">
+          <div class="cgtabs"><button type="button" class="on">npm</button><button type="button">pnpm</button></div>
+          <div class="c-codebox"><pre>npm install @erisera-code/circuit</pre></div>
+        </div>
+        <div class="c-pager">
+          <a href="#"><span class="dir">Previous</span><span class="ti">Color</span></a>
+          <a href="#" class="next"><span class="dir">Next</span><span class="ti">Spacing</span></a>
+        </div>
         <div class="demo-card">
           <h4>Card</h4>
           <p>A .demo-card riding on --bg-panel / --line / --shadow-sm.</p>
@@ -357,7 +404,7 @@ const playground: Playground = {
         </div>
         <div class="c-callout warning">
           <span class="ic">WARN</span>
-          <p>Hues in the 122–219° arc are reserved — see the registry check below.</p>
+          <p>Semantic colours do not follow the dial.</p>
         </div>
         <div class="c-paramlist">
           <div class="c-paramrow">
@@ -422,7 +469,7 @@ const playground: Playground = {
     function renderContrast() {
       const table = host.querySelector<HTMLElement>('#contrast-table')!;
       table.innerHTML = CONTRAST_PAIRS.map(([label, fg, bg]) => {
-        const ratio = contrastRatio(fg, bg);
+        const ratio = contrastRatio(root, fg, bg);
         const g = grade(ratio);
         return `<div class="contrast-row">
           <span class="pair">${noBreakTokens(esc(label))}</span>
@@ -432,47 +479,6 @@ const playground: Playground = {
         </div>`;
       }).join('');
     }
-
-    // ---- hue registry audit (P0.4) ----
-    function renderHueAudit() {
-      const wrap = host.querySelector<HTMLElement>('#audit-table')!;
-      const themeRows = THEMES.map((t) => {
-        const roomId = THEME_ROOM_MAP[t.cls];
-        if (!roomId) {
-          return `<div class="contrast-row audit-row skip">
-            <span class="pair">${esc(t.cls)}</span>
-            <span class="demo">no ORRERY planet — closed/not run here</span>
-            <span class="ratio">--hue: ${t.hue}°</span>
-            <span class="grade aa">n/a</span>
-          </div>`;
-        }
-        const room = playgrounds.find((p) => p.id === roomId);
-        const match = !!room && room.hue === t.hue;
-        return `<div class="contrast-row audit-row ${match ? 'ok' : 'bad'}">
-          <span class="pair">${esc(t.cls)} ↔ #/${roomId}</span>
-          <span class="demo">themes.css: ${t.hue}° · registry.ts: ${room ? `${room.hue}°` : 'missing'}</span>
-          <span class="ratio"></span>
-          <span class="grade ${match ? 'aaa' : 'fail'}">${match ? 'OK' : 'MISMATCH'}</span>
-        </div>`;
-      }).join('');
-      const [lo, hi] = HUE_BLOCKED;
-      const blocked = playgrounds.filter((p) => p.hue >= lo && p.hue <= hi);
-      const blockedRows = blocked.length
-        ? blocked.map((p) => `<div class="contrast-row audit-row bad">
-            <span class="pair">#/${esc(p.id)}</span>
-            <span class="demo">--hue: ${p.hue}° — inside the blocked ${lo}–${hi}° arc</span>
-            <span class="ratio"></span>
-            <span class="grade fail">BLOCKED</span>
-          </div>`).join('')
-        : `<div class="contrast-row audit-row ok">
-            <span class="pair">blocked arc (${lo}°–${hi}°)</span>
-            <span class="demo">no planet's hue falls inside it</span>
-            <span class="ratio"></span>
-            <span class="grade aaa">CLEAR</span>
-          </div>`;
-      wrap.innerHTML = themeRows + blockedRows;
-    }
-    renderHueAudit();
 
     setHue(hue, false);
 
@@ -521,35 +527,53 @@ const playground: Playground = {
     }
     copyBtn.addEventListener('click', onCopyClick);
 
+    host.querySelector<HTMLButtonElement>('#copy-theme')!.addEventListener('click', async () => {
+      const msg = host.querySelector<HTMLElement>('#copied-theme')!;
+      try {
+        await navigator.clipboard.writeText(host.querySelector('#theme-css')!.textContent ?? '');
+        msg.textContent = 'copied';
+      } catch {
+        msg.textContent = 'copy failed: select the text above';
+      }
+    });
+
+    initThemeToggle({
+      root: host.querySelector<HTMLElement>('#toggle-box')!,
+      button: host.querySelector<HTMLButtonElement>('#theme-toggle')!,
+    });
+
     // ---- real command palette from palette.js ----
     const openPaletteBtn = host.querySelector<HTMLButtonElement>('#open-palette')!;
+    const sections: Array<[string, string]> = [
+      ['rules', 'The three rules'],
+      ['dial-section', 'Hue dial'],
+      ['copy-section', 'Copy theme'],
+      ['toggle-section', 'Theme toggle'],
+      ['tokens-section', 'Token table'],
+      ['components-section', 'Components, light & dark'],
+      ['themes-section', 'Per-tool themes'],
+      ['marks-section', 'Marks'],
+      ['contrast-section', 'Contrast ratios'],
+    ];
     const palette = createCommandPalette({
       mount: root,
       trigger: openPaletteBtn,
-      pages: [
-        { title: 'The three rules', path: 'circuit / rules', href: '#rules' },
-        { title: 'Hue dial', path: 'circuit / dial', href: '#dial-section' },
-        { title: 'Token table', path: 'circuit / tokens', href: '#tokens-section' },
-        { title: 'Components, light & dark', path: 'circuit / components', href: '#components-section' },
-        { title: 'Per-tool themes', path: 'circuit / themes', href: '#themes-section' },
-        { title: 'Marks', path: 'circuit / marks', href: '#marks-section' },
-        { title: 'Contrast ratios', path: 'circuit / contrast', href: '#contrast-section' },
+      // All actions, no `pages`: choosing a page sets location.href, which the
+      // Orrery's hash router reads as a different planet.
+      actions: [
+        ...sections.map(([id, title]) => ({
+          title: `Go to ${title}`,
+          run: () => root.querySelector(`#${id}`)!.scrollIntoView({ behavior: 'smooth', block: 'start' }),
+        })),
+        ...THEMES.map((t) => ({
+          title: `Preview ${t.cls} (--hue: ${t.hue})`,
+          run: () => setHue(t.hue, true),
+          feedback: `--hue → ${t.hue}`,
+        })),
       ],
-      actions: THEMES.map((t) => ({
-        title: `Preview ${t.cls} (--hue: ${t.hue})`,
-        run: () => setHue(t.hue, true),
-        feedback: `--hue → ${t.hue}`,
-      })),
       openKey: '',
-    });
-    // href-based "pages" just navigate the real DOM anchors we defined above (id attrs already set).
-    root.addEventListener('click', (e) => {
-      const a = (e.target as HTMLElement).closest?.('.c-presult');
-      if (!a) return;
-      const title = a.querySelector('.ptitle')?.textContent ?? '';
-      const match = ['rules', 'dial-section', 'tokens-section', 'components-section', 'themes-section', 'marks-section', 'contrast-section']
-        .find((id) => title.toLowerCase().includes(id.split('-')[0]));
-      if (match) document.getElementById(match)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      // Cmd/Ctrl-K belongs to the Orrery-wide palette.
+      metaK: false,
     });
 
     return () => {

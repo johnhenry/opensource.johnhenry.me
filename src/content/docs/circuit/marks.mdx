@@ -1,6 +1,8 @@
 ---
 title: Logo & marks
 description: One construction grammar, seven distinct marks.
+sidebar:
+  order: 6
 ---
 
 One construction grammar — a small orthogonal trace on a 5-point grid, straight strokes only — one mark per product, each encoding an idea from what it represents.
@@ -38,12 +40,22 @@ One construction grammar — a small orthogonal trace on a 5-point grid, straigh
 
 ## Usage
 
-Each mark ships as a standalone SVG in `src/marks/` with its tool hue baked in — safe to use directly as a favicon, in an OG image template, or in a header lockup:
+Each mark ships as a standalone SVG with its tool hue baked in, so it can be used directly as a favicon or in an OG image template. Import it from `@erisera-code/circuit/marks/<name>.svg`. With a bundler that returns a URL for SVG imports, such as Vite:
+
+```js
+import mark from '@erisera-code/circuit/marks/matey.svg';
+
+document.querySelector('link[rel="icon"]').href = mark;
+```
+
+The header lockup is separate markup from `components.css`. It is only styled inside `.c-header`:
 
 ```html
-<span class="c-logo">
-  <span class="co">erisera</span><span class="tool">matey</span><span class="ver">v4.2.0</span>
-</span>
+<header class="c-header">
+  <span class="c-logo">
+    <span class="co">erisera</span><span class="tool">matey</span><span class="ver">v4.2.0</span>
+  </span>
+</header>
 ```
 
 The favicon and OG-image treatments are demonstrated on the [showcase](/circuit/showcase/) page.
