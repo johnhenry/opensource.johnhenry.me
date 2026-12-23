@@ -1,6 +1,6 @@
 ---
 title: "Viewport"
-description: "createViewport() pan/zoom state and math (zoomAt, fit, centerOn, visibleRect, boundsOf) and attachViewport() gestures: wheel, pinch, drag, Space, keyboard and data-patchbay-ignore."
+description: "createViewport() pan/zoom state and math (zoomAt, fit, centerOn, visibleRect, boundsOf) and attachViewport() gestures: wheel, pinch, touch, drag, Space, keyboard and data-patchbay-ignore."
 sidebar:
   order: 2
 ---
@@ -22,7 +22,8 @@ sidebar:
 | `transform()` | The CSS `translate(...) scale(...)` for the world element. |
 | `subscribe(fn)` | Called with `{ x, y, zoom }` on every change; returns an unsubscribe function. |
 
-`boundsOf(rects)` unions world rectangles (feed it to `fit`).
+`boundsOf(rects)` unions world rectangles (feed it to `fit`). `minZoom` and `maxZoom` are readable on the viewport, and
+`set`, `panBy`, `zoomAt`, `zoomTo`, `fit` and `centerOn` return the viewport, so calls chain.
 
 Details the table leaves out:
 
@@ -46,6 +47,10 @@ Details the table leaves out:
   modest zoom step (about 1.35×) so it doesn't jump.
 - **drag** pans when `panOnDrag(event)` returns true; by default the middle button, a drag with Space held, or a primary
   drag that starts on empty canvas: the stage, the world element or the wire layer (not on your content).
+- **touch**: two fingers pinch-zoom about their midpoint and pan with it (`0.1.0`). A second finger cancels a one-finger
+  pan, and the remaining finger does not resume it: lift both and start again. A third finger is ignored, and there is no
+  rotation. Touches that start inside `data-patchbay-ignore` content are left alone, and mouse and pen never pinch. One
+  finger pans from empty canvas, as a mouse drag does.
 - **keyboard**, while the stage has focus: `+`/`=`/`-` zoom, `0` resets to 100%, arrows pan (Shift for bigger steps).
 - **`data-patchbay-ignore`** on any element inside the stage gives it back its own wheel and drag: a scrollable output
   panel, a map, an interactive animation camera.
@@ -53,6 +58,10 @@ Details the table leaves out:
 
 `container` is required (a `TypeError` otherwise); `world` is optional, for when you apply the transform yourself.
 `wheelZoomSpeed` defaults to `0.006`.
+
+`attachViewport()` also sets `touch-action: none` inline on the container, with or without the stylesheet, so the browser
+doesn't claim touch gestures, and `detach()` restores the previous value. A scrollable `data-patchbay-ignore` child keeps
+its own touch scrolling.
 
 ### Traps in the gestures
 
@@ -69,7 +78,21 @@ Details the table leaves out:
 - **Space is tracked on the whole document**, outside inputs, text areas, selects and contenteditable. While it is held
   the container gets `data-patchbay-space`; while a pan drag is active it gets `data-patchbay-panning` (the stylesheet
   uses both for a grabbing cursor).
+- **Space still does what the page does with it.** patchbay doesn't `preventDefault()` it, so holding Space with the stage
+  focused also scrolls a scrollable page. Cancel it yourself:
+
+  ```js
+  container.addEventListener("keydown", (event) => {
+    if (event.key === " " && event.target === container) event.preventDefault();
+  });
+  ```
+
+- **Space-drag over your content reaches your content first.** Its own `pointerdown` handlers run before the stage's, so
+  a draggable card moves while the canvas pans. Either ignore the press while the container has `data-patchbay-space`, or
+  switch the content's pointer events off for as long as it does:
+
+  ```css
+  #stage[data-patchbay-space] .card { pointer-events: none; }
+  ```
 - **`detach()` removes the listeners and the subscription**, but leaves the last transform on `world` and the custom
   properties on the container.
-- **Two-finger touch-screen pinch is not implemented yet.** Pinch zoom relies on the browser's Ctrl-wheel translation
-  of trackpad pinches.

@@ -1,6 +1,6 @@
 ---
 title: "dataflow"
-description: "An async dataflow scheduler: nodes that depend on other nodes, run by your async function, with glitch-free propagation, newest-run-wins cancellation and per-node run states. It never holds your values."
+description: "An async dataflow scheduler: nodes that depend on other nodes, run by your async function, with glitch-free propagation, newest-run-wins cancellation, per-node run states, skip values, live nodes and queued event nodes. It never holds your values."
 sidebar:
   order: 0
 ---
@@ -35,10 +35,13 @@ signatures.
   yours to drop. See [Skipping](/dataflow/skipping/).
 - **`set()` never runs anything, even when it changes a node's dependencies.** Follow it with `invalidate(id)` (or
   `run(id)`) when a node's inputs change.
-- **There is no equality cut-off.** A node that reran and returned the same value still reruns every autorun dependent.
-  Compare and return early in your own `run` if that matters.
+- **Equality cut-off is your decision.** A node that reran and returned the same value still reruns every autorun
+  dependent, unless your `run` compares the two and returns `UNCHANGED`. See
+  [Equality cut-off](/dataflow/states-and-guarantees/#equality-cut-off).
 - **Listeners run synchronously inside the scheduler.** Keep them cheap. One that throws is reported (through
-  `reportError`, like an `EventTarget` listener) and affects neither the other listeners nor scheduling.
+  `reportError`, like an `EventTarget` listener) and affects neither the other listeners nor scheduling. Node has no
+  `reportError`, so there the error is rethrown from a microtask and, if nothing handles `uncaughtException`, ends the
+  process.
 
 More in [Limitations and traps](/dataflow/limitations/).
 
@@ -47,7 +50,8 @@ More in [Limitations and traps](/dataflow/limitations/).
 <Install pkg="@johnhenry/dataflow" />
 
 **Provenance:** a new package, never published under another name. Under npm's caret rules `^0.0.0` matches only
-`0.0.0` (and `^0.0.1` only `0.0.1`), so pin exactly until a deliberate `0.1.0`; skip values need `0.0.1`.
+`0.0.0` (and `^0.0.3` only `0.0.3`), so pin exactly until a deliberate `0.1.0`. Skip values need `0.0.1`, held runs
+and `UNCHANGED` need `0.0.2`, live nodes `0.0.3`, sampled inputs and queued nodes `0.0.4`.
 
 ## Quick start
 
@@ -91,10 +95,15 @@ microtask (or whatever `schedule` you pass). `await flow.idle()` waits for the g
 ## The pages here
 
 - [States and guarantees](/dataflow/states-and-guarantees/): the six statuses, what each state object carries, and the
-  guarantees (glitch-free, newest run wins, errors wait, manual nodes stay put, cycles are refused, skips spread).
+  guarantees (glitch-free, newest run wins, errors wait, manual nodes stay put, cycles are refused, skips spread),
+  plus held runs and the equality cut-off.
 - [Skipping](/dataflow/skipping/): `SKIP`, `skip(reason)` and `isSkip`, the `skipped` status, `consumesSkip` and
-  `ctx.skipped`, and the coalesce and if/else patterns (0.0.1).
-- [API](/dataflow/api/): `createDataflow()`, every graph method, and the skip exports.
+  `ctx.skipped`, and the coalesce and if/else patterns.
+- [Live nodes](/dataflow/live/): runs that settle more than once (`live(iterable)`, `async function*`, `ctx.emit`),
+  backpressure and `resume`.
+- [Events](/dataflow/events/): `sample` inputs that are read but don't trigger, and `queue: true` nodes that run once
+  per trigger.
+- [API](/dataflow/api/): `createDataflow()`, every graph method, every export and the TypeScript types.
 - [Limitations and traps](/dataflow/limitations/): what is yours to handle.
 
 ## Examples
@@ -108,6 +117,9 @@ they show (`npm run examples`, plain Node 26, no browser):
 | `02-a-slow-stale-run-never-overwrites-a-newer-one.mjs` | A slow first run that settles after a fast second run is dropped: its `AbortSignal` fires and `state.result` keeps the newer value. |
 | `03-errors-make-dependents-wait-not-fail.mjs` | A failing node leaves its dependents `waiting`, not `error`, and fixing it reruns the whole chain without any extra calls. |
 | `04-skip-values.mjs` | Two mutually exclusive branches return `SKIP` / `skip(reason)`; the skip spreads to a dependent without running it, a `consumesSkip` coalesce takes whichever branch produced a value, and the skipped chain recovers when its branch applies again. |
+| `05-partial-runs-and-unchanged.mjs` | `run(id, { follow: false })` and `runAll({ ids, follow: false })` hold dependents as `stale`, and a `run` that returns `UNCHANGED` leaves its dependents alone. |
+| `06-live-nodes.mjs` | A live source settles a node many times; downstream holds back the pull, and `resume` keeps a running total across input changes. |
+| `07-events-sample-and-queue.mjs` | A `queue` node runs once per click, in order, and reads a `sample` input that never triggers it. |
 
 ## Family
 
@@ -126,6 +138,9 @@ show the values. None of these is a dependency; they meet in the app.
   error/waiting states and manual cells.
 - **[math](/math/math/)**: its `CellGraph` is a synchronous reactive graph of math cells that stores values itself;
   dataflow is the async, value-agnostic counterpart.
+- **[obfo](/obfo/)**: for a form that feeds other computations, call `flow.invalidate(id)` from obfo's `observe` callback.
+- **[iteration](/iteration/)**: its `abortable(source, signal)` stops a [live run](/dataflow/live/) that is waiting on
+  a slow source as soon as the run's signal aborts.
 
 Built for a spatial-notebook application, where every pane's value lives in an andbox Worker.
 

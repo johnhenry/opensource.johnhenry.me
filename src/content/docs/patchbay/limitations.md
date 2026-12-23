@@ -1,8 +1,8 @@
 ---
 title: "Limitations and traps"
-description: "What patchbay leaves to you (a CSS-transform canvas, no node model, wires that don't route, no touch pinch) and how to test its gestures headlessly when happy-dom drops wheel modifiers and has no layout."
+description: "What patchbay leaves to you (a CSS-transform canvas, no node model, wires that don't route, two-finger touch without rotation, no keyboard way to connect) and how to test its gestures headlessly when happy-dom drops wheel modifiers and has no layout."
 sidebar:
-  order: 5
+  order: 6
 ---
 
 ## Limitations
@@ -14,13 +14,14 @@ sidebar:
   ([window-algebra#9](https://github.com/johnhenry/window-algebra/pull/9)).
 - **Wires don't route around things.** They're single cubics; with many crossing wires, you get spaghetti, as on a real
   patch bay.
-- **Multi-touch pinch** relies on the browser's Ctrl-wheel translation of trackpad pinches; two-finger touch-screen pinch
-  is not implemented yet.
+- **Touch pinch and pan take two fingers, with no rotation.** A third finger is ignored. Touch-screen pinch is built on
+  pointer events; a trackpad pinch still arrives as a Ctrl+wheel. The library's README says it is not yet verified on a
+  physical touch device.
 
 ## Traps
 
-The gesture traps (the stage consumes the wheel, `wheel: "zoom"` makes pinch pan, keyboard needs the stage itself
-focused, `panOnDrag` replaces every default) are on the [Viewport](/patchbay/viewport/#traps-in-the-gestures) page. The
+The gesture traps (the stage consumes the wheel, under `wheel: "zoom"` the pan-instead modifier is ⌘ because
+Ctrl+wheel always zooms, keyboard needs the stage itself focused, `panOnDrag` replaces every default) are on the [Viewport](/patchbay/viewport/#traps-in-the-gestures) page. The
 rest:
 
 - **`data-patchbay-ignore` is checked with `closest()` from the event target, and only counts inside the stage.** Put it
@@ -31,6 +32,15 @@ rest:
   layout changes size (a card that grew moves its ports).
 - **One `attachViewport()` per stage.** Each call adds its own listeners; call `detach()` before attaching again (for
   example on hot reload), or wheel events get handled twice.
+
+## Accessibility
+
+- **The stage is one focus stop.** With `tabindex="0"`, `+`, `-`, `0` and the arrows work while it is focused. The
+  stylesheet removes its focus outline, so add a `:focus-visible` style.
+- **There is no keyboard way to connect.** `connectDrag()` is a pointer gesture. Offer another route (a menu, a form) that
+  calls your own connect function.
+- **Wires are only paths.** A `title` gives a hover tooltip; patchbay adds no roles, labels or focus. If the graph matters
+  to people who can't see it, list the connections as text as well, and mark the `<svg>` `aria-hidden="true"`.
 
 ## Testing without a browser
 

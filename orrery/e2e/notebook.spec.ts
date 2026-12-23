@@ -177,4 +177,44 @@ test.describe('Patchbay Notebook', () => {
     await expect.poll(async () => Math.round((await box(view(page, 'squares'))).x - before.x)).toBeGreaterThan(115);
     expect(mine(errors), mine(errors).join('\n')).toEqual([]);
   });
+
+  test('a wire dropped on empty canvas makes a cell; Space-drag pans without moving cells or the page', async ({ page }) => {
+    const errors = watch(page);
+    await open(page);
+    await page.locator('.nb-stage').evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    const stageBox = await box(page.locator('.nb-stage'));
+    const port = await box(cell(page, 'n').locator('.nb-port.out'));
+    await page.mouse.move(port.x + port.width / 2, port.y + port.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(stageBox.x + 30, stageBox.y + stageBox.height - 30, { steps: 8 });
+    await page.mouse.up();
+    await expect(cell(page, 'x1')).toHaveAttribute('data-status', 'done');
+    await expect(cell(page, 'x1').locator('value-inspector')).toContainText('30');
+    await expect(page.locator('.nb-wires path[data-wire="n->x1"]')).toHaveCount(1);
+
+    await page.locator('.nb-stage').focus();
+    const scroll = await page.evaluate(() => window.scrollY);
+    const before = await box(view(page, 'squares'));
+    const bar = await box(titleBar(page, 'squares'));
+    const steps0 = await steps(page).getAttribute('data-steps');
+    await page.mouse.move(bar.x + 60, bar.y + bar.height / 2);
+    await page.keyboard.down('Space');
+    await page.mouse.down();
+    await page.mouse.move(bar.x + 120, bar.y + bar.height / 2, { steps: 6 });
+    await page.mouse.up();
+    await page.keyboard.up('Space');
+    const after = await box(view(page, 'squares'));
+    expect(Math.abs(after.x - before.x - 60)).toBeLessThan(4);
+    await expect(steps(page)).toHaveAttribute('data-steps', steps0!); // panned, not moved
+    expect(await page.evaluate(() => window.scrollY)).toBe(scroll);
+
+    await page.locator('[data-el="crossed"]').check();
+    await expect(cell(page, 'report').locator('[data-el="crossed-json"]')).toContainText('"handle"');
+    // the awkward values: opening odd asks the Worker, which answers without calling the getter
+    const inspector = cell(page, 'report').locator('value-inspector');
+    await inspector.locator('summary', { hasText: 'odd' }).first().click();
+    await expect(inspector).toContainText('secret: (…)');
+    await expect(inspector).toContainText('<threw');
+    expect(mine(errors), mine(errors).join('\n')).toEqual([]);
+  });
 });
