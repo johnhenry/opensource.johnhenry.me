@@ -1,6 +1,8 @@
 ---
 title: "Middleware API"
 description: "API reference for all built-in middleware factories and the Middleware interface."
+sidebar:
+  order: 54
 ---
 
 Complete API reference for all built-in middleware and the Middleware interface.
@@ -119,14 +121,16 @@ const logger = createLoggingMiddleware({
 bridge.use(logger);
 ```
 
-**Output:**
+**Output** at `level: 'info'` is one entry per response (request entries appear
+at `level: 'debug'`):
 
-```
-[INFO] Request: POST /chat/completions
-[INFO] Model: gpt-4
-[INFO] Messages: 1
-[INFO] Response: 200 OK (1.2s)
-[INFO] Tokens: 50 (cost: $0.0015)
+```text
+[aimatey] Response <requestId> {
+  duration: '1200ms',
+  finishReason: 'stop',
+  tokens: 50,
+  backend: 'anthropic-backend'
+}
 ```
 
 ---
@@ -218,6 +222,10 @@ bridge.use(createCachingMiddleware({ ttl: 3_600_000, unidentified: 'share' }));
 is no `cache.getStats()`. Track hits yourself by wrapping a `CacheStorage`:
 
 ```typescript
+import { createCachingMiddleware, InMemoryCacheStorage } from '@johnhenry/aimatey-middleware';
+import type { CacheStorage } from '@johnhenry/aimatey-types';
+
+const inner = new InMemoryCacheStorage();
 let hits = 0;
 let misses = 0;
 
@@ -299,7 +307,7 @@ bridge.use(retry);
 
 **Console output (on failure):**
 
-```
+```text
 [WARN] Request failed: RATE_LIMIT_EXCEEDED
 [INFO] Retry 1/3 after 1000ms
 [INFO] Retry 2/3 after 2000ms
@@ -595,6 +603,13 @@ bridge.use(validation);
 
 Maintains a single in-process conversation history across requests.
 
+:::caution
+One middleware instance holds one history, shared by every request that passes
+through it. On a server, one user's messages are sent along with the next
+user's request. Use it for a single conversation: create a separate Bridge and
+middleware per session.
+:::
+
 **Parameters:** `config: ConversationHistoryConfig`
 
 ```typescript
@@ -656,6 +671,34 @@ history.manager.clear();
 The history is per-middleware-instance, not per-session: there is no `sessionId`
 field on a request. To keep separate conversations, build one bridge (or one
 history middleware) per conversation.
+
+---
+
+### Other exports
+
+| Export | What it does |
+|--------|--------------|
+| `createSecurityMiddleware()` | Adds security headers to the request metadata. |
+| `createStreamingCostTrackingMiddleware()` | Cost tracking for streams; register with `bridge.useStreaming()`. |
+| `createTelemetryMiddleware({ sink })` | Sends metrics and events to a sink such as `InMemoryTelemetrySink`. |
+| `createEmbeddingCachingMiddleware()`, `createEmbeddingCostTrackingMiddleware()` | For `embed()`; register with `bridge.useEmbed()`. |
+| `createDecision*Middleware()` | Caching, cost, logging, retry, validation and tracing for `decide()`; register with `bridge.useDecision()`. |
+| `createSystemMessageInjector()`, `createParameterModifier()`, `createMessageFilter()` | Ready-made `transformRequest` functions. |
+| `detectPII()`, `redactPII()`, `detectPromptInjection()` | The checks validation middleware uses, callable on their own. |
+
+```typescript
+import {
+  createTransformMiddleware,
+  createSystemMessageInjector,
+  redactPII,
+} from '@johnhenry/aimatey-middleware';
+
+bridge.use(createTransformMiddleware({
+  transformRequest: createSystemMessageInjector('Be brief'),
+}));
+
+redactPII('mail me at a@b.com'); // 'mail me at [REDACTED_EMAIL]'
+```
 
 ---
 

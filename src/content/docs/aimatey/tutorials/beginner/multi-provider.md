@@ -1,6 +1,8 @@
 ---
 title: "Tutorial 03: Multi-Provider Routing"
 description: "Beginner tutorial: route requests across multiple AI providers with the Router."
+sidebar:
+  order: 23
 ---
 
 Learn how to use the Router to automatically distribute requests across multiple AI providers for load balancing, failover, and cost optimization.
@@ -33,7 +35,7 @@ method. It speaks the Intermediate Representation directly (`execute()` /
 backend. So you build a Router, register backends on it, and then hand it to a
 `Bridge`:
 
-```
+```text
 Your Request (OpenAI format)
      ↓
    Bridge  ← frontend adapter, middleware, chat()/chatStream()
@@ -436,7 +438,10 @@ const bridge = new Bridge(new OpenAIFrontendAdapter(), router);
 bridge
   .use(createLoggingMiddleware({ level: 'info' }))
   .use(createRetryMiddleware({ maxAttempts: 3 }))
-  .use(createCachingMiddleware({ ttl: 3600 }));
+  .use(createCachingMiddleware({
+    ttl: 3_600_000,        // 1 hour, in milliseconds
+    unidentified: 'share'  // single-user process only
+  }));
 ```
 
 ## Monitoring Router Health

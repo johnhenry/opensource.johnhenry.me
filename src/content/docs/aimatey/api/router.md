@@ -1,6 +1,8 @@
 ---
 title: "Router API"
 description: "API reference for the Router class: routing strategies, backend management, health checks, and failover."
+sidebar:
+  order: 53
 ---
 
 Complete API reference for the `Router` class - intelligent routing across multiple backend providers.
@@ -28,7 +30,7 @@ field.
 ### `new Router(config?)`
 
 Creates a new Router. Backends are **not** passed to the constructor - register
-them afterwards with [`register()`](#registername-adapter).
+them afterwards with [`register()`](#registername-adapter-options).
 
 **Parameters:**
 

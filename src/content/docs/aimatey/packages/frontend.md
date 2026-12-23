@@ -1,6 +1,8 @@
 ---
 title: "@johnhenry/aimatey-frontend"
 description: "Guide to the frontend adapters in @johnhenry/aimatey-frontend: accept requests in OpenAI, Anthropic, Gemini, and other formats."
+sidebar:
+  order: 42
 ---
 
 Frontend adapters define the input format for your AI requests. Write code in any API format you prefer - OpenAI, Anthropic, Google Gemini, or others.
@@ -269,6 +271,13 @@ const response = await bridge.chat({
 });
 ```
 
+## Other Frontend Adapters
+
+The package also exports `OllamaGenerateFrontendAdapter` (Ollama's generate
+shape), `ChromeAIFrontendAdapter`, `GenericFrontendAdapter` (requests already in
+IR), and frontends for decision wire formats such as
+`OpenAIDecisionsFrontendAdapter` (see the [decisions guide](/aimatey/guides/decisions)).
+
 ## Groq and Other OpenAI-Compatible APIs
 
 Groq's API is OpenAI-compatible, so there is no separate Groq frontend adapter -
@@ -424,7 +433,6 @@ Use TypeScript for frontend-specific request types:
 import type {
   OpenAIRequest,
   OpenAIResponse,
-  OpenAIStreamChunk
 } from '@johnhenry/aimatey-frontend/openai';
 
 const bridge = new Bridge(
@@ -439,10 +447,11 @@ const request: OpenAIRequest = {
 
 const response: OpenAIResponse = await bridge.chat(request);
 
-// Streaming chunks are typed as OpenAIStreamChunk
+// Streamed values are OpenAIStreamEvent: chunks, or an error event
 for await (const chunk of bridge.chatStream({ ...request, stream: true })) {
-  const delta: OpenAIStreamChunk = chunk;
-  process.stdout.write(delta.choices[0]?.delta?.content ?? '');
+  if ('choices' in chunk) {
+    process.stdout.write(chunk.choices[0]?.delta?.content ?? '');
+  }
 }
 ```
 

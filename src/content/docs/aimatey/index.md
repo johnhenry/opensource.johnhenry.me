@@ -2,6 +2,8 @@
 title: "aimatey"
 description: "Introduction to aimatey, the Universal AI Adapter System: one interface for many AI providers with routing, middleware, and streaming."
 planet: aimatey
+sidebar:
+  order: 0
 ---
 
 Welcome to **aimatey** - the Universal AI Adapter System that lets you write once and run anywhere.
@@ -14,16 +16,16 @@ Welcome to **aimatey** - the Universal AI Adapter System that lets you write onc
 ## Install
 
 ```bash
-npm install @johnhenry/aimatey
+npm install @johnhenry/aimatey-core @johnhenry/aimatey-frontend @johnhenry/aimatey-backend
 ```
 
-The umbrella package includes the commonly-used adapters and utilities. For
-finer-grained installs (core, frontends, backends, middleware, and more), see
+The unsuffixed `@johnhenry/aimatey` package exports only `VERSION` and has no
+dependencies, so install the packages you use. See
 [Installation](/aimatey/getting-started/installation).
 
 ## What is aimatey?
 
-aimatey is a comprehensive TypeScript/JavaScript framework that provides a unified interface for interacting with multiple AI providers. Write your code once using any standard format (OpenAI, Anthropic, Google, etc.) and seamlessly switch between 24+ AI providers without changing your application code.
+aimatey is a comprehensive TypeScript/JavaScript framework that provides a unified interface for interacting with multiple AI providers. Write your code once using any standard format (OpenAI, Anthropic, Google, etc.) and seamlessly switch between 30 AI providers without changing your application code.
 
 ```typescript
 import { Bridge } from '@johnhenry/aimatey-core';
@@ -45,7 +47,7 @@ const response = await bridge.chat({
 ## Key Features
 
 ### 🔌 Universal Compatibility
-- **24+ AI Providers**: OpenAI, Anthropic, Google Gemini, Cohere, Groq, DeepSeek, Ollama, and more
+- **30 AI Providers**: OpenAI, Anthropic, Google Gemini, Cohere, Groq, DeepSeek, Ollama, and more
 - **7 Input Formats**: Write in your preferred API format
 - **Seamless Switching**: Change providers without changing code
 
@@ -63,12 +65,14 @@ const response = await bridge.chat({
 - **Transforms**: Modify requests/responses on-the-fly
 
 ### 🚀 Production Ready
-- **100% Test Coverage**: All core packages fully tested
+- **Testing utilities**: mocks and helpers in `@johnhenry/aimatey-testing`
 - **TypeScript First**: Complete type safety
 - **Edge Compatible**: Deploy to Cloudflare Workers, Vercel Edge, Deno Deploy
 - **Framework Agnostic**: Works with Express, Hono, Next.js, and more
 
 ## Quick Start
+
+Read [Limitations](/aimatey/guides/limitations) before using retry or caching with streams.
 
 Get started with aimatey in under 5 minutes:
 
@@ -77,9 +81,19 @@ Get started with aimatey in under 5 minutes:
 3. **[Core Concepts](/aimatey/getting-started/core-concepts)** - Understand the architecture
 4. **[Examples](/aimatey/examples)** - 34 runnable examples from basic to advanced
 
+## See it live
+
+- [Aimatey Router](/orrery/#/aimatey): routing and middleware over mock backends, no API key
+- [Agent Query](/orrery/#/mcpq): MCP tools driven through `runTools`
+- [Tool by Code](/orrery/#/toolcode): a model without tool calling writes code instead
+
+Related sections: [aimatey-middleware-andbox](/aimatey-middleware-andbox/),
+[andbox](/andbox/), [apple-foundation-models](/apple-foundation-models/) and
+[agent-query](/agent-query/).
+
 ## Architecture Overview
 
-```
+```text
 ┌─────────────────────────────────────────────────────────────┐
 │                     Your Application                         │
 └─────────────────────────────────────────────────────────────┘
@@ -179,13 +193,13 @@ const bridge = new Bridge(new OpenAIFrontendAdapter(), router);
 
 ## Packages Overview
 
-aimatey is built as a monorepo of 24 packages — 23 published to npm under the `@johnhenry` scope. Highlights:
+aimatey is built as a monorepo of 30 packages — 29 published to npm under the `@johnhenry` scope. Highlights:
 
 | Package | Purpose | Status |
 |---------|---------|--------|
 | **@johnhenry/aimatey-core** | Bridge & Router | ✅ Production |
 | **@johnhenry/aimatey-frontend** | 7 input format adapters | ✅ Production |
-| **@johnhenry/aimatey-backend** | 24 provider adapters | ✅ Production |
+| **@johnhenry/aimatey-backend** | 30 provider adapters | ✅ Production |
 | **@johnhenry/aimatey-middleware** | Logging, caching, retry, etc. | ✅ Production |
 | **@johnhenry/aimatey-http** | HTTP server integrations | ✅ Production |
 | **@johnhenry/aimatey-wrapper** | Drop-in SDK replacements | ✅ Production |
@@ -200,18 +214,15 @@ aimatey is built as a monorepo of 24 packages — 23 published to npm under the 
 
 ## Status
 
-- **23 packages published** to npm under the `@johnhenry` scope. They restarted
-  at 0.0.0 — the first release cycle under the new names (see the provenance
-  note above) — and have since moved on at different paces (for example
-  `aimatey-core` 0.8.0 and `aimatey-types` 0.10.0).
-- **1522 tests** pass across the monorepo (`npm test`).
+- **29 packages published** to npm under the `@johnhenry` scope. They are
+  versioned independently.
 - Developed in the open in the
   [johnhenry/aimatey monorepo](https://github.com/johnhenry/aimatey).
 
 ## Community & Support
 
 - **[GitHub](https://github.com/johnhenry/aimatey)** - Source code, issues, discussions
-- **[npm](https://www.npmjs.com/package/@johnhenry/aimatey)** - Package registry
+- **[npm](https://www.npmjs.com/package/@johnhenry/aimatey-core)** - Package registry
 - **[Examples](/aimatey/examples)** - 34 working examples
 - **[API Reference](/aimatey/api)** - Complete API documentation
 

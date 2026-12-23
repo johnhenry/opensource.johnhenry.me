@@ -1,6 +1,8 @@
 ---
 title: "Your First Bridge - Step-by-Step Tutorial"
 description: "Step-by-step tutorial that builds a working Bridge with streaming, error handling, and middleware."
+sidebar:
+  order: 13
 ---
 
 Build a complete AI application using aimatey in this hands-on tutorial. You'll create a bridge, handle errors, add streaming, and learn best practices.
@@ -445,33 +447,32 @@ import {
   createCachingMiddleware
 } from '@johnhenry/aimatey-middleware';
 
-const middleware = [
-  createLoggingMiddleware({
-    level: 'info',
-    sanitize: true // Remove API keys from logs
-  }),
-  createRetryMiddleware({
-    maxAttempts: 3,
-    initialDelay: 1000
-  }),
-  createCachingMiddleware({
-    ttl: 300000 // 5 minutes
-  })
-];
-
 export const bridge = new Bridge(
   new OpenAIFrontendAdapter(),
-  backend,
-  middleware
+  backend
 );
+
+bridge
+  .use(createLoggingMiddleware({
+    level: 'info',
+    sanitize: true // Remove API keys from logs
+  }))
+  .use(createRetryMiddleware({
+    maxAttempts: 3,
+    initialDelay: 1000
+  }))
+  .use(createCachingMiddleware({
+    ttl: 300_000,          // 5 minutes, in milliseconds
+    unidentified: 'share'  // fine for a single-user CLI
+  }));
 
 // ... rest of the code
 ```
 
 Now you get:
 - ✅ Automatic logging
-- ✅ Retries on failure
-- ✅ Response caching
+- ✅ Retries on failure (non-streaming requests)
+- ✅ Response caching (non-streaming requests)
 
 ## Step 8: Create a CLI Tool
 
@@ -538,7 +539,7 @@ npm run chat:stream "Write a poem about coding"
 
 ## Final Project Structure
 
-```
+```text
 my-ai-app/
 ├── src/
 │   ├── bridge.ts          # Bridge setup
@@ -572,7 +573,7 @@ my-ai-app/
 
 ### Dive Deeper
 - **[IR Format Guide](/aimatey/guides/architecture/ir-format)** - Understand IR format
-- **[Backend Package](/aimatey/packages/backend)** - All 24+ providers
+- **[Backend Package](/aimatey/packages/backend)** - All 30 providers
 - **[Middleware Package](/aimatey/packages/middleware)** - All middleware types
 
 ### Build Real Applications
@@ -653,7 +654,7 @@ Run `npm install @johnhenry/aimatey-types` for type definitions.
 
 ## Need Help?
 
-- **[Examples](https://github.com/johnhenry/aimatey/tree/main/packages/aimatey-docs/examples)** - Browse 35+ examples
+- **[Examples](https://github.com/johnhenry/aimatey/tree/main/packages/aimatey-docs/examples)** - Browse 34 examples
 - **[API Reference](/aimatey/api)** - Complete API docs
 - **[GitHub Issues](https://github.com/johnhenry/aimatey/issues)** - Ask questions
 

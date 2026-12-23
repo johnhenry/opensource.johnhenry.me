@@ -1,6 +1,8 @@
 ---
 title: "Quick Start"
 description: "Build your first aimatey Bridge in minutes: install, wire a frontend to a backend, and make a chat request."
+sidebar:
+  order: 11
 ---
 
 Get started with aimatey in less than 5 minutes. This guide will walk you through creating your first bridge and making AI requests.
@@ -65,7 +67,7 @@ You should see Claude's response, even though you wrote the code in OpenAI forma
 
 ## What Just Happened?
 
-```
+```text
 Your Code (OpenAI format)
          ↓
 OpenAI Frontend Adapter (parses OpenAI format)
@@ -145,7 +147,8 @@ import { OpenAIBackendAdapter } from '@johnhenry/aimatey-backend/openai';
 import { AnthropicBackendAdapter } from '@johnhenry/aimatey-backend/anthropic';
 
 const router = createRouter({
-  routingStrategy: 'fallback'
+  routingStrategy: 'explicit',
+  fallbackStrategy: 'sequential'
 })
   .register('openai', new OpenAIBackendAdapter({
     apiKey: process.env.OPENAI_API_KEY
@@ -179,14 +182,15 @@ import { createLoggingMiddleware, createRetryMiddleware } from '@johnhenry/aimat
 
 const bridge = new Bridge(
   new OpenAIFrontendAdapter(),
-  new AnthropicBackendAdapter({ apiKey: process.env.ANTHROPIC_API_KEY }),
-  [
-    createLoggingMiddleware({ level: 'info' }),
-    createRetryMiddleware({ maxAttempts: 3 })
-  ]
+  new AnthropicBackendAdapter({ apiKey: process.env.ANTHROPIC_API_KEY })
 );
 
-// Now all requests are logged and automatically retried on failure
+// Add middleware with .use(), before the first request
+bridge
+  .use(createLoggingMiddleware({ level: 'info' }))
+  .use(createRetryMiddleware({ maxAttempts: 3 }));
+
+// Requests are now logged, and non-streaming requests are retried on retryable errors
 const response = await bridge.chat({
   model: 'gpt-4',
   messages: [{ role: 'user', content: 'Hello!' }]
@@ -263,7 +267,7 @@ const response = await bridge.chat({
 
 ### Dive Deeper
 - **[IR Format Guide](/aimatey/guides/architecture/ir-format)** - Understand the IR format
-- **[Backend Package](/aimatey/packages/backend)** - All 24+ supported providers
+- **[Backend Package](/aimatey/packages/backend)** - All 30 supported providers
 - **[Middleware Package](/aimatey/packages/middleware)** - All middleware types
 - **[Advanced Patterns](https://github.com/johnhenry/aimatey/tree/main/packages/aimatey-docs/examples/07-advanced-patterns)** - Production-ready patterns
 
@@ -276,7 +280,7 @@ const response = await bridge.chat({
 
 ### Missing API Key Error
 
-```
+```text
 Error: Missing required API key
 ```
 
@@ -296,7 +300,7 @@ import 'dotenv/config';
 
 ### Module Import Errors
 
-```
+```text
 Cannot find module '@johnhenry/aimatey-core'
 ```
 
@@ -315,7 +319,7 @@ To use specific models, check the [Backend Adapters](/aimatey/packages/backend) 
 
 ## Need Help?
 
-- **[Examples](https://github.com/johnhenry/aimatey/tree/main/packages/aimatey-docs/examples)** - Browse 35+ working examples
+- **[Examples](https://github.com/johnhenry/aimatey/tree/main/packages/aimatey-docs/examples)** - Browse 34 working examples
 - **[API Reference](/aimatey/api)** - Complete API documentation
 - **[GitHub Issues](https://github.com/johnhenry/aimatey/issues)** - Report bugs or ask questions
 - **[Contributing](/aimatey/contributing)** - Contribute to aimatey

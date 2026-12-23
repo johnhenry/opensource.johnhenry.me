@@ -1,13 +1,15 @@
 ---
 title: "Intermediate Representation (IR) Format"
 description: "Deep dive into aimatey's Intermediate Representation (IR), the universal format every adapter converts to and from."
+sidebar:
+  order: 31
 ---
 
 The **Intermediate Representation (IR)** is the universal format that sits between frontend and backend adapters in aimatey. It normalizes chat requests, responses, and streams in a provider-agnostic way.
 
 ## Overview
 
-```
+```text
 Client (OpenAI format)
         ↓
 Frontend Adapter → IR Format → Backend Adapter

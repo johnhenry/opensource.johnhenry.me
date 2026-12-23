@@ -1,9 +1,11 @@
 ---
 title: "Examples Overview"
 description: "Catalog of runnable aimatey examples, organized from beginner basics to advanced production patterns."
+sidebar:
+  order: 65
 ---
 
-Explore **35+ runnable examples** demonstrating every feature of aimatey, organized by complexity from beginner to advanced.
+Explore **34 runnable examples** demonstrating every feature of aimatey, organized by complexity from beginner to advanced.
 
 ## 🎯 Quick Navigation
 

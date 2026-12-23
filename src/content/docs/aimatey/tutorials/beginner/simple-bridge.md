@@ -1,6 +1,8 @@
 ---
 title: "Tutorial 01: Simple Bridge"
 description: "Beginner tutorial: create a minimal Bridge connecting an OpenAI-format frontend to a backend provider."
+sidebar:
+  order: 21
 ---
 
 Learn the core concept of aimatey by building your first Bridge.
@@ -24,7 +26,7 @@ A simple Bridge that lets you write code in OpenAI's format but execute it using
 
 A **Bridge** is the core concept of aimatey. It connects a **frontend adapter** (your input format) with a **backend adapter** (the AI provider).
 
-```
+```text
 Your Code (OpenAI format)
         ↓
 Frontend Adapter (OpenAI)

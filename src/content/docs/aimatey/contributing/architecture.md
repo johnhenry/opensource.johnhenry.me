@@ -1,9 +1,18 @@
 ---
 title: "Architecture Guide"
 description: "Architecture overview of the aimatey monorepo: package layers, data flow, and design decisions."
+sidebar:
+  order: 71
 ---
 
 Deep dive into aimatey's architecture, design patterns, and implementation details.
+
+:::note
+The class listings on this page are simplified sketches, not the shipped source.
+Helpers such as `chunkToIR`, `mapModel` and `routingContext` are not public API.
+For a ready-made mock, use `MockBackendAdapter` from
+`@johnhenry/aimatey-backend-browser/mock`.
+:::
 
 ## Core Concepts
 
@@ -11,7 +20,7 @@ Deep dive into aimatey's architecture, design patterns, and implementation detai
 
 aimatey uses the **Adapter Pattern** to provide a universal interface for AI APIs:
 
-```
+```text
 ┌─────────────────────────────────────────────────────────┐
 │                   Your Application                       │
 └─────────────────────────────────────────────────────────┘
@@ -513,7 +522,7 @@ export function createLoggingMiddleware(options: LoggingOptions): Middleware {
 
       console.log('[INFO] Response:', {
         duration: Date.now() - start,
-        tokens: response.usage?.total_tokens
+        tokens: response.usage?.totalTokens
       });
 
       return response;
@@ -708,10 +717,12 @@ export class MockBackendAdapter implements BackendAdapter {
     this.responses.set(key, response);
   }
 
-  async chat(request: IRChatRequest) {
+  async execute(request: IRChatRequest) {
     const key = JSON.stringify(request.messages);
     return this.responses.get(key) || this.defaultResponse();
   }
+
+  private defaultResponse() { /* a canned IRChatResponse */ }
 }
 ```
 

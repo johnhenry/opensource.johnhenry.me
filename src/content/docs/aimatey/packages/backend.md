@@ -1,6 +1,8 @@
 ---
 title: "@johnhenry/aimatey-backend"
 description: "Guide to the backend adapters in @johnhenry/aimatey-backend: execute requests against cloud and local AI providers."
+sidebar:
+  order: 43
 ---
 
 Backend adapters connect to AI provider APIs. Switch providers without changing your application code - just swap the backend adapter.
@@ -15,10 +17,10 @@ npm install @johnhenry/aimatey-backend
 
 Backend adapters translate aimatey's Intermediate Representation (IR) into provider-specific API calls. This allows you to switch AI providers without changing your application code.
 
-**Supported Providers (24+):**
+**Supported Providers (30):**
 - OpenAI (GPT-6 Astra, GPT-5.6 family)
 - Anthropic (Claude Fable 5.1, Opus 5, Haiku 4.5)
-- Google (Gemini 1.5 Pro, Flash)
+- Google (Gemini)
 - Groq (Llama 3, Mixtral)
 - DeepSeek (V3, Chat)
 - Ollama (Local models)
@@ -159,9 +161,9 @@ const backend = new GeminiBackendAdapter({
 
 ### Available Models
 
-- **Gemini 1.5 Pro**: `gemini-1.5-pro-latest` (Most capable)
-- **Gemini 1.5 Flash**: `gemini-1.5-flash-latest` (Fast, efficient)
-- **Gemini 1.0 Pro**: `gemini-1.0-pro` (Previous generation)
+The adapter's built-in model list is `gemini-3.6-flash` (the default),
+`gemini-3.5-flash-lite`, `gemini-3.5-flash`, `gemini-2.5-flash`,
+`gemini-2.5-pro` and `gemini-3.1-pro`.
 
 ### Features
 
@@ -169,15 +171,6 @@ const backend = new GeminiBackendAdapter({
 - ✅ Streaming
 - ✅ Function calling
 - ✅ Native multi-modal (vision, audio)
-- ✅ 2M token context (Pro)
-- ✅ Grounding with Google Search
-
-### Pricing (per 1M tokens)
-
-| Model | Input | Output |
-|-------|-------|--------|
-| Gemini 1.5 Pro | $3.50 | $10.50 |
-| Gemini 1.5 Flash | $0.35 | $1.05 |
 
 ## Groq Backend
 
@@ -299,7 +292,7 @@ Any model supported by Ollama:
 ```typescript
 const bridge = new Bridge(
   new OpenAIFrontendAdapter(),
-  new OllamaBackendAdapter()
+  new OllamaBackendAdapter({})
 );
 
 const response = await bridge.chat({
@@ -320,7 +313,7 @@ const backend = new CohereBackendAdapter({
 });
 ```
 
-**Models:** `command-r-plus`, `command-r`, `command`
+**Built-in model list:** `command-a-03-2025`, `command-r-plus-08-2024`, `command-r-08-2024`, `command-r7b`
 
 ### Mistral
 
@@ -344,7 +337,7 @@ const backend = new PerplexityBackendAdapter({
 });
 ```
 
-**Models:** `llama-3.1-sonar-large`, `llama-3.1-sonar-small`
+**Default model:** `sonar`
 
 ### Together AI
 
@@ -520,21 +513,6 @@ const response = await bridge.chat({
   messages: [
     { role: 'user', content: `Summarize this:\n\n${longDocument}` }
   ]
-});
-```
-
-### Gemini: Grounding
-
-```typescript
-const bridge = new Bridge(
-  new GeminiFrontendAdapter(),
-  new GeminiBackendAdapter({ apiKey })
-);
-
-const response = await bridge.chat({
-  model: 'gemini-1.5-pro',
-  contents: [{ role: 'user', parts: [{ text: 'Latest AI news?' }] }],
-  tools: [{ google_search_retrieval: {} }] // Enable grounding
 });
 ```
 

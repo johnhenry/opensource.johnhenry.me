@@ -1,6 +1,8 @@
 ---
 title: "Installation"
 description: "Install the scoped @johnhenry/aimatey-* packages and set up API keys, TypeScript, and your environment."
+sidebar:
+  order: 10
 ---
 
 Get aimatey up and running in 2 minutes.
@@ -73,7 +75,7 @@ import { GroqBackendAdapter } from '@johnhenry/aimatey-backend/groq';           
 <details>
 <summary><strong>All backend provider subpaths</strong></summary>
 
-```
+```text
 # Cloud providers
 @johnhenry/aimatey-backend/openai
 @johnhenry/aimatey-backend/anthropic
@@ -306,7 +308,7 @@ ollama pull llama3.2
 
 ### Module Not Found Error
 
-```
+```text
 Error: Cannot find module '@johnhenry/aimatey-core'
 ```
 
@@ -317,7 +319,7 @@ npm install @johnhenry/aimatey-core
 
 ### Type Errors in TypeScript
 
-```
+```text
 Could not find a declaration file for module '@johnhenry/aimatey-core'
 ```
 
@@ -363,17 +365,6 @@ import { OpenAIFrontendAdapter } from '@johnhenry/aimatey-frontend';
 
 ## Package Versions
 
-All aimatey packages use synchronized versioning. Install matching versions:
-
-```bash
-# Good (matching versions)
-@johnhenry/aimatey-core@0.0.0
-@johnhenry/aimatey-frontend@0.0.0
-@johnhenry/aimatey-backend@0.0.0
-
-# Avoid (mismatched versions)
-@johnhenry/aimatey-core@0.0.0
-@johnhenry/aimatey-frontend@0.1.5
-```
-
-Check the latest version on [npm](https://www.npmjs.com/package/@johnhenry/aimatey).
+The packages are versioned independently, so their version numbers differ. Install
+them with `npm install` and keep the caret ranges npm writes. To see the current
+release of one package, run `npm view @johnhenry/aimatey-core version`.

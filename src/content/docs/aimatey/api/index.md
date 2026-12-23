@@ -1,6 +1,8 @@
 ---
 title: "API Reference"
 description: "Entry point to the aimatey API reference: Bridge, Router, middleware, types, errors, and per-package documentation."
+sidebar:
+  order: 50
 ---
 
 Complete API documentation for all aimatey packages.
@@ -198,7 +200,7 @@ HTTP server integration for Express, Fastify, Hono, and Node.js http.
 - [@johnhenry/aimatey-frontend](/aimatey/packages/frontend) - Frontend adapters
 - [@johnhenry/aimatey-backend](/aimatey/packages/backend) - Backend adapters
 - [@johnhenry/aimatey-middleware](/aimatey/packages/middleware) - Middleware
-- [All 23 published packages](/aimatey/api/all-packages) - HTTP, React, patterns, MCP, wrappers, CLI, native backends, and more
+- [All 29 published packages](/aimatey/api/all-packages) - HTTP, React, patterns, MCP, wrappers, CLI, native backends, and more
 
 ## Common Interfaces
 
@@ -257,23 +259,12 @@ import type {
 
 ## Version Compatibility
 
-All aimatey packages use synchronized versioning. Always use matching versions across packages:
+The packages are versioned independently, so their version numbers differ. Install
+them with `npm install` and keep the caret ranges npm writes.
 
-```json
-{
-  "dependencies": {
-    "@johnhenry/aimatey-core": "^0.2.0",
-    "@johnhenry/aimatey-frontend": "^0.2.0",
-    "@johnhenry/aimatey-backend": "^0.2.0"
-  }
-}
-```
+## Package Directory
 
-## Auto-Generated Documentation
-
-Detailed API documentation is auto-generated from TypeScript source code using TypeDoc:
-
-- [View All Packages →](/aimatey/api/all-packages) - Complete directory of all 23 published packages, with symbol-level reference generated from source
+- [View All Packages →](/aimatey/api/all-packages) - All 29 published packages, with npm and source links
 
 ## Contributing
 
