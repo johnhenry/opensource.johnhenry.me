@@ -6,6 +6,8 @@ sidebar:
   order: 1
 ---
 
+import Install from '../../../components/Install.astro';
+
 Write a class. Drop it in a folder. Every method becomes a shell command. Every call takes JSON arguments. Every write is versioned. State is persistent, optional, and backed by SQLite. The whole thing is a single binary — no server, no SDK, no configuration.
 
 objectify gives LLM agents the easiest possible way to create and use tools. An agent writes a class, and immediately has a stateful, versioned, self-documenting CLI it can call through bash. No boilerplate, no glue code, no infrastructure. Just classes in, tools out.
@@ -41,9 +43,7 @@ objectify is published as two npm packages:
 
 Install the command with npm. You need Node.js 26 or newer:
 
-```sh
-npm install -g @johnhenry/objectify-cli
-```
+<Install pkg="@johnhenry/objectify-cli" global />
 
 Or run it without installing:
 
