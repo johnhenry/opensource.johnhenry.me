@@ -10,17 +10,21 @@ import {
   equal,
   toHex,
   fromHex,
+  encodeBigInt,
+  encodeMessage,
+  decodeMessage,
 } from '@johnhenry/raijin-core';
 import type { Block, TransactionReceipt, Account, Transaction } from '@johnhenry/raijin-core';
-import { ValidatorSet } from '@johnhenry/raijin-consensus';
+import { ValidatorSet, codecTransport, decodeConsensusMessage } from '@johnhenry/raijin-consensus';
 import type {
+  BytesTransport,
   ConsensusMessage,
   ConsensusTimer,
   NetworkTransport,
 } from '@johnhenry/raijin-consensus';
 import { defaultFeeExtractor } from '@johnhenry/raijin-mempool';
 import { insecureBlockNote } from '../companion';
-import { LocalDA, CelestiaDA, EthBlobDA, encode, decode } from '@johnhenry/raijin-da';
+import { LocalDA, CelestiaDA, EthBlobDA, DASizeLimitError, encode, decode } from '@johnhenry/raijin-da';
 import type { DALayer, DACommitment } from '@johnhenry/raijin-da';
 import { ValidatorNode } from '@johnhenry/raijin-validator';
 import { RaijinClient, Wallet } from '@johnhenry/raijin-sdk';
@@ -117,8 +121,7 @@ function ctSanitizeN(n: number): number {
 interface CTHelloPayload { room: string; pk: string; n: number; ts: number }
 interface CTByePayload { room: string; pk: string }
 interface CTMsgPayload { room: string; from: string; to: string | null; msg: ConsensusMessage }
-interface CTTxPayload { room: string; tx: Transaction }
-type CTEnvelopeKind = 'ct-hello' | 'ct-bye' | 'ct-msg' | 'ct-tx';
+type CTEnvelopeKind = 'ct-hello' | 'ct-bye' | 'ct-msg';
 
 interface CTBlockRec { h: bigint; block: Block; root: string; proposer: number; ok: number; rev: number }
 interface CTPeer { ts: number }
@@ -156,6 +159,8 @@ const DA_CELESTIA_NAMESPACE = 'a1b2c3d4e5f60718'; // 8 bytes hex, as CelestiaDAO
 
 type Status = 'up' | 'down' | 'partitioned' | 'syncing';
 type Handler = (from: Uint8Array, msg: ConsensusMessage) => unknown;
+/** What a validator's transport registers: it receives objects, or bytes when wrapped in codecTransport. */
+type WireHandler = (from: Uint8Array, wire: never) => unknown;
 
 interface V {
   idx: number;
@@ -164,7 +169,7 @@ interface V {
   hex: string;
   store: InMemoryStateStore;
   node: ValidatorNode;
-  handlers: Handler[];
+  handlers: WireHandler[];
   status: Status;
   inbox: Promise<void>;
   height: bigint;
@@ -203,14 +208,6 @@ function feeBytes(fee: bigint): Uint8Array {
   return d;
 }
 
-function serializeBlock(b: Block): string {
-  return JSON.stringify(b, (_k, v) => {
-    if (typeof v === 'bigint') return { $n: v.toString() };
-    if (v instanceof Uint8Array) return { $b: toHex(v) };
-    return v;
-  });
-}
-
 function rootHue(hex: string): number {
   return (parseInt(hex.slice(0, 4), 16) % 360);
 }
@@ -219,11 +216,11 @@ const playground: Playground = {
   id: 'raijin',
   title: 'Raijin Ledger',
   pkg: '@johnhenry/raijin-core',
-  hue: 10,
+  hue: 316,
   blurb: 'A browser-native rollup: in-page validators run PBFT rounds with leader rotation over a fee-ordered mempool.',
   docs: 'https://opensource.johnhenry.me/raijin/',
   mount(host) {
-    const defaults = { n: 4, lat: 60, bt: 800, vt: 4, auto: true, shuffle: false, ct: false, ctRoom: 'lobby', ctN: 4 };
+    const defaults = { n: 4, lat: 60, bt: 800, vt: 4, auto: true, shuffle: false, gossip: true, follower: false, bytes: false, ct: false, ctRoom: 'lobby', ctN: 4 };
     const state = readState(defaults);
     state.n = Math.min(7, Math.max(4, Math.round(Number(state.n) || 4)));
     state.lat = Math.min(400, Math.max(0, Math.round(Number(state.lat) || 0)));
@@ -231,6 +228,9 @@ const playground: Playground = {
     state.vt = Math.min(10, Math.max(1, Math.round((Number(state.vt) || 4) * 2) / 2));
     state.auto = state.auto !== false;
     state.shuffle = state.shuffle === true;
+    state.gossip = state.gossip !== false;
+    state.follower = state.follower === true;
+    state.bytes = state.bytes === true;
     state.ct = state.ct === true;
     state.ctRoom = ctSanitizeRoom(String(state.ctRoom ?? defaults.ctRoom));
     state.ctN = ctSanitizeN(Number(state.ctN) || defaults.ctN);
@@ -254,6 +254,9 @@ const playground: Playground = {
         <label class="field rj-vt" title="ValidatorNodeConfig.viewTimeout: how long a node waits for the leader before broadcasting VIEW-CHANGE (library default 10 s)">view timeout <b data-o="vt"></b><input type="range" min="1" max="10" step="0.5" data-i="vt"></label>
         <label class="rj-check"><input type="checkbox" data-i="auto"> auto traffic</label>
         <label class="rj-check" title="Per-packet latency jitter ±90% instead of ±15%: votes routinely overtake the PRE-PREPARE they depend on"><input type="checkbox" data-i="shuffle"> shuffle delivery order</label>
+        <label class="rj-check" title="ValidatorNodeConfig.gossip (on by default): the validator you submit to relays the transaction as a tx-gossip message. Off: the client sends each transaction to every reachable validator itself"><input type="checkbox" data-i="gossip"> tx gossip</label>
+        <label class="rj-check" title="Send each transaction to one validator that is not the leader. With gossip off, the leader never hears of it"><input type="checkbox" data-i="follower"> submit to one follower only</label>
+        <label class="rj-check" title="Wrap the in-page bus in codecTransport(): every consensus and gossip message crosses it as bytes"><input type="checkbox" data-i="bytes"> send over bytes</label>
         <span class="rj-spacer"></span>
         <button class="btn" data-a="chaos" title="Stop the current leader's ValidatorNode for 8 seconds">⚡ crash leader 8s</button>
         <button class="btn" data-a="copy">copy link</button>
@@ -262,7 +265,7 @@ const playground: Playground = {
       <div class="rj-vals" data-o="vals"></div>
       <div class="panel rj-tl">
         <div class="rj-h">PBFT timeline <span class="rj-legend">
-          <i class="k-pp"></i>pre-prepare <i class="k-p"></i>prepare <i class="k-c"></i>commit <i class="k-vc"></i>view-change <i class="k-nv"></i>state sync <i class="k-drop"></i>dropped
+          <i class="k-pp"></i>pre-prepare <i class="k-p"></i>prepare <i class="k-c"></i>commit <i class="k-vc"></i>view-change <i class="k-g"></i>tx-gossip <i class="k-nv"></i>state sync <i class="k-drop"></i>dropped
         </span><span class="rj-spacer"></span><button class="tb-btn" data-a="pause">pause</button></div>
         <div class="rj-svgwrap" data-o="svgwrap"></div>
       </div>
@@ -279,6 +282,8 @@ const playground: Playground = {
           <div class="rj-actions">
             <button class="btn primary" data-a="send">sign &amp; submit</button>
             <button class="btn" data-a="spam">spam 20 random txs</button>
+            <button class="btn" data-a="tamper" title="Sign a transaction, then change its amount before submitting it">tamper with signature</button>
+            <button class="btn" data-a="badnonce" title="Sign a transaction with a nonce far ahead of the account's">wrong nonce</button>
           </div>
           <div class="rj-h rj-sub">receipts</div>
           <ol class="rj-receipts" data-o="receipts"></ol>
@@ -309,8 +314,9 @@ const playground: Playground = {
         <div class="rj-ct-body" data-o="ctbody" hidden></div>
       </div>
       <div class="panel rj-da">
-        <div class="rj-h">Data availability <span class="rj-dim">— LocalDA vs CelestiaDA vs EthBlobDA (@johnhenry/raijin-da)</span><span class="rj-spacer"></span><button class="tb-btn" data-a="da-run">post latest block to all three</button></div>
+        <div class="rj-h">Data availability <span class="rj-dim">— LocalDA vs CelestiaDA vs EthBlobDA (@johnhenry/raijin-da)</span><span class="rj-spacer"></span><button class="tb-btn" data-a="da-run">post latest block to all three</button><button class="tb-btn" data-a="da-bomb" title="Decode a few bytes that declare a 4 GiB payload">try a zip bomb</button></div>
         <p class="rj-dim rj-da-note"><code>verify()</code> below only re-hashes the bytes a backend still happens to have and compares — it proves the backend has <em>these exact bytes right now</em>, not that the data is actually available to anyone else, was sampled, or survives past this call. That's a real limit of this abstraction, not a bug in the demo.</p>
+        <pre class="code rj-da-bomb" data-o="dabomb" hidden></pre>
         <div class="rj-da-grid" data-o="dagrid"><div class="rj-empty">waiting for a finalized block…</div></div>
       </div>
       <div class="grid-2">
@@ -323,6 +329,7 @@ const playground: Playground = {
             <li><b>Unordered delivery.</b> Each packet gets its own latency, so a PREPARE or COMMIT often lands before the PRE-PREPARE it votes on (dashed arrows). The engine buffers those votes until the PRE-PREPARE arrives, and since raijin-consensus 0.0.4 it also holds back a PRE-PREPARE for the next round that overtakes this round's COMMITs. Since 0.0.5 it ignores a proposal that isn't <i>last finalized + 1</i> on its own tip as soon as it arrives, so a leader that fell behind can't get a stale block prepared and halt the chain (raijin#50). Tick <i>shuffle delivery order</i> to make overtaking constant.</li>
             <li><b>Faults.</b> Crash or partition up to <i>f</i> validators and rounds still finalize. Kill the leader and the others' view timers (<code>viewTimeout</code>, set above) expire, they broadcast VIEW-CHANGE, and at quorum the next index leads. With an empty mempool the same timer rotates leaders on its own.</li>
             <li><b>Recovery.</b> A restarted or healed node calls <code>importSyncState(await peer.exportSyncState())</code> (what <code>syncFrom(peer)</code> does): it takes the peer's state, re-verifies the signed VIEW-CHANGE quorum behind its view, replays the in-flight round's signed votes and drops every mempool tx the imported state already includes. Since 0.0.5 any peer is a safe source, even one mid-finalize (raijin#51). The engine never fetches missed blocks, so the planet re-syncs any node that stays behind or sits in an older view. One thing is still done by the room: it restarts the timers (<code>stop()</code>/<code>start()</code>) of a node with no progress for 2.5 view timeouts. After a partition heals, the validators can end up split across two views. The library's VIEW-CHANGE retry (raijin#48) only re-sends the same target view with a backoff of up to 60 s, and peers already in that view ignore it, so without the restart the mesh can stay halted.</li>
+            <li><b>Gossip.</b> The validator you submit to relays the transaction to the others (<code>tx-gossip</code>), so the client only sends it to the leader. Turn <i>tx gossip</i> off and tick <i>submit to one follower only</i>: the leader never sees the transaction, and it waits until that follower leads.</li>
             <li><b>Fees.</b> <code>tx.data = [0x01 transfer, fee u64]</code>. The mempool keeps a nonce-ordered lane per sender and lets only each lane's head compete on fee, so outbidding your own pending tx is harmless: the later nonce waits its turn (purple ⤴ rows).</li>
           </ul>
         </div>
@@ -346,8 +353,10 @@ const playground: Playground = {
     /* ── controls ─────────────────────────────────────────────────────────── */
     const nIn = inp('n'); const latIn = inp('lat');
     const btIn = inp<HTMLSelectElement>('bt'); const vtIn = inp('vt'); const autoIn = inp('auto'); const shufIn = inp('shuffle');
+    const gossipIn = inp('gossip'); const followerIn = inp('follower'); const bytesIn = inp('bytes');
     nIn.value = String(state.n); latIn.value = String(state.lat);
     btIn.value = String(state.bt); vtIn.value = String(state.vt); autoIn.checked = state.auto; shufIn.checked = state.shuffle;
+    gossipIn.checked = state.gossip; followerIn.checked = state.follower; bytesIn.checked = state.bytes;
     const ctIn = inp<HTMLInputElement>('ct'); const ctRoomIn = inp<HTMLInputElement>('ctRoom'); const ctNIn = inp<HTMLInputElement>('ctN');
     ctIn.checked = state.ct; ctRoomIn.value = state.ctRoom; ctNIn.value = String(state.ctN);
     const syncLabels = () => {
@@ -386,6 +395,8 @@ const playground: Playground = {
       deliveries: Set<number>;
       early: number;
       staleIgnored: number;
+      packets: number;
+      bytes: number;
       blocks: Map<string, BlockRec>;
       blockOrder: BlockRec[];
       blockSubs: Set<(b: Block) => void>;
@@ -399,7 +410,7 @@ const playground: Playground = {
       dead: boolean;
     }
     let mesh: Mesh | null = null;
-    const meshCfg = () => `${state.n}/${state.bt}/${state.vt}`;
+    const meshCfg = () => `${state.n}/${state.bt}/${state.vt}/${state.gossip}/${state.bytes}`;
     let building = false;
 
     const reachable = (m: Mesh) => m.vals.filter((v) => v.status === 'up');
@@ -425,14 +436,14 @@ const playground: Playground = {
     /* timeline hooks (defined further down) */
     let tl: Timeline | null = null;
 
-    function deliver(m: Mesh, from: V, to: V, msg: ConsensusMessage, pathId: number | null) {
+    function deliver(m: Mesh, from: V, to: V, msg: ConsensusMessage, packet: Uint8Array | null, pathId: number | null) {
       if (m.dead) return;
       const reach = to.status === 'up' && (from.status === 'up' || from.status === 'syncing');
       if (!reach) {
         if (pathId !== null) tl?.markDropped(pathId);
         return;
       }
-      const wire = structuredClone(msg); // what a real wire would do: no shared objects
+      const wire = packet ? packet.slice() : structuredClone(msg); // what a real wire would do: no shared objects
       if ((msg.type === 'pre-prepare' || msg.type === 'prepare' || msg.type === 'commit')) {
         const k = `${msg.view}:${msg.sequence}`;
         if (msg.type === 'pre-prepare') {
@@ -451,12 +462,13 @@ const playground: Playground = {
       }
       to.inbox = to.inbox.then(async () => {
         if (m.dead || to.status !== 'up') return;
-        for (const h of to.handlers) await h(from.pk, wire);
+        for (const h of to.handlers) await h(from.pk, wire as never);
       }).catch((e: unknown) => onEngineError(m, to, e));
     }
 
     function makeTransport(m: Mesh, v: V): NetworkTransport {
-      const sendOne = (to: V, msg: ConsensusMessage) => {
+      // `packet` is set when codecTransport encoded the message; `msg` is then only used to draw it.
+      const sendOne = (to: V, msg: ConsensusMessage, packet: Uint8Array | null = null) => {
         if (m.dead) return;
         const t = performance.now();
         // No per-link ordering: every packet gets its own latency, so a PREPARE or COMMIT can
@@ -468,9 +480,24 @@ const playground: Playground = {
         const receiverOk = to.status === 'up';
         const pathId = tl ? tl.addMsg(v.idx, to.idx, msg, t, t + Math.max(lat, 8), !(senderOk && receiverOk)) : null;
         if (!senderOk) return; // a partitioned/stopped sender's packets never leave
-        const id = window.setTimeout(() => { m.deliveries.delete(id); deliver(m, v, to, msg, pathId); }, lat);
+        const id = window.setTimeout(() => { m.deliveries.delete(id); deliver(m, v, to, msg, packet, pathId); }, lat);
         m.deliveries.add(id);
+        if (packet) { m.packets++; m.bytes += packet.length; }
       };
+      if (state.bytes) {
+        const inner: BytesTransport = {
+          broadcast(packet) {
+            const msg = decodeConsensusMessage(packet);
+            for (const to of m.vals) if (to !== v) sendOne(to, msg, packet);
+          },
+          send(toPk, packet) {
+            const to = m.vals.find((x) => equal(x.pk, toPk));
+            if (to) sendOne(to, decodeConsensusMessage(packet), packet);
+          },
+          onMessage(h) { v.handlers.push(h as WireHandler); },
+        };
+        return codecTransport(inner, { onError: (e) => onEngineError(m, v, e) });
+      }
       return {
         broadcast(msg) {
           for (const to of m.vals) if (to !== v) sendOne(to, msg);
@@ -479,7 +506,7 @@ const playground: Playground = {
           const to = m.vals.find((x) => equal(x.pk, toPk));
           if (to) sendOne(to, msg);
         },
-        onMessage(h) { v.handlers.push(h as Handler); },
+        onMessage(h) { v.handlers.push(h as WireHandler); },
       };
     }
 
@@ -498,7 +525,7 @@ const playground: Playground = {
         clear(h) { window.clearTimeout(h as number); timers.delete(h as number); },
       };
       const m: Mesh = {
-        vals: [], timers, deliveries: new Set(), early: 0, staleIgnored: 0, blocks: new Map(), blockOrder: [],
+        vals: [], timers, deliveries: new Set(), early: 0, staleIgnored: 0, packets: 0, bytes: 0, blocks: new Map(), blockOrder: [],
         blockSubs: new Set(), waiters: new Map(), receiptHeight: new Map(), da: new LocalDA(),
         client: null as unknown as RaijinClient, quorum: set.quorumSize(), f: set.maxFaults, dead: false, cfg: meshCfg(),
       };
@@ -526,6 +553,7 @@ const playground: Playground = {
           viewTimeout: viewTimeoutMs(), // ValidatorNodeConfig.viewTimeout (0.0.3, raijin#45)
           validators: keys,
           maxTxPerBlock: MAX_TX_PER_BLOCK,
+          gossip: { enabled: state.gossip },
         });
         v.node.onBlockFinalized((block, receipts) => onFinalized(m, v, block, receipts));
         v.node.consensus.onViewChange((view) => onViewChange(m, v, view));
@@ -608,8 +636,12 @@ const playground: Playground = {
             const timer = window.setTimeout(() => { m.waiters.delete(id); reject(new Error('not included within 30s')); }, 30000);
             m.waiters.set(id, { resolve, reject, timer });
           });
-          // no mempool gossip is wired inside ValidatorNode, so the client fans out
-          const res = await Promise.allSettled(targets.map((v) => v.node.submitTransaction(tx)));
+          // ValidatorNode gossips what it accepts, so one validator is enough. With gossip off the client
+          // has to send to all of them itself, unless "one follower only" asks to see what happens then.
+          const leader = m.vals[leaderIdx(m, netView(m))];
+          const follower = targets.find((v) => v !== leader) ?? targets[0];
+          const to = state.follower ? [follower] : state.gossip ? [leader.status === 'up' ? leader : targets[0]] : targets;
+          const res = await Promise.allSettled(to.map((v) => v.node.submitTransaction(tx)));
           if (!res.some((r) => r.status === 'fulfilled')) {
             const w = m.waiters.get(id);
             if (w) { clearTimeout(w.timer); m.waiters.delete(id); }
@@ -628,12 +660,12 @@ const playground: Playground = {
       const rec = m.blocks.get(block.header.number.toString());
       if (!rec) return;
       try {
-        const bytes = new TextEncoder().encode(serializeBlock(block));
+        const bytes = encodeMessage(block);
         const payload = await encode(bytes);
         const c = await m.da.submit(payload);
         m.da.nextBlock();
         const verified = await m.da.verify(c);
-        const back = JSON.parse(new TextDecoder().decode(await decode(await m.da.retrieve(c))));
+        const back = decodeMessage(await decode(await m.da.retrieve(c))) as unknown as Block;
         rec.da = {
           hash: toHex(c.hash), bytes: payload.length, magic: String.fromCharCode(payload[0], payload[1], payload[2]),
           verified, roundTrip: Array.isArray(back.transactions) && back.transactions.length === block.transactions.length,
@@ -854,6 +886,31 @@ const playground: Playground = {
       }
     }
 
+    /** Two transactions that should fail, and where each one fails. */
+    async function submitBad(kind: 'tamper' | 'badnonce') {
+      const m = mesh;
+      if (!m || m.dead) return;
+      const from = Number(fromSel.value);
+      const to = Number(toSel.value) === from ? (from + 1) % ACCOUNTS.length : Number(toSel.value);
+      const amount = BigInt(Math.max(1, Math.floor(Number(amtIn.value) || 1)));
+      const label = `${kind === 'tamper' ? 'tampered' : 'wrong nonce'}: ${ACCOUNTS[from]} → ${ACCOUNTS[to]} <b>${amount}</b>`;
+      try {
+        // far ahead of anything pending, so the mempool does not call it a duplicate first
+        const nonce = (await m.client.getAccount(wallets[from].publicKey)).nonce + BigInt(randInt(1000, 1_000_000));
+        const signed = await wallets[from].buildTx({ to: wallets[to].publicKey, value: amount, nonce, data: feeBytes(BigInt(feeIn.value)), chainId: CHAIN_ID });
+        const tx: Transaction = kind === 'tamper' ? { ...signed, value: amount + 1n } : signed;
+        const r = await m.client.submitTransaction(tx);
+        if (m.dead) return;
+        receiptLine(`✗ ${label} <span class="rj-rev">included in block ${m.receiptHeight.get(toHex(r.txHash)) ?? '?'}, receipt: ${esc(r.revertReason ?? r.status)}</span>`, 'bad');
+        log(`${kind === 'tamper' ? 'tampered' : 'wrong-nonce'} tx got a <b>${r.status}</b> receipt: ${esc(r.revertReason ?? '')}`, 'ev-bad');
+      } catch (e) {
+        if (m.dead) return;
+        const why = esc(e instanceof Error ? e.message : String(e));
+        receiptLine(`⚠ ${label} <span class="rj-rev">submitTransaction() threw: ${why}</span>`, 'bad');
+        log(`<code>submitTransaction()</code> threw for the ${kind === 'tamper' ? 'tampered' : 'wrong-nonce'} tx: ${why}`, 'ev-bad');
+      }
+    }
+
     function randInt(a: number, b: number) { return a + Math.floor(Math.random() * (b - a + 1)); }
     function spam(count: number, quiet = false) {
       const m = mesh;
@@ -882,7 +939,7 @@ const playground: Playground = {
       const lower = [...p.values()].filter((f) => f < BigInt(feeIn.value));
       if (fromSel.value === toSel.value) hint.innerHTML = '<span class="warn">from and to are the same account</span>';
       else if (lower.length) hint.innerHTML = `<span class="rj-dim">${ACCOUNTS[a]} has ${p.size} pending tx${p.size > 1 ? 's' : ''}, ${lower.length} at a lower fee. This one gets the next nonce and waits in ${ACCOUNTS[a]}'s lane behind them: the mempool lets only each sender's lowest pending nonce compete on fee.</span>`;
-      else hint.innerHTML = `<span class="rj-dim">signed by ${ACCOUNTS[a]}'s Ed25519 <code>Wallet</code>, sent to every reachable validator's mempool</span>`;
+      else hint.innerHTML = `<span class="rj-dim">signed by ${ACCOUNTS[a]}'s Ed25519 <code>Wallet</code>, ${state.follower ? (state.gossip ? 'sent to one follower, which gossips it to the others' : "sent to one follower's mempool only: the leader cannot include it until that follower leads") : state.gossip ? 'sent to the leader, which gossips it to the others' : "sent to every reachable validator's mempool"}</span>`;
     };
     updateHint();
 
@@ -957,6 +1014,7 @@ const playground: Playground = {
         <span class="stat" title="PRE-PREPAREs delivered to a validator for a block number it has already finalized: the leader fell behind (restarted, or missed a round). Since raijin-consensus 0.0.5 (raijin#50) the engine drops these before anyone PREPAREs them; in 0.0.4 everyone committed such a block, refused to apply it, and re-proposed it after every view change, halting the chain for good.">stale proposals ignored <b>${m.staleIgnored}</b></span>
         <span class="stat" title="exportSyncState/importSyncState catch-ups of nodes that fell behind (the engine has no block fetch). Since 0.0.5 (raijin#51) any peer, in any phase, hands out a consistent snapshot and the import prunes the mempool itself.">syncs <b>${sum((v) => v.syncs)}</b></span>
         <span class="stat" title="stop()/start() timer restarts for nodes with no progress for 2.5 view timeouts. Still room-side with 0.0.5: after a partition heals the validators can sit in different views, and the library's VIEW-CHANGE retry (raijin#48, backoff up to 60 s) only re-sends the same target view, which peers already past it ignore.">re-arms <b>${sum((v) => v.rearms)}</b></span>
+        ${state.bytes ? `<span class="stat" title="Messages handed to the in-page bus as bytes by codecTransport(), and their total size">wire <b>${m.packets} packets · ${(m.bytes / 1024).toFixed(1)} KiB</b></span>` : ''}
         <span class="rj-qdots">${m.vals.map((v) => `<i class="${v.status}"></i>`).join('')}</span>
         <span class="rj-qmsg">${halted
           ? `HALTED — ${up} reachable &lt; quorum ${m.quorum}. No block can finalize and no view change can complete: PBFT gives up liveness to keep safety. Bring a validator back.`
@@ -1091,7 +1149,7 @@ const playground: Playground = {
       for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
       return e;
     };
-    const TYPE_CLASS: Record<string, string> = { 'pre-prepare': 'pp', prepare: 'p', commit: 'c', 'view-change': 'vc', 'new-view': 'nv' };
+    const TYPE_CLASS: Record<string, string> = { 'pre-prepare': 'pp', prepare: 'p', commit: 'c', 'view-change': 'vc', 'new-view': 'nv', 'tx-gossip': 'g' };
 
     class Timeline {
       svg: SVGSVGElement;
@@ -1119,7 +1177,7 @@ const playground: Playground = {
         this.origin = performance.now();
         this.svg = svgEl('svg', { class: 'rj-svg' });
         const defs = svgEl('defs');
-        for (const k of ['pp', 'p', 'c', 'vc', 'nv', 'drop']) {
+        for (const k of ['pp', 'p', 'c', 'vc', 'nv', 'g', 'drop']) {
           const mk = svgEl('marker', { id: `rj-m-${k}`, viewBox: '0 0 6 6', refX: 5, refY: 3, markerWidth: 5, markerHeight: 5, orient: 'auto' });
           mk.appendChild(svgEl('path', { d: 'M0,0 L6,3 L0,6 z', class: `mk-${k}` }));
           defs.appendChild(mk);
@@ -1460,10 +1518,6 @@ const playground: Playground = {
         if (!ct.locked || p.room !== ct.roomKey || p.from === ct.selfHex) return;
         if (p.to !== null && p.to !== ct.selfHex) return;
         if (ctMsgHandler) void ctMsgHandler(fromHex(p.from), p.msg);
-      } else if (kind === 'ct-tx') {
-        const p = h.payload as CTTxPayload;
-        if (!ct.locked || !ct.node || p.room !== ct.roomKey) return;
-        void ct.node.submitTransaction(p.tx).catch(() => { /* duplicate/invalid — the mempool already rejected it locally too */ });
       }
     }
 
@@ -1525,8 +1579,7 @@ const playground: Playground = {
         const acct = await ct.node.stateMachine.getAccount(fromW.publicKey);
         const tx = await fromW.buildTx({ to: toW.publicKey, value: amount, nonce: acct.nonce, data: feeBytes(1n), chainId: CT_CHAIN_ID });
         await ct.node.submitTransaction(tx);
-        sendToTab<CTTxPayload>('raijin', 'raijin', 'ct-tx', { room: ct.roomKey, tx });
-        ctLog(`submitted ${ACCOUNTS[fromI]} → ${ACCOUNTS[toI]} <b>${amount}</b> to this tab's mempool and broadcast it to every peer tab's mempool`);
+        ctLog(`submitted ${ACCOUNTS[fromI]} → ${ACCOUNTS[toI]} <b>${amount}</b> to this tab's validator, which gossips it to the other tabs`);
       } catch (e) {
         ctLog(`submit failed: ${esc(e instanceof Error ? e.message : String(e))}`);
       }
@@ -1612,11 +1665,11 @@ const playground: Playground = {
       const m = mesh;
       if (m && m.blockOrder.length) {
         const b = m.blockOrder[0];
-        return { bytes: new TextEncoder().encode(serializeBlock(b.block)), label: `in-page block #${b.h}` };
+        return { bytes: encodeMessage(b.block), label: `in-page block #${b.h}` };
       }
       if (ct.blocks.length) {
         const b = ct.blocks[0];
-        return { bytes: new TextEncoder().encode(serializeBlock(b.block)), label: `cross-tab block #${b.h} (this tab, validator #${ct.idx})` };
+        return { bytes: encodeMessage(b.block), label: `cross-tab block #${b.h} (this tab, validator #${ct.idx})` };
       }
       return null;
     }
@@ -1647,6 +1700,28 @@ const playground: Playground = {
         daRunning = false;
         daRenderNow();
       }
+    }
+
+    /** A compressed frame whose header declares 4 GiB: decode() refuses it from the header alone. */
+    async function daBomb() {
+      const length = encodeBigInt(4n * 1024n ** 3n);
+      const frame = new Uint8Array([...new TextEncoder().encode('RJC'), ...length, 1, 2, 3, 4]);
+      const zeros = await encode(new Uint8Array(1024 * 1024));
+      let verdict: string;
+      try {
+        await decode(frame);
+        verdict = 'decode() returned a payload';
+      } catch (e) {
+        verdict = e instanceof DASizeLimitError ? `DASizeLimitError: ${e.message}` : String(e);
+      }
+      const magic = String.fromCharCode(...zeros.subarray(0, 3));
+      const box = out('dabomb');
+      box.hidden = false;
+      box.textContent = `decode(${frame.length}-byte frame "RJC" + declared length 4 GiB)\n  ${verdict}\n\n` +
+        `encode(1 MiB of zeros) → "${magic}", ${zeros.length} B\n  ` +
+        (magic === 'RJC'
+          ? 'fflate was found, so the payload was deflated (RJC).'
+          : 'No deflater was found on this page (encode() looks for the optional fflate package), so it stored the bytes raw (RJR). A reader without fflate cannot decode an RJC frame unless you pass decode() an inflate.');
     }
 
     function daRenderNow() {
@@ -1685,6 +1760,9 @@ const playground: Playground = {
       if (k === 'bt') { state.bt = Number(btIn.value); syncLabels(); persist(); scheduleRebuild(); }
       else if (k === 'auto') { state.auto = autoIn.checked; persist(); }
       else if (k === 'shuffle') { state.shuffle = shufIn.checked; persist(); log(state.shuffle ? 'delivery order shuffled: ±90% jitter per packet, votes now routinely beat their PRE-PREPARE' : 'delivery jitter back to ±15%'); }
+      else if (k === 'gossip') { state.gossip = gossipIn.checked; persist(); updateHint(); scheduleRebuild(); }
+      else if (k === 'bytes') { state.bytes = bytesIn.checked; persist(); scheduleRebuild(); }
+      else if (k === 'follower') { state.follower = followerIn.checked; persist(); updateHint(); }
       else if (k === 'from' || k === 'to') updateHint();
       else if (k === 'ct') {
         state.ct = ctIn.checked; persist();
@@ -1705,6 +1783,7 @@ const playground: Playground = {
       if (a === 'ct-send') { void ctSend(); return; }
       if (a === 'ct-fault') { ctToggleFault(); return; }
       if (a === 'da-run') { void daRun(true); return; }
+      if (a === 'da-bomb') { void daBomb(); return; }
       if (!m) return;
       if (a === 'send') {
         const from = Number(fromSel.value), to = Number(toSel.value);
@@ -1715,6 +1794,7 @@ const playground: Playground = {
         return;
       }
       if (a === 'spam') { spam(20); return; }
+      if (a === 'tamper' || a === 'badnonce') { void submitBad(a); return; }
       if (a === 'chaos') {
         const L = m.vals[leaderIdx(m, netView(m))];
         if (L.status !== 'up') return;
