@@ -232,6 +232,23 @@ When a generated page is renamed or removed, add an entry to `redirects` in
 `/constrain/relationships-and-recipes/` and `/ecmanim/guides/render-service/` are
 examples).
 
+## Status page at /status/
+
+`src/pages/status.astro` is one plain HTML table with a row per package in
+`src/data/package-versions.json`: npm version, last publish date, repo, CI state
+on the default branch, open issues, open pull requests and the age of the oldest
+one. CI, issue and pull request figures are per repository.
+
+The table is a snapshot taken when the site builds (`src/lib/fleet-status.mjs`).
+Versions, dates and repo names come from the npm registry; the rest comes from
+GitHub's GraphQL API and needs `GITHUB_TOKEN` or `GH_TOKEN`. Anything that
+cannot be fetched shows as "n/a" and does not fail the build. Each row's "check
+latest" link gets that package's live npm version in the browser.
+
+To refresh the whole table, run `npm run status:publish`, which starts the Deploy
+workflow on `main` with the `gh` CLI. Every merge to `main` refreshes it too.
+There is no scheduled refresh.
+
 ## Develop
 
 ```sh

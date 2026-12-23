@@ -23,6 +23,7 @@
     "build:orrery": "npm --prefix orrery ci --no-audit --no-fund && npm --prefix orrery run build:subpath",
     "orrery:node": "npm --prefix orrery run node",
     "sync:versions": "node scripts/sync-package-versions.mjs",
+    "status:publish": "gh workflow run deploy.yml --ref main",
     "verify:cdn": "node scripts/verify-cdn-snippets.mjs"
   },
   "dependencies": {
