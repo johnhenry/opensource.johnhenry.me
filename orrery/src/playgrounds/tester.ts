@@ -1544,8 +1544,9 @@ const playground: Playground = {
       try {
         customResult = await runInSandbox(customInput.value);
         const ms = performance.now() - t0;
-        await showCustom(state);
+        // The counts are known now; the terminal below types the lines out, which can take a while for a long run.
         customStatus.textContent = `${customResult.pass} pass · ${customResult.fail} fail · ${ms.toFixed(1)}ms`;
+        await showCustom(state);
       } catch (err) {
         const timedOut = (err as Error)?.name === 'TimeoutError';
         customStatus.textContent = timedOut ? `stopped after ${CUSTOM_TIMEOUT_MS / 1000} s` : 'error';
