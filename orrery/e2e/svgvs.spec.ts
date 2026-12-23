@@ -216,3 +216,47 @@ test('copy link and copy code answer without errors', async ({ page }) => {
   await expect(page.locator('[data-copy-out]')).not.toHaveText('copy code');
   expect(mine(errors)).toEqual([]);
 });
+
+test('the untouched check holds for a document with its own groups and clip paths, without an xmlns', async ({ page }) => {
+  const errors = watch(page);
+  await open(page);
+  const docs = [
+    '<svg><g fill="red"><rect/></g></svg>',
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 50"><clipPath id="split-clip"><path d="M0 0H9V9Z"/></clipPath><g clip-path="url(#split-clip)"><g><rect width="100" height="50"/></g></g></svg>',
+    '<svg viewBox="0 0 100 50"><g><use xlink:href="#a"/></g></svg>',
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 50"/>',
+  ];
+  for (const doc of docs) {
+    await page.locator('[data-code="in"]').click();
+    await page.locator('[data-own]').fill(doc);
+    await page.locator('[data-apply]').click();
+    await expect(page.locator('[data-own]')).toHaveValue(doc);
+    await expect(page.locator('[data-untouched]')).toHaveAttribute('data-untouched', 'yes');
+  }
+});
+
+test('grid, sliver resolution, cut margin, unclipped view and the command line', async ({ page }) => {
+  const errors = watch(page);
+  await open(page);
+  await page.locator('[data-preset="parallel"]').click();
+  await expect(pieces(page)).toHaveCount(3);
+  await page.locator('[data-grid]').click();
+  await expect(pieces(page)).toHaveCount(6);
+  await expect(page.locator('[data-joined] img')).toHaveCount(6);
+  await expect(page.locator('[data-cli]')).toContainText('npx @johnhenry/svgvs poster.svg --line 160,0,160,320');
+  await page.locator('[data-preset="sliver"]').click();
+  await page.locator('[data-res]').fill('32');
+  await page.locator('[data-res]').blur();
+  await expect(pieces(page)).toHaveCount(2);
+  await page.locator('[data-res]').fill('1024');
+  await page.locator('[data-res]').blur();
+  await expect(pieces(page)).toHaveCount(3);
+  await page.locator('[data-id="kite"]').click();
+  await page.locator('[data-reduce]').selectOption('cut');
+  await page.locator('[data-margin]').fill('0');
+  await expect(page.locator('[data-call]')).toContainText('cutMargin: 0');
+  await expect(page.locator('[data-cli]')).toContainText('--cut-margin 0');
+  await page.locator('[data-unclipped]').check();
+  await expect(pieces(page)).toHaveCount(2);
+  expect(mine(errors)).toEqual([]);
+});

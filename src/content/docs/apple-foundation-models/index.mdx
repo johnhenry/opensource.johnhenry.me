@@ -1,6 +1,6 @@
 ---
 title: "apple-foundation-models"
-description: "A 1-to-1 TypeScript wrapper for Apple's on-device FoundationModels framework: text generation, streaming, and automatic tool calling, no network, no API key."
+description: "A TypeScript wrapper for Apple's on-device FoundationModels framework: text generation and streaming from Node.js, no network, no API key."
 planet: afm
 ---
 
@@ -11,45 +11,52 @@ import Install from '../../../components/Install.astro';
 
 A TypeScript wrapper providing 1-to-1 API translation of Apple's [FoundationModels](https://developer.apple.com/documentation/FoundationModels) framework, so you can call Apple's on-device language model from Node.js and JavaScript.
 
+The published `0.0.0` generates and streams text. Tool calling does not work in it, and several other parts of the API are accepted but have no effect: read [Limitations](#limitations) first.
+
 ## Before you install: the traps
 
-**This requires macOS 26 (Tahoe) or later, on Apple Silicon, with Apple Intelligence enabled.** Not macOS 15 (Sequoia) — a fair amount of the framework's own early documentation (and this package's, before this adoption) said "macOS 15.0 (Sequoia)"; that was wrong. The `FoundationModels` framework itself only exists starting with the macOS 26 SDK. If you're on an older macOS, both the install and every API call will fail, and the error you'll see first is usually not about the OS version at all — it's `isAvailable: false`, or a Swift build failure that looks unrelated. Check both of these before anything else:
+**This requires macOS 26 (Tahoe) or later, on Apple Silicon, with Apple Intelligence enabled.** Not macOS 15 (Sequoia) — a fair amount of the framework's own early documentation (and this package's, before this adoption) said "macOS 15.0 (Sequoia)"; that was wrong. The `FoundationModels` framework itself only exists starting with the macOS 26 SDK. If you're on an older macOS, the Swift build and every generation call will fail, and the error you'll see first is usually not about the OS version at all: it's a Swift build failure that looks unrelated, or a missing executable. Check both of these before anything else:
 
 - **macOS version**: `sw_vers -productVersion` must be `26.0` or higher.
-- **Apple Intelligence enabled**: System Settings → Apple Intelligence & Siri. Even on a qualifying macOS 26 Mac, `SystemLanguageModel.default.isAvailable` is `false` until this is turned on and the on-device model has finished downloading.
+- **Apple Intelligence enabled**: System Settings → Apple Intelligence & Siri. It must be turned on, and the on-device model must have finished downloading. The package cannot tell you this: in `0.0.0`, `availability` is always `'available'` and `isAvailable` is always `true`, so the first sign of a problem is a failed call.
 
-**`npm install` does a real Swift Package Manager build, not just a download.** The postinstall (`scripts/build-swift.js`) runs `swift build -c release` against `swift/Package.swift` to compile the native bridge executable this package talks to over stdin/stdout (and a Unix domain socket, for tool-enabled sessions). That means:
+**`npm install` does a real Swift Package Manager build, not just a download.** The postinstall (`scripts/build-swift.js`) runs `swift build -c release` against `swift/Package.swift` to compile the native bridge executable this package talks to over stdin/stdout (and a Unix domain socket, for sessions created with tools). That means:
 
-- The first install can take noticeably longer than a typical `npm install` — it's compiling Swift, not unpacking a tarball.
-- You need a Swift 6.0+ toolchain with the **macOS 26 SDK** available (the SDK is what actually contains `FoundationModels.framework`'s module). A full Xcode 26+ install satisfies this. A **standalone Xcode Command Line Tools** install can too, if it's recent enough — verified directly on the machine used for this adoption: `xcrun --sdk macosx --show-sdk-path` under a CLT-only toolchain can resolve to an SDK (`MacOSX26.5.sdk` / `MacOSX27.0.sdk`) that already contains `System/Library/Frameworks/FoundationModels.framework`. If your CLT is older than that, install/update it (`xcode-select --install`) or install full Xcode instead — don't assume you specifically need the full Xcode.app for this.
-- If the Swift build fails, `npm install` does **not** fail the overall install — `build-swift.js` warns and exits 0 so the rest of your dependency tree still installs. That's convenient for CI/non-macOS machines, but it also means a broken Swift toolchain can go unnoticed until you actually call the API and get a runtime error about a missing executable. Run `npm run build:swift` manually right after install if you want to fail fast instead.
+- The first install takes noticeably longer than a typical `npm install`: it's compiling Swift, not unpacking a tarball.
+- You need a Swift 6.0+ toolchain with the **macOS 26 SDK** available (the SDK is what actually contains `FoundationModels.framework`'s module). A full Xcode 26+ install satisfies this. A **standalone Xcode Command Line Tools** install can too, if it's recent enough. If yours is older, update it (`xcode-select --install`) or install full Xcode.
+- If `swift build` fails, `npm install` does **not** fail: `build-swift.js` warns and exits 0, and you find out at the first call. If there is no Swift compiler at all (`swift --version` fails), the script exits 1 and the install does fail.
+- **npm 12 does not run the build until you allow it** (next section).
 
 ## Install
 
+Node.js 26 or later, on macOS.
+
 <Install pkg="@johnhenry/apple-foundation-models" />
 
-To rebuild the Swift wrapper manually (e.g. after a Swift toolchain upgrade):
+npm 12 blocks install scripts it has not been told to allow. The install reports `1 package had install scripts blocked`, the Swift wrapper is not built, and calls fail with `spawn ... AppleFoundationModelsWrapper ENOENT`. Approve the package, then rebuild it:
 
 ```bash
-npm run build:swift
+npm install-scripts approve @johnhenry/apple-foundation-models
+npm rebuild @johnhenry/apple-foundation-models
 ```
+
+The same `npm rebuild` command rebuilds the wrapper later, for example after a Swift toolchain upgrade. (`npm run build:swift` is a script of the package itself, so it does not work from your project.)
 
 ## Quick start
 
 ```typescript
-import { SystemLanguageModel, LanguageModelSession }
+import { LanguageModelSession }
   from '@johnhenry/apple-foundation-models';
 
-const model = SystemLanguageModel.default;
+const session = new LanguageModelSession();
 
-if (!model.isAvailable) {
-  // Almost always means: wrong macOS version, or Apple Intelligence isn't
-  // enabled/finished downloading yet -- see the traps above.
-  console.log('Model not available:', model.availability);
-} else {
-  const session = new LanguageModelSession(model);
+try {
   const response = await session.respond('Write a haiku about TypeScript');
   console.log(response.content);
+} catch (error) {
+  // Wrong macOS version, Apple Intelligence off or still downloading,
+  // or the Swift wrapper was not built -- see the traps above.
+  console.error(error.message);
 }
 ```
 
@@ -61,81 +68,113 @@ import { SystemLanguageModel, LanguageModelSession, Instructions }
 
 const session = new LanguageModelSession(
   SystemLanguageModel.default,
-  undefined,                                           // guardrails (default)
+  undefined,                                           // guardrails (ignored)
   [],                                                   // tools
   new Instructions('You are a helpful coding assistant.'),
 );
 
 const r1 = await session.respond('What is TypeScript?');
 const r2 = await session.respond('How is it different from JavaScript?');
-console.log(session.transcript.length); // grows with each turn
+console.log(session.transcript.length); // 5: instructions, then two prompts and two responses
 ```
+
+Each call starts a fresh model session. The package joins the instructions and every earlier turn into one prompt string and sends that, so `Instructions` is ordinary prompt text rather than Apple's instructions, and a long conversation grows until it no longer fits in the model's context window.
+
+## Streaming
+
+`streamResponse(prompt)` yields the reply in pieces. It takes no options. In `0.0.0` the helper process does not flush its output as it goes, so the pieces of a short reply arrive together when generation has finished.
+
+```typescript
+for await (const chunk of session.streamResponse('Tell me a short story')) {
+  process.stdout.write(chunk);
+}
+```
+
+Leaving the loop early with `break` does not stop generation: your code does not continue until the model has finished.
+
+## Generation options
+
+`respond()` takes a second argument:
+
+```typescript
+const response = await session.respond('Name a colour', {
+  temperature: 0.8,            // 0.0-2.0
+  maximumResponseTokens: 200,
+});
+```
+
+In `0.0.0`, a whole-number temperature (`0`, `1` or `2`) is silently dropped: use a fraction such as `0.99`. `GenerationOptions` also has `sampling` (`SamplingMode.Greedy` or `.Random`), which is ignored.
+
+## Prewarming
+
+```typescript
+await session.prewarm();
+await session.prewarmWithPrefix('You are a helpful coding assistant.');
+```
+
+Both start a wrapper process and let the framework load what it needs. The process then exits, so nothing is held by your session object; whatever speed-up you get comes from what the system keeps cached. The prefix is not added to the conversation.
 
 ## API surface
 
-This is a **1-to-1 translation** — every Swift API has a directly corresponding TypeScript one:
+The wrapper covers text generation with sessions. It does not cover all of Apple's framework: guided generation (`Generable`, `respond(to:generating:)`) has no TypeScript equivalent.
 
 | Swift | JavaScript/TypeScript |
 |-------|----------------------|
 | `SystemLanguageModel.default` | `SystemLanguageModel.default` |
-| `model.availability` | `model.availability` (getter) |
-| `model.isAvailable` | `model.isAvailable` (getter) |
+| `model.availability` | `model.availability` (getter, always `'available'`) |
+| `model.isAvailable` | `model.isAvailable` (getter, always `true`) |
 | `LanguageModelSession(model:)` | `new LanguageModelSession(model)` |
 | `session.respond(to:)` | `await session.respond(prompt)` |
+| `session.respond(to:options:)` | `await session.respond(prompt, options)` |
 | `session.streamResponse(to:)` | `session.streamResponse(prompt)` |
+| `session.prewarm()` | `await session.prewarm()` |
+| `session.prewarm(promptPrefix:)` | `await session.prewarmWithPrefix(prefix)` |
 | `session.transcript` | `session.transcript` (getter) |
 | `session.isResponding` | `session.isResponding` (getter) |
 
-Full API reference with side-by-side Swift/JS examples: [API_REFERENCE.md](https://github.com/johnhenry/apple-foundation-models/blob/main/API_REFERENCE.md) in the repo.
+The package also exports `Availability`, `UseCase`, `SamplingMode`, `Instructions`, `Guardrails`, `ToolOutput`, `FinishReason`, `MessageRole` and their types. `respond()` resolves to `{ content, transcriptEntries }`.
+
+More detail is in [API_REFERENCE.md](https://github.com/johnhenry/apple-foundation-models/blob/main/API_REFERENCE.md) and the [examples directory](https://github.com/johnhenry/apple-foundation-models/tree/main/examples) of the repo.
 
 ## Tool calling
 
-Automatic tool/function-calling execution is fully implemented: give a session tools, and the model can call them mid-response.
+**Tool calling does not work in `0.0.0`.** The constructor accepts a list of tools, but the model is never given them, so `call()` is never run: asked for the weather with a `getWeather` tool, the model answers that it cannot provide live data. On a session created with tools, `streamResponse()` also yields nothing.
 
-```typescript
-import { LanguageModelSession, ToolOutput } from '@johnhenry/apple-foundation-models';
+Do not pass tools. If you do, call `await session.close()` when you are done, or the helper process can keep Node running.
 
-const weatherTool = {
-  name: 'getWeather',
-  description: 'Get current weather for a city',
-  async call(args) {
-    const weather = await fetchWeatherAPI(args.city);
-    return new ToolOutput(weather);
-  },
-};
+## Troubleshooting
 
-const session = new LanguageModelSession(undefined, undefined, [weatherTool]);
-const response = await session.respond("What's the weather in Boston?");
-console.log(response.content);
-
-// Sessions created with tools open a local persistent server (Unix domain
-// socket) -- always close it when you're done:
-await session.close();
-```
+| Symptom | Likely cause |
+| --- | --- |
+| `spawn ... AppleFoundationModelsWrapper ENOENT` | The Swift wrapper was not built. On npm 12, approve the install script; then `npm rebuild @johnhenry/apple-foundation-models`. |
+| `Swift process exited with code 1` | The call failed and the reason was lost. Refusals by the safety filter and over-long prompts can look like this, as can Apple Intelligence being off. |
+| `Failed to parse streaming response` | The same kind of failure, from `streamResponse()`. |
+| Every call on a session fails after one failure | The failed prompt stays in the history and is sent again. Create a new session. |
 
 ## Security model
 
-This package spawns a local Swift subprocess and talks to it over stdin/stdout (or a Unix domain socket, for tool-enabled sessions). Everything runs on-device — no network calls of its own (the one-time Apple Intelligence model download is Apple's, not this package's).
+This package spawns a local Swift subprocess and talks to it over stdin/stdout (or a Unix domain socket, for sessions created with tools). Everything runs on-device: no network calls of its own (the one-time Apple Intelligence model download is Apple's, not this package's).
 
-**What it guarantees:** no network I/O from the package itself; the tool-session socket is per-session, local-only, and cleaned up when the session closes or the process is signaled.
-
-**What is still yours:** when a session has tools, the model decides when to call them, and your tool's `call()` runs with whatever privileges your process has — this package does not sandbox tool code. If a tool wraps something dangerous, an LLM choosing when to invoke it is a trust boundary you design, not one this package provides.
+The socket for a session with tools is created in `/tmp`. `close()` removes it. If your process is ended by a signal before that, the socket file is left behind.
 
 ## Family
 
-`@johnhenry/apple-foundation-models` is the on-device Apple Intelligence backend that [`@johnhenry/aimatey-native-apple`](https://github.com/johnhenry/aimatey/tree/main/packages/native-apple) (part of [aimatey](/aimatey/)) wraps as a `BackendAdapter`, so any aimatey frontend adapter can run against Apple's on-device model with no API key, no network, and no cost:
+`@johnhenry/apple-foundation-models` is the on-device Apple Intelligence backend that [`@johnhenry/aimatey-native-apple`](https://github.com/johnhenry/aimatey/tree/main/packages/native-apple) (part of [aimatey](/aimatey/)) wraps as a `BackendAdapter`, so an aimatey frontend adapter can run against Apple's on-device model with no API key, no network, and no cost:
 
 ```bash
-npm install @johnhenry/aimatey-native-apple @johnhenry/apple-foundation-models
+npm install @johnhenry/aimatey-native-apple
 ```
 
-`aimatey-native-apple` dynamically `import()`s this package at runtime rather than declaring it as a hard `package.json` dependency, so it's opt-in — installing `@johnhenry/aimatey-native-apple` alone does not pull this package in.
+`aimatey-native-apple` lists this package in `optionalDependencies`, so installing it pulls this one in as well (and npm 12 still needs the approval above).
 
 ## Limitations
 
-- **Platform**: macOS 26.0+ (Tahoe), Apple Silicon (ARM64) only.
+- **Platform**: macOS 26.0+ (Tahoe), Apple Silicon (ARM64) only. Node.js 26+.
+- **No tool calling**, and no guided (structured) output.
+- **No availability check**: `availability` and `isAvailable` are placeholders.
+- **Accepted but ignored**: `sampling`, `UseCase`, `Guardrails`, and whole-number temperatures.
+- **Text only**, one helper process per call, and history resent as a single prompt.
 - **Offline**: requires internet for the one-time on-device model download; generation itself is fully on-device.
-- **No sandboxing of tool calls** — see Security model above.
 
 ## Source
 

@@ -57,7 +57,6 @@
 .pg-tester .term .tap-diag { color: var(--ink-2); opacity: .8; }
 .pg-tester .term .tap-comment { color: var(--accent); }
 .pg-tester .term .tap-range { color: var(--ink-2); opacity: .6; }
-.pg-tester .term .tap-directive { color: #f2c744; }
 .pg-tester .term .cursor {
   display: inline-block;
   width: 7px;
@@ -129,3 +128,5 @@
 }
 .pg-tester details.source summary:hover { color: var(--accent); }
 .pg-tester details.source pre.code { max-height: 460px; }
+
+.pg-tester #tester-preset { max-width: 100%; min-width: 0; }
