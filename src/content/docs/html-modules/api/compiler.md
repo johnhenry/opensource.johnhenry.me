@@ -29,6 +29,7 @@ compileHTMLModule(source: string, options?: {
   conflict?: 'error' | 'reuse',                  // register: for tags already defined by something else, = "error"
   rewrite?: (src: string) => string,             // dependency specifier rewrite, = rewriteSpecifier (".html" → ".js")
   parse?: (html: string, url: string) => Document,   // use a DOM parser instead of the built-in scanner
+  hot?: boolean,                                 // add Vite-style HMR (import.meta.hot), = false
 }): string
 ```
 
@@ -47,6 +48,7 @@ url))` when `parse` is given (both give the same output; a test checks it), then
 | `conflict` | `"error"` | `register` only: `reuse` keeps tags that are already defined by a different definition. |
 | `rewrite` | `rewriteSpecifier` | Maps each dependency specifier (after `base` rebasing) to the specifier the output imports. |
 | `parse` | none | A DOM parser, to use the DOM reader instead of the scanner. |
+| `hot` | `false` | Adds an `import.meta.hot` block: the module accepts its own updates and swaps its components and stylesheets under live elements with [`hotReplaceModule()`](/html-modules/api/runtime/), and invalidates when that cannot be done in place. The Vite plugin sets it while serving in dev. |
 
 Throws: every module `SyntaxError` (see [Errors](/html-modules/api/errors/)); `TypeError: Unknown format "…": use "esm" or
 "register"`; `SyntaxError` for an invalid `as`, `delimiter` or `conflict`; and, for `register` with `as`, the
@@ -255,7 +257,7 @@ npx html-module ui.html --stdout
 npx -p @johnhenry/html-modules html-module ui.html
 ```
 
-```
+```text
 Usage: html-module <input.html...> [options]
 
 Options:

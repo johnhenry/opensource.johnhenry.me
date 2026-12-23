@@ -5,6 +5,9 @@ sidebar:
   order: 0
 ---
 
+import Install from '../../../components/Install.astro';
+import PkgVersion from '../../../components/PkgVersion.astro';
+
 **`@johnhenry/html-modules`** is declarative HTML modules for the browser. Write Web
 Components in ordinary HTML files, export them with `<html-export>`, and import them into
 a page with `<html-import src="./ui.html" as="ui">`. Each export becomes a native custom
@@ -12,6 +15,8 @@ element under the import's namespace: `<ui--card>`, `<ui--button>`. There is no 
 step and no custom JavaScript module loader. The same modules can be used from
 JavaScript, mixed with JS-authored components, and optionally compiled to plain ES
 modules.
+
+<Install pkg="@johnhenry/html-modules" />
 
 ```html
 <script type="module" src="/node_modules/@johnhenry/html-modules/src/browser.js"></script>
@@ -47,8 +52,19 @@ dependencies.
 > **Provenance:** a new package. It was developed locally as `web-module-graph` and
 > renamed before it was ever published, so `0.0.0` is the first version under any name.
 > The **unscoped** `html-modules` on npm is an unrelated package by another author;
-> install the scoped name, `@johnhenry/html-modules` (`0.0.0` published 2026-10-03; source at
+> install the scoped name, `@johnhenry/html-modules` (source at
 > [github.com/johnhenry/html-modules](https://github.com/johnhenry/html-modules)).
+
+## Releases
+
+The current release is <PkgVersion pkg="@johnhenry/html-modules" />.
+
+- **0.0.1** (2026-10-14) removed the `engines` field from `package.json`, so installing it no longer warns or fails on
+  Node versions below 26. The changelog names no other change.
+- **0.0.0** (2026-10-03) was the first release.
+
+The full list is in the [changelog](https://github.com/johnhenry/html-modules/blob/main/CHANGELOG.md), which also
+ships in the npm package. Before `1.0`, `^0.0.1` matches only `0.0.1`: pin the exact version.
 
 ## What's here
 
@@ -77,10 +93,11 @@ dependencies.
   demo site with live checks, and the cross-browser tests and benchmark.
 - [Limitations and traps](/html-modules/limitations/): read this before shipping.
 - [Security model](/html-modules/security/): what the library guarantees (inert parsing,
-  `integrity`, Trusted Types and CSP), the opt-in template sanitizer, and what stays yours.
+  `integrity`, the integrity manifest and `strict` mode, Trusted Types and CSP), the opt-in template sanitizer, and
+  what stays yours.
 - [Adding a new export kind](/html-modules/adding-an-export-kind/), and the project
   layout.
-- [PRD coverage and extensions](/html-modules/prd-coverage/).
+- [PRD coverage and extensions](/html-modules/prd-coverage/): design history.
 
 **[API reference](/html-modules/api/)**: checked against the source and the tests:
 [HTML syntax](/html-modules/api/html-syntax/),
@@ -107,7 +124,10 @@ it.
   sets to `import.meta.resolve`, so the page's import map applies: put the map mport
   generated (a prefix entry such as `"@acme/ui/": "https://…/"` covers HTML files too) in
   the page before `browser.js` loads, and bare HTML-module specifiers resolve through
-  it. The same map can point `@johnhenry/html-modules/runtime` at one runtime copy. This
+  it. The same map can point `@johnhenry/html-modules/runtime` at one runtime copy. mport can
+  also hash a whole HTML-module graph (`htmlGraph()`, `mport build --html`) into the
+  [integrity manifest](/html-modules/security/#generating-the-manifest-with-mport) that
+  `createHTMLModules({ integrity, strict })` enforces. This
   library used to carry an mport adapter, routers and a lockfile; they were removed when
   it became html-modules. See mport's
   [Import maps, lockfiles and the CLI](/mport/import-maps-and-cli/).

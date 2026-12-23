@@ -6,6 +6,7 @@ sidebar:
 ---
 
 import Install from '../../../components/Install.astro';
+import PkgVersion from '../../../components/PkgVersion.astro';
 
 ## Install
 
@@ -13,13 +14,14 @@ import Install from '../../../components/Install.astro';
 
 **Provenance.** `@johnhenry/html-modules` is a new package: it was developed locally as `web-module-graph` and
 renamed before it was ever published, so `0.0.0` is the first version under any name. The **unscoped**
-`html-modules` on npm is an unrelated package by another author; install the scoped name. (Pre-1.0, `^0.0.0` matches
-only `0.0.0`: pin exactly until a deliberate `0.1.0`.)
+`html-modules` on npm is an unrelated package by another author; install the scoped name. The current release is
+<PkgVersion pkg="@johnhenry/html-modules" />. (Pre-1.0, `^0.0.1` matches only `0.0.1`: pin exactly until a deliberate
+`0.1.0`.)
 
 - **Browsers:** any browser with custom elements and shadow DOM. Constructable stylesheets are used where available;
   elsewhere component styles fall back to a `<style>` per shadow root. Nothing needs a bundler.
-- **Node >= 26** (`engines`) for the compiler, the CLI, the tests and the Node examples. The browser code itself has
-  no Node requirement.
+- **Node:** the browser code has no Node requirement, and the package declares no `engines` range. The compiler and
+  `html-module` compile command also run on Node 20, 22 and 24. The library's own tests and Node examples use Node 26.
 
 Load the bootstrap once per page. Served from `node_modules`:
 
@@ -107,9 +109,10 @@ ui.card.define('profile-card');                    // one definition, any number
 await HTMLModules.import('./ui.html', { as: 'admin' });   // = <html-import src="./ui.html" as="admin">
 ```
 
-Runnable, self-verifying versions of all of this are in [`examples/`](/html-modules/examples/) (`npm run examples`), and
-a browser demo site with live checks on every page is at `/examples/` when you serve the package root
-(`python3 -m http.server`).
+Runnable, self-verifying versions of all of this are in the [examples](/html-modules/examples/). They are in the
+repository, not in the npm package: clone [johnhenry/html-modules](https://github.com/johnhenry/html-modules), run
+`npm ci` and `npm run examples`, and serve the repository root (`python3 -m http.server`) to open the browser demo site
+at `/examples/`.
 
 ## Where next
 
