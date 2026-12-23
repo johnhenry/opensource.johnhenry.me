@@ -48,8 +48,35 @@ import "@johnhenry/data-plot/global.mjs"; // registers every element
 import { DataPlot, linear, band } from "@johnhenry/data-plot"; // or the classes and scales
 ```
 
-No dependencies, so no import map. It ships TypeScript declarations and a
-`custom-elements.json` manifest.
+No dependencies, so no import map.
+
+`<chernoff-face>` has a second, optional stylesheet that `index.css` doesn't
+include. It fills the face and eyes; without it a face is a line drawing:
+
+```js
+import "@johnhenry/data-plot/index.css";
+import "@johnhenry/data-plot/chernoff-face/index.css"; // only for faces
+```
+
+```html
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@johnhenry/data-plot/src/chernoff-face/index.css" />
+```
+
+To load one element instead of all six, import its own entry point.
+`<name>/global.mjs` registers the tag; `<name>` alone gives the class,
+unregistered:
+
+```js
+import "@johnhenry/data-plot/plot-marks/global.mjs"; // defines <plot-marks>
+import PlotLine from "@johnhenry/data-plot/plot-line"; // the class only
+```
+
+It ships TypeScript declarations, a `custom-elements.json` manifest, and VS
+Code HTML completion data. For completion, add to your VS Code settings:
+
+```json
+{ "html.customData": ["./node_modules/@johnhenry/data-plot/vscode.html-custom-data.json"] }
+```
 
 ## The elements
 
@@ -64,9 +91,19 @@ No dependencies, so no import map. It ships TypeScript declarations and a
 
 A plot maps data fields onto a mark's attributes through scales. Bars,
 heatmap cells, Gantt bars, and dumbbells aren't separate elements: they're
-marks that CSS sizes from the properties each one gets. See
-[Data](/data-plot/data/), [Marks and layers](/data-plot/marks/), and the
-[Reference](/data-plot/reference/).
+marks that CSS sizes from the properties each one gets.
+
+## Where to read next
+
+- [Data](/data-plot/data/): where rows come from.
+- [Marks and layers](/data-plot/marks/): what a mark receives.
+- [Scales and color](/data-plot/scales/): domains, bands, and palettes.
+- [Styling](/data-plot/styling/): selectors and custom properties.
+- [Elements](/data-plot/elements/): notes on each element.
+- [Recipes](/data-plot/recipes/): heatmap, Gantt, waffle, sparkline, and more.
+- [JavaScript API](/data-plot/api/): the exports besides the elements.
+- [Reference](/data-plot/reference/): every attribute, property, and event.
+- [Changelog](https://github.com/johnhenry/data-plot/blob/main/CHANGELOG.md).
 
 ## Traps
 
@@ -85,11 +122,30 @@ marks that CSS sizes from the properties each one gets. See
 - **Rows with no position get no mark.** An empty cell isn't plotted at 0.
 - **Every default rule is in `:where()`**, so any CSS of yours wins.
 
+## Not yet
+
+- No time or log scales. A scale is linear (numbers) or banded (everything
+  else), so dates written as text are categories.
+- No areas, stacking, pies, facets, or transforms (histograms, box plots,
+  density, trends).
+- No layouts for trees, flows, networks, or maps.
+- `src` takes only an `#id` in the same page.
+
+The library's [roadmap](https://github.com/johnhenry/data-plot/blob/main/docs/roadmap.md)
+says what is planned.
+
 ## Family
 
 - **[domkit](/domkit/)**, where `<scatter-plot>` and `<chernoff-face>`
   started. Its elements sit beside plots in a page; data-plot imports none.
 - **[canvas-fx](/canvas-fx/)**: any element is a mark, so a `<pixel-sprite>`
   can be one.
+- **[htmlbuilder](https://github.com/johnhenry/htmlbuilder)**: loads
+  libraries from their `custom-elements.json`, so data-plot's elements and
+  attributes come up there.
+- **[math](/math/)**: planned for the roadmap's statistical transforms.
+  data-plot doesn't use it today.
+- **[inspectable](/inspectable/)**: a table it renders from a value is a
+  table data-plot can read.
 
 Source: [github.com/johnhenry/data-plot](https://github.com/johnhenry/data-plot).

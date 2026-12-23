@@ -50,6 +50,17 @@ heatmap is usually written out. Say how to read it with `column-field` and
 Each cell becomes a row: `{ city: "Rome", month: "Jan", mm: 67 }`. The
 top-left header names the row labels; empty cells are skipped.
 
+**A header can show one name and give the field another** with `data-field`:
+
+```html
+<table>
+  <thead><tr><th>city</th><th data-field="mm">Rainfall (mm)</th></tr></thead>
+  <tbody><tr><td>Rome</td><td>67</td></tr></tbody>
+</table>
+```
+
+Its rows are `{ city: "Rome", mm: 67 }`.
+
 **A cell can show one thing and carry another:** `data-value`, or the
 native `<data value="1200000">$1.2M</data>` and
 `<time datetime="2026-10-04">Oct 4</time>`. Numeric text becomes a number
@@ -75,6 +86,19 @@ Because a datalist isn't read aloud, label the plot (see below).
 `<script type="application/json">` with an array of objects (or of arrays,
 keyed `"0"`, `"1"`, …). JSON is used as written; only tables and datalists
 turn numeric text into numbers.
+
+## When the source has to exist
+
+A source named by `src="#id"` has to be in the page by `DOMContentLoaded`. It
+may come after the plot in the markup, but one inserted later is not picked
+up, even by `requestRender()`. If your framework renders the table after the
+plot, put the source inside the plot (a child added later is noticed), set
+`.data`, or set `src` again once the source exists:
+
+```js
+plot.removeAttribute("src");
+plot.src = "#rain";
+```
 
 ## Live
 

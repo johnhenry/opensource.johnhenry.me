@@ -2,6 +2,7 @@ import type { Playground } from '../registry';
 import '@johnhenry/data-plot/global.mjs'; // registers <data-plot>, <plot-marks>, <plot-line>, <plot-axis>, <plot-legend>, <chernoff-face>
 import '@johnhenry/data-plot/index.css';
 import '@johnhenry/data-plot/chernoff-face/index.css';
+import { FEATURES } from '@johnhenry/data-plot/chernoff-face';
 import type DataPlot from '@johnhenry/data-plot/data-plot';
 import type PlotMarks from '@johnhenry/data-plot/plot-marks';
 import { receive, handoffBanner } from '../bus';
@@ -20,7 +21,7 @@ import './data-plot.css';
 
 const ID = 'data-plot';
 type Row = Record<string, string | number>;
-type LayerId = 'dots' | 'bars' | 'line' | 'faces' | 'legend';
+type LayerId = 'cells' | 'range' | 'line' | 'bars' | 'dots' | 'faces' | 'waffle' | 'legend';
 interface Preset {
   label: string;
   rows: Row[];
@@ -30,6 +31,8 @@ interface Preset {
   xDomain?: string;
   xLabel?: string; yLabel?: string;
   faces?: { smile: string; brow: string; eyes: string };
+  /** The `ranges` layer: the far end (x2 or y2), and a y of its own when the dots show something else. */
+  range?: { y?: string; x2?: string; y2?: string };
   note: string;
 }
 
@@ -82,13 +85,55 @@ const PRESETS: Record<string, Preset> = {
     faces: { smile: 'morale', brow: 'risk', eyes: 'focus' },
     note: 'Each mark is a <chernoff-face> stamped from a template: :smile="morale" binds a field scaled 0–1 across the data, aria-label="{team}" fills in the raw value. Edit a team\'s risk and watch its brows.',
   },
+  heatmap: {
+    label: 'rainfall (heatmap)',
+    rows: [
+      { city: 'Rome', months: [67, 58, 38, 15, 69, 113] },
+      { city: 'London', months: [55, 41, 49, 45, 49, 59] },
+      { city: 'Bergen', months: [250, 180, 110, 140, 260, 280] },
+    ].flatMap(({ city, months }) => ['Jan', 'Mar', 'May', 'Jul', 'Sep', 'Nov'].map((month, i) => ({ city, month, mm: months[i] }))),
+    x: 'month', y: 'city', color: 'mm', size: '', layers: ['cells', 'legend'],
+    note: 'A cell is a mark one band wide and one band tall: inline-size: calc(var(--bandwidth) * 100%), block-size: calc(var(--bandheight) * 100%). Numbers on color get a ramp.',
+  },
+  gantt: {
+    label: 'project plan (Gantt)',
+    rows: [
+      { task: 'Research', team: 'Design', start: 0, end: 3 },
+      { task: 'Prototype', team: 'Design', start: 2, end: 6 },
+      { task: 'Build', team: 'Engineering', start: 5, end: 12 },
+      { task: 'Test', team: 'Engineering', start: 10, end: 14 },
+      { task: 'Launch', team: 'Marketing', start: 13, end: 16 },
+    ],
+    x: 'start', y: 'task', color: 'team', size: '', layers: ['range', 'legend'], range: { x2: 'end' }, xDomain: '0 auto', xLabel: 'week',
+    note: 'x2 makes a range on x\'s scale: each mark gets --x-start and --x-length, and the default CSS stretches it from one end to the other.',
+  },
+  errors: {
+    label: 'reaction time (error bars)',
+    rows: [
+      { condition: 'Control', mean: 310, low: 290, high: 332 },
+      { condition: 'Coffee', mean: 276, low: 251, high: 298 },
+      { condition: 'Music', mean: 322, low: 286, high: 360 },
+      { condition: 'Both', mean: 284, low: 270, high: 301 },
+    ],
+    x: 'condition', y: 'mean', color: 'condition', size: '', layers: ['range', 'dots'], range: { y: 'low', y2: 'high' }, yLabel: 'ms',
+    note: 'Two plot-marks layers on one scale: y="low" y2="high" is a vertical range for the interval, and a dot sits at the mean. The y scale covers all three fields.',
+  },
+  waffle: {
+    label: 'survey answers (waffle)',
+    rows: [{ answer: 'Yes', count: 54 }, { answer: 'Maybe', count: 27 }, { answer: 'No', count: 19 }],
+    x: '', y: '', color: 'answer', size: '', layers: ['waffle', 'legend'],
+    note: 'repeat="count" stamps one square per unit. These marks have no positions: the layer is a CSS grid.',
+  },
 };
 
 const ALL_LAYERS: { id: LayerId; label: string }[] = [
+  { id: 'cells', label: 'cells (heatmap)' },
+  { id: 'range', label: 'ranges (x2 / y2)' },
   { id: 'dots', label: 'dots (plot-marks)' },
   { id: 'bars', label: 'bars (plot-marks + mark())' },
   { id: 'line', label: 'line (plot-line)' },
   { id: 'faces', label: 'faces (chernoff-face)' },
+  { id: 'waffle', label: 'waffle (repeat)' },
   { id: 'legend', label: 'legend (plot-legend)' },
 ];
 
@@ -99,7 +144,7 @@ function describeScale(name: string, s: unknown): string {
   const sc = s as { type?: string; domain?: unknown[] } | undefined;
   if (!sc?.type) return '';
   const d = sc.domain ?? [];
-  const dom = sc.type === 'linear' ? `[${d.map((v) => (typeof v === 'number' ? +v.toFixed(2) : v)).join(', ')}]` : `${d.length} values`;
+  const dom = sc.type === 'linear' || sc.type === 'sequential' ? `[${d.map((v) => (typeof v === 'number' ? +v.toFixed(2) : v)).join(', ')}]` : `${d.length} values`;
   return `<span class="stat">${name} <b>${esc(sc.type)}</b> ${esc(dom)}</span>`;
 }
 
@@ -138,7 +183,7 @@ const playground: Playground = {
       };
       st.p = 'handoff';
     }
-    if (!(st.p in presets)) st.p = 'cities';
+    if (!Object.hasOwn(presets, st.p)) st.p = 'cities';
 
     const root = document.createElement('div');
     root.className = 'pg-data-plot';
@@ -195,6 +240,25 @@ const playground: Playground = {
           <pre class="code dp-markup" data-markup></pre>
         </section>
       </div>
+      <div class="grid-2">
+        <section class="panel">
+          <h3>One face, all ten features</h3>
+          <p class="hint">Each feature of <code>&lt;chernoff-face&gt;</code> is an attribute from 0 to 1; 0.5 is neutral.</p>
+          <div class="dp-face">
+            <chernoff-face data-face></chernoff-face>
+            <div class="dp-sliders" data-features></div>
+          </div>
+        </section>
+        <section class="panel">
+          <h3>Sparklines</h3>
+          <p class="hint">A plot the size of a word: a <code>&lt;datalist&gt;</code>, a <code>&lt;plot-line&gt;</code>, no axes. Its <code>aria-label</code> says what it shows.</p>
+          <p class="dp-sentence">Visitors rose
+            <data-plot class="dp-spark" aria-label="rising from 120 to 190"><datalist>${[120, 132, 128, 140, 138, 170, 190].map((v, i) => `<option label="${i + 1}" value="${v}"></option>`).join('')}</datalist><plot-line x="label" y="value"></plot-line></data-plot>
+            all week, while sign-ups
+            <data-plot class="dp-spark" aria-label="falling from 9 to 2"><datalist>${[9, 7, 8, 4, 5, 3, 2].map((v, i) => `<option label="${i + 1}" value="${v}"></option>`).join('')}</datalist><plot-line x="label" y="value"></plot-line></data-plot>
+            kept falling.</p>
+        </section>
+      </div>
       <section class="panel what">
         <h3>What's happening</h3>
         <p><code>&lt;data-plot&gt;</code> is the frame. It reads its rows from <code>src="#dp-data"</code> (the table above), asks every layer inside it which fields it uses, and builds one scale per channel across all of them: linear for numbers, banded for text, a palette or ramp for color. Each layer then draws by setting custom properties (<code>--x</code>, <code>--y</code>, <code>--color</code>, <code>--size</code>, <code>--bandwidth</code>) on plain elements, and CSS places them. That is why the plot reflows when you drag the width slider without a single redraw: the render counter stays still.</p>
@@ -216,8 +280,14 @@ const playground: Playground = {
     const bars = document.createElement('plot-marks') as PlotMarks; bars.classList.add('dp-bars');
     const line = document.createElement('plot-line');
     const faces = document.createElement('plot-marks') as PlotMarks; faces.classList.add('dp-faces');
+    const cells = document.createElement('plot-marks') as PlotMarks; cells.classList.add('dp-cells');
+    const range = document.createElement('plot-marks') as PlotMarks; range.classList.add('dp-range');
+    const waffle = document.createElement('plot-marks') as PlotMarks; waffle.classList.add('dp-waffle');
+    waffle.setAttribute('repeat', 'count');
     const legend = document.createElement('plot-legend');
-    const LAYER_EL: Record<LayerId, HTMLElement> = { dots, bars, line, faces, legend };
+    const LAYER_EL: Record<LayerId, HTMLElement> = { cells, range, line, bars, dots, faces, waffle, legend };
+    // Back to fresh marks: a kept mark holds on to what it was first stamped with.
+    const restamp = (marks: PlotMarks) => { marks.mark = () => null as unknown as Element; marks.mark = null; };
     let active = new Set<LayerId>();
     let preset = presets[st.p];
     let ch = { x: '', y: '', color: '', size: '' };
@@ -229,24 +299,44 @@ const playground: Playground = {
       return el;
     };
     offs.push(() => { bars.mark = null; });
+    const buildCell = (row: Record<string, unknown>, previous?: Element) => {
+      const el = (previous as HTMLElement | undefined) ?? document.createElement('div');
+      el.className = 'dp-cell';
+      el.title = `${row[ch.y]}, ${row[ch.x]}: ${row[ch.color || ch.y]}`;
+      return el;
+    };
+    cells.mark = buildCell;
+    offs.push(() => { cells.mark = null; });
 
     function setFaceTemplate(f: Preset['faces']) {
       faces.replaceChildren();
       const t = document.createElement('template');
       const label = preset.rows[0] ? Object.keys(preset.rows[0])[0] : 'label';
+      const name = `{${esc(label)}}`;
       t.innerHTML = f
-        ? `<chernoff-face :smile="${f.smile}" :brow-slant="${f.brow}" :eye-size="${f.eyes}" aria-label="{${label}}" title="{${label}}"></chernoff-face>`
-        : `<chernoff-face :smile="${ch.y}" aria-label="{${label}}" title="{${label}}"></chernoff-face>`;
+        ? `<chernoff-face :smile="${esc(f.smile)}" :brow-slant="${esc(f.brow)}" :eye-size="${esc(f.eyes)}" aria-label="${name}" title="${name}"></chernoff-face>`
+        : `<chernoff-face :smile="${esc(ch.y)}" aria-label="${name}" title="${name}"></chernoff-face>`;
       faces.append(t);
+      restamp(faces);
     }
 
     function applyChannels() {
-      for (const el of [dots, bars, faces]) {
-        el.setAttribute('x', ch.x); el.setAttribute('y', ch.y);
-        if (ch.color) el.setAttribute('color', ch.color); else el.removeAttribute('color');
-        if (ch.size && el === dots) el.setAttribute('size', ch.size); else el.removeAttribute('size');
+      const set = (el: Element, name: string, value: string | undefined) => { if (value) el.setAttribute(name, value); else el.removeAttribute(name); };
+      for (const el of [cells, range, dots, bars, faces, waffle]) {
+        const positioned = el !== waffle;
+        set(el, 'x', positioned ? ch.x : '');
+        set(el, 'y', positioned ? (el === range && preset.range?.y) || ch.y : '');
+        set(el, 'color', ch.color);
+        set(el, 'size', el === dots ? ch.size : '');
+        // data-plot 0.1.0 leaves the property on existing marks when its channel is removed.
+        for (const mark of el.querySelectorAll<HTMLElement>(':scope > :not(template)')) {
+          if (!ch.color) mark.style.removeProperty('--color');
+          if (!(el === dots && ch.size)) mark.style.removeProperty('--size');
+        }
       }
-      dots.setAttribute('key', columnsOf(preset.rows)[0] ?? '');
+      set(range, 'x2', preset.range?.x2);
+      set(range, 'y2', preset.range?.y2);
+      // No `key`: rows are matched by position. A key must be unique, and a column here need not be.
       line.setAttribute('x', ch.x); line.setAttribute('y', ch.y);
       if (ch.color) line.setAttribute('color', ch.color); else line.removeAttribute('color');
       legend.setAttribute('label', ch.color || '');
@@ -255,10 +345,17 @@ const playground: Playground = {
     }
 
     function syncLayers() {
-      const order: HTMLElement[] = [axisX, axisY, ...(['line', 'bars', 'dots', 'faces', 'legend'] as LayerId[]).filter((l) => active.has(l)).map((l) => LAYER_EL[l])];
+      const axes = preset.x ? [axisX, axisY] : [];
+      const order: HTMLElement[] = [...axes, ...(Object.keys(LAYER_EL) as LayerId[]).filter((l) => active.has(l)).map((l) => LAYER_EL[l])];
       for (const el of [axisX, axisY, ...Object.values(LAYER_EL)]) if (!order.includes(el)) el.remove();
       for (const el of order) if (el.parentElement !== plot) plot.append(el);
-      root.querySelectorAll<HTMLInputElement>('[data-layer]').forEach((c) => { c.checked = active.has(c.dataset.layer as LayerId); });
+      root.querySelectorAll<HTMLInputElement>('[data-layer]').forEach((c) => {
+        const id = c.dataset.layer as LayerId;
+        c.checked = active.has(id);
+        // A waffle has no positions; ranges need a far end; a waffle needs a count.
+        c.disabled = id !== 'legend' && (preset.x ? (id === 'waffle' || (id === 'range' && !preset.range)) : id !== 'waffle');
+      });
+      root.querySelectorAll<HTMLSelectElement>('[data-ch]').forEach((sel) => { sel.disabled = !preset.x && sel.dataset.ch !== 'color'; });
       renderMarkup();
     }
 
@@ -267,6 +364,7 @@ const playground: Playground = {
       const lines = [tag(plot)];
       for (const el of plot.children) {
         if (el.localName === 'plot-marks' && el === bars) lines.push(`  ${tag(el)}</plot-marks>  <!-- .mark = (row, prev) => div.dp-bar -->`);
+        else if (el === cells) lines.push(`  ${tag(el)}</plot-marks>  <!-- .mark = (row, prev) => div.dp-cell -->`);
         else if (el.localName === 'plot-marks' && el === faces) lines.push(`  ${tag(el)}\n    <template>${faces.querySelector('template')?.innerHTML ?? ''}</template>\n  </plot-marks>`);
         else lines.push(`  ${tag(el)}</${el.localName}>`);
       }
@@ -303,6 +401,9 @@ const playground: Playground = {
       $<HTMLInputElement>('[data-axis-label="x"]').value = axisX.getAttribute('label') ?? '';
       $<HTMLInputElement>('[data-axis-label="y"]').value = axisY.getAttribute('label') ?? '';
       setFaceTemplate(preset.faces);
+      restamp(range);
+      restamp(waffle);
+      cells.mark = buildCell;
       buildTable(preset.rows);
       syncLayers();
       applyChannels();
@@ -385,6 +486,11 @@ const playground: Playground = {
       const ta = $<HTMLTextAreaElement>('[data-json]');
       if (document.activeElement !== ta) ta.value = JSON.stringify(readRows(), null, 2);
     });
+
+    /* ---- the one face with every feature ---- */
+    const face = $<HTMLElement>('[data-face]');
+    $('[data-features]').innerHTML = Object.entries(FEATURES).map(([name, meaning]) => `<label class="field" title="${esc(String(meaning))}">${name}<input type="range" min="0" max="1" step="0.05" value="0.5" data-feature="${name}"></label>`).join('');
+    root.querySelectorAll<HTMLInputElement>('[data-feature]').forEach((inp) => on(inp, 'input', () => face.setAttribute(inp.dataset.feature!, inp.value)));
 
     const wIn = $<HTMLInputElement>('[data-w]');
     const hIn = $<HTMLInputElement>('[data-h]');
