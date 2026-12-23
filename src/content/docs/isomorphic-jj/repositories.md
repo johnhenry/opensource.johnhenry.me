@@ -2,8 +2,6 @@
 title: "Repositories"
 sidebar:
   order: 2
-sidebar:
-  order: 2
 description: "Repository lifecycle, on-disk layout, storage backends, the working-copy snapshot model, workspaces, and the event system."
 ---
 

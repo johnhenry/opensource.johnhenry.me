@@ -2,8 +2,6 @@
 title: "Migration from isomorphic-git"
 sidebar:
   order: 9
-sidebar:
-  order: 9
 description: "Side-by-side API comparison, what actually changes in your mental model, an honest architecture comparison, and a phased migration path."
 ---
 

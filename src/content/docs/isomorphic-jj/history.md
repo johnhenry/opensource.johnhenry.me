@@ -2,8 +2,6 @@
 title: "History"
 sidebar:
   order: 3
-sidebar:
-  order: 3
 description: "Changes vs commits, log and revsets (including divergences from real jj), diff, history editing, the operation log, and first-class conflicts."
 ---
 

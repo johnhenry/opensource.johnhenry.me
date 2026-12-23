@@ -2,8 +2,6 @@
 title: "Bookmarks & remotes"
 sidebar:
   order: 5
-sidebar:
-  order: 5
 description: "Bookmarks and tags (including jj v0.44 remote tracking), the Git interop boundary, clone/fetch/push, and authentication."
 ---
 

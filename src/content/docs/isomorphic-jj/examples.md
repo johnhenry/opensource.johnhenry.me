@@ -2,8 +2,6 @@
 title: "Examples"
 sidebar:
   order: 10
-sidebar:
-  order: 10
 description: "The repo's twelve runnable, self-asserting examples, annotated — what each demonstrates and which behavioral quirks it documents."
 ---
 
