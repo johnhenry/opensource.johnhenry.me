@@ -2,6 +2,8 @@
 title: "servant"
 description: "A self-contained, batteries-included HTTP/HTTPS server with built-in routing, middleware, and WebSocket support, dispatched through a service-worker-style addEventListener('fetch', ...) API."
 planet: servant
+sidebar:
+  order: 0
 ---
 
 import Install from '../../../components/Install.astro';
@@ -34,7 +36,11 @@ for how this package came to exist.
 
 <Install pkg="@johnhenry/servant" />
 
+servant needs Node.js 26 or later.
+
 ## Quick example
+
+Save this as `server.mjs`:
 
 ```javascript
 import "@johnhenry/servant/event";
@@ -47,6 +53,18 @@ addEventListener("fetch", (event) => {
 });
 ```
 
+Run it, then request it from another terminal:
+
+```bash
+node server.mjs
+curl http://localhost:3000/
+# Hello, World!
+```
+
+The server listens on loopback only unless you pass `hostname`. You can try
+the middleware, routing and WebSocket model in the browser in
+[Servant Hall](/orrery/#/servant).
+
 See `demo/` in the repo for a working example — run it with `npm run
 demo:events`.
 
@@ -54,7 +72,7 @@ demo:events`.
 
 | Export | Description |
 |--------|-------------|
-| `@johnhenry/servant` or `@johnhenry/servant/controls` | `start`, `stop`, `use`, `route`, `emit`, `createServerSentEvent`, `addEventListener`, `removeEventListener` |
+| `@johnhenry/servant` or `@johnhenry/servant/controls` | `start`, `stop`, `use`, `route`, `emit`, `createServerSentEvent`, `addEventListener`, `removeEventListener`, `servers` |
 | `@johnhenry/servant/event` | Side-effecting module; attaches `addEventListener`/`removeEventListener` to `globalThis` |
 
 ## The pages here
@@ -63,6 +81,14 @@ demo:events`.
   server-sent events, WebSockets
 - [Security model](/servant/security/) — what servant does and doesn't
   protect you from, stated plainly
+
+## Limitations
+
+- WebSocket upgrades skip `use()` middleware and routes, and are accepted on
+  every path. See the [security model](/servant/security/).
+- Middleware, routes and listeners are shared by every server in the
+  process. Middleware and routes cannot be removed.
+- A `GET` route does not answer `HEAD`.
 
 ## License
 
