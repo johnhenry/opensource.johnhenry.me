@@ -21,6 +21,9 @@
   overflow: hidden;
   isolation: isolate;
   background: #03050d;
+  /* This page is dark in both themes (home.ts puts Circuit's `.dark` on it), so take the dark ink here. Without this,
+     text with no colour of its own (the panel title, a card's title) inherits the light theme's dark ink from <body>. */
+  color: var(--ink);
 
   /* pointer: -1..1 around the centre, 0 when the pointer is not over the page */
   --home-px: calc((var(--sky-pointer-x-progress, .5) - .5) * 2 * var(--sky-pointer-inside, 0));
@@ -190,9 +193,9 @@
 }
 .home .test-badge.ok { color: #bdf5cf; background: color-mix(in srgb, #57e389 30%, transparent); border-color: color-mix(in srgb, #57e389 60%, transparent); }
 .home .test-badge.bad { color: #ffd0d5; background: color-mix(in srgb, #ff5f70 30%, transparent); border-color: color-mix(in srgb, #ff5f70 60%, transparent); }
-.home .test-badge.unknown { color: var(--ink-3); background: hsl(230 40% 20% / .5); border-color: hsl(220 40% 60% / .2); }
+.home .test-badge.unknown { color: var(--ink-2); background: hsl(230 40% 20% / .5); border-color: hsl(220 40% 60% / .2); }
 .home .planet .test-badge.unknown { font-size: 9.5px; }
-.home .test-badge:hover, .home .test-badge:focus-visible { filter: brightness(1.35); outline: none; }
+.home .test-badge:hover, .home .test-badge:focus-visible { filter: brightness(1.35); }
 
 .home .room-card { position: relative; }
 .home .room-card .test-badge {
@@ -272,7 +275,8 @@
 }
 .home .info .blurb { margin: 0; color: var(--ink-2); font-size: 14.5px; }
 .home .info .blurb code { color: var(--ink); }
-.home .info .pkg { margin: 14px 0 0; font-family: var(--f-mono); font-size: 12.5px; color: var(--ink-3); }
+/* --ink-3 is 2.5:1 on this background; --ink-2 clears 4.5:1. The same holds for the three rules below that use it. */
+.home .info .pkg { margin: 14px 0 0; font-family: var(--f-mono); font-size: 12.5px; color: var(--ink-2); }
 .home .info .enter { margin: 12px 0 0; }
 .home .info .enter a {
   display: inline-block; font-family: var(--f-mono); font-size: 13px; text-decoration: none;
@@ -292,7 +296,7 @@
    itself plus the side info panel plus the header's drawer button are
    already comfortably usable with a pointer. */
 .home .rooms-wrap { display: none; max-width: 1100px; margin: 12px auto 88px; padding: 0 16px; position: relative; }
-.home .rooms-title { font-family: var(--f-mono); font-size: 12px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; color: var(--ink-3); margin: 0 0 14px; }
+.home .rooms-title { font-family: var(--f-mono); font-size: 12px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; color: var(--ink-2); margin: 0 0 14px; }
 .home .rooms { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
 .home .room-card {
   display: block; text-decoration: none; color: inherit;
@@ -301,11 +305,11 @@
   backdrop-filter: blur(6px);
   transition: transform .2s, border-color .2s, box-shadow .2s;
 }
-.home .room-card:hover, .home .room-card:focus-visible { transform: translateY(-3px); border-color: hsl(var(--h) 90% 55%); box-shadow: 0 12px 40px -18px hsl(var(--h) 90% 55% / .6); }
+.home .room-card:hover, .home .room-card:has(.room-link:focus-visible) { transform: translateY(-3px); border-color: hsl(var(--h) 90% 55%); box-shadow: 0 12px 40px -18px hsl(var(--h) 90% 55% / .6); }
 .home .room-card h3 { margin: 0 0 6px; font-family: var(--f-display); font-size: 16px; display: flex; align-items: center; gap: 8px; }
 .home .room-card h3::before { content: ''; width: 10px; height: 10px; border-radius: 50%; background: hsl(var(--h) 90% 60%); box-shadow: 0 0 14px hsl(var(--h) 90% 60%); }
 .home .room-card p { margin: 0; color: var(--ink-2); font-size: 14px; }
-.home .room-card .pkg { display: block; margin-top: 8px; font-family: var(--f-mono); font-size: 12px; color: var(--ink-3); }
+.home .room-card .pkg { display: block; margin-top: 8px; font-family: var(--f-mono); font-size: 12px; color: var(--ink-2); }
 
 /* ---------- responsive ---------- */
 @media (max-width: 1080px) {
