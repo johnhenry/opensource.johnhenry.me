@@ -2,10 +2,10 @@
 title: "Command line"
 description: "sitefile build, validate, inspect, graph and why, hosts, vendor and outdated, bake, watch mode, profiling, images and registries, the export formats, manifests, network settings and the language server."
 sidebar:
-  order: 2
+  order: 3
 ---
 
-```
+```text
 sitefile build [context] [-f Sitefile] [-o dist] [--format <format>] [--base-url URL] [--compression gzip|none]
                [--build-arg K=V | --build-arg K] [--build-arg-file vars.json|.yaml|.env] [--force]
                [--frozen-lockfile | --update-lock] [--strict-pins] [--strict-paths] [--lossy]
@@ -27,9 +27,13 @@ sitefile diff <a> <b> [--json] [--exit-code]
 ```
 
 `context` defaults to `.`; it can also be a Git URL (`sitefile build https://host/repo.git#ref:dir`), which `build`,
-`validate`, `inspect`, `graph` and `why` accept. `sitefile <command> --help` prints the options of each command. Exit
-codes: `0` success, `1` an error (`error[E_CODE]: message`), `2` a usage error. With `--json`, a failed command also
-prints `{"error": {code, message, span, needs}}` on stdout.
+`validate`, `inspect`, `graph` and `why` accept. `sitefile --help` lists the options of `build`, `validate`, `inspect`,
+`graph` and `why` (`<command> --help` on those five prints the same list); the other commands, `serve`, `bake`, `push` and
+`cache` among them, print their own with `--help`. Exit codes: `0` success, `1` an error (`error[E_CODE]: message`,
+[Error codes](/sitefile/errors/)), `2` a usage error. With `--json`, a failed command also prints
+`{"error": {code, message, span, needs}}` on stdout.
+
+The repository's [`docs/CLI.md`](https://github.com/johnhenry/sitefile/blob/main/docs/CLI.md) is the full reference.
 
 Serving (`serve`, `servers`, `bucket`, `up`, `down`, `ps`) has its own page: [Serving](/sitefile/serve/).
 
@@ -58,6 +62,23 @@ use the same list. The lockfile is always `Sitefile.lock`.
   `_redirects`/`_headers`.
 - `--profile trace.json` writes a Chrome trace (open it in ui.perfetto.dev): parsing, each import, stage, operation and
   plugin call, with cache hits and misses.
+
+## More options
+
+| Option | Commands | What it does |
+| --- | --- | --- |
+| `--no-lockfile` | `build`, `outdated`, `bake`, `serve --watch` | Neither reads nor writes `Sitefile.lock` |
+| `--timeout <ms>`, `--max-download-bytes <n>` | `build`, `outdated`, `bake` | Limits per remote resource (30000 ms, 50 MiB) |
+| `--oci-root <path>` | `build` | The folder of the files in an OCI image layer (default `/srv/www`; overrides `EXPORT … AT`) |
+| `--oci-compression gzip\|none` | `build` | The same as `--compression`, for `oci` only |
+| `--insecure-registry <host[:port]>` | `build`, `push`, `pull`, `bake`, `outdated` | Plain HTTP to this registry (`localhost` always may) |
+| `--username <name>` with `--password-stdin` | `push`, `pull` | Registry credentials from stdin, instead of the Docker config |
+| `-j`, `--jobs <n>` | `bake` | Builds to run at once (default 4) |
+| `--digests` | `images` | Adds the full image ID column |
+| `--no-rewrite-base` | `serve --watch` | Leaves production URLs in served pages as they are |
+| `--max-bytes <n>` | `serve bucket:<name>` | The most a bucket may hold in memory (default 2 GiB) |
+| `--older-than <days>`, `--max-size <size>` | `cache prune` | What to delete: by age, or down to a size |
+| `--format <name>`, `--redirects`, `--headers` | `import-config` | The input format (`netlify`, `vercel`, `firebase`, `azure`, `wrangler`, `htaccess`) when the file name does not say; print one of the two outputs only |
 
 ## Variants: `sitefile bake`
 
@@ -189,3 +210,23 @@ error that says so. It never runs plugins and never fetches.
 
 The repository has editor support for VS Code (a `.vsix` attached to each GitHub Release; not on the Marketplace), Zed,
 Neovim and Helix, under [`editors/`](https://github.com/johnhenry/sitefile/tree/main/editors).
+
+## Environment variables
+
+| Variable | What it sets |
+| --- | --- |
+| `SITEFILE_HOME` | The image store, buckets, server records and cache (default `~/.sitefile`) |
+| `SITEFILE_RECIPE_NAMES` | Recipe file names to look for, comma-separated (default `Sitefile`) |
+| `SITEFILE_NODE` | Absolute path of the Node binary that runs JavaScript plugins (`--node`) |
+| `SITEFILE_CACHE_MAX` | Size limit of evictable cached data (default 1 GiB, `0` = no limit) |
+| `SITEFILE_NO_INCREMENTAL` | `1` turns off reuse of unchanged steps in watch mode |
+| `SITEFILE_REGISTRY_AUTH` | Registry credentials, as JSON: `{"ghcr.io":"user:token"}` |
+| `SITEFILE_INSECURE_REGISTRIES` | Registries reached over plain HTTP, comma-separated (`--insecure-registry`) |
+| `SITEFILE_PROXY`, `SITEFILE_NO_PROXY` | `--proxy`, `--no-proxy` |
+| `SITEFILE_ALLOW_HOSTS`, `SITEFILE_DENY_HOSTS` | `--allow-hosts`, `--deny-hosts` |
+| `SITEFILE_NETWORK` | `open` or `strict` (`--network`) |
+| `SITEFILE_FETCH_TIMEOUT` | `<ms>`, or `connect=<ms>,read=<ms>` |
+| `SITEFILE_SERVE_AUTH` | `user:password` for `serve` (`--auth`) |
+| `SITEFILE_TLS_CERT`, `SITEFILE_TLS_KEY` | Certificate and key files for HTTPS `serve` (`--tls-cert`, `--tls-key`) |
+
+`SOURCE_DATE_EPOCH` sets the timestamp in archives and images.
