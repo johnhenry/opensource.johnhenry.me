@@ -8,8 +8,33 @@
  * version of that proof is the No-bundler frame tab, where a real engine enforces the hash).
  */
 import * as M from '@johnhenry/mport/core';
-import { scanHTMLModule } from '@johnhenry/html-modules';
+import { createHTMLModules, scanHTMLModule } from '@johnhenry/html-modules';
 import { offlineFetch, registry, allUp, show, NPM } from './mport-net';
+
+/* ------------------------------------------------------------------ the Untrusted Desk's components (the "desk" row, and Tools) */
+
+/** The html-modules files the Untrusted Desk planet loads, as absolute URLs on this site. */
+export const deskRoots = () => {
+  const base = new URL(`${import.meta.env.BASE_URL}workbench/components/`, location.href).href;
+  return ['kit.html', 'notes.html', 'clips.html', 'report.html', 'untrusted/clip.html'].map((f) => base + f);
+};
+
+/**
+ * Load kit.html with html-modules in strict mode, checked against an integrity manifest. `tamper` serves changed bytes.
+ * A new loader each time, so nothing is answered from an earlier load.
+ */
+export async function loadDeskKit(integrity: Record<string, string>, tamper = false) {
+  const url = deskRoots()[0];
+  const hm = createHTMLModules({
+    integrity,
+    strict: true,
+    fetch: async (input: any, init?: RequestInit) => {
+      const res = await fetch(input, init);
+      return tamper ? new Response(`${await res.text()}\n<!-- changed after it was hashed -->`, { status: res.status, headers: res.headers }) : res;
+    },
+  } as any);
+  return hm.load(url);
+}
 
 /* ------------------------------------------------------------------ assert, the node:assert/strict subset the examples use */
 
@@ -399,13 +424,14 @@ export const PROOFS: Proof[] = [
       // (served by this site, so the walk is deterministic). Their <html-import src="@workbench/ui/kit.html"> imports are bare
       // specifiers that resolve through the page's import map, so the walk reports them instead of following them.
       const { htmlGraph } = anyM;
-      const base = new URL(`${import.meta.env.BASE_URL}workbench/components/`, location.href).href;
-      const roots = ['kit.html', 'notes.html', 'clips.html', 'report.html', 'untrusted/clip.html'].map((f) => base + f);
-      const g = await htmlGraph(roots, { scan: scanHTMLModule });
+      const g = await htmlGraph(deskRoots(), { scan: scanHTMLModule });
       assert.equal(g.files, 5, 'five component files');
       assert.ok(Object.values(g.integrity).every((h: any) => /^sha384-/.test(h)), 'every file has a sha384 hash');
       assert.ok(g.bare.includes('@workbench/ui/kit.html'), 'the bare @workbench/ui/ imports are reported, not followed');
-      return `desk ok: ${g.files} files, bare imports: ${g.bare.join(', ')}`;
+      // and html-modules enforces the manifest: the real kit.html loads, a changed copy is refused
+      await loadDeskKit(g.integrity);
+      await assert.rejects(loadDeskKit(g.integrity, true), (e) => /Integrity check failed/.test(e.message));
+      return `desk ok: ${g.files} files, bare imports: ${g.bare.join(', ')}; a tampered kit.html is refused`;
     },
   },
 ];
