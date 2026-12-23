@@ -1,5 +1,6 @@
 <!-- Notes: a form (two form-associated fields and a submit-button component) and a list of note cards.
-     It imports the shared kit through the import map: a bare specifier, "@workbench/ui/", that mport generated. -->
+     It imports the shared kit by a bare specifier, "@workbench/ui/kit.html", which the desk resolves with its
+     own hostResolve (this page has no import map for it). -->
 <html-import src="@workbench/ui/kit.html" as="kit"></html-import>
 
 <html-export name="notes-tool" props="count:number">
