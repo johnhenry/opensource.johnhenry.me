@@ -15,6 +15,11 @@
  * when each dock mounted itself directly to `document.body`. Every
  * registered tool's pane exists in real DOM from its own
  * `registerDevTool()` call; the pager only toggles which one is visible.
+ *
+ * A tool with no such background effect is registered with
+ * `registerLazyDevTool()` instead: its page and dot exist from the start, and
+ * its module (with the libraries it imports) is fetched the first time the
+ * page is shown in the open widget.
  */
 import './dev-drawer.css';
 
@@ -41,6 +46,9 @@ interface Registered {
   pane: HTMLElement;
   dotBtn: HTMLButtonElement;
   cleanup?: () => void;
+  /** Set while the tool's module has not been fetched: fetching it must end in a registerDevTool() call with the same id. */
+  load?: () => Promise<unknown>;
+  loading?: boolean;
 }
 
 let root: HTMLElement | null = null;
@@ -79,6 +87,7 @@ function ensureShell(): void {
   handle.addEventListener('click', () => {
     const collapsed = root!.classList.toggle('collapsed');
     handle.setAttribute('aria-expanded', String(!collapsed));
+    if (!collapsed) loadIfShown();
   });
 
   contentEl = root.querySelector('[data-el="dw-content"]') as HTMLElement;
@@ -102,22 +111,35 @@ function setActive(index: number): void {
   const cur = registered[activeIndex]!.tool;
   currentIconEl!.textContent = cur.icon ?? '';
   currentLabelEl!.textContent = cur.label;
+  loadIfShown();
 }
 
-function step(delta: number): void {
-  setActive(activeIndex + delta);
+/** Fetch the active tool's module if it is lazy, not fetched yet, and the widget is open. */
+function loadIfShown(): void {
+  const entry = registered[activeIndex];
+  if (!entry?.load || entry.loading || root?.classList.contains('collapsed')) return;
+  entry.loading = true;
+  entry.pane.textContent = `loading ${entry.tool.label}…`;
+  entry.load().catch((err: unknown) => {
+    if (!entry.load) return; // it mounted, then threw: leave what it drew
+    entry.loading = false;
+    entry.pane.textContent = `${entry.tool.label} failed to load: ${(err as Error)?.message ?? err}. Page away and back to try again.`;
+  });
 }
 
 /**
- * Register a dev tool: builds its pane, mounts it immediately (synchronously —
- * see the file-level comment for why), and adds it to the pager. Self-initializes
- * the shared widget shell on its own first call, so callers (main.ts's several
- * `mount*()` calls) need no particular ordering relative to each other.
+ * Register a dev tool whose module is fetched only when its page is first shown. `load` must import the module and call
+ * its mount function, which calls `registerDevTool()` with the same `id`; that call fills this page.
  */
-export function registerDevTool(tool: DevTool): void {
+export function registerLazyDevTool(spec: { id: string; label: string; icon?: string; load: () => Promise<unknown> }): void {
   ensureShell();
-  if (registered.some((r) => r.tool.id === tool.id)) return; // idempotency guard, mirrors each dock's own `mounted` flag
+  if (registered.some((r) => r.tool.id === spec.id)) return;
+  const entry = addPage({ id: spec.id, label: spec.label, icon: spec.icon, mount() {} });
+  entry.load = spec.load;
+  setActive(activeIndex);
+}
 
+function addPage(tool: DevTool): Registered {
   const pane = document.createElement('div');
   pane.className = 'dev-tool-pane';
   pane.dataset.toolId = tool.id;
@@ -135,12 +157,35 @@ export function registerDevTool(tool: DevTool): void {
 
   const entry: Registered = { tool, pane, dotBtn };
   registered.push(entry);
+  return entry;
+}
+
+function step(delta: number): void {
+  setActive(activeIndex + delta);
+}
+
+/**
+ * Register a dev tool: builds its pane, mounts it immediately (synchronously —
+ * see the file-level comment for why), and adds it to the pager. Self-initializes
+ * the shared widget shell on its own first call, so callers (main.ts's several
+ * `mount*()` calls) need no particular ordering relative to each other.
+ */
+export function registerDevTool(tool: DevTool): void {
+  ensureShell();
+  let entry = registered.find((r) => r.tool.id === tool.id);
+  if (entry && !entry.load) return; // idempotency guard, mirrors each dock's own `mounted` flag
+  if (entry) {
+    // The page was registered lazily and its module has now arrived: fill it.
+    entry.load = undefined;
+    entry.tool = tool;
+    entry.pane.textContent = '';
+  } else entry = addPage(tool);
 
   // Mount NOW, synchronously — the whole point of this module: a tool's
   // background effects (fetch patching, global sink installation, timers,
   // BroadcastChannel subscriptions, …) must start the instant the owning
   // module loads, regardless of whether the widget is ever opened or paged to.
-  const cleanup = tool.mount(pane);
+  const cleanup = tool.mount(entry.pane);
   if (typeof cleanup === 'function') entry.cleanup = cleanup;
 
   setActive(activeIndex); // repaint (registering after the first tool shifts nothing visible, but keeps dots/labels in sync)

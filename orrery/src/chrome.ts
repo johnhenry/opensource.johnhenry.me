@@ -11,12 +11,13 @@
  * and kept in sync with `@johnhenry/signalle` (+ its `signalle/dom`
  * bindings) instead of direct DOM writes.
  *
- * domable gotchas this file works around (see AGENTS.md's domable section):
+ * domable gotchas this file works around:
  *  - `register(tag, { useShadow: false })` is `light()` wired straight to
- *    `customElements.define()`. Its markup is inert: domable does NOT turn
- *    function props into listeners, so every button below is wired with a
- *    real `addEventListener` after the element connects, same as any other
- *    room on this site.
+ *    `customElements.define()`. Its markup is a string, so it is inert and
+ *    carries no listeners (domable's `createElement()` does take `on*`
+ *    function props since 0.0.2; a `register()` template cannot). Every
+ *    button below is wired with a real `addEventListener` after the element
+ *    connects, same as any other planet on this site.
  *  - light-DOM content is only appended in `connectedCallback()` (the
  *    Custom Elements spec forbids synchronous light-DOM children in the
  *    constructor) -- so `data-el` lookups must happen AFTER the element is
@@ -49,7 +50,7 @@ import { createCommandPalette } from '@erisera-code/circuit/palette.js';
 import '@erisera-code/circuit/palette.css';
 import { getThemeChoice, setThemeChoice } from './theme';
 import { playgroundsAlphabetical, type PlaygroundEntry } from './registry';
-import { copyLink } from './state';
+import { copyText } from './state';
 import { openSiteDrawer, toggleSiteDrawer } from './site-drawer';
 import { connectCompanion, connectHelp } from './companion';
 import './chrome.css';
@@ -67,19 +68,23 @@ const TOPBAR_HTML = `<header class="topbar c-header">
   </nav>
 </header>`;
 
-const SOURCE_DRAWER_HTML = `<aside class="source-drawer c-codebox">
+const SOURCE_DRAWER_HTML = `<aside class="source-drawer c-codebox" aria-label="Source of this planet">
   <div class="cap sd-head">
     <span data-el="sd-title">source</span>
     <span class="spacer"></span>
     <a href="https://github.com/johnhenry" target="_blank" rel="noopener">github &#8599;</a>
     <button type="button" class="tb-btn cp" data-el="sd-close">close ✕</button>
   </div>
-  <pre class="code" data-el="sd-pre">loading…</pre>
+  <pre class="code" data-el="sd-pre" tabindex="0">loading…</pre>
 </aside>`;
 
 // Build + register both custom element classes exactly once at module load.
 register('orrery-topbar', { useShadow: false })(TOPBAR_HTML);
 register('orrery-source-drawer', { useShadow: false })(SOURCE_DRAWER_HTML);
+
+/** main.ts mounts the current planet again when this fires on `window`. */
+export const REMOUNT_EVENT = 'orrery:remount';
+const currentPlanetId = (): string => location.hash.replace(/^#\/?/, '').split(/[/?]/)[0];
 
 export interface ChromeApi {
   /** Called from route() with the entry for the room now showing (undefined for home/settings). */
@@ -173,8 +178,11 @@ export function initChrome(opts: {
       {
         title: 'Copy link to this page',
         icon: '🔗',
-        run: () => { void copyLink(); },
-        feedback: 'Link copied',
+        // No `feedback` here: palette.js would show it whether or not the copy worked.
+        run: () => {
+          const url = location.href;
+          void copyText(url).then((ok) => toast(ok ? 'Link copied' : `The browser did not allow copying. The link is ${url}`, ok));
+        },
       },
       {
         title: 'Connect to companion server (npm run node)',
@@ -188,8 +196,15 @@ export function initChrome(opts: {
       {
         title: 'Run Tester suite now',
         icon: '▶',
-        run: () => { location.hash = '#/tester?autorun=1'; },
-        feedback: 'opening Tester…',
+        // The Tester runs its suites as it mounts. If it is already showing, a hash change alone mounts nothing
+        // (main.ts keeps a planet across query changes), so ask the router to mount it again.
+        run: () => {
+          if (currentPlanetId() === 'tester') {
+            history.replaceState(null, '', '#/tester?autorun=1');
+            window.dispatchEvent(new Event(REMOUNT_EVENT));
+          } else location.hash = '#/tester?autorun=1';
+        },
+        feedback: 'running the Tester suites…',
       },
       {
         title: 'All planets & settings (drawer)',
@@ -230,6 +245,7 @@ export function initChrome(opts: {
   let openForId: string | null = null;
   function closeSource(): void {
     drawerHiddenSig.value = true;
+    sourceBtn.setAttribute('aria-expanded', 'false');
     openForId = null;
   }
   async function openSource(id: string): Promise<void> {
@@ -238,6 +254,8 @@ export function initChrome(opts: {
     sdTitleSig.value = `src/playgrounds/${id}.ts`;
     sdPreEl.textContent = 'loading…';
     drawerHiddenSig.value = false;
+    sourceBtn.setAttribute('aria-expanded', 'true');
+    requestAnimationFrame(() => { if (openForId === id) sdCloseBtn.focus(); }); // after signalle has unhidden the drawer
     try {
       const loader = opts.getSource(id);
       sdPreEl.textContent = loader ? await loader : 'source not found';
@@ -245,7 +263,14 @@ export function initChrome(opts: {
       sdPreEl.textContent = String(err);
     }
   }
-  sdCloseBtn.addEventListener('click', closeSource);
+  sdCloseBtn.addEventListener('click', () => { closeSource(); sourceBtn.focus(); });
+  // Escape closes the drawer and hands focus back to the button that opened it.
+  drawerAside.addEventListener('keydown', (ev) => {
+    if ((ev as KeyboardEvent).key !== 'Escape') return;
+    ev.stopPropagation();
+    closeSource();
+    sourceBtn.focus();
+  });
   let sourceEntryId: string | null = null;
   sourceBtn.addEventListener('click', () => { if (sourceEntryId) void openSource(sourceEntryId); });
 
