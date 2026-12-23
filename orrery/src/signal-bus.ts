@@ -23,16 +23,14 @@
  *      `createBroadcastSignal({}, 'orrery:signal:presence')`, refreshed on
  *      navigation and by a heartbeat, expired if stale.
  *
- * **The late-joiner bug.** `@johnhenry/signalle/broadcast`'s
- * `BroadcastSignal` starts every instance's version counter at 0 and only
- * updates on a `BroadcastChannel` message — there is no request/response for
- * "what's the value right now," so a tab that opens after others have
- * already changed a signal shows the stale `initialValue` until the next
- * unrelated change happens to fire (filed upstream; see ROADMAP.md §5,
- * "signalle/broadcast: late-joining tabs diverge"). For presence counts —
- * the one place staleness would visibly lie about how many tabs are open —
- * this module adds the "hello/resync side channel" the roadmap names as the
- * workaround: a tiny raw `BroadcastChannel` (bypassing `BroadcastSignal`'s
+ * **Late joiners.** Before signalle 0.1.2 a `BroadcastSignal` had no way to
+ * ask "what's the value right now," so a tab that opened after others had
+ * changed a signal showed the stale `initialValue` until the next change
+ * (see ROADMAP.md §5, "signalle/broadcast: late-joining tabs diverge").
+ * signalle 0.1.2 and later send a `sync-request` from the constructor, and
+ * the orrery depends on `^0.1.6`. For presence counts this module still
+ * keeps the "hello/resync side channel" the roadmap named as the
+ * workaround, because it merges maps instead of adopting one: a tiny raw `BroadcastChannel` (bypassing `BroadcastSignal`'s
  * own versioned protocol entirely) on which a newly-mounted tab announces
  * itself and every existing tab replies with its current presence map. The
  * new tab merges what it receives into its own `BroadcastSignal`, which

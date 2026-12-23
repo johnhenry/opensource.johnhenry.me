@@ -230,11 +230,8 @@ const playground: Playground = {
     sel = files.has(state.alias) ? state.alias : [...files.keys()][0] ?? '';
 
     let lastRaw: Uint8Array | null = null;
-    // toArchive()'s browser overloads key off the `compressed` option
-    // literal: `{ compressed: false }` returns the raw Uint8Array bundle,
-    // the default (compressed) case returns an ArrayBuffer (CompressionStream
-    // has no synchronous way to hand back a Uint8Array view) -- see browser.d.ts.
-    let lastGz: ArrayBuffer | null = null;
+    // packfile 0.2.x: toArchive() resolves to a Uint8Array, compressed or not (see browser.d.ts).
+    let lastGz: Uint8Array | null = null;
     let lastFiles: FilesMap | null = null;
     let router: RouteHandler | null = null;
     let preview: BlobPreview | null = null;
@@ -512,7 +509,7 @@ const playground: Playground = {
 
     dlBtn.addEventListener('click', () => {
       if (!lastGz) return;
-      const blob = new Blob([lastGz], { type: 'application/octet-stream' });
+      const blob = new Blob([lastGz.slice()], { type: 'application/octet-stream' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;

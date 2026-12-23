@@ -1997,8 +1997,8 @@ async function mountStudio(host: HTMLElement): Promise<() => void> {
         fileMap.set(m.outputPath, { data, size: data.length, hash: m.hash });
       }
       const [archiveBuf, tArchive] = await time(() => Pk.toArchive(fileMap));
-      const archiveHash = await sha256Hex(archiveBuf as ArrayBuffer);
-      pushOk('packfile.toArchive()', tArchive, `${fmtBytes((archiveBuf as ArrayBuffer).byteLength)} gzip(Web Bundle) -- same wire format fileable's own (Node-only) write step would produce`, `sha256:${archiveHash}`);
+      const archiveHash = await sha256Hex(archiveBuf.slice());
+      pushOk('packfile.toArchive()', tArchive, `${fmtBytes(archiveBuf.byteLength)} gzip(Web Bundle) -- same wire format fileable's own (Node-only) write step would produce`, `sha256:${archiveHash}`);
 
       // Stage 3: packfile.fromArchive()
       const [decoded, tFrom] = await time(() => Pk.fromArchive(archiveBuf));

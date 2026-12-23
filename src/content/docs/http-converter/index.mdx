@@ -85,8 +85,8 @@ The [HTTP Converter](https://opensource.johnhenry.me/orrery/#/converter)
 planet converts requests between the formats as you type. The library is
 also used by the [leserve](/leserve/) planet (the wire view), the
 [servant](/servant/) planet (HAR entries), and the orrery's HAR recorder.
-The planets run an older release than the one documented here, so
-`fetch.parse` is not in them yet.
+The planets run 0.1.0, but the converter planet does not call `fetch.parse`
+yet: it evaluates a pasted `fetch()` call with a stand-in `fetch`.
 
 For parsing Structured Field header values, see
 [http-fields](/http-fields/).

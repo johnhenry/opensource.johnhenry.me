@@ -502,7 +502,7 @@ async function* suitePackfile(): AsyncGenerator<Assertion> {
     const hash = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
     const files = new Map([['hello.txt', { data: original, size: original.byteLength, hash }]]);
     const archive = await toArchive(files);
-    yield ok(archive instanceof ArrayBuffer && archive.byteLength > 0, 'toArchive() produces a non-empty gzipped Web Bundle (as an ArrayBuffer)');
+    yield ok(archive instanceof Uint8Array && archive.byteLength > 0, 'toArchive() produces a non-empty gzipped Web Bundle (as a Uint8Array)');
     const restored = await fromArchive(archive);
     const entry = restored.get('hello.txt');
     yield ok(entry !== undefined, 'fromArchive() recovers the same path the archive was built from');

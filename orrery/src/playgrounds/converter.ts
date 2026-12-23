@@ -77,8 +77,9 @@ function detect(raw: string): Detection {
 }
 
 // ---------------------------------------------------------------------------
-// fetch()-source parsing — the release this planet runs has no text parser for
-// fetch() code (0.1.0 adds fetch.parse; fetch.toRequest expects real
+// fetch()-source parsing — this planet was written before the library had a
+// text parser for fetch() code (0.1.0 adds fetch.parse, which the planet does
+// not use yet; fetch.toRequest expects real
 // (url, options) values, not source text), so this planet evaluates the pasted call in an isolated Function scope with a
 // mock fetch injected, capturing its arguments without ever hitting the
 // network.
@@ -531,7 +532,7 @@ const playground: Playground = {
         <code>allFormats()</code> renders that same object back out as an HTTP string, a cURL command, a
         <code>fetch()</code> call and a HAR entry — all four, every keystroke. The badge above the input and the
         panel beneath it explain which heuristic decided the input's format; parsing that format into a request is
-        this planet's job. The release it runs can't read fetch() source (0.1.0 adds <code>fetch.parse</code>), so here
+        this planet's job. It does not use the library's <code>fetch.parse</code> (new in 0.1.0) yet, so here
         that text is evaluated as JavaScript with a stand-in <code>fetch</code> that only records its arguments.
         Text that arrives with a link waits for Run first.</p>
       </div>`;

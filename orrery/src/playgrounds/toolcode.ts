@@ -1020,9 +1020,10 @@ function mountRoom(host: HTMLElement): () => void {
               try {
                 run.ret = await real.evaluate(code, {
                   ...opts,
-                  onConsole: (level: string, ...args: string[]) => {
+                  // a function, not an arrow: andbox 0.3.6 passes the call's context as `this`
+                  onConsole(level: string, ...args: string[]) {
                     run.console.push({ t: now() - run.t0, level, text: args.join(' ') });
-                    passOn?.(level, ...args);
+                    passOn?.call(this, level, ...args);
                     refresh();
                   },
                 });
