@@ -5,6 +5,8 @@ import { probeCompanion, hasDemo, type Companion } from '../companion';
 import { createBridge, createRouter, type Bridge, type Router } from '@johnhenry/aimatey-core';
 import {
   OpenAIFrontendAdapter, AnthropicFrontendAdapter, createGenericFrontend,
+  GeminiFrontendAdapter, OllamaFrontendAdapter, MistralFrontendAdapter,
+  type GeminiRequest, type OllamaRequest, type MistralRequest,
   type OpenAIRequest, type OpenAIResponse, type OpenAIStreamChunk,
   type AnthropicRequest, type AnthropicResponse, type AnthropicStreamEvent,
 } from '@johnhenry/aimatey-frontend';
@@ -344,14 +346,14 @@ function createSystemPromptMiddleware(prompt: string): Middleware {
 
 /* ============================================================== state & wiring */
 
-type FormatId = 'openai' | 'anthropic' | 'generic';
+type FormatId = 'openai' | 'anthropic' | 'gemini' | 'ollama' | 'mistral' | 'generic';
 type RoutingId = 'explicit' | 'round-robin' | 'model-based';
 
 const BASE_MODEL_MAP: Record<string, string> = { 'haiku-mini': 'haiku-bot', 'echo-fast': 'echo-uppercase', 'flaky-test': 'slow-flaky' };
 const BASE_MODEL_OPTIONS: Array<{ id: string; label: string }> = [
-  { id: 'haiku-mini', label: 'haiku-mini → haiku-bot' },
-  { id: 'echo-fast', label: 'echo-fast → echo-uppercase' },
-  { id: 'flaky-test', label: 'flaky-test → slow-flaky' },
+  { id: 'haiku-mini', label: 'haiku-mini (by model name: haiku-bot)' },
+  { id: 'echo-fast', label: 'echo-fast (by model name: echo-uppercase)' },
+  { id: 'flaky-test', label: 'flaky-test (by model name: slow-flaky)' },
 ];
 /** The routing-key model id / mapped backend name for the real Apple backend. */
 const APPLE_MODEL_ID = 'apple-on-device';
@@ -361,7 +363,8 @@ const DEFAULTS = {
   format: 'openai' as FormatId,
   model: 'flaky-test',
   routing: 'explicit' as RoutingId,
-  stream: true,
+  stream: false,
+  circuitBreaker: false,
   mwSystem: true,
   mwLogging: true,
   mwRetry: true,
@@ -378,8 +381,8 @@ interface MwDef { key: keyof State; name: string; desc: string }
 const MW_DEFS: MwDef[] = [
   { key: 'mwSystem', name: 'system-prompt (custom)', desc: 'prepends a system message — the one hand-written middleware here' },
   { key: 'mwLogging', name: 'logging', desc: 'createLoggingMiddleware — request/response/error log' },
-  { key: 'mwRetry', name: 'retry', desc: 'createRetryMiddleware — retries the whole chain on failure' },
-  { key: 'mwCaching', name: 'caching', desc: 'createCachingMiddleware — short-circuits on a repeat prompt' },
+  { key: 'mwRetry', name: 'retry', desc: 'createRetryMiddleware — retries the whole chain on failure (non-streaming only)' },
+  { key: 'mwCaching', name: 'caching', desc: 'createCachingMiddleware — short-circuits on a repeat request (non-streaming only)' },
   { key: 'mwCost', name: 'cost-tracking', desc: 'createCostTrackingMiddleware — token counting / $ estimate' },
 ];
 
@@ -414,7 +417,7 @@ async function mountRoom(host: HTMLElement): Promise<() => void> {
             : `A real fourth backend for Apple's on-device model can join too — see the dimmed chip below for why it isn't
                registered right now.`}
           Pick a wire format below and the real <code>OpenAIFrontendAdapter</code> / <code>AnthropicFrontendAdapter</code> /
-          generic IR adapter converts your message to the Intermediate Representation and back — shown side by side.
+          Gemini / Ollama / Mistral / generic IR adapter converts your message to the Intermediate Representation and back — shown side by side.
           Toggle real middleware from <code>@johnhenry/aimatey-middleware</code> and watch the request travel through
           the chain in the flow diagram.
         </p>
@@ -423,6 +426,9 @@ async function mountRoom(host: HTMLElement): Promise<() => void> {
             <select data-k="format">
               <option value="openai">OpenAI-style</option>
               <option value="anthropic">Anthropic-style</option>
+              <option value="gemini">Gemini-style (no model field)</option>
+              <option value="ollama">Ollama-style</option>
+              <option value="mistral">Mistral-style</option>
               <option value="generic">Generic (raw IR)</option>
             </select>
           </label>
@@ -449,6 +455,8 @@ async function mountRoom(host: HTMLElement): Promise<() => void> {
           </div>
           <div class="am-toggles">
             <label><input type="checkbox" data-k="stream" /> stream tokens</label>
+            <label><input type="checkbox" data-k="circuitBreaker" /> circuit breaker</label>
+            <button class="btn" data-el="parallel" type="button" title="router.dispatchParallel(): sends the typed (or last) message to every registered backend, bypassing the middleware">ask all backends</button>
             <button class="btn" data-el="copy" type="button">copy link</button>
             <span data-el="laya-slot"></span>
           </div>
@@ -495,6 +503,7 @@ async function mountRoom(host: HTMLElement): Promise<() => void> {
         <div class="am-backend-chips" data-el="chips"></div>
         <div class="am-flow" data-el="flow"></div>
         <div class="am-flow-note" data-el="flownote"></div>
+        <div class="am-parallel" data-el="parallel-out" hidden></div>
       </div>
     </div>
   `;
@@ -519,11 +528,15 @@ async function mountRoom(host: HTMLElement): Promise<() => void> {
     model: $<HTMLSelectElement>(host, '[data-k="model"]'),
     routing: $<HTMLSelectElement>(host, '[data-k="routing"]'),
     stream: $<HTMLInputElement>(host, '[data-k="stream"]'),
+    breaker: $<HTMLInputElement>(host, '[data-k="circuitBreaker"]'),
+    parallel: $<HTMLButtonElement>(host, '[data-el="parallel"]'),
+    parallelOut: $(host, '[data-el="parallel-out"]'),
   };
   el.format.value = state.format;
   el.model.value = state.model;
   el.routing.value = state.routing;
   el.stream.checked = state.stream;
+  el.breaker.checked = state.circuitBreaker;
 
   const history: ChatTurn[] = [];
 
@@ -533,7 +546,7 @@ async function mountRoom(host: HTMLElement): Promise<() => void> {
     to: 'laya',
     kind: 'aimatey-reply',
     label: 'Moderate this reply',
-    getPayload: () => ({ text: [...history].reverse().find(t => t.role === 'assistant')?.text ?? '' }),
+    getPayload: () => ({ text: [...history].reverse().find(t => t.role === 'assistant' && !t.isError)?.text ?? '' }),
   });
   toLaya.title = 'Sends the latest assistant reply to Laya Playground to run the moderationQuestions() preset against it';
   toLaya.disabled = true;
@@ -553,6 +566,8 @@ async function mountRoom(host: HTMLElement): Promise<() => void> {
       fallbackStrategy: 'sequential',
       defaultBackend: 'slow-flaky',
       trackLatency: true,
+      enableCircuitBreaker: state.circuitBreaker,
+      circuitBreakerThreshold: 2,
     });
     r.register('haiku-bot', haikuBackend);
     r.register('echo-uppercase', echoBackend);
@@ -576,6 +591,9 @@ async function mountRoom(host: HTMLElement): Promise<() => void> {
   function buildFrontend(): FrontendAdapter {
     if (state.format === 'openai') return new OpenAIFrontendAdapter();
     if (state.format === 'anthropic') return new AnthropicFrontendAdapter();
+    if (state.format === 'gemini') return new GeminiFrontendAdapter();
+    if (state.format === 'ollama') return new OllamaFrontendAdapter();
+    if (state.format === 'mistral') return new MistralFrontendAdapter();
     return createGenericFrontend({ name: 'generic-frontend' });
   }
 
@@ -596,7 +614,12 @@ async function mountRoom(host: HTMLElement): Promise<() => void> {
     if (state.mwRetry) {
       b.use(createRetryMiddleware({
         maxAttempts: 3, initialDelay: 250, backoffMultiplier: 2, maxDelay: 4000,
-        onRetry: (err, attempt, ms) => { retriesThisTurn++; logEvent('retry', `retry ${attempt} after "${errText(err)}" — waiting ${Math.round(ms)}ms`); },
+        onRetry: (err, attempt, ms) => {
+          // The middleware cannot re-run a stream: it waits, then the original error is delivered.
+          if (state.stream) { logEvent('retry', `"${errText(err)}" — a stream cannot be retried by this middleware`); return; }
+          retriesThisTurn++;
+          logEvent('retry', `retry ${attempt} after "${errText(err)}" — waiting ${Math.round(ms)}ms`);
+        },
       }), { name: 'retry' });
     }
     if (state.mwCaching) {
@@ -610,6 +633,21 @@ async function mountRoom(host: HTMLElement): Promise<() => void> {
     // Always-on, innermost: captures the exact IR that reaches the router/backend,
     // after every enabled middleware's request phase has run.
     b.use(async (ctx, next) => { capturedIR = ctx.request; return next(); }, { name: 'capture' });
+    // Not every frontend reports a failed stream in its wire format (the OpenAI one
+    // here yields nothing at all), so watch the IR chunks for errors.
+    b.useStreaming(async (_ctx, next) => {
+      const stream = await next();
+      return (async function* () {
+        for await (const chunk of stream) {
+          if (chunk.type === 'error') streamError = chunk.error.message;
+          yield chunk;
+        }
+      })();
+    });
+    b.on('*', (e) => {
+      const err = (e as { error?: unknown }).error;
+      logEvent('log', `bridge.on: ${e.type}${err ? ` (${errText(err)})` : ''}`);
+    });
     return b;
   }
 
@@ -676,9 +714,12 @@ async function mountRoom(host: HTMLElement): Promise<() => void> {
     const mockChips = info.filter(b => b.name !== APPLE_BACKEND_NAME).map(b => {
       const cls = landed?.ok.includes(b.name) ? 'hit-ok' : landed?.bad.includes(b.name) ? 'hit-fail' : '';
       const circuit = b.circuitBreakerState !== 'closed' ? `<span class="circuit-open"> · circuit ${b.circuitBreakerState}</span>` : '';
+      const controls = !state.circuitBreaker ? '' : ['open', 'close', 'reset']
+        .map(a => `<button class="btn" type="button" data-circuit="${a}" data-backend="${esc(b.name)}">${a}</button>`).join(' ');
       return `<div class="am-bchip ${cls}">
         <div class="n"><span>${esc(b.name)}</span><span>${b.stats.totalRequests}</span></div>
         <div class="s">✓${b.stats.successfulRequests} ✗${b.stats.failedRequests}${circuit}</div>
+        ${controls}
       </div>`;
     }).join('');
 
@@ -709,6 +750,17 @@ async function mountRoom(host: HTMLElement): Promise<() => void> {
     }
 
     el.chips.innerHTML = mockChips + appleChip;
+    el.chips.querySelectorAll<HTMLButtonElement>('[data-circuit]').forEach(btn => {
+      on(btn, 'click', () => {
+        const name = btn.dataset.backend!;
+        const action = btn.dataset.circuit;
+        if (action === 'open') router.openCircuitBreaker(name);
+        else if (action === 'close') router.closeCircuitBreaker(name);
+        else router.resetCircuitBreaker(name);
+        logEvent('log', `circuit ${action}: ${name}`);
+        renderChips();
+      });
+    });
     const toggleBtn = el.chips.querySelector<HTMLButtonElement>('[data-apple-toggle]');
     if (toggleBtn) {
       on(toggleBtn, 'click', () => {
@@ -750,36 +802,48 @@ async function mountRoom(host: HTMLElement): Promise<() => void> {
   }
 
   /* ---------------------------------------------------------------- wire request/response builders */
-  function buildRawRequest(): OpenAIRequest | AnthropicRequest | IRChatRequest {
-    const msgs = history.slice(-12);
+  function buildRawRequest(): OpenAIRequest | AnthropicRequest | GeminiRequest | OllamaRequest | MistralRequest | IRChatRequest {
+    // Failed turns are shown in the transcript but never sent back as history.
+    const msgs = history.filter(m => !m.isError).slice(-12);
+    const plain = msgs.map(m => ({ role: m.role, content: m.text }));
     if (state.format === 'openai') {
-      return {
-        model: state.model,
-        messages: msgs.map(m => ({ role: m.role, content: m.text })),
-        max_tokens: 300,
-        temperature: 0.7,
-      } satisfies OpenAIRequest;
+      return { model: state.model, messages: plain, max_tokens: 300, temperature: 0.7 } satisfies OpenAIRequest;
     }
     if (state.format === 'anthropic') {
+      return { model: state.model, max_tokens: 300, messages: plain } satisfies AnthropicRequest;
+    }
+    if (state.format === 'gemini') {
       return {
-        model: state.model,
-        max_tokens: 300,
-        messages: msgs.map(m => ({ role: m.role, content: m.text })),
-      } satisfies AnthropicRequest;
+        contents: msgs.map(m => ({ role: m.role === 'assistant' ? 'model' as const : 'user' as const, parts: [{ text: m.text }] })),
+        generationConfig: { maxOutputTokens: 300 },
+      } satisfies GeminiRequest;
+    }
+    if (state.format === 'ollama') {
+      return { model: state.model, messages: plain, options: { num_predict: 300 } } satisfies OllamaRequest;
+    }
+    if (state.format === 'mistral') {
+      return { model: state.model, messages: plain, max_tokens: 300 } satisfies MistralRequest;
     }
     return {
-      messages: msgs.map(m => ({ role: m.role, content: m.text })),
+      messages: plain,
       parameters: { model: state.model, maxTokens: 300 },
       metadata: { requestId: nowId(), timestamp: Date.now(), provenance: {} },
       stream: state.stream,
     } satisfies IRChatRequest;
   }
 
+  /** The text carried by one wire-format response object, or one streamed one. */
+  function wireText(data: any): string {
+    if (state.format === 'gemini') return (data.candidates?.[0]?.content?.parts ?? []).map((p: any) => p.text ?? '').join('');
+    if (state.format === 'ollama') return data.message?.content ?? '';
+    return data.choices?.[0]?.delta?.content ?? data.choices?.[0]?.message?.content ?? '';
+  }
+
   function extractResponseText(resp: unknown): string {
-    if (state.format === 'openai') return (resp as OpenAIResponse).choices?.[0]?.message?.content as string ?? '';
     if (state.format === 'anthropic') {
       return ((resp as AnthropicResponse).content ?? []).filter(b => b.type === 'text').map(b => (b as { text: string }).text).join('');
     }
+    if (state.format !== 'generic') return wireText(resp);
     const c = (resp as IRChatResponse).message?.content;
     if (typeof c === 'string') return c;
     return (c ?? []).filter(b => b.type === 'text').map(b => b.text).join('');
@@ -792,6 +856,14 @@ async function mountRoom(host: HTMLElement): Promise<() => void> {
       if (c.type === 'content_block_delta' && c.delta.type === 'text_delta') return c.delta.text;
       return '';
     }
+    // The Gemini, Ollama and Mistral frontends yield wire text: SSE `data:` lines or JSON lines.
+    if (typeof chunk === 'string') {
+      return chunk.split('\n')
+        .map(line => line.replace(/^data: /, '').trim())
+        .filter(line => line.startsWith('{'))
+        .map(line => wireText(JSON.parse(line)))
+        .join('');
+    }
     const c = chunk as IRStreamChunk;
     return c.type === 'content' ? c.delta : '';
   }
@@ -800,6 +872,7 @@ async function mountRoom(host: HTMLElement): Promise<() => void> {
 
   /* ---------------------------------------------------------------- send */
   let retriesThisTurn = 0;
+  let streamError: string | null = null;
 
   async function send(): Promise<void> {
     const text = el.input.value.trim();
@@ -809,6 +882,7 @@ async function mountRoom(host: HTMLElement): Promise<() => void> {
     el.input.value = '';
     retriesThisTurn = 0;
     capturedIR = null;
+    streamError = null;
     history.push({ role: 'user', text });
     renderTranscript();
 
@@ -846,6 +920,7 @@ async function mountRoom(host: HTMLElement): Promise<() => void> {
           const piece = extractDelta(chunk);
           if (piece) { acc += piece; renderTranscript(acc); }
         }
+        if (streamError !== null) throw new Error(streamError);
         responseText = acc;
         el.wireResp.textContent = '(streamed — no single response object; shown as assembled text)';
       } else {
@@ -909,6 +984,33 @@ async function mountRoom(host: HTMLElement): Promise<() => void> {
     el.input.focus();
   }
 
+  /* ---------------------------------------------------------------- parallel dispatch */
+  async function askAll(): Promise<void> {
+    const text = el.input.value.trim() || [...history].reverse().find(t => t.role === 'user')?.text || 'Hello!';
+    el.parallel.setAttribute('disabled', 'true');
+    el.parallelOut.hidden = false;
+    el.parallelOut.textContent = 'waiting for every backend…';
+    try {
+      const result = await router.dispatchParallel({
+        messages: [{ role: 'user', content: text }],
+        parameters: { model: state.model, maxTokens: 300 },
+        metadata: { requestId: nowId(), timestamp: Date.now(), provenance: {} },
+      }, { strategy: 'all' });
+      const rows = (result.allResponses ?? []).map(r =>
+        `<div class="am-msg assistant"><span class="am-tag">${esc(r.backend)}</span>${esc(flattenIRContent(r.response.message.content))}</div>`);
+      for (const f of result.failedBackends ?? []) {
+        rows.push(`<div class="am-msg assistant err"><span class="am-tag">${esc(f.backend)}</span>${esc(errText(f.error))}</div>`);
+      }
+      el.parallelOut.innerHTML = rows.join('');
+      logEvent('success', `dispatchParallel: ${result.successfulBackends.length} replied, ${result.failedBackends?.length ?? 0} failed`);
+    } catch (e) {
+      el.parallelOut.textContent = errText(e);
+      logEvent('error', errText(e));
+    }
+    renderChips();
+    el.parallel.removeAttribute('disabled');
+  }
+
   /* ---------------------------------------------------------------- wiring */
   on(el.send, 'click', () => { void send().catch(e => logEvent('error', errText(e))); });
   on(el.input, 'keydown', (e) => { if ((e as KeyboardEvent).key === 'Enter') { void send().catch(err => logEvent('error', errText(err))); } });
@@ -917,6 +1019,8 @@ async function mountRoom(host: HTMLElement): Promise<() => void> {
   on(el.model, 'change', () => { state.model = el.model.value; persist(); });
   on(el.routing, 'change', () => { state.routing = el.routing.value as RoutingId; persist(); rebuild(); });
   on(el.stream, 'change', () => { state.stream = el.stream.checked; persist(); });
+  on(el.breaker, 'change', () => { state.circuitBreaker = el.breaker.checked; persist(); rebuild(); });
+  on(el.parallel, 'click', () => { void askAll(); });
 
   renderTranscript();
   rebuild();

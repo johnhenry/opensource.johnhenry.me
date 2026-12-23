@@ -1,6 +1,8 @@
 ---
 title: "@johnhenry/aimatey-middleware"
 description: "Guide to the built-in middleware in @johnhenry/aimatey-middleware: logging, caching, retry, cost tracking, and more."
+sidebar:
+  order: 44
 ---
 
 Production-ready middleware for logging, caching, retry logic, cost tracking, and more. Transform your Bridge into a production-grade AI application.
@@ -42,7 +44,7 @@ const bridge = new Bridge(
 // Add middleware (order matters!)
 bridge.use(createLoggingMiddleware({ level: 'info' }));
 bridge.use(createRetryMiddleware({ maxAttempts: 3 }));
-bridge.use(createCachingMiddleware({ ttl: 3_600_000 })); // ttl is milliseconds
+bridge.use(createCachingMiddleware({ ttl: 3_600_000, unidentified: 'share' })); // ms; single-user
 
 // All requests now have logging, retry, and caching!
 const response = await bridge.chat({
@@ -101,9 +103,9 @@ bridge.use(
   })
 );
 
-// Output:
-// [INFO] Request: Model=gpt-4, Messages=1, Temperature=0.7
-// [INFO] Response: 200 OK (1234ms), Tokens=50
+// At 'info', one entry per response:
+// [Bridge] Response <requestId> { duration: '1234ms', finishReason: 'stop', tokens: 50, ... }
+// Request entries appear at 'debug'.
 ```
 
 #### Redact Sensitive Data
@@ -153,7 +155,8 @@ import { createCachingMiddleware } from '@johnhenry/aimatey-middleware';
 
 bridge.use(
   createCachingMiddleware({
-    ttl: 3_600_000 // Cache for 1 hour (ttl is in milliseconds)
+    ttl: 3_600_000,        // Cache for 1 hour (ttl is in milliseconds)
+    unidentified: 'share'  // Single-user process; see caller scoping below
   })
 );
 
@@ -692,7 +695,7 @@ bridge.use(createTransformMiddleware({ transformRequest: (req) => req }));
 ```typescript
 import type { Middleware } from '@johnhenry/aimatey-types';
 
-function createCustomMiddleware(options): Middleware {
+function createCustomMiddleware(): Middleware {
   return async (context, next) => {
     // Before request
     console.log('Before request');
@@ -811,7 +814,7 @@ function createProductionBridge(apiKey, fileLogger) {
 
   // Production middleware stack
   bridge.use(createLoggingMiddleware({
-    level: process.env.LOG_LEVEL || 'info',
+    level: (process.env.LOG_LEVEL || 'info') as LogLevel,
     logger: fileLogger,
     sanitize: true
   }));

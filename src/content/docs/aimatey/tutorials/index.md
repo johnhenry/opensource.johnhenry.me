@@ -1,9 +1,11 @@
 ---
 title: "Tutorials"
 description: "Guided tutorials for learning aimatey, from a simple bridge to a production chat API."
+sidebar:
+  order: 20
 ---
 
-Learn aimatey through hands-on tutorials, progressing from beginner to advanced topics.
+Learn aimatey through hands-on tutorials, progressing starting with the basics.
 
 ## Beginner Tutorials
 
@@ -61,26 +63,6 @@ Create a production-ready HTTP API server with Express and aimatey.
 
 ---
 
-## Intermediate Tutorials
-
-Coming soon! These will cover:
-- Custom middleware development
-- Advanced routing strategies
-- Cost optimization patterns
-- WebSocket integration
-- React integration with hooks
-
-## Advanced Tutorials
-
-Coming soon! These will cover:
-- Building custom adapters
-- Semantic drift handling
-- Multi-tenant architectures
-- Edge deployment
-- Performance optimization
-
----
-
 ## Learning Path
 
 We recommend following the tutorials in order:
@@ -90,8 +72,6 @@ graph TD
     A[01 - Simple Bridge] --> B[02 - Using Middleware]
     B --> C[03 - Multi-Provider Routing]
     C --> D[04 - Building a Chat API]
-    D --> E[Intermediate Tutorials]
-    E --> F[Advanced Tutorials]
 ```
 
 ## Prerequisites

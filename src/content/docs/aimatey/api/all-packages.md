@@ -1,9 +1,12 @@
 ---
 title: "All Packages"
-description: "Directory of all 23 published @johnhenry/aimatey-* packages with descriptions, npm links, and source locations."
+description: "Directory of all 29 published @johnhenry/aimatey-* packages with descriptions, npm links, and source locations."
+sidebar:
+  order: 51
 ---
 
-Complete directory of all 23 published aimatey packages. Symbol-level API documentation for each package is generated from source and available under **Complete API Reference** in the sidebar.
+Complete directory of all 29 published aimatey packages. There is no generated
+symbol-level reference on this site; each package ships TypeScript declarations.
 
 
 ## Core
@@ -214,6 +217,57 @@ CLI tools for Aimatey - proxy server, format converters, Ollama emulation
 ---
 
 
+## Models, Tool Protocols & Agents
+
+### @johnhenry/aimatey-models
+
+Data-only model catalog: status, successors, recommended defaults, capabilities, context limits and pricing per provider
+
+[npm →](https://www.npmjs.com/package/@johnhenry/aimatey-models) · [Source →](https://github.com/johnhenry/aimatey/tree/main/packages/models)
+
+---
+
+### @johnhenry/aimatey-tool-protocols
+
+Tool-calling protocols for `runTools`: text (models without native tools) and code (sandboxed JavaScript actions)
+
+[npm →](https://www.npmjs.com/package/@johnhenry/aimatey-tool-protocols) · [Source →](https://github.com/johnhenry/aimatey/tree/main/packages/tool-protocols)
+
+---
+
+### @johnhenry/aimatey-interactions
+
+Deterministic interaction engine: agents choose from a declared catalog; a validator and an append-only event log own the world state
+
+[npm →](https://www.npmjs.com/package/@johnhenry/aimatey-interactions) · [Source →](https://github.com/johnhenry/aimatey/tree/main/packages/interactions)
+
+---
+
+### @johnhenry/aimatey-simulation
+
+Simulation scheduler: a virtual clock, model-free routines and a budgeted, seeded scheduler over one interaction engine
+
+[npm →](https://www.npmjs.com/package/@johnhenry/aimatey-simulation) · [Source →](https://github.com/johnhenry/aimatey/tree/main/packages/simulation)
+
+---
+
+### @johnhenry/aimatey-native-onnx
+
+Shared ONNX Runtime (Node) integration layer for native backends
+
+[npm →](https://www.npmjs.com/package/@johnhenry/aimatey-native-onnx) · [Source →](https://github.com/johnhenry/aimatey/tree/main/packages/native-onnx)
+
+---
+
+### @johnhenry/aimatey-native-laya
+
+Laya typed-decision backends (ONNX, or MLX/WebGPU/CPU)
+
+[npm →](https://www.npmjs.com/package/@johnhenry/aimatey-native-laya) · [Source →](https://github.com/johnhenry/aimatey/tree/main/packages/native-laya)
+
+---
+
+
 ## See Also
 
 - [Bridge API](/aimatey/api/bridge)
@@ -221,3 +275,4 @@ CLI tools for Aimatey - proxy server, format converters, Ollama emulation
 - [Middleware API](/aimatey/api/middleware)
 - [Types API](/aimatey/api/types)
 - [Errors API](/aimatey/api/errors)
+- [CLI](/aimatey/packages/cli)

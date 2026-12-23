@@ -1,6 +1,8 @@
 ---
 title: "Contributing to aimatey"
 description: "How to contribute to aimatey: repository layout, workflow, commit conventions, and where to start."
+sidebar:
+  order: 70
 ---
 
 Thank you for your interest in contributing to aimatey! This guide will help you get started.
@@ -48,7 +50,7 @@ npm test
 
 aimatey is a monorepo containing multiple packages:
 
-```
+```text
 aimatey/
 ├── packages/
 │   ├── aimatey-core/          # Bridge and Router
@@ -104,7 +106,7 @@ aimatey/
 
 We use [Conventional Commits](https://www.conventionalcommits.org/):
 
-```
+```text
 <type>(<scope>): <description>
 
 [optional body]
@@ -148,7 +150,7 @@ npm test -- --watch
 
 We use Jest for testing. Tests live alongside source code:
 
-```
+```text
 src/
 ├── bridge.ts
 └── bridge.test.ts
@@ -252,7 +254,7 @@ npm start  # Start dev server
 ### Adding a Backend Adapter
 
 1. Create adapter file:
-   ```
+   ```text
    packages/backend/src/adapters/newprovider.ts
    ```
 
@@ -283,7 +285,7 @@ npm start  # Start dev server
    ```
 
 3. Add tests:
-   ```
+   ```text
    packages/backend/src/adapters/newprovider.test.ts
    ```
 
@@ -294,19 +296,19 @@ npm start  # Start dev server
    ```
 
 5. Add documentation:
-   ```
+   ```text
    packages/aimatey-docs/src/content/docs/packages/backend.md
    ```
 
 6. Create example:
-   ```
+   ```text
    packages/aimatey-docs/examples/02-providers/newprovider.ts
    ```
 
 ### Adding Middleware
 
 1. Create middleware file:
-   ```
+   ```text
    packages/middleware/src/newmiddleware.ts
    ```
 

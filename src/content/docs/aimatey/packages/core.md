@@ -1,6 +1,8 @@
 ---
 title: "@johnhenry/aimatey-core"
 description: "Guide to @johnhenry/aimatey-core: Bridge, Router, and the middleware stack."
+sidebar:
+  order: 41
 ---
 
 The foundational package providing the Bridge and Router classes - the heart of aimatey's universal adapter system.
@@ -140,7 +142,7 @@ import { createLoggingMiddleware, createCachingMiddleware } from '@johnhenry/aim
 
 bridge
   .use(createLoggingMiddleware({ level: 'info' }))
-  .use(createCachingMiddleware({ ttl: 3_600_000 })); // ttl is milliseconds
+  .use(createCachingMiddleware({ ttl: 3_600_000, unidentified: 'share' })); // ms; single-user
 ```
 
 ### Properties
@@ -473,6 +475,34 @@ bridge.use(middleware3); // Runs 3rd
 3. Caching (third - caches successful responses)
 4. Transform (fourth - modifies data)
 
+## Pricing, capabilities and model translation
+
+The package also exports the helpers the Router uses:
+
+```typescript
+import {
+  getModelPricing,
+  setPricingOverride,
+  inferCapabilities,
+  createModelTranslator,
+} from '@johnhenry/aimatey-core';
+
+getModelPricing('gpt-4o');   // { input, output }, or null if unknown
+setPricingOverride('my-model', { input: 1, output: 2 });
+inferCapabilities('gpt-4o'); // context window, vision, tools and so on
+
+const translate = createModelTranslator({
+  strategy: 'exact',
+  mapping: { 'gpt-4': 'claude-opus-5' },
+});
+translate('gpt-4').translated; // 'claude-opus-5'
+```
+
+`findBestModel()` and `getTopMatches()` rank a list of backend models against
+your requirements.
+
+---
+
 ## Error Handling
 
 ### Error Types
@@ -617,7 +647,7 @@ import { createLoggingMiddleware, createRetryMiddleware, createCachingMiddleware
 
 bridge.use(createLoggingMiddleware({ level: 'info' }));
 bridge.use(createRetryMiddleware({ maxAttempts: 3 }));
-bridge.use(createCachingMiddleware({ ttl: 3_600_000 })); // ttl is milliseconds
+bridge.use(createCachingMiddleware({ ttl: 3_600_000, unidentified: 'share' })); // ms; single-user
 ```
 
 ## See Also

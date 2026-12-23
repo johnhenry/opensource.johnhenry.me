@@ -1,6 +1,8 @@
 ---
 title: "Decisions Guide"
 description: "Typed-decision (System One) models in aimatey: Bridge.decide, Router.decide, every backend and dialect, local setup with Ollama, the confidence-control patterns, tool-call gating, dataset capture, the demo gateway and the benchmark."
+sidebar:
+  order: 30
 ---
 
 Decision models answer **typed questions about a state** in one forward pass, with calibrated probabilities instead of generated text. Within three weeks of TypeSafe shipping Jev and its `POST /v1/systemone` API (2026-09-15), Cloudflare (Clef), Perplexity, Ollama, Convai (Laya) and others had adopted the same request shape. aimatey treats it as a third modality beside `chat()` and `embed()`: one IR, one `Bridge.decide()`, many backends.

@@ -1,6 +1,8 @@
 ---
 title: "Bridge API"
 description: "API reference for the Bridge class: construction, chat and streaming methods, middleware, and events."
+sidebar:
+  order: 52
 ---
 
 Complete API reference for the `Bridge` class - the core component for connecting frontend and backend adapters.
@@ -127,7 +129,7 @@ import { createLoggingMiddleware, createCachingMiddleware } from '@johnhenry/aim
 
 bridge
   .use(createLoggingMiddleware({ level: 'info' }))
-  .use(createCachingMiddleware({ ttl: 3_600_000 })); // ttl is milliseconds
+  .use(createCachingMiddleware({ ttl: 3_600_000, unidentified: 'share' })); // ms; single-user
 ```
 
 ---
@@ -317,6 +319,66 @@ bridge.on('request:error', (event) => {
   console.error('Error:', event.error?.message);
 });
 ```
+
+---
+
+### `runTools(options)`
+
+Run a tool-calling loop: call the model, run the tools it asks for, send the
+results back, and repeat until it answers.
+
+```typescript
+const result = await bridge.runTools({
+  model: 'gpt-4',
+  prompt: 'What is the weather in Paris?',
+  tools: {
+    get_weather: {
+      description: 'Current weather for a city',
+      parameters: {
+        type: 'object',
+        properties: { city: { type: 'string' } },
+        required: ['city'],
+      },
+      execute: async (input) => ({ city: input.city, tempC: 18 }),
+    },
+  },
+  maxIterations: 5,                 // default 10
+  onMaxIterations: 'return',        // default 'throw'
+  stopWhen: (state) => state.toolCalls.length >= 3,
+});
+
+console.log(result.status, result.text);
+```
+
+`result.status` is `'completed'`, `'stop-when'`, `'max-iterations'`,
+`'max-denials'` or `'aborted'`. `text` is empty unless it is `'completed'`.
+Other options include `messages`, `signal` and `onAbort`, `gate` and `onReview`
+(approve each call), `onStepFinish`, `parallelToolCalls`, and `clock` and
+`generateId` for reproducible tests. `protocol` selects how tool calls are read;
+`'native'` is the default, and `@johnhenry/aimatey-tool-protocols` adds text and
+code protocols. `createRunTools()` and `registerToolProtocol()` are exported by
+`@johnhenry/aimatey-core`.
+
+---
+
+### Models, stats and lifecycle
+
+```typescript
+const list = await bridge.listModels();   // null if the backend cannot list
+const known = await bridge.hasModel('gpt-4');
+await bridge.validateModel('gpt-4');      // throws if the backend does not list it
+
+const stats = bridge.getStats();          // request counts, latency, errors
+bridge.resetStats();
+
+const healthy = await bridge.checkHealth();
+bridge.dispose();
+```
+
+`embed(input)` runs an embedding request on backends that support embeddings,
+and `useEmbed()` adds middleware to it. `removeMiddleware()` and
+`clearMiddleware()` work only before the first request: the middleware stack
+locks on the first call.
 
 ---
 
@@ -629,7 +691,7 @@ const bridge = new Bridge(frontend, backend);
 bridge
   .use(createLoggingMiddleware({ level: 'info' }))
   .use(createRetryMiddleware({ maxAttempts: 3 }))
-  .use(createCachingMiddleware({ ttl: 3_600_000 })) // ttl is milliseconds
+  .use(createCachingMiddleware({ ttl: 3_600_000, unidentified: 'share' })) // ms; single-user
   .use(createCostTrackingMiddleware({ dailyThreshold: 100 }));
 ```
 

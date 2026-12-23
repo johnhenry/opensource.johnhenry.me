@@ -1,21 +1,23 @@
 ---
 title: "Packages Overview"
-description: "Map of the aimatey monorepo: all 23 published @johnhenry/aimatey-* packages, what each one does, and which ones to install."
+description: "Map of the aimatey monorepo: all 29 published @johnhenry/aimatey-* packages, what each one does, and which ones to install."
+sidebar:
+  order: 40
 ---
 
-aimatey is organized as a monorepo of 24 packages — 23 published to npm under the `@johnhenry` scope, plus the private package that builds this documentation site. This modular approach allows you to install only what you need.
+aimatey is organized as a monorepo of 30 packages — 29 published to npm under the `@johnhenry` scope, plus the private package that builds this documentation site. This modular approach allows you to install only what you need.
 
 ## Package Architecture
 
-```
-@johnhenry/aimatey (umbrella package)
+```text
+@johnhenry/aimatey-* (29 published packages)
 ├── Foundation Packages (6)
 │   ├── @johnhenry/aimatey-core          # Bridge, Router, Middleware
 │   ├── @johnhenry/aimatey-types         # TypeScript types
 │   ├── @johnhenry/aimatey-errors        # Error classes
 │   ├── @johnhenry/aimatey-utils         # Utilities
 │   ├── @johnhenry/aimatey-testing       # Test utilities
-│   └── @johnhenry/aimatey               # Umbrella (convenience)
+│   └── @johnhenry/aimatey               # Umbrella (exports only VERSION)
 │
 ├── Adapter Packages (3)
 │   ├── @johnhenry/aimatey-frontend        # Frontend adapters (7 formats)
@@ -23,7 +25,7 @@ aimatey is organized as a monorepo of 24 packages — 23 published to npm under 
 │   └── @johnhenry/aimatey-backend-browser # Browser backends (3 providers)
 │
 ├── Middleware & Patterns (2)
-│   ├── @johnhenry/aimatey-middleware    # 10 middleware types
+│   ├── @johnhenry/aimatey-middleware    # Middleware
 │   └── @johnhenry/aimatey-patterns      # Production integration patterns
 │
 ├── Tool Calling (1)
@@ -42,10 +44,18 @@ aimatey is organized as a monorepo of 24 packages — 23 published to npm under 
 ├── SDK Wrappers (1)
 │   └── @johnhenry/aimatey-wrapper       # SDK compatibility layer
 │
-├── Native Backends (3)
+├── Native Backends (5)
 │   ├── @johnhenry/aimatey-native-node-llamacpp  # llama.cpp
 │   ├── @johnhenry/aimatey-native-apple          # Apple on-device models
-│   └── @johnhenry/aimatey-native-model-runner   # Model runner base class
+│   ├── @johnhenry/aimatey-native-model-runner   # Model runner base class
+│   ├── @johnhenry/aimatey-native-onnx           # Shared ONNX Runtime layer
+│   └── @johnhenry/aimatey-native-laya           # Laya typed-decision backends
+│
+├── Models, Tool Protocols & Agents (4)
+│   ├── @johnhenry/aimatey-models                # Model catalog
+│   ├── @johnhenry/aimatey-tool-protocols        # Text and code tool calling for runTools
+│   ├── @johnhenry/aimatey-interactions          # Deterministic interaction engine
+│   └── @johnhenry/aimatey-simulation            # Multi-agent simulation scheduler
 │
 └── CLI Tools (1)
     └── @johnhenry/aimatey-cli           # Command-line utilities
@@ -444,35 +454,21 @@ npm install @johnhenry/aimatey-core \
             @johnhenry/aimatey-middleware
 ```
 
-## Package Sizes
+## Package Dependencies
 
-All packages are optimized for tree-shaking:
-
-| Package | Size (gzipped) | Dependencies |
-|---------|----------------|--------------|
-| @johnhenry/aimatey-core | ~15 KB | types, errors |
-| @johnhenry/aimatey-frontend | ~8 KB | types |
-| @johnhenry/aimatey-backend | ~25 KB | types, utils |
-| @johnhenry/aimatey-middleware | ~12 KB | core, types |
-| @johnhenry/aimatey-http | ~10 KB | core, http-core |
-| @johnhenry/aimatey-react-core | ~8 KB | react, core |
-
-*Sizes are approximate and vary with bundler configuration.*
+| Package | `@johnhenry/aimatey-*` dependencies | Peer dependencies |
+|---------|-------------------------------------|-------------------|
+| aimatey-core | types, utils, errors | - |
+| aimatey-frontend | types, utils, errors | - |
+| aimatey-backend | types, utils, errors | - |
+| aimatey-middleware | core, types, utils, errors | `@opentelemetry/*` |
+| aimatey-http | core, types, http-core | express, fastify, hono, koa |
+| aimatey-react-core | core, types, wrapper | react |
 
 ## Version Compatibility
 
-All packages use **synchronized versioning**. Always use matching versions:
-
-```json
-{
-  "dependencies": {
-    "@johnhenry/aimatey-core": "0.0.0",
-    "@johnhenry/aimatey-frontend": "0.0.0",
-    "@johnhenry/aimatey-backend": "0.0.0",
-    "@johnhenry/aimatey-middleware": "0.0.0"
-  }
-}
-```
+The packages are versioned independently, so their version numbers differ. Install
+them with `npm install` and keep the caret ranges npm writes.
 
 ## TypeScript Support
 
@@ -496,7 +492,7 @@ import type {
 - **HTTP Integration** - Web frameworks (see [Tutorial 04](/aimatey/tutorials/beginner/building-chat-api))
 - **React Hooks** - React components (see [example](https://github.com/johnhenry/aimatey/tree/main/packages/aimatey-docs/examples/07-advanced-patterns/05-react-integration.ts))
 - **SDK Wrappers** - SDK compatibility (see [examples](https://github.com/johnhenry/aimatey/tree/main/packages/aimatey-docs/examples/06-sdk-wrappers))
-- **CLI Tools** - Command-line utilities (see [example](https://github.com/johnhenry/aimatey/tree/main/packages/aimatey-docs/examples/07-advanced-patterns/04-cli-tool.ts))
+- **[CLI](/aimatey/packages/cli)** - Command-line utilities
 
 ---
 

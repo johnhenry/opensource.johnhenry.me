@@ -1,6 +1,8 @@
 ---
 title: "Tutorial 02: Using Middleware"
 description: "Beginner tutorial: add logging, caching, and retry middleware to a Bridge."
+sidebar:
+  order: 22
 ---
 
 Learn how to enhance your Bridge with logging, caching, and retry middleware for production-ready applications.
@@ -32,7 +34,7 @@ Middleware are functions that intercept requests and responses as they flow thro
 - **Track costs** and usage
 - **Add authentication**
 
-```
+```text
 Request
    ↓
 Logging Middleware (logs request)
@@ -58,6 +60,10 @@ Response
 npm install @johnhenry/aimatey-middleware
 ```
 
+Register all middleware before the first request. The stack locks on the first
+call, and `bridge.use()` then throws. Each step below starts from a fresh
+`bridge`.
+
 ## Step 2: Add Logging Middleware
 
 Logging helps you debug and monitor your application:
@@ -79,7 +85,7 @@ bridge.use(
     level: 'info',           // Log level: 'debug', 'info', 'warn', 'error'
     logRequests: true,       // Log outgoing requests
     logResponses: true,      // Log incoming responses
-    redactFields: ['apiKey'] // Don't log sensitive data
+    sanitize: true           // Redact keys and tokens (the default)
   })
 );
 
@@ -90,13 +96,16 @@ const response = await bridge.chat({
 });
 ```
 
-**Console output:**
-```
-[INFO] Request: POST /chat/completions
-[INFO] Model: gpt-4
-[INFO] Messages: 1
-[INFO] Response: 200 OK (1.2s)
-[INFO] Tokens: 50
+At `level: 'info'` each response prints one entry like this (request entries
+appear at `level: 'debug'`):
+
+```text
+[Bridge] Response <requestId> {
+  duration: '1200ms',
+  finishReason: 'stop',
+  tokens: 50,
+  backend: 'anthropic-backend'
+}
 ```
 
 ## Step 3: Add Caching Middleware
@@ -114,36 +123,31 @@ bridge.use(createLoggingMiddleware({ level: 'info' }));
 // Add caching
 bridge.use(
   createCachingMiddleware({
-    ttl: 3600,        // Cache for 1 hour (in seconds)
-    maxSize: 1000,    // Max 1000 cached items
-    storage: 'memory' // or 'redis', 'file'
+    ttl: 3_600_000,        // 1 hour, in milliseconds
+    maxSize: 1000,         // Max 1000 cached items
+    unidentified: 'share'  // Single-user process only (see below)
   })
 );
 
-// First request - hits the API
-const response1 = await bridge.chat({
-  model: 'gpt-4',
-  messages: [{ role: 'user', content: 'What is 2+2?' }]
-});
-console.log('First request took:', response1.latency, 'ms');
+async function timed(label: string) {
+  const start = Date.now();
+  await bridge.chat({
+    model: 'gpt-4',
+    messages: [{ role: 'user', content: 'What is 2+2?' }]
+  });
+  console.log(label, Date.now() - start, 'ms');
+}
 
-// Second identical request - served from cache!
-const response2 = await bridge.chat({
-  model: 'gpt-4',
-  messages: [{ role: 'user', content: 'What is 2+2?' }]
-});
-console.log('Second request took:', response2.latency, 'ms'); // < 1ms
+await timed('First request:');   // hits the API
+await timed('Second request:');  // served from cache
 ```
 
-**Console output:**
-```
-[INFO] Request: Model=gpt-4, Messages=1
-[INFO] Cache miss - fetching from API
-[INFO] Response: 200 OK (1200ms)
-[INFO] Request: Model=gpt-4, Messages=1
-[INFO] Cache hit! ✓
-[INFO] Response: 200 OK (0.5ms)
-```
+Cache entries are scoped to a caller. Without `unidentified: 'share'`, a request
+with no `principal` is not cached at all. In a multi-user server, leave that
+option out and pass the caller to each request:
+`bridge.chat(request, { principal: userId })`. To keep entries somewhere other
+than memory, pass a `CacheStorage` object as `storage`. Streaming requests are
+not cached unless you set `cacheStreaming: true`.
 
 ## Step 4: Add Retry Middleware
 
@@ -157,7 +161,6 @@ import {
 } from '@johnhenry/aimatey-middleware';
 
 bridge.use(createLoggingMiddleware({ level: 'info' }));
-bridge.use(createCachingMiddleware({ ttl: 3600 }));
 
 // Add retry logic
 bridge.use(
@@ -166,29 +169,21 @@ bridge.use(
     initialDelay: 1000,    // Wait 1s before first retry
     maxDelay: 10000,       // Max 10s between retries
     backoffMultiplier: 2,  // Double delay each time (1s, 2s, 4s)
-    retryableErrors: [     // Which errors to retry
-      'RATE_LIMIT_EXCEEDED',
-      'TIMEOUT',
-      'SERVICE_UNAVAILABLE'
-    ]
+    onRetry: (error, attempt, delay) => {
+      console.warn(`Retry ${attempt} in ${delay}ms`, error);
+    }
   })
 );
 
-// If this fails, it will automatically retry
+// A retryable failure is retried automatically
 const response = await bridge.chat({
   model: 'gpt-4',
   messages: [{ role: 'user', content: 'Hello!' }]
 });
 ```
 
-**Console output (if provider fails):**
-```
-[INFO] Request: Model=gpt-4, Messages=1
-[WARN] Request failed: RATE_LIMIT_EXCEEDED
-[INFO] Retrying in 1000ms (attempt 1/3)
-[INFO] Request: Model=gpt-4, Messages=1
-[INFO] Response: 200 OK (1100ms)
-```
+By default it retries errors marked `isRetryable`; pass `shouldRetry` to decide
+yourself. It does not retry streaming requests (`bridge.chatStream()`).
 
 ## Middleware Order Matters!
 
@@ -196,14 +191,14 @@ Middleware is executed in the order you add it. The **first middleware added run
 
 ```typescript
 // ❌ Wrong order
-bridge.use(createCachingMiddleware({ ttl: 3600 }));  // Runs 1st (cache hits skip logging)
+bridge.use(createCachingMiddleware({ ttl: 3_600_000, unidentified: 'share' }));  // Runs 1st (cache hits skip logging)
 bridge.use(createRetryMiddleware({ maxAttempts: 3 })); // Runs 2nd
 bridge.use(createLoggingMiddleware({ level: 'info' })); // Runs 3rd
 
 // ✅ Correct order
 bridge.use(createLoggingMiddleware({ level: 'info' })); // Runs 1st (logs everything)
 bridge.use(createRetryMiddleware({ maxAttempts: 3 }));  // Runs 2nd (retries if needed)
-bridge.use(createCachingMiddleware({ ttl: 3600 }));     // Runs 3rd (caches successful responses)
+bridge.use(createCachingMiddleware({ ttl: 3_600_000, unidentified: 'share' }));     // Runs 3rd (caches successful responses)
 ```
 
 **Best practice:** Logging first, then retry, then caching.
@@ -237,7 +232,7 @@ bridge.use(
     level: 'info',
     logRequests: true,
     logResponses: true,
-    redactFields: ['apiKey', 'authorization']
+    sanitize: true
   })
 );
 
@@ -252,14 +247,14 @@ bridge.use(
 
 bridge.use(
   createCachingMiddleware({
-    ttl: 3600,
+    ttl: 3_600_000,        // milliseconds
     maxSize: 1000,
-    storage: 'memory'
+    unidentified: 'share'  // single-user process only
   })
 );
 
 // Use it
-async function chat(message) {
+async function chat(message: string) {
   const response = await bridge.chat({
     model: 'gpt-4',
     messages: [{ role: 'user', content: message }]
@@ -283,15 +278,16 @@ import { createCostTrackingMiddleware } from '@johnhenry/aimatey-middleware';
 
 bridge.use(
   createCostTrackingMiddleware({
-    budgetLimit: 100,     // Alert when cost exceeds $100
-    alertThreshold: 0.9,  // Alert at 90% of budget
-    onBudgetExceeded: () => {
-      console.error('Budget exceeded!');
+    dailyThreshold: 100,  // Call back once the day's spend passes $100
+    onThresholdExceeded: (cost, threshold) => {
+      console.error(`Spend passed $${threshold}`);
       // Send alert email, Slack message, etc.
     }
   })
 );
 ```
+
+There is no budget cap: the callback reports, it does not block requests.
 
 ### Transform Middleware
 
@@ -314,15 +310,18 @@ bridge.use(
     },
     transformResponse: (response) => {
       // Transform all responses to uppercase
+      // This is the IR response: one `message`, no `choices` array
+      const { content } = response.message;
       return {
         ...response,
-        choices: response.choices.map(choice => ({
-          ...choice,
-          message: {
-            ...choice.message,
-            content: choice.message.content.toUpperCase()
-          }
-        }))
+        message: {
+          ...response.message,
+          content: typeof content === 'string'
+            ? content.toUpperCase()
+            : content.map(block => block.type === 'text'
+              ? { ...block, text: block.text.toUpperCase() }
+              : block)
+        }
       };
     }
   })
@@ -373,6 +372,8 @@ arguments - read and modify the request through `context.request` instead.
 Only apply middleware for certain requests:
 
 ```typescript
+const cacheMiddleware = createCachingMiddleware({ unidentified: 'share' });
+
 bridge.use(async (context, next) => {
   // Only cache if model is gpt-3.5-turbo
   if (context.request.parameters?.model === 'gpt-3.5-turbo') {
@@ -414,7 +415,8 @@ console.log('Total requests:', counter.getCount());
 
 ### "Middleware not executing"
 
-Make sure you're calling `bridge.use()` **before** making any requests:
+Call `bridge.use()` **before** the first request. After it, `use()` throws
+`Cannot add middleware after stack is locked`:
 
 ```typescript
 // ✅ Correct
@@ -425,35 +427,32 @@ await bridge.chat({ ... }); // Middleware runs
 // ❌ Wrong
 const bridge = new Bridge(...);
 await bridge.chat({ ... }); // No middleware
+// Throws:
 bridge.use(createLoggingMiddleware({ level: 'info' }));
 ```
 
 ### "Cache not working"
 
-Make sure caching middleware is added **after** retry middleware:
+Check these:
 
-```typescript
-// ✅ Correct order
-bridge.use(createLoggingMiddleware());
-bridge.use(createRetryMiddleware());
-bridge.use(createCachingMiddleware()); // Caches successful retries
-
-// ❌ Wrong order
-bridge.use(createCachingMiddleware());
-bridge.use(createRetryMiddleware()); // Retries happen before cache
-```
+- The request has no `principal` and you set neither `scopeKey` nor
+  `unidentified: 'share'`. The response carries a `cache-bypassed` warning.
+- The request streams. Set `cacheStreaming: true` to cache streams.
+- The `ttl` is too short. It is in milliseconds: `3600` is 3.6 seconds.
 
 ### "Too many retries"
 
 Lower your `maxAttempts` or add specific retry conditions:
 
 ```typescript
+import { AdapterError, ErrorCode } from '@johnhenry/aimatey-errors';
+
 bridge.use(
   createRetryMiddleware({
     maxAttempts: 2, // Only retry once
     shouldRetry: (error) => {
       // Only retry rate limits, not auth errors
-      return error.code === 'RATE_LIMIT_EXCEEDED';
+      return error instanceof AdapterError && error.code === ErrorCode.RATE_LIMIT_EXCEEDED;
     }
   })
 );
@@ -481,9 +480,10 @@ import {
   createRetryMiddleware,
   createCachingMiddleware,
   createCostTrackingMiddleware,
+  type LogLevel,
 } from '@johnhenry/aimatey-middleware';
 
-function createProductionBridge(apiKey) {
+function createProductionBridge(apiKey: string) {
   const bridge = new Bridge(
     new OpenAIFrontendAdapter(),
     new AnthropicBackendAdapter({ apiKey })
@@ -491,8 +491,8 @@ function createProductionBridge(apiKey) {
 
   // Middleware stack
   bridge.use(createLoggingMiddleware({
-    level: process.env.LOG_LEVEL || 'info',
-    redactFields: ['apiKey', 'authorization']
+    level: (process.env.LOG_LEVEL || 'info') as LogLevel,
+    sanitize: true
   }));
 
   bridge.use(createRetryMiddleware({
@@ -502,14 +502,15 @@ function createProductionBridge(apiKey) {
   }));
 
   bridge.use(createCachingMiddleware({
-    ttl: 3600,
-    maxSize: 1000
+    ttl: 3_600_000,        // milliseconds
+    maxSize: 1000,
+    unidentified: 'share'  // single-user process only
   }));
 
   bridge.use(createCostTrackingMiddleware({
-    budgetLimit: 100,
-    onBudgetExceeded: () => {
-      console.error('⚠️  Budget exceeded!');
+    dailyThreshold: 100,
+    onThresholdExceeded: () => {
+      console.error('⚠️  Daily spend threshold passed');
     }
   }));
 
@@ -527,7 +528,7 @@ async function main() {
     });
     console.log(response.choices[0].message.content);
   } catch (error) {
-    console.error('Error:', error.message);
+    console.error('Error:', (error as Error).message);
   }
 }
 

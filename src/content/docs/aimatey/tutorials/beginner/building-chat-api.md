@@ -1,6 +1,8 @@
 ---
 title: "Tutorial 04: Building a Chat API"
 description: "Beginner tutorial: expose a Bridge as an HTTP chat API with Express."
+sidebar:
+  order: 24
 ---
 
 Learn how to build a production-ready HTTP API server for chat completions using Express and aimatey.

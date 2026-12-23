@@ -1,6 +1,8 @@
 ---
 title: "Types API"
 description: "TypeScript type reference: IR request/response formats, adapter interfaces, and configuration types."
+sidebar:
+  order: 55
 ---
 
 Complete TypeScript type definitions for aimatey.

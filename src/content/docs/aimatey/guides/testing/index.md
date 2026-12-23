@@ -1,32 +1,11 @@
 ---
 title: "Testing Guide"
 description: "Testing aimatey integrations with mock adapters, test bridges, and the @johnhenry/aimatey-testing utilities."
+sidebar:
+  order: 32
 ---
 
 Comprehensive testing strategy and practices for aimatey applications.
-
-:::success Test Coverage
-- **Test Suite**: 14 integration applications + unit tests
-- **Overall Pass Rate**: 100% (core packages)
-- **Production Validation**: ✅ Complete
-:::
-
-## Test Coverage Overview
-
-### Package Test Status
-
-| Package | Unit Tests | Integration Tests | Pass Rate | Status |
-|---------|------------|-------------------|-----------|--------|
-| @johnhenry/aimatey-core | ✅ Yes | ✅ Yes (4/4) | 100% | Production-ready |
-| @johnhenry/aimatey-backend | ✅ Yes | ✅ Yes (24 providers) | 100% | Production-ready |
-| @johnhenry/aimatey-frontend | ✅ Yes | ✅ Yes (7 adapters) | 100% | Production-ready |
-| @johnhenry/aimatey-middleware | ✅ Yes | ✅ Yes (4/4 types) | 100% | Production-ready |
-| @johnhenry/aimatey-http | ✅ Yes | ✅ Yes (6/6 tests) | 100% | Production-ready |
-| @johnhenry/aimatey-wrapper | ✅ Yes | ✅ Yes (28/28) | 100% | Production-ready |
-| @johnhenry/aimatey-cli | ✅ Yes | ✅ Yes (9/9) | 100% | Production-ready |
-| @johnhenry/aimatey-react-hooks | ✅ Yes | ✅ Yes (build) | 100% | Production-ready |
-| @johnhenry/aimatey-utils | ✅ Yes | ✅ Yes (50+ utils) | 100% | Production-ready |
-| @johnhenry/aimatey-types | ✅ Yes | ✅ Yes | 100% | Production-ready |
 
 ## Testing Strategy
 
