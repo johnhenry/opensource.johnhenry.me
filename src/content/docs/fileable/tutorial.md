@@ -127,5 +127,5 @@ curl http://localhost:3009/site/dist/about/index.html
 ## Where to go next
 
 - [fileable](/fileable/) — the full reference: the three primitives, the CLI, caching, and the gotchas worth knowing before you build something real.
-- [servable's `Mounting a fileable tree`](https://github.com/johnhenry/servable#mounting-a-fileable-tree) section in the README — naming rules, mounting without a folder name via a Fragment, symlinks becoming redirects, and writing `<Dir>`/`<File>` literally inside `<Router>`/`<Group>` instead of using `from=`.
+- [servable's Mounting a fileable tree](/servable/mounting-fileable/) — naming rules, mounting without a folder name via a Fragment, symlinks becoming redirects, and writing `<Dir>`/`<File>` literally inside `<Router>`/`<Group>` instead of using `from=`.
 - `servable`'s own `examples/07-mount-fileable` — a slightly larger version of act two, written with literal nested JSX instead of `from=`.
