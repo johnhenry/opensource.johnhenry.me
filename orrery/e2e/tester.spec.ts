@@ -51,6 +51,7 @@ test('variants handed over by Spintax wait in the editor for Run', async ({ page
     sessionStorage.clear();
     location.hash = '#/';
   });
+  await page.waitForURL(/#\/$/); // the hash change is a navigation of its own: let it finish before starting the next
   await page.goto('/#/spintax');
   await page.getByRole('button', { name: /tester/i }).first().click();
   await expect(page.locator('#tester-custom-input')).toHaveValue(/const variants = \[/);

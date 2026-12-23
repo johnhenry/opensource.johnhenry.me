@@ -1136,7 +1136,7 @@ const SUITES: Suite[] = [
   { id: 'diagnostics', name: 'escaping demo · # and newlines', pkgName: '(meta)', run: suiteEscaping },
 ];
 
-// Rendered verbatim in the collapsible <pre class="code"> "show source" panel.
+// Rendered verbatim in the collapsible "show source" panel, while it is open.
 const SUITE_SOURCE = SUITES.map((s) => s.run.toString()).join('\n\n');
 
 // ---------------------------------------------------------------------------
@@ -1437,7 +1437,6 @@ const playground: Playground = {
         <div class="panel">
           <details class="source">
             <summary>Show source of the built-in suite</summary>
-            <pre class="code">${escapeHtml(SUITE_SOURCE)}</pre>
           </details>
         </div>
       </div>
@@ -1596,6 +1595,20 @@ const playground: Playground = {
     clearSuiteBtn.addEventListener('click', onClearSuite);
     runCustomBtn.addEventListener('click', onRunCustom);
 
+    // The suite's source highlights into some 8,000 elements. They are in the page only while the panel is open: with
+    // that many inside a closed <details>, WebKit under Playwright took 3.5 s over every script evaluation, which
+    // stretched each step of the e2e tests past its timeout. Open, or absent, the same evaluation takes milliseconds.
+    const sourceDetails = host.querySelector<HTMLDetailsElement>('details.source')!;
+    const onSourceToggle = () => {
+      sourceDetails.querySelector('pre')?.remove();
+      if (!sourceDetails.open) return;
+      const pre = document.createElement('pre');
+      pre.className = 'code';
+      pre.textContent = SUITE_SOURCE;
+      sourceDetails.append(pre);
+    };
+    sourceDetails.addEventListener('toggle', onSourceToggle);
+
     // ?autorun deep link (P0.5 / roadmap 4.5): a future CI badge drives
     // headless Chrome to `#/tester?autorun=1` (optionally `&filterId=<suite
     // id>` to narrow to one planet's suite) at build time and needs the run
@@ -1636,6 +1649,7 @@ const playground: Playground = {
       runSuiteBtn.removeEventListener('click', onRunSuite);
       clearSuiteBtn.removeEventListener('click', onClearSuite);
       runCustomBtn.removeEventListener('click', onRunCustom);
+      sourceDetails.removeEventListener('toggle', onSourceToggle);
       copyTapBtn.removeEventListener('click', onCopyTap);
       copyCustomBtn.removeEventListener('click', onCopyCustom);
       copyLinkBtn.removeEventListener('click', onCopyLink);
