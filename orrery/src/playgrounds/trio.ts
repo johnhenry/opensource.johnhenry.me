@@ -124,7 +124,7 @@ class SceneHost {
       const rep = draw(this.ctx.env, this.kind, this.canvas, this.size.w, this.size.h, Math.min(2, window.devicePixelRatio || 1), data, mode, t);
       this.last = rep;
       this.draws++;
-      this.paintStatus(rep, mode);
+      this.paintStatus(rep, mode, data.n);
       this.ctx.reported(this.kind, rep);
     } catch (e) {
       this.status.textContent = `scene failed: ${(e as Error).message}`;
@@ -132,9 +132,9 @@ class SceneHost {
       console.error(e);
     }
   }
-  private paintStatus(r: SceneReport, mode: Mode) {
+  private paintStatus(r: SceneReport, mode: Mode, n: number) {
     const s = this.status;
-    s.dataset.overlaps = String(r.overlaps); s.dataset.cut = String(r.cut); s.dataset.w = String(this.size.w); s.dataset.h = String(this.size.h);
+    s.dataset.overlaps = String(r.overlaps); s.dataset.cut = String(r.cut); s.dataset.n = String(n); s.dataset.w = String(this.size.w); s.dataset.h = String(this.size.h);
     s.dataset.placement = mode; s.dataset.draws = String(this.draws); s.dataset.moved = r.moved.toFixed(2);
     s.dataset.hook = r.hook ? `${r.hook.ok ? 'ok' : 'rejected'}:${r.hook.outcome}` : 'none';
     delete s.dataset.error;

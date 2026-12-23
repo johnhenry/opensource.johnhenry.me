@@ -51,7 +51,7 @@ import { getThemeChoice, setThemeChoice } from './theme';
 import { playgroundsAlphabetical, type PlaygroundEntry } from './registry';
 import { copyLink } from './state';
 import { openSiteDrawer, toggleSiteDrawer } from './site-drawer';
-import { connectCompanion } from './companion';
+import { connectCompanion, connectHelp } from './companion';
 import './chrome.css';
 
 const TOPBAR_HTML = `<header class="topbar c-header">
@@ -181,7 +181,7 @@ export function initChrome(opts: {
         icon: '⚡',
         run: () => {
           void connectCompanion().then((c) => {
-            toast(c ? `Companion is up: ${c.name} on ${c.platform}/${c.arch}, node ${c.node}` : 'Companion not reachable — run `npm run node` in the repo.', !!c);
+            toast(c ? `Companion is up: ${c.name} on ${c.platform}/${c.arch}, node ${c.node}` : `Companion not reachable. ${connectHelp()}`, !!c);
           });
         },
       },

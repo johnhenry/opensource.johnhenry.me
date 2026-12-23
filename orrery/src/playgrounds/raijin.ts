@@ -19,6 +19,7 @@ import type {
   NetworkTransport,
 } from '@johnhenry/raijin-consensus';
 import { defaultFeeExtractor } from '@johnhenry/raijin-mempool';
+import { insecureBlockNote } from '../companion';
 import { LocalDA, CelestiaDA, EthBlobDA, encode, decode } from '@johnhenry/raijin-da';
 import type { DALayer, DACommitment } from '@johnhenry/raijin-da';
 import { ValidatorNode } from '@johnhenry/raijin-validator';
@@ -150,6 +151,7 @@ function freshCT(): CTStateShape {
 
 /* ── DA panel: LocalDA vs CelestiaDA vs EthBlobDA ──────────────────────── */
 interface DAResult { name: string; ok: boolean; commitment?: DACommitment; verified?: boolean; verifyError?: string; retrieveOk?: boolean; retrieveError?: string; error?: string }
+const DA_CELESTIA_URL = 'http://localhost:26658';
 const DA_CELESTIA_NAMESPACE = 'a1b2c3d4e5f60718'; // 8 bytes hex, as CelestiaDAOptions.namespace documents
 
 type Status = 'up' | 'down' | 'partitioned' | 'syncing';
@@ -1587,7 +1589,7 @@ const playground: Playground = {
 
     /* ── DA panel: LocalDA vs CelestiaDA vs EthBlobDA ─────────────────────── */
     const daLocal = new LocalDA();
-    const daCelestia = new CelestiaDA({ namespace: DA_CELESTIA_NAMESPACE, endpoint: 'http://localhost:26658' });
+    const daCelestia = new CelestiaDA({ namespace: DA_CELESTIA_NAMESPACE, endpoint: DA_CELESTIA_URL });
     const daEth = new EthBlobDA();
     let daResults: DAResult[] = [];
     let daRunning = false;
@@ -1619,6 +1621,13 @@ const playground: Playground = {
       return null;
     }
 
+    /** Celestia is contacted over http on this machine, so a failure may be the browser's doing. */
+    async function daTryCelestia(bytes: Uint8Array): Promise<DAResult> {
+      const r = await daTry('celestia', daCelestia, bytes);
+      const note = insecureBlockNote(DA_CELESTIA_URL);
+      return r.ok || !note ? r : { ...r, error: `${r.error}. ${note}` };
+    }
+
     // celestia is a node on this machine: only the button may contact it (browsers ask before a site reaches the local network).
     async function daRun(withCelestia: boolean) {
       if (daRunning) return;
@@ -1630,7 +1639,7 @@ const playground: Playground = {
         const payload = await encode(src.bytes);
         daResults = await Promise.all([
           daTry('local', daLocal, payload),
-          withCelestia ? daTry('celestia', daCelestia, payload) : { name: 'celestia', ok: false, error: 'Not tried yet. It needs a Celestia node at http://localhost:26658; the button above contacts it, and your browser may ask to allow access to your local network.' },
+          withCelestia ? daTryCelestia(payload) : { name: 'celestia', ok: false, error: 'Not tried yet. It needs a Celestia node at http://localhost:26658; the button above contacts it, and your browser may ask to allow access to your local network.' },
           daTry('eth-blobs', daEth, payload),
         ]);
         daSource = `${src.label} · ${payload.length} B encoded`;
