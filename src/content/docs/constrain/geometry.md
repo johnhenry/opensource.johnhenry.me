@@ -34,9 +34,10 @@ console.log(layout.values.caption.width);                     // 180
 console.log(layout.value(caption.left.minus(photo.right)));   // 24
 ```
 
-- `edit(object, patch)` takes a partial rectangle; `edit(expression, number)` also reaches
-  derived coordinates. Edges and centers are read-only for use in rules, so edit `x`, `y`,
-  `width` or `height`.
+- `edit(object, patch)` takes a partial rectangle with `x`, `y`, `width` and `height`.
+  `edit(expression, number)` also accepts a derived coordinate:
+  `layout.edit(layout.refs.photo.right, 200)` asks for the right edge to be at 200, and with
+  no other rules it moves `photo` and keeps its size.
 - `resize(bounds)`, `addObject(name, rect)` and `deleteObject(target)` change the canvas
   and membership. Use `createLayout<string>(...)` when membership changes, and re-read
   `layout.refs` afterwards. Deleting an object removes every rule that references it;

@@ -79,3 +79,21 @@
 .pg-constrain .cl-repairs .btn { padding: 4px 10px; font-size: 13px; text-align: left; }
 .pg-constrain .cl-repairs .btn:disabled { opacity: .45; }
 .pg-constrain .cl-conflict > .btn { margin-top: 10px; }
+
+.pg-constrain .cl-tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+.pg-constrain .cl-pane { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.pg-constrain .cl-pane[hidden] { display: none; }
+.pg-constrain .cl-why { font-size: 12.5px; display: flex; flex-direction: column; gap: 2px; color: var(--ink-2); }
+.pg-constrain .cl-why:empty { display: none; }
+.pg-constrain .cl-json { max-height: 260px; overflow: auto; font-family: var(--f-mono); font-size: 11.5px; background: var(--bg-inset); border-radius: 8px; padding: 8px; }
+.pg-constrain summary { cursor: pointer; font-size: 13px; margin-top: 8px; }
+.pg-constrain .cl-export { width: 100%; box-sizing: border-box; font-family: var(--f-mono); font-size: 11px; color: var(--ink); background: var(--bg-inset); border: 1px solid var(--line); border-radius: 8px; }
+.pg-constrain .cl-export[hidden] { display: none; }
+.pg-constrain .cl-recording input[type="range"] { width: 100%; }
+.pg-constrain .cl-mirror-svg { width: 100%; height: auto; display: block; background: var(--bg-inset); border-radius: 8px; margin: 8px 0 4px; }
+.pg-constrain .cl-mirror-svg rect { fill: hsl(var(--oh) 70% 55% / .22); stroke: hsl(var(--oh) 80% 62%); stroke-width: 3; }
+.pg-constrain .cl-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; align-items: start; }
+.pg-constrain .cl-grid .field input, .pg-constrain .cl-grid .field select { width: 100%; box-sizing: border-box; color: var(--ink); }
+.pg-constrain .cl-swatches { display: flex; gap: 12px; flex-wrap: wrap; }
+.pg-constrain .cl-swatch { flex: 1 1 140px; height: 90px; border-radius: 10px; border: 1px solid var(--line); }
+.pg-constrain .cl-grid code { overflow-wrap: anywhere; }

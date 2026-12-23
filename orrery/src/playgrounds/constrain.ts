@@ -1,6 +1,10 @@
 import type { Playground } from '../registry';
-import { createLayout, type Layout, type Rect, type Rule } from '@johnhenry/constrain';
+import { createLayout, diffSnapshots, distribute, equal, prefer, type Layout, type Rect, type Rule } from '@johnhenry/constrain';
 import * as R from '@johnhenry/constrain/recipes';
+import { createBugReport, recordEdits, replay, verifyBugReport } from '@johnhenry/constrain/recording';
+import { fromPort, hostSync, joinSync } from '@johnhenry/constrain/sync';
+import { readValues } from '@johnhenry/constrain/core';
+import { mountConverter, mountNonlinear, mountPalette } from './constrain.tabs';
 import { readState, writeState, copyLink } from '../state';
 import './constrain.css';
 
@@ -13,11 +17,13 @@ import './constrain.css';
  * While a rectangle is dragged, `layout.simulate()` previews exactly what a commit would do (nothing is stored);
  * on release a named `layout.transaction()` commits it. A rejected rule is explained with `explainConflict()`
  * (via `transaction(..., { diagnose: true })`) and each repair is itself simulated before it is offered.
+ * `distribute` and `prefer` sit in the same palette. Below the stage: `explain()` for an adjusted value, the snapshot and its
+ * last diff, a recording with replay, and a read-only mirror fed by `hostSync`/`joinSync`. The other tabs are in `constrain.tabs.ts`.
  */
 
 type Strength = 'required' | 'strong' | 'medium' | 'weak';
-type Kind = 'align' | 'matchSize' | 'adjacent' | 'inside' | 'centerIn' | 'aspect' | 'span';
-interface Opts { edge?: R.AlignEdge; dim?: 'width' | 'height' | 'both'; side?: R.AdjacentSide; gap?: number; al?: R.CrossAlign | ''; inset?: number; axis?: 'x' | 'y' | 'both'; ratio?: number }
+type Kind = 'align' | 'matchSize' | 'adjacent' | 'inside' | 'centerIn' | 'aspect' | 'span' | 'distribute' | 'prefer';
+interface Opts { edge?: R.AlignEdge; dim?: 'width' | 'height' | 'both'; side?: R.AdjacentSide; gap?: number; al?: R.CrossAlign | ''; inset?: number; axis?: 'x' | 'y' | 'both'; ratio?: number; total?: number; value?: number }
 /** What the visitor chose. `m` is the item first, then the anchor / members. Stored (plus a serial `n`) in each rule's `name`. */
 interface Spec { k: Kind; m: string[]; st: Strength; o: Opts; off?: 1 }
 interface Record_ { n: number; spec: Spec; ids: string[]; off: boolean }
@@ -35,7 +41,9 @@ const DEFAULT_SPECS: Spec[] = [
   { k: 'aspect', m: ['photo'], st: 'required', o: { ratio: 16 / 9 } },
   { k: 'inside', m: ['badge', 'container'], st: 'required', o: { inset: 12 } },
 ];
-const KIND_LABEL: Record<Kind, string> = { align: 'align', matchSize: 'matchSize', adjacent: 'adjacent', inside: 'inside', centerIn: 'centerIn', aspect: 'aspectRatio', span: 'span' };
+const KIND_LABEL: Record<Kind, string> = { align: 'align', matchSize: 'matchSize', adjacent: 'adjacent', inside: 'inside', centerIn: 'centerIn', aspect: 'aspectRatio', span: 'span', distribute: 'distribute', prefer: 'prefer' };
+const TABS = ['layout', 'converter', 'palette', 'nonlinear'] as const;
+type Tab = (typeof TABS)[number];
 
 type AnyResult = { ok: boolean; outcome: string; reason?: string; category?: string; message?: string; detail?: unknown; edits?: Array<{ path: string | null; requested: number; accepted: number }>; values?: Record<string, Rect>; conflict?: Conflict | null };
 interface Conflict { kind: string; minimal: boolean; rules: Array<{ id: string; name?: string; type: string; strength: string }>; bounds: Array<Record<string, unknown>>; edits: unknown[] }
@@ -56,6 +64,8 @@ function describe(s: Spec): string {
     case 'centerIn': return `centerIn ${a}, axis ${o.axis}`;
     case 'aspect': return `aspectRatio ${a} = ${Math.abs((o.ratio ?? 0) - 16 / 9) < 1e-9 ? '16:9' : num(o.ratio ?? 0)}`;
     case 'span': return `span ${a} over ${s.m.slice(1).join(', ')} (${o.axis}, inset ${o.inset})`;
+    case 'distribute': return `distribute ${o.total} of ${o.dim} over ${s.m.join(', ')}`;
+    case 'prefer': return `prefer ${a} ${o.dim} = ${o.value}`;
   }
 }
 
@@ -77,6 +87,13 @@ function build(L: Layout<string>, spec: Spec, n: number, strength?: Strength): R
     case 'centerIn': return R.centerIn(items[0] as never, items[1] as never, { axis: o.axis, ...pref });
     case 'aspect': return R.aspectRatio(items[0] as never, o.ratio!, pref);
     case 'span': return R.span(items[0], items.slice(1), { order: 'fixed', axis: o.axis === 'y' ? 'y' : 'x', inset: o.inset, ...pref });
+    // The total is always required; a strength here only weighs the preference that the members stay equal.
+    case 'distribute': {
+      const d = o.dim === 'height' ? 'height' : 'width';
+      return distribute(items.map((i) => i![d]), { total: o.total!, name, ...(pref.strength === 'required' ? {} : { strength: pref.strength }) });
+    }
+    // prefer() takes only a soft strength.
+    case 'prefer': return prefer(equal(items[0]![o.dim === 'height' ? 'height' : 'width'], o.value!, { name }), { strength: pref.strength === 'required' ? 'medium' : pref.strength });
   }
 }
 
@@ -169,6 +186,14 @@ function glyphs(rec: Record_, V: Record<string, Rect>): string {
       const it = ms[0];
       return g('aspect', line(it.x, it.y + it.height, it.x + it.width, it.y) + text(it.x + it.width / 2, it.y + it.height / 2 - 6, `${num(it.width)} × ${num(it.height)}`));
     }
+    case 'distribute': {
+      const d = o.dim === 'height' ? 'height' : 'width';
+      return g('size', ms.map((m) => text(m.x + m.width / 2, m.y + m.height + 14, `${num(m[d])} of ${num(Number(o.total))}`)).join(''));
+    }
+    case 'prefer': {
+      const [it] = ms;
+      return g('size', text(it.x + it.width / 2, it.y + it.height + 14, `prefers ${o.dim === 'height' ? 'height' : 'width'} ${num(Number(o.value))}`));
+    }
     case 'span': {
       const [fr, ...mem] = ms;
       const xs = o.axis !== 'y';
@@ -206,8 +231,9 @@ export default {
   docs: 'https://opensource.johnhenry.me/constrain/',
 
   mount(host: HTMLElement) {
-    const defaults = { r: DEFAULT_SPECS.map(strip), o: DEFAULT_RECTS } as Record<string, unknown>;
-    const st = readState(defaults) as { r: Spec[]; o: Record<string, [number, number, number, number]> };
+    const defaults = { r: DEFAULT_SPECS.map(strip), o: DEFAULT_RECTS, tab: 'layout' } as Record<string, unknown>;
+    const st = readState(defaults) as { r: Spec[]; o: Record<string, [number, number, number, number]>; tab: string };
+    let tab: Tab = TABS.find((x) => x === st.tab) ?? 'layout';
     const rectsIn = Object.fromEntries(NAMES.map((nm) => [nm, (Array.isArray(st.o?.[nm]) && st.o[nm].length === 4 && st.o[nm].every(Number.isFinite) ? st.o[nm] : DEFAULT_RECTS[nm]) as [number, number, number, number]]));
     let boot = makeLayout(rectsIn, Array.isArray(st.r) ? st.r : DEFAULT_SPECS);
     let L = boot.L;
@@ -221,11 +247,41 @@ export default {
     let ghost: { name: string; rect: Rect } | null = null;
     let pending: Pending | null = null;
     let hot = 0;
+    let why: string[] = [];                      // explain() for what the last commit adjusted
+    let lastSnapshot = L.snapshot;
+    let lastDiff = 'No change yet.';
+    let recorder = recordEdits(L);
+    let sync: ReturnType<typeof startMirror> | null = null;
+
+    /** A read-only replica of the layout: the host sends over one BroadcastChannel object, the follower listens on another. */
+    function startMirror() {
+      const name = `orrery-constrain-${Math.random().toString(36).slice(2)}`;
+      const out = new BroadcastChannel(name), inn = new BroadcastChannel(name);
+      const hostSide = hostSync(L, { transport: fromPort(out) });
+      const view = joinSync({ transport: fromPort(inn) });
+      view.subscribe((state, change) => {
+        if (disposed || !state) return;
+        const V = readValues(state) as Record<string, Rect>;
+        $('.cl-mirror-svg').innerHTML = NAMES.map((nm) => `<rect x="${V[nm].x}" y="${V[nm].y}" width="${V[nm].width}" height="${V[nm].height}" rx="6" style="--oh:${HUES[nm]}"/>`).join('');
+        $('.cl-mirror-note').textContent = `follower: ${change.kind}, seq ${change.seq}`;
+      });
+      return { stop() { view.close(); hostSide.close(); out.close(); inn.close(); } };
+    }
 
     const root = document.createElement('div');
     root.className = 'pg-constrain';
     const objOpts = (extra = '') => NAMES.map((nm) => `<option value="${nm}">${nm}</option>`).join('') + extra;
     root.innerHTML = `
+      <div class="cl-tabs" role="group" aria-label="Constraint Loom views">
+        <button class="btn" data-tab="layout">Layout</button>
+        <button class="btn" data-tab="converter">Converter</button>
+        <button class="btn" data-tab="palette">Palette</button>
+        <button class="btn" data-tab="nonlinear">Nonlinear</button>
+      </div>
+      <div class="cl-pane" data-pane="converter" hidden></div>
+      <div class="cl-pane" data-pane="palette" hidden></div>
+      <div class="cl-pane" data-pane="nonlinear" hidden></div>
+      <div class="cl-pane" data-pane="layout">
       <div class="panel cl-intro">
         <p>Four rectangles, a handful of <b>recipes</b>. Drag a rectangle or its corner handle (or focus one and use the arrow keys, <kbd>Alt</kbd> to resize).
         While you drag, <code>layout.simulate()</code> shows what a commit <i>would</i> do, without storing anything; letting go commits it as one named undo step.
@@ -248,6 +304,7 @@ export default {
             <g class="cl-objs"></g>
           </svg>
           <div class="cl-live" aria-live="polite"></div>
+          <div class="cl-why" aria-live="polite"></div>
           <div class="cl-values"></div>
         </div>
         <div class="cl-side">
@@ -256,11 +313,11 @@ export default {
             <div class="cl-form">
               <label class="field"><span>recipe</span><select data-f="k">
                 <option value="align">align</option><option value="matchSize">matchSize</option><option value="adjacent" selected>adjacent</option>
-                <option value="inside">inside</option><option value="centerIn">centerIn</option><option value="aspect">aspectRatio</option><option value="span">span</option></select></label>
+                <option value="inside">inside</option><option value="centerIn">centerIn</option><option value="aspect">aspectRatio</option><option value="span">span</option><option value="distribute">distribute</option><option value="prefer">prefer</option></select></label>
               <label class="field"><span>strength</span><select data-f="st"><option>required</option><option>strong</option><option>medium</option><option>weak</option></select></label>
-              <label class="field" data-r="adjacent inside centerIn aspect span"><span data-f-label="item">item</span><select data-f="item">${objOpts()}</select></label>
+              <label class="field" data-r="adjacent inside centerIn aspect span prefer"><span data-f-label="item">item</span><select data-f="item">${objOpts()}</select></label>
               <label class="field" data-r="adjacent"><span>anchor</span><select data-f="anchor">${objOpts()}</select></label>
-              <fieldset class="field cl-members" data-r="align matchSize span"><legend data-f-label="members">members</legend>${NAMES.map((nm) => `<label><input type="checkbox" data-f="mem" value="${nm}"> ${nm}</label>`).join('')}</fieldset>
+              <fieldset class="field cl-members" data-r="align matchSize span distribute"><legend data-f-label="members">members</legend>${NAMES.map((nm) => `<label><input type="checkbox" data-f="mem" value="${nm}"> ${nm}</label>`).join('')}</fieldset>
               <label class="field" data-r="align"><span>edge</span><select data-f="edge"><option>left</option><option>right</option><option>top</option><option>bottom</option><option>centerX</option><option>centerY</option></select></label>
               <label class="field" data-r="matchSize"><span>dimension</span><select data-f="dim"><option>width</option><option>height</option><option>both</option></select></label>
               <label class="field" data-r="adjacent"><span>side</span><select data-f="side"><option>right</option><option>left</option><option>above</option><option selected>below</option></select></label>
@@ -270,6 +327,9 @@ export default {
               <label class="field" data-r="centerIn"><span>axis</span><select data-f="axisc"><option>both</option><option>x</option><option>y</option></select></label>
               <label class="field" data-r="span"><span>axis</span><select data-f="axiss"><option>x</option><option>y</option></select></label>
               <label class="field" data-r="aspect"><span>ratio (width / height)</span><input type="number" data-f="ratio" value="1.5" min="0.2" max="6" step="0.1"></label>
+              <label class="field" data-r="distribute prefer"><span>dimension</span><select data-f="size"><option>width</option><option>height</option></select></label>
+              <label class="field" data-r="distribute"><span>total</span><input type="number" data-f="total" value="480" min="48" step="10"></label>
+              <label class="field" data-r="prefer"><span>preferred value</span><input type="number" data-f="value" value="160" min="24" step="10"></label>
             </div>
             <div class="cl-preview" aria-live="polite"></div>
             <div class="cl-actions">
@@ -290,6 +350,32 @@ export default {
         </div>
         <div class="panel cl-conflict"></div>
         <div class="panel cl-history"><strong>History</strong><ol class="cl-steps"></ol></div>
+      </div>
+      <div class="cl-lower">
+        <div class="panel cl-snapshot">
+          <strong>State as JSON</strong>
+          <p class="hint"><code>layout.snapshot</code>, and <code>diffSnapshots()</code> of the last change.</p>
+          <details><summary>snapshot</summary><pre class="cl-json" data-json="snapshot"></pre></details>
+          <details><summary>last diff</summary><pre class="cl-json" data-json="diff"></pre></details>
+        </div>
+        <div class="panel cl-recording">
+          <strong>Recording</strong>
+          <p class="hint"><code>recordEdits()</code> logs each accepted change; <code>replay()</code> runs the log again without touching the layout.</p>
+          <label class="field"><span class="cl-replay-label"></span><input type="range" data-replay min="0" max="0" value="0"></label>
+          <div class="cl-actions">
+            <button class="btn" data-act="export">Export recording</button>
+            <button class="btn" data-act="report">Copy bug report</button>
+          </div>
+          <p class="hint cl-export-note" aria-live="polite"></p>
+          <textarea class="cl-export" readonly rows="6" aria-label="Exported JSON" hidden></textarea>
+        </div>
+        <div class="panel cl-mirror">
+          <strong>Read-only mirror</strong>
+          <p class="hint"><code>hostSync()</code> and <code>joinSync()</code> over a <code>BroadcastChannel</code>. The mirror changes when a change is committed, not during a drag.</p>
+          <svg class="cl-mirror-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Mirror of the layout"></svg>
+          <span class="hint cl-mirror-note"></span>
+        </div>
+      </div>
       </div>`;
     host.appendChild(root);
 
@@ -374,6 +460,63 @@ export default {
       el.innerHTML = `<span class="cl-badge o-${esc(live.outcome)}">${esc(live.outcome)}</span> <span class="hint">${esc(liveSrc)}</span>`;
     }
 
+    function paintWhy() {
+      $('.cl-why').innerHTML = why.length ? `<b>Why was it limited?</b> ${why.map((w) => `<span>${esc(w)}</span>`).join('')}` : '';
+    }
+    function explainAdjusted(res: AnyResult): string[] {
+      if (!res.ok || res.outcome !== 'adjusted') return [];
+      return (res.edits ?? []).filter((e) => e.path && Math.abs(e.requested - e.accepted) > 1e-6).map((e) => {
+        const x = L.explain(e.path as never);
+        const by = x.limits.map((l) => {
+          if (l.kind !== 'rule') return `${l.kind} ${JSON.stringify((l as { value?: unknown }).value ?? '')}`;
+          const pn = parseName(l.name);
+          return pn ? describe(pn) : l.id;
+        });
+        return `${e.path}: asked ${num(e.requested)}, got ${num(e.accepted)}.${by.length ? ` explain() names: ${by.join('; ')}.` : ' explain() names no single rule.'}`;
+      });
+    }
+    function paintSnapshot() {
+      const snapshot = L.snapshot;
+      const d = diffSnapshots(lastSnapshot, snapshot);
+      if (d.ok && !d.diff.empty) lastDiff = JSON.stringify(d.diff, null, 1);
+      lastSnapshot = snapshot;
+      $('[data-json="snapshot"]').textContent = JSON.stringify(snapshot, null, 1);
+      $('[data-json="diff"]').textContent = lastDiff;
+    }
+    function paintRecording() {
+      const slider = $<HTMLInputElement>('[data-replay]');
+      slider.max = String(recorder.size); // max first, or the value is clamped to the old one
+      slider.value = slider.max;
+      $('.cl-replay-label').textContent = `${recorder.size} entr${recorder.size === 1 ? 'y' : 'ies'} · drag to replay`;
+      $('.cl-export-note').textContent = '';
+      $<HTMLTextAreaElement>('.cl-export').hidden = true;
+    }
+    function showReplay(to: number) {
+      const log = recorder.export();
+      const played = replay(log, { to });
+      if (!played.ok) { $('.cl-export-note').textContent = `replay: ${played.message}`; return; }
+      preview = to === log.entries.length ? null : played.values as unknown as Record<string, Rect>;
+      paintObjects(); paintGlyphs();
+      $('.cl-replay-label').textContent = preview ? `showing entry ${to} of ${log.entries.length}; the layout itself is unchanged` : `${log.entries.length} entries · drag to replay`;
+    }
+    function exportJson(what: 'export' | 'report') {
+      let data: unknown = recorder.export();
+      let note = 'recording';
+      if (what === 'report') {
+        const made = createBugReport(data, { title: 'Constraint Loom' });
+        if (!made.ok) { $('.cl-export-note').textContent = made.message; return; }
+        const checked = verifyBugReport(made.report);
+        data = made.report;
+        note = `bug report (verifyBugReport: ${checked.ok ? (checked.matches ? 'matches' : 'differs') : checked.message})`;
+      }
+      const box = $<HTMLTextAreaElement>('.cl-export');
+      box.value = JSON.stringify(data);
+      box.hidden = false;
+      const say = (s: string) => { if (!disposed) $('.cl-export-note').textContent = `${note}: ${s}`; };
+      say('shown below');
+      navigator.clipboard?.writeText(box.value).then(() => say('copied, and shown below'), () => {});
+    }
+
     // ---- rules list ----
     function paintRules() {
       const recs = records(L);
@@ -441,9 +584,27 @@ export default {
         case 'inside': m = [item, 'container']; o.inset = Math.max(0, Number(F('inset').value) || 0); break;
         case 'centerIn': m = [item, 'container']; o.axis = F('axisc').value as Opts['axis']; break;
         case 'aspect': m = [item]; o.ratio = Number(F('ratio').value) || 1; break;
-        case 'span': m = [item, ...mem.filter((x) => x !== item)]; o.axis = F('axiss').value as 'x' | 'y'; o.inset = Math.max(0, Number(F('inset').value) || 0); break;
+        case 'span': {
+          o.axis = F('axiss').value as 'x' | 'y'; o.inset = Math.max(0, Number(F('inset').value) || 0);
+          // order: 'fixed' wants the members listed in their current order along the axis
+          const at = o.axis, V = cur();
+          m = [item, ...mem.filter((x) => x !== item).sort((a, b) => V[a][at] - V[b][at])];
+          break;
+        }
+        case 'distribute': m = mem; o.dim = F('size').value as Opts['dim']; o.total = Number(F('total').value) || 0; break;
+        case 'prefer': m = [item]; o.dim = F('size').value as Opts['dim']; o.value = Number(F('value').value) || 0; break;
       }
-      return { k, m, st: F('st').value as Strength, o };
+      let strength = F('st').value as Strength;
+      if (k === 'prefer' && strength === 'required') strength = 'medium';
+      return { k, m, st: strength, o };
+    }
+    /** span needs 2 or more members besides its frame: tick the last two others if fewer are ticked. */
+    function seedSpan() {
+      const boxes = [...root.querySelectorAll<HTMLInputElement>('[data-f="mem"]')];
+      const others = boxes.filter((c) => c.value !== F('item').value);
+      if (others.filter((c) => c.checked).length >= 2) return;
+      const pick = others.slice(-2);
+      boxes.forEach((c) => { c.checked = pick.includes(c); });
     }
     function trySpec(spec: Spec): { err?: string } {
       try { build(L, spec, nextN); return {}; } catch (e) { return { err: (e as Error).message }; }
@@ -468,25 +629,22 @@ export default {
       const V = cur();
       const o = Object.fromEntries(NAMES.map((nm) => [nm, [V[nm].x, V[nm].y, V[nm].width, V[nm].height].map((v) => Math.round(v * 100) / 100)]));
       const r = records(L).map((x) => strip({ ...x.spec, ...(x.off ? { off: 1 as const } : {}) }));
-      writeState({ r, o }, defaults);
+      writeState({ r, o, tab }, defaults);
     }
 
     function paintAll() {
       if (disposed) return;
       paintObjects(); paintGlyphs(); paintValues(); paintRules(); paintHistory(); paintConflict();
-      resCard('live'); resCard('committed'); paintLive(); paintPreview();
+      resCard('live'); resCard('committed'); paintLive(); paintWhy(); paintPreview();
+      paintSnapshot(); paintRecording();
       persist();
     }
 
     // ---- commits ----
     function commit(res: AnyResult, src: string) {
       committed = res; committedSrc = src;
+      why = explainAdjusted(res);
       preview = null; ghost = null;
-    }
-    function moveObject(name: string, patch: Partial<Rect>, label: string) {
-      const res = L.transaction((m) => m.edit(name, patch, { preserve: Object.keys(patch).includes('x') || Object.keys(patch).includes('y') ? ['width', 'height'] : undefined }), { name: label }) as AnyResult;
-      commit(res, label);
-      paintAll();
     }
     function addSpec(spec: Spec) {
       const n = nextN++;
@@ -543,11 +701,16 @@ export default {
       else if (act === 'redo') { const r = L.redo() as AnyResult; commit(r, 'redo'); pending = null; paintAll(); }
       else if (act === 'reset') {
         boot = makeLayout(DEFAULT_RECTS, DEFAULT_SPECS); L = boot.L; nextN = boot.next;
-        live = null; committed = null; pending = null; preview = null; ghost = null; paintAll();
+        live = null; committed = null; pending = null; preview = null; ghost = null; why = [];
+        recorder.stop(); recorder = recordEdits(L);
+        sync?.stop(); sync = startMirror();
+        lastDiff = 'No change yet.'; lastSnapshot = L.snapshot;
+        paintAll();
       } else if (act === 'copy') { void copyLink().then(() => { t.textContent = 'Copied'; setTimeout(() => { if (!disposed) t.textContent = 'Copy link'; }, 1200); }); }
       else if (act === 'add') addSpec(formSpec());
       else if (act === 'clash') clash();
       else if (act === 'dismiss') { pending = null; paintAll(); }
+      else if (act === 'export' || act === 'report') exportJson(act);
       else if (act === 'remove') {
         const rec = records(L).find((r) => r.n === Number(t.dataset.n));
         if (rec) { commit(L.transaction((m) => m.remove({ ids: rec.ids }), { name: `Remove ${describe(rec.spec)}` }) as AnyResult, 'remove'); paintAll(); }
@@ -564,9 +727,28 @@ export default {
       if (t.dataset.act === 'toggle') {
         const rec = records(L).find((r) => r.n === Number(t.dataset.n));
         if (rec) { commit(L.transaction((m) => m.toggle({ ids: rec.ids }), { name: `${rec.off ? 'Enable' : 'Disable'} ${describe(rec.spec)}` }) as AnyResult, 'toggle'); paintAll(); }
-      } else if (t.closest('.cl-form')) { showFields(); paintPreview(); }
+      } else if (t.closest('.cl-form')) {
+        if (t.dataset.f === 'k' && t.value === 'span') seedSpan();
+        showFields(); paintPreview();
+      }
     });
     root.querySelector('.cl-form')!.addEventListener('input', () => paintPreview());
+
+    root.querySelector('[data-replay]')!.addEventListener('input', (e) => showReplay(Number((e.target as HTMLInputElement).value)));
+
+    const mounted = new Set<Tab>(['layout']);
+    const MOUNT = { converter: mountConverter, palette: mountPalette, nonlinear: mountNonlinear };
+    function showTab(next: Tab) {
+      tab = next;
+      for (const pane of root.querySelectorAll<HTMLElement>('[data-pane]')) pane.hidden = pane.dataset.pane !== tab;
+      for (const b of root.querySelectorAll<HTMLElement>('[data-tab]')) { b.classList.toggle('primary', b.dataset.tab === tab); b.setAttribute('aria-pressed', String(b.dataset.tab === tab)); }
+      if (tab !== 'layout' && !mounted.has(tab)) { mounted.add(tab); MOUNT[tab](root.querySelector<HTMLElement>(`[data-pane="${tab}"]`)!); }
+      persist();
+    }
+    root.querySelector('.cl-tabs')!.addEventListener('click', (e) => {
+      const next = TABS.find((x) => x === (e.target as HTMLElement).dataset.tab);
+      if (next) showTab(next);
+    });
 
     // dragging
     type Drag = { name: string; mode: 'move' | 'resize'; sx: number; sy: number; start: Rect; id: number };
@@ -641,8 +823,10 @@ export default {
     F('item').value = 'note';
     F('anchor').value = 'photo';
     showFields();
+    sync = startMirror();
     paintAll();
+    showTab(tab);
 
-    return () => { disposed = true; drag = null; root.remove(); };
+    return () => { disposed = true; drag = null; recorder.stop(); sync?.stop(); root.remove(); };
   },
 } satisfies Playground;
