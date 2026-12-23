@@ -1,6 +1,8 @@
 ---
 title: "API"
-description: "signal, computed, effect, createEffect, batch, untrack, DOM bindings, server-side streaming, scoped signals, and cross-tab broadcast signals."
+description: "signal, computed, effect, createEffect, batch, untrack, DOM bindings, server-side streaming, scoped signals, cross-tab broadcast signals, and async iterables."
+sidebar:
+  order: 1
 ---
 
 ## Core API
@@ -19,19 +21,62 @@ console.log(name.value); // "Jane"
 ### `computed(deps, computeFn)`
 
 Creates a computed signal that derives its value from other signals.
+`deps` is one signal or an array of them; `computeFn` receives their values
+in the same order. `computeFn` may be synchronous or `async`:
+
+- **Synchronous**: the first run happens inside `computed()`, so `.value`
+  is correct when it returns.
+- **Async**: `.value` is `undefined` until the first run settles.
+
+`computed.ready` is a promise that resolves once the first run has settled.
+After a write to a dependency, a computed is updated by a propagation wave
+that may finish a tick or more later, so read new values in an effect
+rather than on the line after the write. See [Timing](/signalle/timing/).
 
 ```javascript
 const firstName = signal('John');
 const lastName = signal('Doe');
 
+// Synchronous: usable right away
+const initials = computed([firstName, lastName], (first, last) => first[0] + last[0]);
+console.log(initials.value); // "JD"
+
+// Async: undefined until the first run settles
 const fullName = computed([firstName, lastName], async (first, last) => {
   return `${first} ${last}`;
 });
-
+console.log(fullName.value); // undefined
+await fullName.ready;
 console.log(fullName.value); // "John Doe"
+
 firstName.value = 'Jane';
-console.log(fullName.value); // "Jane Doe"
+console.log(fullName.value); // "John Doe" (not updated yet)
+effect(fullName, (name) => console.log(name)); // logs "John Doe", then "Jane Doe"
 ```
+
+A computed is read-only: assigning `.value` or calling `update()` throws.
+
+#### Cleanup from a compute function
+
+A compute function may return `[value, cleanup]`. The computed takes
+`value`, and `cleanup` runs before the next recompute and on `dispose()`.
+
+```javascript
+const url = signal('/a');
+const request = computed(url, (u) => {
+  const controller = new AbortController();
+  return [{ url: u, signal: controller.signal }, () => controller.abort()];
+});
+
+const first = request.value;
+url.value = '/b';
+await new Promise((resolve) => setTimeout(resolve, 0));
+console.log(first.signal.aborted); // true
+request.dispose(); // aborts the current controller
+```
+
+Any two-element array whose second item is a function is read this way,
+so wrap such a pair in an object if it is meant to be the value.
 
 ### `effect(signal, fn)`
 
@@ -44,6 +89,7 @@ const unsubscribe = effect(user, (value) => {
   console.log(`User updated: ${value.name}, ${value.age}`);
 });
 
+// Logs right away: "User updated: John, 30"
 user.update(u => ({ ...u, age: 31 })); // Logs: "User updated: John, 31"
 
 // Later, to clean up:
@@ -61,12 +107,21 @@ const doubled = computed(count, async (value) => value * 2);
 const cleanup = createEffect(() => {
   console.log(`Count: ${count.value}, Doubled: ${doubled.value}`);
 });
+// Logs right away: "Count: 0, Doubled: undefined"
+// Logs when doubled settles: "Count: 0, Doubled: 0"
 
-count.value = 5; // Logs: "Count: 5, Doubled: 10"
+await new Promise((resolve) => setTimeout(resolve, 10));
+count.value = 5;
+await new Promise((resolve) => setTimeout(resolve, 10)); // Logs: "Count: 5, Doubled: 10"
 
 // Later, to clean up:
 cleanup();
 ```
+
+The first run is synchronous. Re-runs are scheduled with `setTimeout(0)`,
+so several changes before the next run are reported once. The cleanup function
+does not cancel a re-run that is already scheduled; see
+[Limitations](/signalle/limitations/#effects).
 
 ### `batch(fn)`
 
@@ -103,7 +158,28 @@ createEffect(() => {
 });
 ```
 
+### `Signal` and `Computed`
+
+`signal()` returns a `Signal` and `computed()` returns a `Computed`, which
+extends it. Both classes are exported from `@johnhenry/signalle`.
+
+| Member | What it does |
+|--------|--------------|
+| `value` | Get or set the value. A write that is `Object.is`-equal to the current value does nothing. Read-only on a `Computed`. |
+| `peek()` | Read the value without registering a dependency. |
+| `update(fn)` | Set the value to `fn(current)`. Throws on a `Computed`. |
+| `subscribe(fn)` | Call `fn` with the current value, then on every change. Returns an unsubscribe function. A `Computed` that has not settled yet calls `fn` first when it does. |
+| `version` | A number that goes up on every change. |
+| `dispose()`, `[Symbol.dispose]` | Drop all subscribers and dependents. A `Computed` also unsubscribes from its dependencies and runs its cleanup. |
+| `ready` (`Computed`) | Resolves once the first run has settled. |
+| `recompute()` (`Computed`) | Recompute if a dependency changed. Resolves to whether the value changed. |
+
 ## DOM integration
+
+`bind()` renders its new signal at once, and that signal starts as
+`undefined`. It therefore **replaces the element's existing content** (an
+input's value, a heading's text) with an empty string. Set the signal's value
+right after binding.
 
 ```javascript
 import { signal } from '@johnhenry/signalle';
@@ -116,6 +192,7 @@ const nameSignal = bind(nameInput, {
   events: ['input'],
   twoWay: true
 });
+nameSignal.value = 'Ada';
 
 // Bind a signal to an attribute
 const imageElement = document.querySelector('#profile-image');
@@ -127,16 +204,81 @@ const themeToggle = signal(false);
 bindClass(document.body, 'dark-theme', themeToggle);
 ```
 
-Available bindings:
+### `bind(element, options)`
+
+Returns the bound `Signal`. `computedBind()` takes the same options and
+returns a `Computed`.
+
+| Option | Default | Meaning |
+|--------|---------|---------|
+| `property` | `'textContent'` | The element property to write (and read, when two-way). |
+| `events` | `[]` | Events that copy the property back into the signal. Used only with `twoWay`. |
+| `twoWay` | `false` | Turn on the element-to-signal direction. |
+| `render` | `v => v?.toString() ?? ""` | Turns the value into what is written to the property. |
+
+The default `render` makes a string. For a boolean property such as
+`checked`, pass `render: v => !!v`: the string `"false"` is truthy, so
+without it a `false` value checks the box.
+
+### Available bindings
 
 - `bind(element, options)` — basic element binding
-- `bindAll(bindings)` — bind multiple elements at once
+- `bindAll(bindings)` — bind several elements at once;
+  `{ name: { element, ...options } }` returns `{ name: signal }`
 - `computedBind(element, deps, computeFn, options)` — bind a computed value
 - `bindAttribute(element, attribute, signal, render)` — bind to an
-  attribute
+  attribute; `false`, `null` and `undefined` remove it, `true` writes `"true"`
 - `bindClass(element, className, signal)` — toggle a class
-- `bindStyle(element, property, signal, unit)` — bind to a style property
-- `bindList(element, itemsSignal, renderItem)` — efficient list rendering
+- `bindStyle(element, property, signal, unit)` — bind to a style property;
+  `null` and `undefined` remove it
+- `bindList(element, itemsSignal, renderItem, options)` — keyed list
+  rendering
+
+None of these returns an unsubscribe function. A DOM binding lasts as long
+as the signal's subscribers, so to drop it, call `dispose()` on the signal
+(which drops all its subscribers).
+
+### Keyed lists: `bindList`
+
+`bindList` renders one node per key. On each change it adds nodes for new
+keys, removes nodes for keys that are gone, and moves the rest into order,
+leaving the longest run that is already in order where it is. The options can
+be the third argument (with `render`) or a fourth one after `renderItem`.
+
+```js
+import { signal } from '@johnhenry/signalle';
+import { bindList } from '@johnhenry/signalle/dom';
+
+const todos = signal([{ id: 1, text: 'Write tests', done: false }]);
+
+bindList(document.querySelector('#todos'), todos, {
+  key: 'id', // or (item, index) => key; the default is item.id
+  render: (todo) => {
+    const li = document.createElement('li');
+    li.textContent = todo.text;
+    return li;
+  },
+  // Called for an existing key whose item changed. Patch the node in place.
+  update: (li, todo, index, previous) => {
+    li.textContent = todo.text;
+    li.classList.toggle('done', todo.done);
+  },
+});
+
+// Replace only the item that changed; the others keep their references.
+todos.value = todos.value.map((t) => (t.id === 1 ? { ...t, done: true } : t));
+```
+
+- An item has changed when `equals(previous, item)` is false. The default is
+  `Object.is`, so replace a changed item with a new object; an object mutated
+  in place is not seen as changed.
+- `render` may return `{ node, update }`, and that node's own `update` is used.
+- Without any `update`, an existing node is never re-rendered.
+- `update` does not run when only an item's index changes.
+- Keys must be unique. A repeated key logs one `console.warn` and the later
+  items with that key are skipped.
+- `bindList` only moves or removes the nodes it created. Other children of
+  the container are left alone.
 
 ## Server-side streaming
 
@@ -159,10 +301,21 @@ const response = toSSEResponse(feed, {
 Creates a Server-Sent Events `Response` from a signal. The stream pushes a
 new SSE message whenever the signal's value changes.
 
+The response has `content-type: text/event-stream`,
+`cache-control: no-cache` and `connection: keep-alive`. The stream does not
+end on its own; cancelling it unsubscribes from the signal.
+
+In a server, return it from a request handler:
+
+```js
+const handler = (request) => toSSEResponse(feed, { event: 'update' });
+```
+
 Options:
 
 - `transform` (function) — transform the value before sending (default:
-  `JSON.stringify`)
+  `JSON.stringify`). Its result is written after a single `data: ` prefix, so
+  it must not contain newlines: a client drops every line after the first
 - `event` (string) — SSE event name
 - `sendInitial` (boolean) — whether to send the signal's current value
   immediately (default: `true`)
@@ -171,8 +324,9 @@ Options:
 ### `toReadableStream(signal, options?)`
 
 The lower-level primitive behind `toSSEResponse`: converts a signal into a
-plain `ReadableStream<string>` of SSE-formatted chunks, for cases where you
-need the stream itself rather than a full `Response`.
+`ReadableStream<Uint8Array>` of UTF-8 encoded, SSE-formatted chunks, for
+cases where you need the stream itself rather than a full `Response`. It
+takes the same options except `cors`.
 
 ## Scoped signals
 
@@ -187,10 +341,13 @@ const doubled = scope.computed(count, async (v) => v * 2);
 const cleanup = scope.createEffect(() => {
   console.log(`Count: ${count.value}, Doubled: ${doubled.value}`);
 });
+// Logs "Count: 0, Doubled: undefined", then "Count: 0, Doubled: 0"
 
-count.value = 5; // Logs: "Count: 5, Doubled: 10"
+await new Promise((resolve) => setTimeout(resolve, 10));
+count.value = 5;
+await new Promise((resolve) => setTimeout(resolve, 10)); // Logs: "Count: 5, Doubled: 10"
 
-scope.dispose(); // Cleans up all effects created in this scope
+scope.dispose(); // Cleans up the effects created in this scope
 ```
 
 ### `createScope()`
@@ -205,7 +362,12 @@ server use (e.g. one scope per request). Returns:
   below)
 - `scope.batch(fn)` — scope-isolated `batch()`
 - `scope.untrack(fn)` — scope-isolated `untrack()`
-- `scope.dispose()` — cleans up every effect created in this scope
+- `scope.dispose()` — cleans up the effects created in this scope. It does
+  not dispose scoped computeds, which keep updating
+
+The object also has `[Symbol.dispose]`, so `using scope = createScope()`
+disposes it at the end of the block. The class behind it is exported as
+`SignalScope`.
 
 ### Auto-tracking isolation: use `scope.createEffect`, not the top-level `createEffect`
 
@@ -213,7 +375,7 @@ Signals, computeds, `effect()`, `batch()`, and `untrack()` created through
 a scope are fully isolated from every other scope — they hold their own
 independent state.
 
-The **top-level `createEffect`** imported from `signalle` is different:
+The **top-level `createEffect`** imported from `@johnhenry/signalle` is different:
 its automatic dependency tracking is implemented with a single tracker
 shared by the whole process (a module-static field). Because of that, **it
 will not auto-track signals created via `scope.signal()`/
@@ -262,12 +424,18 @@ structured-clone-safe (plain objects, arrays, primitives, etc. — no
 functions or DOM nodes).
 
 - `initialValue` — the signal's starting value (local to this instance
-  until the first broadcast is received)
+  until it hears from a peer)
 - `channelName` (optional) — the `BroadcastChannel` name to synchronize
   on; defaults to `'default-signal'`
 
 Returns an object with `value` (get/set), `subscribe(fn)`, and
-`dispose()`.
+`dispose()`. It is not a `Signal`: it has no `peek()` or `update()`,
+`computed()` throws on it, and `createEffect()` does not track it. Use
+`effect()`, `subscribe()` or `toAsyncIterable()`.
+
+A new instance asks its peers for their current value. If one has been
+written to, the newcomer takes that value shortly after construction, not at
+once. Otherwise it keeps `initialValue`.
 
 ### `generateWorkerCode(signalCode, name?)`
 
@@ -293,12 +461,78 @@ model](/signalle/security/) page.** It performs plain string
 interpolation into a JS source string with no sandboxing — equivalent to
 `eval()` with a Worker/Blob indirection on top.
 
+## Async iterables
+
+`@johnhenry/signalle/iterable` converts between signals and async iterables.
+It does not use the DOM.
+
+```js
+import { signal } from '@johnhenry/signalle';
+import { toAsyncIterable, fromAsyncIterable } from '@johnhenry/signalle/iterable';
+
+// Signal -> async iterable
+const count = signal(0);
+const ac = new AbortController();
+setTimeout(() => { count.value = 1; }, 10);
+
+for await (const value of toAsyncIterable(count, { signal: ac.signal })) {
+  console.log(value); // 0, then 1
+  if (value === 1) break; // break, return() or ac.abort() unsubscribes
+}
+
+// Async iterable -> signal
+async function* priceFeed() {
+  yield 10;
+  yield 11;
+}
+
+const { signal: price, dispose, done } = fromAsyncIterable(priceFeed(), null);
+price.subscribe((p) => console.log(p)); // null, 10, 11
+await done; // rejects if the source throws
+dispose(); // here a no-op: the source has finished
+```
+
+### `toAsyncIterable(signal, options?)`
+
+Returns an async iterator (also an async iterable) of the values of anything
+with `subscribe(fn)`: a `Signal`, a `Computed`, a scoped signal or a
+broadcast signal.
+
+| Option | Default | Meaning |
+|--------|---------|---------|
+| `signal` | none | An `AbortSignal`. Aborting completes the iteration; it does not reject. |
+| `initial` | `true` | Yield the current value first. |
+| `latest` | `true` | Keep only the newest unread value. With `false`, queue every change. |
+| `limit` | unbounded | With `latest: false`, the queue size. Past it, the oldest value is dropped. |
+
+- A value `Object.is`-equal to the previous one is not yielded again.
+- The subscription starts when you call the function, not at the first
+  `next()`. An iterator you never read stays subscribed until you call
+  `return()` or abort.
+- Two loops over one iterator split its values. Call `toAsyncIterable()` once
+  per reader.
+- Disposing the source signal does not end the iteration.
+
+### `fromAsyncIterable(iterable, initial, options?)`
+
+Returns `{ signal, dispose, done }`, plus `[Symbol.dispose]` for `using`.
+`signal` is a new `Signal` that starts at `initial` and takes each value the
+iterable yields. `options.signal` is an `AbortSignal`.
+
+- `dispose()` (or aborting) stops the writes and calls the iterator's
+  `return()`.
+- `done` resolves when the source ends or is disposed, and rejects if the
+  source throws. Ignoring it does not cause an unhandled rejection. On an
+  error the signal keeps its last value.
+- Sync iterables throw a `TypeError`; wrap one in an `async function*`.
+
 ## Exports
 
 | Export | Description |
 |--------|-------------|
-| `signalle` | Core: `signal`, `computed`, `effect`, `createEffect`, `batch`, `untrack` |
-| `signalle/dom` | DOM bindings: `bind`, `bindAll`, `computedBind`, `bindAttribute`, `bindClass`, `bindStyle`, `bindList` |
-| `signalle/stream` | Server: `toReadableStream`, `toSSEResponse` |
-| `signalle/scope` | Isolation: `createScope` (`SignalScope`) |
-| `signalle/broadcast` | Cross-tab/worker sync: `createBroadcastSignal`, `generateWorkerCode` |
+| `@johnhenry/signalle` | Core: `signal`, `computed`, `effect`, `createEffect`, `batch`, `untrack`, `Signal`, `Computed` |
+| `@johnhenry/signalle/dom` | DOM bindings: `bind`, `bindAll`, `computedBind`, `bindAttribute`, `bindClass`, `bindStyle`, `bindList` |
+| `@johnhenry/signalle/stream` | Server: `toReadableStream`, `toSSEResponse` |
+| `@johnhenry/signalle/scope` | Isolation: `createScope`, `SignalScope` |
+| `@johnhenry/signalle/broadcast` | Cross-tab/worker sync: `createBroadcastSignal`, `generateWorkerCode` |
+| `@johnhenry/signalle/iterable` | Async iterables: `toAsyncIterable`, `fromAsyncIterable` |

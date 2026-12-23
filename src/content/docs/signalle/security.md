@@ -1,6 +1,8 @@
 ---
 title: "Security model"
 description: "generateWorkerCode() does not parse, sandbox, or validate its input in any way — it is plain string interpolation into a JS source string, equivalent to eval() with a Worker/Blob indirection on top."
+sidebar:
+  order: 5
 ---
 
 `generateWorkerCode(signalCode, name?)` (in `@johnhenry/signalle/broadcast`) does not
@@ -52,6 +54,6 @@ evaluation step and no capability restriction — this is equivalent to
 
 If you need to run code you don't fully trust, this function is the wrong
 tool — reach for a real sandboxing layer (e.g.
-[`@johnhenry/andbox`](https://github.com/johnhenry/andbox), which
+[`@johnhenry/andbox`](/andbox/), which
 documents its own, narrower set of guarantees and gaps) instead of
 `generateWorkerCode()`.
