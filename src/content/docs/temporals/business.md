@@ -1,6 +1,8 @@
 ---
 title: "Business time"
 description: "Business days, holiday rules, working hours, and availability on @johnhenry/temporals — free = work − busy, with multi-zone meeting slots."
+sidebar:
+  order: 6
 ---
 
 Two layers cooperate here. The **core entry** provides the interval algebra —
@@ -54,6 +56,39 @@ combinators that reuse the RRULE nth-weekday logic — Thanksgiving *is*
 (computus included). `observed` supports `"us"` and `"uk"` weekend-shift
 styles, so July 4th on a Saturday lands where HR says it does.
 
+A `Holidays` value is a set of rules. Build your own with `Holidays.of`, and
+set the weekend if it isn't Saturday and Sunday:
+
+```ts
+import "temporal-polyfill/global"; // only where there is no native Temporal
+import {
+  BusinessCalendar, Holidays,
+  fixedHoliday, nthWeekdayHoliday, easterHoliday,
+} from "@johnhenry/temporals/business";
+
+const holidays = Holidays.of(
+  fixedHoliday(12, 25, { observed: "us" }),
+  easterHoliday(-2),
+  nthWeekdayHoliday(11, "TH", 4),
+);
+holidays.has(Temporal.PlainDate.from("2026-12-25")); // true
+holidays.inYear(2026).map(String); // ["2026-04-03", "2026-11-26", "2026-12-25"]
+
+const cal = new BusinessCalendar({ holidays });
+cal.nextBusinessDay(Temporal.PlainDate.from("2026-12-24"));     // 2026-12-28
+cal.previousBusinessDay(Temporal.PlainDate.from("2026-12-28")); // 2026-12-24
+cal.businessDays({                                              // lazy, [start, end)
+  start: Temporal.PlainDate.from("2026-12-23"),
+  end: Temporal.PlainDate.from("2026-12-30"),
+}).map(String).toArray(); // ["2026-12-23", "2026-12-24", "2026-12-28", "2026-12-29"]
+
+const gulf = new BusinessCalendar({ weekend: ["FR", "SA"] });
+gulf.isBusinessDay(Temporal.PlainDate.from("2026-01-04")); // true, a Sunday
+```
+
+`businessDays` without `end` is unbounded. `nthBusinessDay` returns `null` when
+the month has fewer business days than you asked for.
+
 ## Working hours — overnight windows are first-class
 
 ```ts
@@ -71,6 +106,38 @@ businessDuration(start, end, hours); // elapsed *working* time only
 
 `businessDuration` counts only time inside the windows on business days —
 weekends, holidays, and off-hours contribute zero.
+`hours.intervalsBetween(start, end)` returns those windows, clipped to
+`[start, end)`, as an `IntervalSet`.
+
+`nextOpen` returns the instant you passed if it is already open, and
+`undefined` if nothing opens within a year.
+
+### Window edges on DST days
+
+A window's open or close time can fall on a time that a DST change skips or
+repeats. The `dst` option picks the reading:
+
+| `dst` | Skipped time | Repeated time |
+| --- | --- | --- |
+| `"compatible"` (default) | moves forward | first occurrence |
+| `"earlier"` | moves back | first occurrence |
+| `"later"` | moves forward | second occurrence |
+| `"reject"` | throws `RangeError` | throws `RangeError` |
+
+```ts
+import "temporal-polyfill/global"; // only where there is no native Temporal
+import { WorkingHours } from "@johnhenry/temporals/business";
+
+const night = new WorkingHours({ windows: [["02:30", "04:00"]], dst: "earlier" });
+
+night.intervalsBetween(
+  Temporal.ZonedDateTime.from("2026-03-08T00:00[America/New_York]"),
+  Temporal.ZonedDateTime.from("2026-03-09T00:00[America/New_York]"),
+).toString();
+// from 01:30-05:00 to 04:00-04:00 (the default starts at 03:30-04:00)
+```
+
+The type of the option is exported as `DstPolicy`.
 
 ## `meetingSlots` — mutual availability across time zones
 
@@ -89,6 +156,11 @@ const slots = meetingSlots({
   duration: { minutes: 30 },
 });
 ```
+
+Each slot is a free window at least `duration` long, not a meeting of exactly
+that length. It has `interval`, `start`, and `end` (`start` and `end` repeat the
+interval's bounds, in the zone of `within`). Pass `limit` to cap the number of
+slots returned; they come earliest first.
 
 Each slot is **enriched** so ranking is a one-liner: `localStarts` (each
 participant's wall-clock start), `earliestLocalHour`, `latestLocalHour`.

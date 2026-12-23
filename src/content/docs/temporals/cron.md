@@ -1,6 +1,8 @@
 ---
 title: "Cron"
 description: "Temporal-native cron on @johnhenry/temporals/cron — clock-aligned matching, explicit DST policy, Quartz day specials, and next/previous occurrence APIs."
+sidebar:
+  order: 5
 ---
 
 `@johnhenry/temporals/cron` is cron re-founded on Temporal. It is a *matching*
@@ -17,7 +19,7 @@ cron("0 9 * * 1-5", { timeZone: "America/New_York" }).take(3).toArray();
 ```
 
 `cron(expr, options)` returns an infinite lazy `Seq<Temporal.ZonedDateTime>`
-starting from `options.from` (default: now). Occurrences are always
+of fire times strictly after `options.from` (default: now). Occurrences are always
 `ZonedDateTime` — cron is wall-clock by nature, and the zone is part of the
 question.
 
@@ -44,6 +46,24 @@ Faithful cron semantics, distinct from RRULE: `*/15` fires at
 its `start`. If you convert between the two, `cronToRule`/`ruleToCron` are
 best-effort and **return `null` rather than guess** at non-representable
 patterns.
+
+`ruleToCron` needs a `byHour` with one value: a rule that has none has no time
+of day to put in the expression. `ruleToCronDetailed` does the same conversion
+and says why it returned `null`:
+
+```ts
+import "temporal-polyfill/global"; // only where there is no native Temporal
+import { ruleToCron, ruleToCronDetailed } from "@johnhenry/temporals/cron";
+
+const start = Temporal.PlainDate.from("2026-01-01");
+
+ruleToCron({ start, freq: "daily" }); // null
+ruleToCronDetailed({ start, freq: "daily" });
+// { cron: null, reason: "needs byHour (hour of day, must be a single value)" }
+
+ruleToCronDetailed({ start, freq: "weekly", byWeekday: ["MO"], byHour: [9] });
+// { cron: "0 9 * * 1" }
+```
 
 ## The day-of-month / day-of-week OR quirk is preserved
 
