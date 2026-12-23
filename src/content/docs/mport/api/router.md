@@ -476,6 +476,8 @@ lockfile and returns the URL → hash object, sorted.
 `scan` (`(source, url) => record`) replaces the reader. The default comes from
 `@johnhenry/html-modules`, an **optional peer** imported on demand
 (`npm install @johnhenry/html-modules`); without it, using `html` is an error that says so.
+The peer is imported by name at run time, so a bundled browser app has to pass it in:
+`htmlGraph(roots, { scan: scanHTMLModule })`.
 
 A module reached only through a computed `import()`, a `fetch()`ed HTML file or a dynamic
 load is not in the graph, and neither is an `<html-import>` with a bare `src`. Pass every
