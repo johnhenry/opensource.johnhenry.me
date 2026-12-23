@@ -1,6 +1,8 @@
 ---
 title: "CLI"
-description: "The jth command-line interface: running programs, compiling to self-contained or bare JavaScript, inline code, and the REPL."
+description: "The jth command-line interface: running programs, compiling to self-contained or bare JavaScript, inline code, sandboxing, operator help, and the REPL."
+sidebar:
+  order: 4
 ---
 
 import Install from '../../../components/Install.astro';
@@ -17,7 +19,7 @@ it.
 
 ## Commands at a glance
 
-```
+```text
 jth run <file>              Compile and execute a .jth file
 jth run -c '<code>'         Compile and execute inline jth code
 jth compile <file> [output] Compile to a self-contained .mjs bundle
@@ -25,6 +27,10 @@ jth compile --no-bundle <file> [output]
                             Compile with bare @johnhenry/jth-* imports
 jth compile -c '<code>'     Compile inline code to stdout (always unbundled)
 jth repl                    Start the interactive REPL
+jth run --sandbox[=mode] <file> | -c '<code>'
+jth repl --sandbox[=mode]   Sandboxed evaluation
+jth help <op>               Describe an operator
+jth help --ops              List every built-in operator
 jth --version | -v          Print version
 jth --help | -h             Print help
 ```
@@ -42,8 +48,42 @@ jth run program.jth
 jth run -c '2 3 + peek;'    # inline: prints 5
 ```
 
-Errors are reported with source position (`line:column`) when the failure is
-a jth lexer, parser, or runtime error.
+Lexer, parser, and most runtime errors are reported as one line with a source
+position (`JthRuntimeError at 1:1: ...`). A stack underflow is the exception:
+`jth run -c '+;'` prints Node's stack trace for a `StackUnderflowError` and
+exits with code 7. The message still names the operator and how many items it
+needed.
+
+## Sandbox
+
+`--sandbox` on `run` or `repl` rejects inline JS and `::name`, and limits which
+operators the program may call:
+
+| Flag | Operators allowed |
+|---|---|
+| `--sandbox` or `--sandbox=restricted` | The standard library without `peek`/`peek-all` |
+| `--sandbox=bare` | None; only literals and your own `:name` definitions |
+| `--sandbox=peek,+,-` | Exactly the listed names |
+
+Any other value is read as a comma-separated list, so a misspelled mode allows
+almost nothing. A sandboxed `run` prints the final stack, one item per line, so
+you can see results without `peek`:
+
+```sh
+jth run --sandbox -c '1 2 + 3 *;'   # prints 9
+```
+
+The sandbox restricts operators only. See
+[Limitations and security](/jth/limitations/) before running untrusted code.
+
+## Operator help
+
+```sh
+jth help map       # map (arity: varies), then its description
+jth help --ops     # every built-in operator
+```
+
+Dynamic operators such as `3+` have no entry of their own.
 
 ## Compile: bundled by default
 
@@ -97,7 +137,27 @@ and watch it collapse to `[ 5 ]`.
 | `.count` | Print the stack depth |
 | `.stack` | Print the full stack as an array |
 | `.clear` | Empty the stack |
+| `.version` | Print the version |
 | `.exit` / `.quit` | Quit |
+
+`jth repl --sandbox` starts the same REPL with the restrictions above. From
+JavaScript, `startRepl({ sandbox: "restricted" })` from `@johnhenry/jth-repl`
+does the same.
+
+## Calling the CLI from JavaScript
+
+The `@johnhenry/jth` package also exports the functions behind the commands:
+
+```js
+import { run, compile, compileBundled, deriveOutputPath } from "@johnhenry/jth";
+
+deriveOutputPath("math.jth");                    // path ending in math.mjs
+compile("1 2 + peek;", { isCode: true });        // JavaScript with bare imports
+await compileBundled("1;", { isCode: true });    // self-contained JavaScript
+await run("1 2 + peek;", { isCode: true });      // runs it; resolves to the exit code
+```
+
+`bundleProgram(js, resolveDir)` is the bundling step on its own.
 
 ## In npm scripts
 
