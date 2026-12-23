@@ -46,7 +46,7 @@ npm run build    # static output in dist/
 | Laya Playground | `@johnhenry/laya` | Typed questions answered by an on-device model on WebGPU. Laya plays Snake. Demo mode if no model. |
 | Circuit Gallery | `@erisera-code/circuit` | Spin the hue dial: accent moves, neutrals/semantic/syntax hold. Every token, both themes, contrast. |
 | Aimatey Router | `@johnhenry/aimatey-*` | One chat, three mock backends, real middleware chain, streaming, animated fallback and retry. |
-| Objectify Bench | (emulated) | Write a class, get a versioned CLI with JSON args, diffs, rewind and fork. Labelled emulation. |
+| Objectify Bench | `@johnhenry/objectify` | Write a class, get a versioned CLI with JSON args, diffs, rewind and fork. A labelled in-browser emulation; the real SQLite store through the companion. |
 | Letterpress Press | `@johnhenry/letterpress` | Routes as tagged template literals; a composer fires requests and highlights the literal that matched. |
 | Packfile Vault | `@johnhenry/packfile` | Pack a file tree into a gzipped web bundle, inspect its sections, unpack and serve it in an iframe. |
 | Tool by Code | `@johnhenry/aimatey-middleware-andbox` | A mock LLM with no tool calling writes code; the middleware extracts, adapts and runs it in a sandbox, fully traced. |
@@ -57,6 +57,7 @@ npm run build    # static output in dist/
 | Servant Hall | `@johnhenry/servant` | Fetch-event server script with a middleware chain, HTTP and WebSocket panels, and a dispatch trace. |
 | Dialback Tunnel | `@johnhenry/dialback` | The browser is the agent behind the NAT; public requests are tunnelled back down its own socket. |
 | Web Shell | `@johnhenry/wsh` | Ed25519 handshake viewer, xterm PTY, QMux stream inspector, files (list/write/rename/transfer), MCP tools, trust-on-first-use host keys and session recording. Against the companion it talks to the real `@johnhenry/wsh/server` host. |
+| Agent Protocols Switchboard | `@johnhenry/mcp-query` | MCP, an A2A-style task lifecycle (a labelled stand-in) and a companion probe feed one shared human-approval inbox. |
 | Apple On-Device | `@johnhenry/apple-foundation-models` | Status, chat and the full API surface; live only on macOS 26 Apple Silicon with the package installed. |
 
 The home page is an animated orrery driven by `@johnhenry/css-signals`. The whole site is themed with
@@ -70,7 +71,8 @@ output `../public/orrery`). Deep links look like `/orrery/#/hashish?q=…`.
 
 ## Optional Node companion
 
-Five planets have a server side (Leserve, Servant, Dialback, Web Shell, Apple On-Device, plus Letterpress's notes API).
+Eight planets have a server side: Leserve, Servant, Dialback, Web Shell, Apple On-Device, Letterpress (its notes API),
+Objectify (a real SQLite store) and the Agent Protocols Switchboard (an agent-card probe and a task endpoint).
 They work everywhere with a clearly labelled in-page stand-in. To use the real servers on your machine:
 
 ```bash
@@ -93,7 +95,7 @@ a source drawer shows each planet's module, and the Tester Console's results app
 
 ## What's next
 
-[ROADMAP.md](./ROADMAP.md) is the plan from the last deep dive over every library: P0 fixes, seven tier-1 synergies (an agent-protocols switchboard, the model calling MCP tools, an Ecmanim studio with physics, the handoff bus across tabs, a real math server behind Agent Query, a deploy/pipeline tab, Raijin across tabs), a level-up per planet, site-wide mechanisms, and the upstream findings.
+[ROADMAP.md](./ROADMAP.md) is the plan from the September 2026 deep dive over every library, with a status note per item: the P0 fixes and the seven tier-1 synergies have shipped, and the level-ups per planet and the site-wide mechanisms that are still open are listed there. [PLAN.md](./PLAN.md) is the original build plan, kept as history.
 
 ## Architecture
 
