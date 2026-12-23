@@ -47,12 +47,12 @@ test('a link filters the suite, also while the Tester is open', async ({ page })
 
 test('variants handed over by Spintax wait in the editor for Run', async ({ page }) => {
   await page.goto('/#/tester?filterId=svgvs');
+  // Move to Spintax inside the same document: a hash change followed by page.goto() raced in WebKit.
   await page.evaluate(() => {
     sessionStorage.clear();
-    location.hash = '#/';
+    location.hash = '#/spintax';
   });
-  await page.waitForURL(/#\/$/); // the hash change is a navigation of its own: let it finish before starting the next
-  await page.goto('/#/spintax');
+  await page.waitForURL(/#\/spintax/);
   await page.getByRole('button', { name: /tester/i }).first().click();
   await expect(page.locator('#tester-custom-input')).toHaveValue(/const variants = \[/);
   await expect(page.locator('#tester-custom-status')).toHaveText('');
