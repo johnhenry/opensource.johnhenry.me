@@ -182,7 +182,7 @@ const playground: Playground = {
       state.preset = '';
       const htmlFile = h.payload.files.find((f) => /\.html?$/.test(f.path));
       state.alias = htmlFile?.path ?? h.payload.files[0].path;
-      const dropped = h.payload.droppedSymlinks ?? 0;
+      const dropped = Number(h.payload.droppedSymlinks) || 0;
       handoffHtml = handoffBanner(
         h,
         `Received ${h.payload.files.length} file${h.payload.files.length === 1 ? '' : 's'} from the fileable tree — packed below.` +

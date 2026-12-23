@@ -2,7 +2,7 @@ import type { Playground } from '../registry';
 import * as HTTPFields from '@johnhenry/http-fields';
 import type { FieldType, Item, Dictionary, List } from '@johnhenry/http-fields';
 import * as HTTPHeaders from '@johnhenry/http-fields/headers';
-import { receive, handoffBanner } from '../bus';
+import { receive, handoffBanner, escapeHtml } from '../bus';
 import { readState, writeState, copyLink } from '../state';
 import './fields.css';
 
@@ -707,7 +707,7 @@ const playground: Playground = {
       typeSel.value = payload.type;
       noteEl.textContent = '';
       editorDirty = false;
-      root.prepend(handoffBanner(handoff, `loaded header "${payload.name}" for inspection.`));
+      root.prepend(handoffBanner(handoff, `loaded header "${escapeHtml(payload.name)}" for inspection.`));
       update();
     } else if (handoff && handoff.kind === 'har-headers') {
       // A captured HAR entry's request+response headers, sent as a list —
@@ -720,7 +720,7 @@ const playground: Playground = {
         typeSel.value = 'auto';
         noteEl.textContent = '';
         editorDirty = false;
-        root.prepend(handoffBanner(handoff, `loaded "${first.name}" from a captured HAR entry (${list.length} header${list.length === 1 ? '' : 's'} total — edit the header name above to inspect another).`));
+        root.prepend(handoffBanner(handoff, `loaded "${escapeHtml(first.name)}" from a captured HAR entry (${list.length} header${list.length === 1 ? '' : 's'} total — edit the header name above to inspect another).`));
         update();
       }
     } else if (location.hash.includes('?')) {

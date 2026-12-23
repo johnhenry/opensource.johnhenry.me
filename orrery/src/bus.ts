@@ -40,11 +40,19 @@ export function handoffButton<T>(opts: { from: string; to: string; kind: string;
   return b;
 }
 
-/** Banner shown by a receiving planet to acknowledge a handoff. */
+/** Escape text taken from a handoff (or any other outside source) for use in HTML. */
+export function escapeHtml(text: unknown): string {
+  return String(text).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+}
+
+/**
+ * Banner shown by a receiving planet to acknowledge a handoff. `note` is HTML written by the planet: anything in it that
+ * comes from the payload must go through escapeHtml() first.
+ */
 export function handoffBanner(h: Handoff, note: string): HTMLElement {
   const d = document.createElement('div');
   d.className = 'handoff-banner';
-  d.innerHTML = `<span class="chip">from #/${h.from}</span> ${note}`;
+  d.innerHTML = `<span class="chip">from #/${escapeHtml(h.from)}</span> ${note}`;
   return d;
 }
 

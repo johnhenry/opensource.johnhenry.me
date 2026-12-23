@@ -1,6 +1,6 @@
 import type { Playground } from '../registry';
 import {
-  textToDom, domToText, domToReact, reactToDom, textToReact, reactToText,
+  textToDom, domToText, domToReact, reactToDom, reactToText,
   createElement, createSVGElement, createMathMLElement, _,
   shadowOpen, shadowClosed, light, register, constructSuperclass,
   domToSource,
@@ -233,7 +233,8 @@ function sanitize(root: Node): { scripts: number; handlers: number } {
     for (const el of all) {
       for (const a of [...el.attributes]) {
         const n = a.name.toLowerCase();
-        if (n.startsWith('on') || (/(href|src|action|formaction)$/.test(n) && /^\s*javascript:/i.test(a.value))) {
+        // A URL's scheme is read after dropping leading control characters and any tab or newline inside it.
+        if (n.startsWith('on') || (/(href|src|action|formaction)$/.test(n) && /^javascript:/i.test(a.value.replace(/[\u0000-\u0020]/g, '')))) {
           el.removeAttribute(a.name);
           handlers++;
         }
@@ -777,12 +778,13 @@ const playground: Playground = {
       objTa.value = JSON.stringify(reactToJSON(current, opts.full, opts.ws), null, 2);
       $('obj-stat').textContent = `${objTa.value.length} chars`;
     }
-    function mountPreview(node: Node) {
+    function mountPreview(node: Node, removed = { scripts: 0, handlers: 0 }) {
       const clean = sanitize(node);
       stage.replaceChildren(node);
       const parts = [`${stage.querySelectorAll('*').length} elements`];
-      if (clean.scripts) parts.push(`${clean.scripts} script(s) removed`);
-      if (clean.handlers) parts.push(`${clean.handlers} handler(s) removed`);
+      const scripts = clean.scripts + removed.scripts, handlers = clean.handlers + removed.handlers;
+      if (scripts) parts.push(`${scripts} script(s) removed`);
+      if (handlers) parts.push(`${handlers} handler(s) removed`);
       $('dom-stat').textContent = parts.join(' · ');
     }
     function setWarn(msg: string | null, isError = false) {
@@ -797,9 +799,12 @@ const playground: Playground = {
       try {
         const steps: Step[] = [];
         const frag = call(steps, 'textToDom', 'html', () => textToDom(html), 0);
+        // textToDom() parses into a <template>, where nothing loads or runs. Strip scripts and handlers here, before the
+        // tree is copied anywhere: reactToDom() builds real elements, and an <img onerror> among them would fire.
+        const removed = sanitize(frag);
         current = call(steps, 'domToReact', 'fragment', () => domToReact(frag), 260);
         renderJSON();
-        mountPreview(frag);
+        mountPreview(frag, removed);
         showLog('edit in HTML pane: HTML → DOM → object', steps);
         setWarn(null);
       } catch (err) {
@@ -864,7 +869,10 @@ const playground: Playground = {
       const verdict = $('verdict');
       const out = $('diff');
       try {
-        const obj = textToReact(src);
+        // textToReact(src), with the handlers stripped while the parsed tree is still inert (see fromHTML).
+        const parsed = textToDom(src);
+        sanitize(parsed);
+        const obj = domToReact(parsed);
         // A bare top-level string (plain-text-only source) isn't really a
         // ReactElementLike, but reactToDom/reactToText treat a non-object
         // argument the same as an empty fragment (matching real React's own

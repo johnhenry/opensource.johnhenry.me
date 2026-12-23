@@ -16,7 +16,7 @@ import { json as leJson, text as leText, form as leForm, buffer as leBuffer, res
 import { testHandler } from '@johnhenry/leserve/test-harness';
 import { probeCompanion, hasDemo, companionBanner, type Companion } from '../companion';
 import { handoffButton } from '../bus';
-import { readState, writeState, copyLink } from '../state';
+import { readState, writeState, copyLink, linkCode } from '../state';
 import './leserve.css';
 
 type LeHandler = (request: Request, context?: unknown) => unknown;
@@ -335,6 +335,8 @@ const playground: Playground = {
     const first = PRESETS[0];
     const initial = readState<RoomState>(defaultsFor(first));
     let preset = PRESETS.find((p) => p.id === initial.preset) ?? first;
+    // Handler source that came with the link and is not a preset's is not compiled (or sent to the companion) until Send or Run tests.
+    const gate = linkCode(PRESETS.map((p) => p.src), [initial.src], null, 'Send');
 
     host.innerHTML = `
       <div id="banner"></div>
@@ -579,6 +581,7 @@ const playground: Playground = {
       preset = p;
       fill(defaultsFor(p));
       persist();
+      gate.release();
       run();
     }
 
@@ -594,6 +597,7 @@ const playground: Playground = {
     });
     sendBtn.addEventListener('click', () => {
       persist();
+      gate.release();
       run();
     });
     for (const inputEl of [methodInput, pathInput, headersInput, bodyInput, srcInput]) {
@@ -622,11 +626,12 @@ const playground: Playground = {
         testsRunBtn.disabled = false;
       }
     }
-    testsRunBtn.addEventListener('click', () => { void runTests(); });
+    testsRunBtn.addEventListener('click', () => { gate.release(); void runTests(); });
 
     await refreshCompanion();
     if (disposed) return;
-    run(); // impressive zero-input default state
+    if (gate.held) srcInput.before(gate.notice);
+    else run(); // impressive zero-input default state
 
     return () => {
       disposed = true;

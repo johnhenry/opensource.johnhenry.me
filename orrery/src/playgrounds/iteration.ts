@@ -4,7 +4,7 @@ import {
   signal, computed, effect, batch,
 } from '@johnhenry/signalle';
 import { bindAttribute, computedBind } from '@johnhenry/signalle/dom';
-import { readState, writeState, copyLink } from '../state';
+import { readState, writeState, copyLink, linkCode } from '../state';
 import './iteration.css';
 import {
   countAsync,
@@ -488,6 +488,13 @@ const playground: Playground = {
     const initialStages = Array.isArray(initial.stages)
       ? (initial.stages as unknown[]).map(stageFromLink).filter((s): s is Stage => !!s)
       : defaultStages;
+    // Stage expressions are compiled when the pipeline runs. Ones that came with the link, and are not a stage's default or
+    // a preset's, wait for Run.
+    const exprs = (list: Stage[]) => list.flatMap((s) => [s.expr, s.init, s.keyExpr]);
+    const gate = linkCode(
+      exprs([...STAGE_KINDS.map(makeStageTemplate), ...[presetFizzbuzz(), presetSlidingAverage(), presetRateLimitedFetch()].flatMap((p) => p.stages)]),
+      exprs(initialStages),
+    );
 
     // -- reactive state (signalle) --------------------------------------------
     const rx = new Rx();
@@ -1065,7 +1072,7 @@ const playground: Playground = {
           }
           break;
         }
-        case 'run': runPipeline(); break;
+        case 'run': gate.release(); runPipeline(); break;
         case 'stop': stopPipeline(); break;
         case 'preset-fizzbuzz': applyPreset(presetFizzbuzz()); break;
         case 'preset-avg': applyPreset(presetSlidingAverage()); break;
@@ -1081,6 +1088,7 @@ const playground: Playground = {
     }
 
     function applyPreset(preset: { source: SourceConfig; stages: Stage[] }) {
+      gate.release();
       stopPipeline();
       void batch(async () => {
         source.value = preset.source;
@@ -1300,7 +1308,8 @@ const playground: Playground = {
 
     // Effects on computeds fire after their first (async) compute; wait a
     // tick so the pipe nodes exist before the first run animates them.
-    later(() => { if (!stopRequested) runPipeline(); }, 0);
+    if (gate.held) host.querySelector('#errorBox')!.before(gate.notice);
+    later(() => { if (!stopRequested && !gate.held) runPipeline(); }, 0);
 
     return () => {
       stopRequested = true;

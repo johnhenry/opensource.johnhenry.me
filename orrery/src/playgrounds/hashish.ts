@@ -397,11 +397,11 @@ export default {
       if (variants.length) {
         handoffDocs = variants;
         initialQuery = variants[Math.floor(Math.random() * variants.length)];
-        const totalLabel = p.total != null ? p.total.toLocaleString('en-US') : '∞';
+        const totalLabel = p.total != null ? Number(p.total).toLocaleString('en-US') : '∞';
         root.prepend(
           handoffBanner(
             handoff,
-            `<span>Indexed <b>${variants.length}</b> spintax variants (every ${p.stride.toLocaleString('en-US')}${p.stride === 1 ? 'st' : 'th'} of ${totalLabel}, pulled lazily from <code>parse()</code>).
+            `<span>Indexed <b>${variants.length}</b> spintax variants (every ${Number(p.stride).toLocaleString('en-US')}${p.stride === 1 ? 'st' : 'th'} of ${totalLabel}, pulled lazily from <code>parse()</code>).
              The query is one of them — near-identical siblings pile into the same LSH buckets below.</span>`,
           ),
         );

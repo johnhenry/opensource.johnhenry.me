@@ -2,7 +2,7 @@ import type { Playground } from '../registry';
 import { har, type HarEntry } from '@johnhenry/http-converter';
 import { probeCompanion, hasDemo, companionBanner, type Companion } from '../companion';
 import { send } from '../bus';
-import { readState, writeState, copyLink } from '../state';
+import { readState, writeState, copyLink, linkCode } from '../state';
 import './servant.css';
 
 // ---------------------------------------------------------------------------
@@ -468,6 +468,8 @@ const playground: Playground = {
     let traceSocket: WebSocket | null = null;
 
     const stateDefaults = { p: 1, script: '' };
+    // A script that came with the link and is not a preset is not compiled (or sent to the companion) until Apply is pressed.
+    let gate = linkCode([], []);
     const saveState = (script: string) => {
       const idx = PRESETS.findIndex((pr) => pr.script === script);
       writeState(idx >= 0 ? { p: idx, script: '' } : { p: -1, script }, stateDefaults);
@@ -596,6 +598,7 @@ const playground: Playground = {
     async function applyScript() {
       const script = scriptEl.value;
       saveState(script);
+      if (gate.held) { statusEl.textContent = 'not applied: this script came with the link'; return; }
       if (isLive && companion) {
         statusEl.textContent = 'applying to real server…';
         statusEl.className = 'script-status';
@@ -625,7 +628,7 @@ const playground: Playground = {
       }
       renderRoutesList();
     }
-    applyBtn.addEventListener('click', () => { void applyScript(); });
+    applyBtn.addEventListener('click', () => { gate.release(); void applyScript(); });
 
     function markActivePreset() {
       presetsEl.querySelectorAll<HTMLButtonElement>('.preset-btn').forEach((b) => b.classList.toggle('active', b.textContent === activePresetName));
@@ -636,6 +639,7 @@ const playground: Playground = {
       if (preset.name === 'Middleware chain') mwOrder = [...DEFAULT_MW_ORDER];
       markActivePreset();
       renderChips();
+      gate.release();
       void applyScript();
     }
     PRESETS.forEach((preset) => {
@@ -782,8 +786,10 @@ const playground: Playground = {
     const linked = readState(stateDefaults);
     const initialScript = linked.script || PRESETS[Number(linked.p)]?.script || PRESETS[1].script;
     const matchedInitial = PRESETS.find((p) => p.script === initialScript);
+    gate = linkCode(PRESETS.map((p) => p.script), [initialScript], null, 'Apply script');
     activePresetName = matchedInitial ? matchedInitial.name : '';
     scriptEl.value = initialScript;
+    if (gate.held) scriptEl.before(gate.notice);
     markActivePreset();
     renderChips();
     await applyScript();

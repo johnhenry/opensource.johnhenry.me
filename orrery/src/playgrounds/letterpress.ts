@@ -526,7 +526,9 @@ const playground: Playground = {
       try {
         let response: Response;
         if (useCompanion && companion) {
-          const url = `${companion.base}/letterpress${pathInput.value.startsWith('/') ? '' : '/'}${pathInput.value}`;
+          // The path is the visitor's (or a link's). `/../` in it must not reach another demo's routes on the companion.
+          const url = new URL(`${companion.base}/letterpress${pathInput.value.startsWith('/') ? '' : '/'}${pathInput.value}`);
+          if (url.origin !== new URL(companion.base).origin || !url.pathname.startsWith('/letterpress/')) throw new Error('That path leaves /letterpress/ on the companion, so it was not sent.');
           response = await fetch(url, {
             method: methodSel.value,
             headers: Object.fromEntries(buildHeaders().split('\n').filter(Boolean).map((l) => { const i = l.indexOf(':'); return [l.slice(0, i).trim(), l.slice(i + 1).trim()]; })),

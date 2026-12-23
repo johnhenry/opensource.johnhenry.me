@@ -3,7 +3,7 @@ import * as http from '@johnhenry/http-converter';
 import type { HttpRequest, HttpResponse, HarEntry } from '@johnhenry/http-converter';
 import { attemptParse, bareType, formatBareValue, TYPE_LABEL, type FType, type AnyItem } from './fields';
 import { handoffButton, receive, handoffBanner } from '../bus';
-import { readState, writeState, copyLink } from '../state';
+import { readState, writeState, copyLink, linkCode } from '../state';
 import './converter.css';
 
 // Issue #4 (subpath exports untyped, `allFormats()` undeclared) is fixed as
@@ -678,6 +678,13 @@ const playground: Playground = {
       renderBodyInspect();
     }
 
+    // A fetch() call is evaluated to read its arguments. One that came with the link (or a handoff) and is not a preset waits for Run.
+    let gate = linkCode([], []);
+    const holdIfCode = (text: string) => {
+      gate = linkCode(Object.values(PRESETS).map((p) => p.text), detect(text).kind === 'fetch' ? [text] : [], () => schedule(0));
+      if (gate.held) ta.before(gate.notice);
+    };
+
     async function run() {
       const myVersion = ++version;
       const text = ta.value;
@@ -690,6 +697,10 @@ const playground: Playground = {
 
       if (d.kind === 'unknown') {
         showError(text.trim() ? 'Could not detect a supported format — see the detection panel above.' : 'Nothing to convert yet — paste or pick a preset above.');
+        return;
+      }
+      if (d.kind === 'fetch' && gate.held) {
+        showError('Not converted yet: this fetch() call came with the link. Press Run above to evaluate it.');
         return;
       }
 
@@ -719,6 +730,7 @@ const playground: Playground = {
       if (!preset) return;
       currentPresetId = id;
       ta.value = preset.text;
+      gate.release();
       schedule(0);
     }
 
@@ -908,13 +920,15 @@ const playground: Playground = {
       const entryText = JSON.stringify(harHandoff.payload, null, 2);
       ta.value = entryText;
       resTa.value = entryText;
-      root.prepend(handoffBanner(harHandoff, `loaded a captured HAR entry: ${harHandoff.payload.request.method} ${harHandoff.payload.request.url}`));
+      holdIfCode(entryText);
+      root.prepend(handoffBanner(harHandoff, `loaded a captured HAR entry: ${escapeHtml(String(harHandoff.payload.request.method))} ${escapeHtml(String(harHandoff.payload.request.url))}`));
       schedule(0);
       scheduleRes(0);
     } else if (location.hash.includes('?')) {
       const s = readState(linkDefaults);
       currentPresetId = PRESETS[s.preset]?.text === s.text ? s.preset : null;
       ta.value = s.text;
+      holdIfCode(s.text);
       currentResPresetId = RESPONSE_PRESETS[s.resPreset]?.text === s.resText ? s.resPreset : null;
       resTa.value = s.resText;
       schedule(0);
