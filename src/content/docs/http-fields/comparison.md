@@ -1,6 +1,8 @@
 ---
 title: "Comparison"
 description: "vs structured-headers — and the one deliberate spec deviation each library chose."
+sidebar:
+  order: 3
 ---
 
 The established alternative is
