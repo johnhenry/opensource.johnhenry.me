@@ -1,20 +1,20 @@
 ---
 title: "Limitations and traps"
-description: "What dataflow leaves to you: it doesn't store values (but keeps what run returns), cancellation is cooperative, no equality cut-off, linear scans, one process, and listeners that must not throw."
+description: "What dataflow leaves to you: it doesn't store values (but keeps what run returns), cancellation is cooperative, equality and partial-run planning are yours, queues are bounded, linear scans, one process, and listeners that must not throw."
 sidebar:
-  order: 4
+  order: 6
 ---
 
-Traps first: the behavior you won't guess from the type signatures. Each was checked against the 0.0.0 source, and the
-skip rules against 0.0.1's.
+Traps first: the behavior you won't guess from the type signatures. Each was checked against the published package.
 
 ## It doesn't store values
 
 That is deliberate, but it has two consequences.
 
-- **"Rerun only if the value actually changed" (equality cut-off) is yours.** Every settled run queues every autorun
-  dependent, even when it produced the same value as last time. Compare in your `run` (or in `onChange`) and return early
-  if you need it.
+- **Deciding that a value didn't change is yours.** A settled run queues every autorun dependent, even when it produced
+  the same value as last time, unless `run` returns
+  [`UNCHANGED`](/dataflow/states-and-guarantees/#equality-cut-off). Compare the values in your `run`; the scheduler only
+  acts on the answer.
 - **What `run` returns is kept.** It becomes `state.result` and stays referenced until the next run of that node, an
   error, or `reset()`. Returning the value itself defeats the point when the value is large or must stay in another
   realm: return a preview or a token instead.
@@ -37,6 +37,26 @@ them cheap (schedule rendering rather than doing it inline). One that throws is 
 browser, the console's uncaught-error path), like an `EventTarget` listener: the other listeners still run and scheduling
 carries on.
 
+Node has no `reportError`, so there the error is rethrown from a microtask. That is an uncaught exception, and it ends the
+process unless something handles `uncaughtException`. Catch errors inside your listeners.
+
+## Partial runs are planned by you
+
+`follow: false` holds dependents; which nodes a "run up to here" should include (stale upstream, never-run inputs) is your
+choice, made from `deps`, `get` and `order`.
+
+## Live producers must cooperate
+
+A producer that yields forever without awaiting anything that takes a turn of the event loop (a timer, I/O) starves it, as
+any endless async loop does. `return()` reaches an async generator only at a `yield`, so a long wait should follow
+`ctx.signal`. See [Live nodes](/dataflow/live/#ending-a-live-run).
+
+## Queues hold triggers, not values
+
+A queued run reads its inputs as they are when it starts; use `ctx.trigger.result` for the value of its event. Past
+`queueLimit` the oldest triggers are dropped (counted, not kept). A run interrupted by a failing input runs again for the
+same trigger, so a handler with side effects should tolerate a retry. `queue` and `resume` can't be combined.
+
 ## No first-to-finish race
 
 Glitch-freedom means a node with skip-consuming inputs runs once all of them settled, never on the first one. Make
@@ -56,7 +76,9 @@ The graph is in-memory and not shared across tabs or machines.
 - **A queued node keeps its previous status** until it starts `running`; there is no "queued" state. See
   [States](/dataflow/states-and-guarantees/#states).
 - **`set()` on an existing node doesn't rerun it**, even when its `deps` changed. Call `invalidate(id)`.
-- **`idle()` resolves while paused**, even with work queued.
+- **`idle()` resolves while paused**, even with work queued, and it doesn't wait for a live stream that has settled once.
+- **A manual node can run by itself** after an input fails and then recovers. See
+  [Guarantees](/dataflow/states-and-guarantees/#guarantees).
 - **A skip doesn't clear your stored value.** The scheduler never had it: drop it yourself when `run` returns a skip or
   `onChange` reports `skipped`.
 - **`SKIP` can't cross `postMessage`.** It's a symbol; a Worker returns its own marker and `run` maps it to `SKIP`.
