@@ -1,6 +1,8 @@
 ---
 title: "Pattern syntax"
-description: "The complete spintax grammar — pattern classification, ranges, choices, back references, custom delimiters — with the edge cases the test suite pins down."
+description: "The complete spintax grammar — pattern classification, ranges, choices, back references, custom delimiters — with the edge cases."
+sidebar:
+  order: 1
 ---
 
 A template is plain text plus `{...}` patterns. The parser scans flat and
@@ -22,14 +24,15 @@ Classification consequences worth knowing:
 - `{}` matches nothing (patterns need at least one character) and passes
   through literally.
 
-All the behavior below is pinned by the repo's test suite; the delimiters
-and separators themselves are configurable (see
+The delimiters and separators themselves are configurable (see
 [custom delimiters](#custom-delimiters-the-only-escape-hatch)).
 
 ## Ranges
 
 `{start,end}` or `{start,end,step}` — two or three numbers separated by
-commas. Both endpoints are inclusive; the default step is 1.
+commas. Both endpoints are inclusive for integer steps; the default step is 1
+(see [decimal steps](#decimal-steps-inherit-floating-point-drift) for the
+exception).
 
 ```javascript
 [...parse("Value: {1,5}")];
@@ -43,19 +46,21 @@ commas. Both endpoints are inclusive; the default step is 1.
 | --- | --- | --- |
 | `{1,5}` | 1 2 3 4 5 | step defaults to 1 |
 | `{0,10,2}` | 0 2 4 6 8 10 | end lands on the step |
-| `{7,30,7}` | 7 14 21 28 **30** | end is always included, even off-step |
+| `{7,30,7}` | 7 14 21 28 **30** | the end is added when the step would skip it |
 | `{-2,2}` | -2 -1 0 1 2 | negative numbers are fine |
 | `{0.5,1.5,0.5}` | 0.5 1 1.5 | decimals are fine |
 | `{ 1, 3 }` | 1 2 3 | whitespace ignored in ranges |
 | `{1,3, }` | 1 2 3 | trailing commas ignored |
 | `{5,1}` | *(nothing)* | descending ranges are empty — see below |
 
-### The end value is always included
+### The end value is added when the step would skip it
 
 Ranges behave like `range(start, end, step, includeEnd = true)`: if the
-step would overshoot the end, the end is appended anyway. `{7,30,7}` yields
-`…28, 30`, not `…28`. If you want a strict step grid, pick an end that lands
-on it — or call `range(start, end, step, false)` directly through `compile`.
+step would overshoot the end, the end is appended. `{7,30,7}` yields
+`…28, 30`, not `…28`. This holds for integer steps; decimal steps can miss or
+repeat the end, as described below. If you want a strict step grid, pick an end
+that lands on it — or call [`range(start, end, step, false)`](/spintax/api/#range)
+through `compile`.
 
 ### A descending range silently zeroes the whole template
 
@@ -72,6 +77,11 @@ There is no reverse syntax; write `{1,5}` and reverse the collected array
 if you need descending order. (A negative step is also not supported —
 don't reach for `{5,1,-1}`.)
 
+A step of `0`, or a negative step with `start` below `end`, never finishes:
+`count()` returns `Infinity`, iterating `parse()` does not end, and `choose()`
+runs out of memory. Check the step before you accept a range from somewhere
+else.
+
 ### Decimal steps inherit floating-point drift
 
 Steps accumulate by repeated addition, so binary-unrepresentable steps show
@@ -82,9 +92,18 @@ artifacts in the output strings:
 // "0", "0.3", "0.6", "0.8999999999999999", "1"
 ```
 
-The end value (1) is still appended exactly, but intermediate values are
-whatever IEEE 754 says they are. For clean decimal output, use an integer
-range and divide in your own code, or pass pre-formatted choices.
+The drift also affects the end of the range. In the published 0.0.1:
+
+```javascript
+[...parse("{0,1,0.1}")].at(-1); // "0.9999999999999999" — there is no "1"
+
+count("{0,0.6,0.1}"); // 7
+[...parse("{0,0.6,0.1}")].length; // 8 — the last two are both "0.6"
+```
+
+So with a decimal step, do not rely on the end value appearing once, or on
+`count()` matching the number of strings. For exact decimal output, use an
+integer range and divide in your own code, or list the values as choices.
 
 ## Choices
 
@@ -153,7 +172,7 @@ Rules and edge cases:
 | --- | --- |
 | `{$0}` after a pattern | replaced with that pattern's current value |
 | `{$2}` with only 2 patterns | invalid — left literally as `{$2}` in output |
-| `{$0}` *before* any pattern | back references only look **backwards** — left as `{$0}` |
+| `{$0}` *before* any pattern | `parse` leaves it as `{$0}`; `choose` fills it in from the later pattern |
 | `${10\|20}` | `$` outside braces is plain text: `"$10"`, `"$20"` |
 | `{$0}` with marker option `@` | `backReferenceMarker: "@"` makes it `{@0}` |
 
@@ -161,7 +180,15 @@ A pattern is only a back reference if its body is *exactly* the marker plus
 digits — `{$0 extra}` would be an ordinary single-option choice.
 
 Back references also work with [`choose`](#choose-indices-follow-the-same-numbering):
-the picker resolves them after the real choices are made.
+the picker resolves them after all the real choices are made. That differs from
+`parse` for a reference that comes before its pattern:
+
+```javascript
+[...parse("{$0} {a|b}")]; // ["{$0} a", "{$0} b"]
+choose("{$0} {a|b}")(1);  // "b b"
+```
+
+Put each back reference after the pattern it repeats, and the two agree.
 
 ## Custom delimiters (the only escape hatch)
 
@@ -176,6 +203,12 @@ There is **no escape character**. If your text needs a literal `{`, `}`,
 | `separatorRange` | `,` | range separator |
 | `separatorChoices` | `\|` | choices separator |
 | `backReferenceMarker` | `$` | back-reference sigil |
+
+Not every string works as a delimiter. In 0.0.1 the values are placed into a
+regular expression as written, so characters that are special there fail:
+`[` `]` throws a `SyntaxError`, and `(` `)` silently produces the wrong strings.
+`<` `>`, `<<` `>>` and `%` `%` work. Try a pair on a small template before you
+rely on it.
 
 The canonical use case is JSON-shaped templates, which the default braces
 mangle:
