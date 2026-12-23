@@ -16,41 +16,57 @@ dependencies.
 
 ```js
 import {
-  toWebRequest, toWebResponse, writeWebResponse,
+  toNodeListener, toWebRequest, toWebResponse, writeWebResponse,
   toNodeRequestOptions, setTrailers, getTrailers,
 } from "@johnhenry/webwire";
 ```
 
-Each function also has its own subpath: `@johnhenry/webwire/to-web-request`,
-`/to-web-response`, `/write-web-response`, `/to-node-request-options`, and
-`/trailers`. Each of those modules exports its function both by name and as the
+Each function also has its own subpath: `@johnhenry/webwire/to-node-listener`,
+`/to-web-request`, `/to-web-response`, `/write-web-response`,
+`/to-node-request-options`, and `/trailers`. Each of those modules exports its function both by name and as the
 default export.
 
-## First conversion: a server
+## A server
 
-Convert the incoming request, build a `Response`, write it back:
+`toNodeListener()` turns a `(request) => Response` handler into the listener
+that `http.createServer()` expects:
+
+```js
+import http from "node:http";
+import { toNodeListener } from "@johnhenry/webwire";
+
+const server = http.createServer(toNodeListener((request) => {
+  const { pathname } = new URL(request.url);
+  return new Response(`Hello from ${pathname}`);
+}));
+server.listen(8000);
+```
+
+`request.url` is an absolute URL, built from `req.url` and the `Host` header. A
+non-GET/HEAD request streams its body, so `await request.json()` or
+`request.text()` works as usual. A handler that throws gets a `500`.
+
+## The two halves
+
+`toNodeListener()` is `toWebRequest()` followed by `writeWebResponse()`. Call
+them yourself when you need something between the two:
 
 ```js
 import http from "node:http";
 import { toWebRequest, writeWebResponse } from "@johnhenry/webwire";
 
 const server = http.createServer(async (req, res) => {
-  const request = toWebRequest(req);
+  const request = toWebRequest(req, { res });
   const { pathname } = new URL(request.url);
   await writeWebResponse(new Response(`Hello from ${pathname}`), res);
 });
 server.listen(8000);
 ```
 
-`toWebRequest()` builds an absolute URL from `req.url` and the `Host` header, so
-`request.url` is `http://localhost:8000/...` here, not just a path. A non-GET/HEAD
-request carries `req` itself as its streamed body, so `await request.json()` or
-`request.text()` works as usual.
-
-Two things this example leaves out, both covered in [Serving](/webwire/serving/):
+This leaves two things to you, both covered in [Serving](/webwire/serving/):
 `toWebRequest()` can throw (an unparseable request target is tagged `.status = 400`),
-and `writeWebResponse()` never throws about a streamed body failing midway; it calls
-`onError` instead.
+and `writeWebResponse()` does not throw when a body fails; it calls `onError`
+instead.
 
 ## First conversion: a client
 
