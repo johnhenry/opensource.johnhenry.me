@@ -5,9 +5,9 @@ sidebar:
   order: 1
 ---
 
-```sh
-npm i @johnhenry/constrain
-```
+import Install from '../../../components/Install.astro';
+
+<Install pkg="@johnhenry/constrain" />
 
 ## A numeric model
 
@@ -65,7 +65,7 @@ Expressions are built with methods, never with JavaScript operators:
 
 `plus` and `minus` take numbers or expressions. In the default affine model `times` and
 `dividedBy` take numeric constants (a zero divisor throws); for variable factors choose
-the [nonlinear adapter](/constrain/solvers/#local-nonlinear-adapter). Free functions such
+the [nonlinear adapter](/constrain/model/#local-nonlinear-expressions). Free functions such
 as `sum`, `average`, `weightedSum`, `weightedAverage`, `lerp` and `product` build
 expressions from collections.
 
