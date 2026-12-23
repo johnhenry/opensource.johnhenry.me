@@ -28,6 +28,13 @@ or pass `loadDOMPurify`, you are still using that single shared instance.
 [ADR 0007](/safe-fragment/decisions/#adr-0007-no-trusted-types-gated-sink-is-ever-touched-even-for-the-report)). It lists everything the *profile* removed. Treat the report as a lower bound on the native path; on the DOMPurify path it also
 includes those baseline removals. The security outcome is the same either way, because `enforceProfile` removes anything either engine misses.
 
+## Parsing under a strict CSP
+
+On Chromium, the parser checks the page's CSP even in an inert document, so a `style=` attribute in untrusted input would report
+a violation although the output is clean. By default safe-fragment parses in documents made by a hidden `about:blank` iframe that
+it inserts into `<html>` and removes at once, which reports nothing. `inertRealm: "document"` turns that off; see
+[Where parsing happens](/safe-fragment/sanitize-api/#where-parsing-happens).
+
 ## `<example-sandbox>`
 
 `<example-sandbox>` is a different component with its own policy name, `safe-fragment-sandbox`, configurable with

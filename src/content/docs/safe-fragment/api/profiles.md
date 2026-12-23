@@ -16,7 +16,7 @@ profiles can never be replaced, and an already-registered name must be unregiste
 
 Validation requires: `name` 1 to 64 chars of lowercase letters, digits, `-`, `_`, `.` starting with a letter; integer
 `version >= 1`; `mode` of `"html"` or `"text"`; lowercase `elements` mapping each tag to an array of lowercase attribute names;
-string arrays for `urlAttributes`, `urlSchemes` and `allowedDataAttributes`; boolean `allowStyleAttribute` (must be `false`) and
+string arrays for `urlAttributes`, `urlSchemes` and `allowedDataAttributes`; `svg` and `mathml` absent or one of the values above; valid `allowedClasses` tokens (never a bare `*`); boolean `allowStyleAttribute` (must be `false`) and
 `blockRelativeAutoLoadUrls`; and an array of `customElements`. It refuses the elements, attributes, schemes and names listed on
 [Profiles](/safe-fragment/profiles/#registerprofile).
 
@@ -44,6 +44,10 @@ Pass the result to `registerProfile`.
 | `allowedDataAttributes` | Replaces the base's. |
 | `customElements` | Exact tags or `prefix-*` patterns; **replaces** the base's list. |
 | `blockRelativeAutoLoadUrls` | Overrides the base's flag. |
+| `allowedClasses` | Replaces the base's class allowlist. |
+| `dropElements` | Replaces the base's list. |
+| `svg` | `"static"`, or `null` to turn the base's off. |
+| `mathml` | `"presentation"`, or `null` to turn the base's off. |
 
 The derived `mode` is always the base's, and `allowStyleAttribute` is always `false`.
 
@@ -71,6 +75,10 @@ Returns every registered profile name: the built-ins plus anything added with `r
 | `allowStyleAttribute` | `boolean` | Always `false` in a registrable profile. |
 | `customElements` | `readonly CustomElementAllowlistEntry[]` | Custom elements kept; empty means none. |
 | `blockRelativeAutoLoadUrls` | `boolean` | Reject relative URLs on auto-loading attributes (`img src`, `srcset`, `poster`, ...). |
+| `allowedClasses` | `readonly string[]` (optional) | Class tokens that survive: exact, or a prefix with one trailing `*`. Absent or empty means none. See [Class allowlist](/safe-fragment/profiles/#class-allowlist). |
+| `dropElements` | `readonly string[]` (optional) | Extra element names dropped with their subtree when not allowed: exact, or `prefix*`. |
+| `svg` | `"static"` (optional) | Opt in to the static [SVG subset](/safe-fragment/profiles/#svg-and-mathml-opt-in). |
+| `mathml` | `"presentation"` (optional) | Opt in to presentation MathML. |
 
 ### `CustomElementAllowlistEntry`
 
