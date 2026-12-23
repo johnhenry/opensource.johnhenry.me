@@ -34,7 +34,6 @@ const extra = peers.trim() ? peers.trim().split(/\s+/) : [];
 
 const flag = global ? ' -g' : dev ? ' --save-dev' : '';
 const npmCmd = `npm install${flag} ${[...names, ...extra].join(' ')}`;
-const versions = pkgs.map((p) => `${p.name}@${p.npm}`).join(', ');
 
 const onJsr = !global && !extra.length && pkgs.every((p) => p.jsr);
 const jsrCmd = onJsr ? `npx jsr add ${names.join(' ')}\n# or, in Deno\ndeno add ${names.map((n) => `jsr:${n}`).join(' ')}` : '';
@@ -53,7 +52,11 @@ const suppressed = pkgs.filter((p) => p.status !== 'node' && p.cdn === false);
   <Tabs syncKey="pkg">
     <TabItem label="npm">
       <Code code={npmCmd} lang="sh" />
-      <p class="jh-install-meta">Latest on npm: {versions}.</p>
+      <p class="jh-install-meta">
+        Latest on npm: {pkgs.map((p, i) => (
+          <>{i > 0 && ', '}<a href={`https://www.npmjs.com/package/${p.name}`}>{p.name}@{p.npm}</a></>
+        ))}.
+      </p>
     </TabItem>
     {
       onJsr && (

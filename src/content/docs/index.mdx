@@ -16,6 +16,10 @@ hero:
 ---
 
 import { CardGrid, LinkCard } from '@astrojs/starlight/components';
+import { playgrounds } from '../../lib/planets.mjs';
+import versions from '../../data/package-versions.json';
+
+export const browsermeshPackages = Object.values(versions.packages).filter((p) => p.section === 'browsermesh').length;
 
 ## The orrery
 
@@ -23,7 +27,7 @@ import { CardGrid, LinkCard } from '@astrojs/starlight/components';
   <LinkCard
     title="Orrery — every library, live"
     href="/orrery/"
-    description="Thirty-five planets, one per library, each running the real npm package in your browser: fractals from @johnhenry/math, a PBFT rollup from raijin, Jujutsu in-page, an optical QR transport, an MCP inspector, and more. Optional Node companion for the server-side ones."
+    description={`${playgrounds.length} planets, each running the real npm packages in your browser: fractals from @johnhenry/math, a PBFT rollup from raijin, Jujutsu in-page, an optical QR transport, an MCP inspector, and more. Optional Node companion for the server-side ones.`}
   />
 </CardGrid>
 
@@ -42,27 +46,27 @@ how to load them with an import map or esm.sh.
   <LinkCard
     title="aimatey"
     href="/aimatey/"
-    description="A unified client for the browser's built-in AI APIs and remote model providers, with a matching mock and test harness."
+    description="A universal adapter for AI providers: one interface over many frontends and backends, with routing, middleware and streaming."
   />
   <LinkCard
     title="aimatey-middleware-andbox"
     href="/aimatey-middleware-andbox/"
-    description="aimatey middleware for code-based tool execution -- lets LLMs without native tool calling use tools by writing code, run sandboxed via andbox."
+    description="aimatey middleware for code-based tool execution — lets LLMs without native tool calling use tools by writing code, run sandboxed via andbox."
   />
   <LinkCard
     title="andbox"
     href="/andbox/"
-    description="A small sandboxing helper for running untrusted JavaScript."
+    description="Run JavaScript in a Worker, WebAssembly or iframe sandbox with capability-gated RPC, rate limits and timeouts."
   />
   <LinkCard
     title="apple-foundation-models"
     href="/apple-foundation-models/"
-    description="A 1-to-1 TypeScript wrapper for Apple's on-device FoundationModels framework -- text generation, streaming, and automatic tool calling, no network, no API key, macOS 26+ only."
+    description="A 1-to-1 TypeScript wrapper for Apple's on-device FoundationModels framework — text generation, streaming, and automatic tool calling, no network, no API key, macOS 26+ only."
   />
   <LinkCard
     title="browsermesh"
     href="/browsermesh/"
-    description="Peer-to-peer mesh networking for browser environments: cryptographic identity, CRDTs, virtual sockets, transport, sync, discovery, and a capability-secure microkernel — ten packages, one family."
+    description={`Peer-to-peer mesh networking for browser environments: cryptographic identity, CRDTs, virtual sockets, transport, sync, discovery, and a capability-secure microkernel — ${browsermeshPackages} packages, one family.`}
   />
   <LinkCard
     title="canvas-fx"
@@ -77,7 +81,7 @@ how to load them with an import map or esm.sh.
   <LinkCard
     title="combinatorics"
     href="/combinatorics/"
-    description="Cartesian products, permutations, combinations, power sets and multisets as plain generators in itertools order, with exact counts and random access by index."
+    description="Cartesian products (including fair diagonal and dependent ones), permutations, combinations, power sets and multisets as plain generators in itertools order, with exact counts and random access by index."
   />
   <LinkCard
     title="constrain"
@@ -87,7 +91,7 @@ how to load them with an import map or esm.sh.
   <LinkCard
     title="css-signals"
     href="/css-signals/"
-    description="Live browser state — pointer, scroll, keyboard, time, gamepad — as typed CSS custom properties under a runtime prefix. Native CSS scroll timelines where supported, batched JS where not."
+    description="Live browser state — pointer, scroll, viewport, keyboard, time, gamepad, audio, form controls — as typed CSS custom properties under a runtime prefix. Native CSS scroll timelines where supported, batched JS where not."
   />
   <LinkCard
     title="data-plot"
@@ -97,7 +101,7 @@ how to load them with an import map or esm.sh.
   <LinkCard
     title="dataflow"
     href="/dataflow/"
-    description="An async dataflow scheduler that never holds your values: glitch-free propagation, newest-run-wins cancellation, errors that make dependents wait instead of fail, manual cells, cycle detection, and skip values that spread."
+    description="An async dataflow scheduler that never holds your values: glitch-free propagation, newest-run-wins cancellation, errors that make dependents wait instead of fail, manual cells, cycle detection, skip values, live nodes, sampled inputs and queued event nodes."
   />
   <LinkCard
     title="dialback"
@@ -117,7 +121,7 @@ how to load them with an import map or esm.sh.
   <LinkCard
     title="ecmanim"
     href="/ecmanim/"
-    description="Programmatic animation for the web: scenes, shapes, and transforms rendered to canvas."
+    description="A TypeScript port of manim: the same Scene code renders to video in Node and live in the browser on canvas or WebGL."
   />
   <LinkCard
     title="fileable"
@@ -207,7 +211,7 @@ how to load them with an import map or esm.sh.
   <LinkCard
     title="objectify"
     href="/objectify/"
-    description="Turn a directory tree into a structured object — designed to be legible to agents."
+    description="Turn TypeScript or Python classes into stateful, versioned command-line tools backed by SQLite."
   />
   <LinkCard
     title="packfile"
@@ -227,7 +231,7 @@ how to load them with an import map or esm.sh.
   <LinkCard
     title="safe-fragment"
     href="/safe-fragment/"
-    description="Web Components that render untrusted HTML through versioned security profiles: an allowlist of elements, attributes and URL schemes, sanitized by the native Sanitizer API or a locked-down DOMPurify. Not yet on npm; pending independent security review."
+    description="Web Components that render untrusted HTML through versioned security profiles: an allowlist of elements, attributes and URL schemes, sanitized by the native Sanitizer API or a locked-down DOMPurify. No independent security audit yet."
   />
   <LinkCard
     title="semantic-chunker"
@@ -237,7 +241,7 @@ how to load them with an import map or esm.sh.
   <LinkCard
     title="servable"
     href="/servable/"
-    description="Declaratively describe an HTTP server using JSX — a small closed set of primitives compiled into one Fetch-API (Request) => Response dispatcher, with optional fileable-tree mounting."
+    description="Declaratively describe an HTTP server using JSX — a small closed set of primitives compiled into one Fetch-API (Request) => Response dispatcher, with optional fileable-tree mounting and a CLI."
   />
   <LinkCard
     title="servant"
@@ -257,12 +261,12 @@ how to load them with an import map or esm.sh.
   <LinkCard
     title="sitefile"
     href="/sitefile/"
-    description="A Docker-inspired static site builder: a Sitefile composes pinned local, remote and Git sources into a site through stages, templates and sandboxed plugins, and exports a directory, archive, Web Bundle or OCI image. No runtime dependencies. Not yet on npm."
+    description="A Docker-inspired static site builder: a Sitefile composes pinned local, remote and Git sources into a site through stages, templates and sandboxed plugins, and exports a directory, archive, Web Bundle or OCI image. No runtime dependencies."
   />
   <LinkCard
     title="spintax"
     href="/spintax/"
-    description="Generate every variation of a template: ranges, choices, nesting, and back-references, lazily and countably."
+    description="Generate every variation of a template: ranges, choices and back-references, lazily and countably."
   />
   <LinkCard
     title="svgvs"
@@ -287,7 +291,7 @@ how to load them with an import map or esm.sh.
   <LinkCard
     title="webwire"
     href="/webwire/"
-    description="Convert between Node's raw http/https objects and the Web Fetch API: IncomingMessage to Request, Response to ServerResponse, Request to http.request() options, and client response to Response. Four functions, no dependencies."
+    description="Convert between Node's raw http/https objects and the Web Fetch API: IncomingMessage to Request, Response to ServerResponse, Request to http.request() options, and client response to Response, plus a ready-made Node request listener and trailer helpers. No dependencies."
   />
   <LinkCard
     title="window-algebra"
@@ -306,8 +310,8 @@ how to load them with an import map or esm.sh.
 These are personal open-source projects, maintained under
 [github.com/johnhenry](https://github.com/johnhenry) and published to npm under
 the `@johnhenry/*` scope. The family was consolidated into the scope during
-2026 — each package's docs carry a provenance note naming its prior unscoped
-name, and versions restarted at 0.0.0 on import as a new-era marker, not a
-maturity signal.
+2026 — where a package had an earlier unscoped name, its docs usually carry a
+provenance note naming it, and versions restarted at 0.0.0 on import as a
+new-era marker, not a maturity signal.
 
 Commercial products live separately at [erisera.com](https://erisera.com).

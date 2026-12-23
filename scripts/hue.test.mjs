@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { STOPS, distance, pickHue, readHues, readSections } from './hue.mjs';
 
 const hues = readHues();
@@ -34,4 +35,10 @@ test('pickHue never runs out', () => {
   for (let i = 0; i < 200; i++) all[`new-${i}`] = pickHue(`new-${i}`, all);
   const uses = STOPS.map((s) => Object.values(all).filter((h) => h === s).length);
   assert.ok(Math.max(...uses) - Math.min(...uses) <= 1, `uses per stop: ${uses}`);
+});
+
+test('the README hue table matches circuit-bridge.css', () => {
+  const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
+  const table = Object.fromEntries([...readme.matchAll(/^\|[^|]*\| `([\w-]+)\/` \| (\d+)°/gm)].map((m) => [m[1], Number(m[2])]));
+  assert.deepEqual(table, hues, 'README.md "Structure" table: one row per section, with the hue from src/styles/circuit-bridge.css');
 });
