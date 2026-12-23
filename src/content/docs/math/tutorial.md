@@ -1,9 +1,11 @@
 ---
 title: "Tutorial: your first iteration pipeline"
 description: "Install @johnhenry/iteration, build one composed transducer pipeline, and run one bounded-concurrency async pipeline — no build step, plain Node."
+sidebar:
+  order: 1
 ---
 
-The `@johnhenry/math` family has several packages; this tutorial picks one approachable entry point and works through it end to end: `@johnhenry/iteration`. It's the most mature package in the family (shipped for years under two earlier names) and the one most people reach for first — sync and async iterator algebra with zero runtime dependencies. If you came here for the math package itself (complex numbers, symbolic calculus, linear algebra over arbitrary structures), see [its own examples](https://github.com/johnhenry/math/tree/main/examples) once you're done — the install and run steps are the same shape.
+The `@johnhenry/math` family has several packages; this tutorial picks one approachable entry point and works through it end to end: `@johnhenry/iteration`. It's the most mature package in the family (shipped for years under two earlier names) and the one most people reach for first — sync and async iterator algebra with zero runtime dependencies. If you came here for the math package itself (complex numbers, symbolic calculus, linear algebra over arbitrary structures), start with [its page](/math/math/) and [its examples](https://github.com/johnhenry/math/tree/main/examples) — the install and run steps are the same shape.
 
 Takes about 5 minutes. Plain Node, no build step, no TypeScript required (though it's fully typed if you use it).
 
@@ -44,7 +46,7 @@ node pipeline.mjs
 
 You should see:
 
-```
+```text
 [ 3, 5, 7, 9 ]
 [ [ 1, 2 ], [ 2, 3 ], [ 3, 4 ] ]
 ```
@@ -80,7 +82,7 @@ node async-pipeline.mjs
 
 You should see:
 
-```
+```text
 [ 30, 10, 20, 40, 5, 15 ]
 ```
 
@@ -94,6 +96,6 @@ Note that's the *input* order, not the order the delays would finish in (`5` fin
 
 ## Where to go next
 
-- [`@johnhenry/iteration`](/iteration/) — the package's section: the [guide](/iteration/guide/), the [API reference](/iteration/reference/) and the [0.2.0 migration notes](/iteration/migrating-to-0-2-0/).
+- [`@johnhenry/iteration`](/iteration/) — the package's section: the [guide](/iteration/guide/), the [API reference](/iteration/reference/) and the migration notes for [0.3.0](/iteration/migrating-to-0-3-0/) and [0.2.0](/iteration/migrating-to-0-2-0/).
 - [`packages/iteration/docs/`](https://github.com/johnhenry/math/tree/main/packages/iteration/docs) — a full Diátaxis tree plus a 1100-line reference, including channels and cancellation, not covered here.
 - [Which package do I want?](https://github.com/johnhenry/math#which-package-do-i-want) — if you're actually here to do mathematics (complex numbers, symbolic calculus, linear algebra) rather than iterate over things, `@johnhenry/math` itself is the package you want; its own [`examples/`](https://github.com/johnhenry/math/tree/main/examples) are the next stop.

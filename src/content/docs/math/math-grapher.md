@@ -2,17 +2,23 @@
 title: '@johnhenry/math-grapher'
 description: A headless, DOM-less reactive-cell runtime that an AI agent can drive over MCP — no arbitrary code execution.
 planet: grapher
+sidebar:
+  order: 11
 ---
 
 ```bash
-npx @johnhenry/math-grapher
+npx @johnhenry/math-grapher              # stdio
+npx @johnhenry/math-grapher --http       # Streamable HTTP on http://localhost:3920/mcp
+npx @johnhenry/math-grapher --http 8123  # or another port
 ```
+
+It needs Node.js 26 or later.
 
 A session runtime built on [`@johnhenry/math`](/math/math/)'s `CellGraph`, exposed as an MCP server. An agent creates a session, defines cells, and reads computed values — the way you'd drive a spreadsheet, except every operation comes from a fixed catalog.
 
 ## Early-stage — treat the API as unstable
 
-Version `0.0.1`, one test file, v1 freshly implemented. The MCP *tool contract* below is the settled part ([docs/design.md](https://github.com/johnhenry/math-grapher/blob/main/docs/design.md) is the design of record); the library surface underneath it can still move. Pin exact versions, and don't build anything yet that can't tolerate a breaking release.
+Version `0.0.1`, v1 freshly implemented. The MCP *tool contract* below is the settled part ([docs/design.md](https://github.com/johnhenry/math-grapher/blob/main/docs/design.md) is the design of record); the library surface underneath it can still move. Pin exact versions, and don't build anything yet that can't tolerate a breaking release.
 
 ## The design constraint
 
@@ -50,12 +56,10 @@ import { buildServer, SessionTable, OP_CATALOG, PRESETS } from '@johnhenry/math-
 import { CellGraph } from '@johnhenry/math-grapher'; // re-exported from @johnhenry/math
 ```
 
-`SessionTable` manages sessions and enforces `SessionLimits` (configurable, with `limitsFromEnv()`). `PRESETS` supplies starting graphs per `SessionKind`. Transports: stdio by default, Streamable HTTP via `--http [port]`.
+`SessionTable` manages sessions and enforces `SessionLimits` (configurable, with `limitsFromEnv()`). `PRESETS` supplies starting graphs per `SessionKind`. Transports: stdio by default, Streamable HTTP via `--http [port]` (port 3920, endpoint `/mcp`).
+
+The published 0.0.1 depends on `@johnhenry/math` `>=0.0.0 <0.1.0`, so its `CellGraph` comes from math 0.0.3, a separate copy from a newer `@johnhenry/math` in your project.
 
 ## Not on JSR
 
-Every sibling in this family dual-publishes to JSR. This one doesn't, and that's deliberate rather than an oversight.
-
-JSR's slow-types check passes cleanly. The blocker is upstream: `@modelcontextprotocol/sdk` has no explicit export entry for `./server/mcp.js`, so it falls through a `"./*"` wildcard whose types target is `./dist/esm/*.d.ts`. The wildcard captures the extension too, so the types path resolves to `mcp.js.d.ts` — a file that doesn't exist. TypeScript papers over this via a `typesVersions` fallback; Deno implements `exports` without `typesVersions` and fails with `TS2307`, which then cascades into implicit-`any` on every zod-inferred callback.
-
-Tracked upstream at [modelcontextprotocol/typescript-sdk#2701](https://github.com/modelcontextprotocol/typescript-sdk/issues/2701) with a proposed fix in [#2702](https://github.com/modelcontextprotocol/typescript-sdk/pull/2702).
+`math-grapher` is published to npm only.

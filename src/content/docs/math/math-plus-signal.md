@@ -2,6 +2,8 @@
 title: 'math-plus: signal & media'
 description: The fft, signal, and image packages — SciPy's useful slice in pure JS, with the convention deviations you need to know before porting NumPy/SciPy code.
 planet: tensor
+sidebar:
+  order: 7
 ---
 
 Three packages, all pure JS (no WASM, no GPU — "reference now, native later"), all `Tensor`-in/`Tensor`-out on [`tensor-core`](/math/math-plus-tensor/), all differential-tested against real NumPy/SciPy oracles.
@@ -16,37 +18,35 @@ Three packages, all pure JS (no WASM, no GPU — "reference now, native later"),
 npm install @johnhenry/math-plus-fft @johnhenry/math-plus-signal @johnhenry/math-plus-image
 ```
 
-## If you're porting NumPy/SciPy code, read this table first
+```js
+import { Tensor } from '@johnhenry/math-plus-tensor-core';
+import { welch, stft, istft, butter, sosfiltfilt } from '@johnhenry/math-plus-signal';
 
-These are the deliberate v1 deviations — each is documented and tested, none will silently corrupt your data, but every one will surprise a SciPy user:
+const x = Tensor.from(new Float64Array(100).map((_, i) => Math.sin(i / 3)), { dtype: 'f64' });
+
+const { freqs, Pxx } = welch(x, { fs: 100, nperseg: 32 }); // 17 one-sided bins, up to 50 Hz
+const { Zxx } = stft(x, { nperseg: 32 }); // ComplexTensor [17 bins, 8 frames]
+const { x: back } = istft(Zxx); // matches x for its 100 samples, then padding
+const smooth = sosfiltfilt(butter(4, 0.2, { btype: 'lowpass' }), x); // zero-phase
+```
+
+## Spectral functions follow SciPy
+
+`welch`, `periodogram`, `csd`, `coherence`, `spectrogram`, `stft` and `istft` take SciPy 1.16's options (camelCased) and give the same results as SciPy with the same arguments. That includes one-sided output by default, `fs` (default 1), `nfft` of any length, `axis`, `scaling`, and, for `stft`, `boundary: "zeros"` with `padded: true`. `nperseg` may be any length; the default is 256, or `min(256, n)` for `welch` and `spectrogram`, and a segment longer than the signal is clamped with SciPy's warning (pass `onWarning` to capture or silence it). `getWindow`, `WINDOW_NAMES`, `checkNOLA` and `checkCOLA` mirror the SciPy functions, and `correlate2D` and `applyTimeDomainOp` sit beside `convolve`/`correlate`. `@johnhenry/math-plus-signal/web` exports the spectral and filtering functions plus `Tensor` for browsers and Workers.
+
+Code written for signal 0.1 needs changes (`welch` returns `{ freqs, Pxx }` and `stft` returns `{ freqs, times, Zxx }` with frequency first); the [package README](https://github.com/johnhenry/math-plus/tree/main/packages/signal#readme) has the migration tables.
+
+## Where this still differs from NumPy/SciPy
 
 | You expect (NumPy/SciPy) | You get here |
 |---|---|
-| `rfft(x)` returns N/2+1 bins | **The full N-point Hermitian spectrum** — `rfft(x).size === x.size` |
-| FFT of any length | **Power-of-two only** for `fft`/`ifft`; `fftPadded` zero-pads 1-D inputs, and there is *no* padded escape hatch for `fft2`/`fftn` |
-| `stft` returns onesided bins | Full `nperseg` bins per frame |
-| `welch` one-sided, doubled PSD | **Two-sided** (`return_onesided=False`), `fs` fixed at 1.0, Nyquist labeled `-0.5` per `fftfreq` |
-| `butter` SOS coefficients match scipy's bytes | End-to-end filter *behavior* matches to 1e-6; section-by-section coefficients don't (scipy's own pole/zero grouping isn't stable either) |
-| `resample_poly` bit-compatibility | Hamming-windowed sinc (not Kaiser β=5.0), direct upsample-then-convolve (not true polyphase) — a perf gap, not a correctness one |
-| Output dtype follows input | **fft/signal always emit f64** regardless of input dtype |
+| `np.fft.rfft(x)` returns N/2+1 bins | The `fft` package's `rfft` returns **the full N-point Hermitian spectrum**: `rfft(x).size === x.size` |
+| FFT of any length | The `fft` package is **power-of-two only** for `fft`/`ifft`/`rfft`; `fftPadded` zero-pads a 1-D `ComplexTensor`, and there is no padded variant of `fft2`/`fftn` |
+| `butter` SOS coefficients match SciPy's | End-to-end filter behaviour matches to 1e-6; section-by-section coefficients do not. SOS output only |
+| `resample_poly` bit-compatibility | Hamming-windowed sinc (not Kaiser β=5.0), direct upsample-then-convolve: a performance gap |
+| Output dtype follows input | **fft and signal always emit f64** |
 
-## The dtype trap that will actually bite you
-
-`Tensor.from([...])` defaults to **f32**. The fft/signal kernels emit f64
-regardless — and there's a corner where an f32 input to `resamplePoly` with
-`up === down === 1` returns a *mislabeled* tensor (an `f64`-tagged
-`Float32Array`, via the identity early-return). Just always pass
-`{ dtype: "f64" }` when building inputs for this cluster.
-
-## stft/istft: the defaults can throw
-
-`nperseg` must be a power of two, and the default is
-`min(256, signal.length)` — so a 100-sample signal's *default* configuration
-throws. There's no boundary padding: samples past the last full frame are
-dropped, and `istft` reconstruction is least accurate in the first/last
-half-window (WOLA edge effects, not a bug). Default window is periodic Hann
-at 50% overlap, which is COLA-compliant — round-trips near-exactly away from
-the edges.
+`Tensor.from([...])` defaults to **f32**, so pass `{ dtype: "f64" }` when you build inputs for this cluster.
 
 ## Argument-order gotchas
 

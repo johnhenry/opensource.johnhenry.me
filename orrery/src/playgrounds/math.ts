@@ -1,7 +1,8 @@
 import type { Playground } from '../registry';
-import { ComplexNumber, Rotor4, Bivector4, Vec4, Symbolic, DualNumber, VectorCalculus, type Expr } from '@johnhenry/math';
+import { ComplexNumber, Rotor4, Bivector4, Vec4, Symbolic, DualNumber, VectorCalculus, Rational, Decimal, Interval, type Expr } from '@johnhenry/math';
 import { handoffButton } from '../bus';
 import { readState, writeState, copyLink } from '../state';
+import { statsMode, graphsMode, type MathMode } from './math.modes';
 import './math.css';
 
 /* ------------------------------------------------------------------ helpers */
@@ -36,13 +37,6 @@ function exportButton(kind: string, getPayload: () => unknown): HTMLButtonElemen
   b.classList.add('mo-export');
   b.title = 'Build an ecmanim Scene from this view and play it in the Ecmanim Stage';
   return b;
-}
-
-interface Mode {
-  el: HTMLElement;
-  activate(): void;
-  deactivate(): void;
-  destroy(): void;
 }
 
 function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, string> = {}, html = ''): HTMLElementTagNameMap[K] {
@@ -108,7 +102,7 @@ function escapeTime(z0: ComplexNumber, c: ComplexNumber, max: number, out: { n: 
   return -1;
 }
 
-function fractalMode(ctx0: RoomCtx): Mode {
+function fractalMode(ctx0: RoomCtx): MathMode {
   const el = h('div', { class: 'mo-stage' });
   el.innerHTML = `
     <div class="mo-view">
@@ -557,7 +551,7 @@ const PLANES: Record<PlaneName, Bivector4> = {
 const COMPLEMENT: Record<PlaneName, PlaneName> = { xy: 'zw', zw: 'xy', xz: 'yw', yw: 'xz', xw: 'yz', yz: 'xw' };
 const AXIS: Record<string, Vec4> = { x: Vec4.Ex, y: Vec4.Ey, z: Vec4.Ez, w: Vec4.Ew };
 
-function rotorMode(ctx0: RoomCtx): Mode {
+function rotorMode(ctx0: RoomCtx): MathMode {
   const el = h('div', { class: 'mo-stage' });
   el.innerHTML = `
     <div class="mo-view">
@@ -875,7 +869,28 @@ R.toBivectorAngle();                        // simple rotors only</pre>
 
 /* ================================================================= SYMBOLIC */
 
-function symbolicMode(ctx0: RoomCtx): Mode {
+/** One sum, four ways: IEEE floats, exact fractions, decimal digits, and an enclosing interval. */
+function exactArithmetic(aText: string, op: string, bText: string): [string, string][] {
+  const fraction = (text: string) => {
+    const m = /^(-?)(\d{1,40})(?:\.(\d{1,40}))?$/.exec(text);
+    if (!m) throw new Error(`"${text}" is not a plain decimal number`);
+    const [, sign, int, frac = ''] = m;
+    return new Rational(BigInt(sign + int + frac), 10n ** BigInt(frac.length));
+  };
+  const method = ({ '+': 'add', '−': 'subtract', '×': 'multiply', '÷': 'divide' } as const)[op as '+'];
+  const a = aText.trim(), b = bText.trim();
+  const rows: [string, () => string][] = [
+    ['float', () => { const x = Number(a), y = Number(b); return String(op === '+' ? x + y : op === '−' ? x - y : op === '×' ? x * y : x / y); }],
+    ['Rational', () => String(fraction(a)[method](fraction(b)))],
+    ['Decimal', () => String(Decimal.fromString(a)[method](Decimal.fromString(b)))],
+    ['Interval', () => String(Interval.point(Number(a))[method](Interval.point(Number(b))))],
+  ];
+  return rows.map(([name, run]) => {
+    try { fraction(a); fraction(b); return [name, run()]; } catch (e) { return [name, errText(e)]; }
+  });
+}
+
+function symbolicMode(ctx0: RoomCtx): MathMode {
   const PRESETS: { e: string; a?: number }[] = [
     { e: 'sin(a*x)*exp(-x^2/8)', a: 1.5 },
     { e: 'x^3 - a*x', a: 3 },
@@ -896,7 +911,8 @@ function symbolicMode(ctx0: RoomCtx): Mode {
     <div class="mo-side">
       <div class="panel">
         <h3>f(x) =</h3>
-        <input class="mo-expr" spellcheck="false" autocomplete="off" data-expr>
+        <input class="mo-expr" spellcheck="false" autocomplete="off" data-expr aria-label="f(x)">
+        <input class="mo-tex" spellcheck="false" autocomplete="off" data-tex aria-label="LaTeX input" placeholder="or type LaTeX and press Enter: \\frac{\\sin x}{x}">
         <div class="mo-row" data-export></div>
         <div class="mo-row" data-presets>${PRESETS.map((p, i) => `<button class="btn" data-i="${i}">${esc(p.e)}</button>`).join('')}</div>
         <label class="field">parameter a <span class="stat" data-av></span><input type="range" min="-5" max="5" step="0.01" value="1.5" data-a></label>
@@ -919,6 +935,16 @@ function symbolicMode(ctx0: RoomCtx): Mode {
         <h3>Symbolic results</h3>
         <div class="mo-kv" data-out></div>
       </div>
+      <div class="panel">
+        <h3>Exact arithmetic</h3>
+        <div class="mo-exact">
+          <input value="0.1" inputmode="decimal" data-ea aria-label="first number">
+          <select data-eop aria-label="operator"><option>+</option><option>−</option><option>×</option><option>÷</option></select>
+          <input value="0.2" inputmode="decimal" data-eb aria-label="second number">
+        </div>
+        <div class="mo-kv" data-exact></div>
+        <p class="stat">Interval encloses the result for the two floating-point inputs.</p>
+      </div>
       <div class="panel mo-how">
         <h3>How it's computed</h3>
         <p>The text is parsed into an AST, differentiated symbolically, compiled once into a closure tree, and sampled once per pixel column. The Taylor polynomial, antiderivative, roots and definite integral all come from the same <code>Symbolic</code> class.</p>
@@ -933,7 +959,11 @@ Symbolic.taylor(fx, 'x', x0, order);
 Symbolic.integrate(ast, 'x');
 Symbolic.integrateDefinite(fx, lo, hi, 'x');
 Symbolic.solve(fx, 'x');  // polynomials ≤ deg 6
-Symbolic.toLatex(ast);</pre>
+Symbolic.limit(fx, 'x', 0, 'left');
+Symbolic.solveOdeClosedForm(dydx, 0, 1);
+Symbolic.toLatex(ast);  Symbolic.fromLatex(tex);
+Symbolic.toGLSL(ast, { variables: ['x', 'a'] });
+Symbolic.toWGSL(ast, { variables: ['x', 'a'] });</pre>
       </div>
     </div>`;
 
@@ -958,9 +988,9 @@ Symbolic.toLatex(ast);</pre>
     src: string; ast: Expr;
     f: (env: Record<string, number>) => number;
     df: (env: Record<string, number>) => number;
-    dStr: string; intStr: string; latex: string;
+    dStr: string; intStr: string; latex: string; glsl: string; wgsl: string;
   }
-  interface Numeric { taylor: ((env: Record<string, number>) => number) | null; taylorStr: string; area: number | string; roots: number[]; rootsStr: string }
+  interface Numeric { taylor: ((env: Record<string, number>) => number) | null; taylorStr: string; area: number | string; roots: number[]; rootsStr: string; limits: [string, string][]; odeStr: string }
   let comp: Compiled | null = null;
   let num: Numeric | null = null;
 
@@ -975,7 +1005,8 @@ Symbolic.toLatex(ast);</pre>
       try { intStr = Symbolic.toString(Symbolic.integrate(ast, 'x')) + ' + C'; } catch (e) { intStr = `— (${e instanceof Error ? e.constructor.name : 'error'}: no elementary antiderivative found)`; }
       let latex = '';
       try { latex = Symbolic.toLatex(ast); } catch { latex = '—'; }
-      comp = { src, ast, f: Symbolic.compile(ast), df: Symbolic.compile(d), dStr: Symbolic.toString(d), intStr, latex };
+      const shader = (to: typeof Symbolic.toGLSL) => { try { return to.call(Symbolic, ast, { variables: ['x', 'a'] }).expression; } catch (e) { return `— ${errText(e)}`; } };
+      comp = { src, ast, f: Symbolic.compile(ast), df: Symbolic.compile(d), dStr: Symbolic.toString(d), intStr, latex, glsl: shader(Symbolic.toGLSL), wgsl: shader(Symbolic.toWGSL) };
       exprIn.classList.remove('bad');
       errEl.hidden = true;
       computeNumeric();
@@ -1006,7 +1037,17 @@ Symbolic.toLatex(ast);</pre>
       roots = sols.map(s => Symbolic.evaluate(s)).filter(Number.isFinite);
       rootsStr = sols.length ? sols.map(s => `${Symbolic.toString(s)}`).join(',  ') + (roots.length ? `  ≈ ${roots.map(r => fmt(r, 4)).join(', ')}` : '') : 'none (real)';
     } catch (e) { rootsStr = /not a polynomial/.test(String(e)) ? '— closed-form solve covers polynomials up to degree 6' : `— ${errText(e)}`; }
-    num = { taylor, taylorStr, area, roots, rootsStr };
+    const limits = ([['x→0⁻', 0, 'left'], ['x→0⁺', 0, 'right'], ['x→∞', Infinity, 'both']] as const).map(([label, at, side]): [string, string] => {
+      try { const v = Symbolic.limit(fx, 'x', at, side); return [label, Number.isNaN(v) ? 'no limit found' : Number.isFinite(v) ? String(+v.toFixed(4)) : String(v)]; }
+      catch (e) { return [label, errText(e)]; }
+    });
+    let odeStr: string;
+    try {
+      const ode = Symbolic.solveOdeClosedForm(`(${Symbolic.toString(fx)})*y`, 0, 1);
+      const y = ode.explicit && ode.y ? Symbolic.toString(ode.y).replace(/(\d\.\d{4})\d+/g, '$1') : '';
+      odeStr = y && !/NaN|null/.test(y) ? `y = ${y}` : '— no explicit solution';
+    } catch (e) { odeStr = `— ${e instanceof Error ? e.constructor.name : 'error'}`; }
+    num = { taylor, taylorStr, area, roots, rootsStr, limits, odeStr };
     renderOut();
   }
 
@@ -1020,7 +1061,11 @@ Symbolic.toLatex(ast);</pre>
       <span>∫<sub>${lo}</sub><sup>${hi}</sup></span><span>${typeof num.area === 'number' ? `<b style="color:var(--accent)">${fmt(num.area, 6)}</b>` : esc(num.area)}</span>
       <span>roots</span><span>${esc(num.rootsStr)}</span>
       <span>T<sub>${orderIn.value}</sub>@${fmt(center, 2)}</span><span>${esc(num.taylorStr)}</span>
-      <span>LaTeX</span><span class="mo-latex">${esc(comp.latex)}</span>`;
+      ${num.limits.map(([k, v]) => `<span>${k}</span><span>${esc(v)}</span>`).join('')}
+      <span title="dy/dx = f(x)·y with y(0) = 1">y′=f·y</span><span>${esc(num.odeStr)}</span>
+      <span>LaTeX</span><span class="mo-latex">${esc(comp.latex)}</span>
+      <span>GLSL</span><span>${esc(comp.glsl)}</span>
+      <span>WGSL</span><span>${esc(comp.wgsl)}</span>`;
     $(el, '[data-av]').textContent = (+aIn.value).toFixed(2);
     $(el, '[data-ov]').textContent = orderIn.value;
   }
@@ -1144,6 +1189,20 @@ Symbolic.toLatex(ast);</pre>
   canvas.addEventListener('pointerleave', onLeave);
   canvas.addEventListener('wheel', onWheel, { passive: false });
 
+  const texIn = $<HTMLInputElement>(el, '[data-tex]');
+  texIn.addEventListener('change', () => {
+    if (!texIn.value.trim()) return;
+    try {
+      exprIn.value = Symbolic.toString(Symbolic.fromLatex(texIn.value, { implicitMultiplication: true }));
+      compileExpr();
+    } catch (e) { errEl.hidden = false; errEl.textContent = errText(e); }
+  });
+  const eaIn = $<HTMLInputElement>(el, '[data-ea]'), ebIn = $<HTMLInputElement>(el, '[data-eb]'), eopIn = $<HTMLSelectElement>(el, '[data-eop]');
+  const exactOut = $(el, '[data-exact]');
+  const renderExact = () => { exactOut.innerHTML = exactArithmetic(eaIn.value, eopIn.value, ebIn.value).map(([k, v]) => `<span>${k}</span><span>${esc(v)}</span>`).join(''); };
+  for (const i of [eaIn, ebIn, eopIn]) i.addEventListener('input', renderExact);
+  renderExact();
+
   let t1 = 0, t2 = 0;
   exprIn.addEventListener('input', () => { clearTimeout(t1); t1 = window.setTimeout(compileExpr, 150); });
   aIn.addEventListener('input', () => { ctx0.sync({ a: +aIn.value }); renderOut(); schedule(); clearTimeout(t2); t2 = window.setTimeout(computeNumeric, 60); });
@@ -1172,6 +1231,14 @@ Symbolic.toLatex(ast);</pre>
     xRange: [+vw.x0.toPrecision(8), +vw.x1.toPrecision(8)],
     a: +aIn.value,
   })));
+  // the Domable planet renders the pair as MathML
+  const toDomable = handoffButton({
+    from: 'math', to: 'domable', kind: 'mathml', label: 'Send to Domable',
+    getPayload: () => ({ expr: comp ? Symbolic.toString(comp.ast) : exprIn.value.trim(), derivative: comp?.dStr ?? '' }),
+  });
+  toDomable.classList.add('mo-export');
+  toDomable.title = "Render f and f' as MathML in the Domable planet";
+  $(el, '[data-export]').append(toDomable);
 
   return {
     el,
@@ -1269,7 +1336,7 @@ const AD_PRESETS: ADPreset[] = [
 
 const DOMAIN = 3; // half-width of the vector-field view (world units), also sent to Ecmanim as xRange/yRange
 
-function vectorMode(ctx0: RoomCtx): Mode {
+function vectorMode(ctx0: RoomCtx): MathMode {
   const el = h('div', { class: 'mo-stage' });
   el.innerHTML = `
     <div class="mo-view">
@@ -1532,14 +1599,16 @@ const playground: Playground = {
     const body = h('div');
     root.append(body);
 
-    const defs: { id: string; label: string; make: () => Mode }[] = [
+    const defs: { id: string; label: string; make: () => MathMode }[] = [
       { id: 'fractal', label: '◐ Complex fractals', make: () => fractalMode(ctx) },
       { id: 'rotor', label: '⟳ Rotors in 4D', make: () => rotorMode(ctx) },
       { id: 'symbolic', label: 'ƒ Symbolic plotter', make: () => symbolicMode(ctx) },
       { id: 'vector', label: '∇ Vector calculus', make: () => vectorMode(ctx) },
+      { id: 'stats', label: 'σ Statistics', make: () => statsMode() },
+      { id: 'graphs', label: '⋈ Graphs', make: () => graphsMode() },
     ];
-    const modes = new Map<string, Mode>();
-    let current: Mode | null = null;
+    const modes = new Map<string, MathMode>();
+    let current: MathMode | null = null;
     const errBox = h('pre', { class: 'code mo-err' });
 
     function show(id: string) {

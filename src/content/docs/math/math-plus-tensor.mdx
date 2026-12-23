@@ -2,23 +2,25 @@
 title: 'math-plus: tensors'
 description: The tensor cluster — tensor-core's typed n-D arrays, autograd, expression fusion, Rust→WASM kernels, the WebGPU / MLX / CPU device packages, safetensors, and the canonical erf — and how to actually pick a backend.
 planet: tensor
+sidebar:
+  order: 6
 ---
 
 import Install from '../../../components/Install.astro';
 
 Nine packages. Four of them (`tensor-wasm`, `tensor-webgpu`, `tensor-mlx`, `tensor-cpu`) are ways to go faster or to run model code, and none of them swaps in underneath `Tensor`. Read [How do I pick a backend?](#how-do-i-pick-a-backend-read-this-first) before architecting anything around them.
 
-| Package | Version | What it is |
-|---|---|---|
-| `@johnhenry/math-plus-tensor-core` | 0.2.1 | Typed n-D arrays: dtypes (including real f16/bf16 storage), strides/views, NumPy broadcasting, `.npy` I/O, seeded RNG. Pure JS; its one dependency is `special`. **Start here.** |
-| `@johnhenry/math-plus-tensor-autograd` | 0.1.4 | Reverse-mode tape (`Variable`), `nn.*`, `optim.*` (SGD/Adam/AdamW/RMSprop, StepLR), trainer, checkpoints |
-| `@johnhenry/math-plus-tensor-compile` | 0.1.3 | Elementwise expression IR + fusion — trace once, execute fused. Opt-in. The shared lowering target for WGSL. |
-| `@johnhenry/math-plus-tensor-wasm` | 0.1.2 | Rust→WASM CPU kernels: SIMD, a blocked SIMD GEMM, arena allocator, zero-alloc `...Into` ops, opt-in Deno-native FFI |
-| `@johnhenry/math-plus-tensor-webgpu` | 0.4.1 | WebGPU **device facade** over [`@johnhenry/backend-webgpu`](/laya-js/backends/): GEMM, fused attention, the tensor-backend ops, plus IR→WGSL fusion. Browsers, Deno, and Node/Bun through Dawn. |
-| `@johnhenry/math-plus-tensor-mlx` | 0.2.3 | **Experimental.** MLX (Metal) device facade over [`@johnhenry/backend-mlx`](/laya-js/backends/): chainable device arrays with explicit async transfers. darwin/arm64 on Node, Bun and Deno 2. |
-| `@johnhenry/math-plus-tensor-cpu` | 0.3.0 | The CPU reference `Backend` for the `@johnhenry/tensor-backend` contract: f32 compute on tensor-core's kernels, every optional op native. Node, Bun, Deno, browsers. |
-| `@johnhenry/math-plus-safetensors` | 0.1.3 | safetensors reader/writer: validated headers, typed views (F16 as `Float16Array`), lazy reads from files, Blobs and HTTP Range requests. Zero deps. |
-| `@johnhenry/math-plus-special` | 0.1.1 | The one canonical double-precision `erf`/`erfc`/GELU (SciPy-verified). Zero deps; used by tensor-core (which re-exports it), tensor-cpu and frame-arrow. |
+| Package | What it is |
+|---|---|
+| `@johnhenry/math-plus-tensor-core` | Typed n-D arrays: dtypes (including real f16/bf16 storage), strides/views, NumPy broadcasting, `.npy` I/O, seeded RNG. Pure JS; its one dependency is `special`. **Start here.** |
+| `@johnhenry/math-plus-tensor-autograd` | Reverse-mode tape (`Variable`), `nn.*` including attention and transformer layers, `optim.*` (SGD/Adam/AdamW/RMSprop, StepLR), trainer, checkpoints |
+| `@johnhenry/math-plus-tensor-compile` | Elementwise expression IR + fusion — trace once, execute fused. Opt-in. The shared lowering target for WGSL. |
+| `@johnhenry/math-plus-tensor-wasm` | Rust→WASM CPU kernels: SIMD, a blocked SIMD GEMM, arena allocator, zero-alloc `...Into` ops, opt-in Deno-native FFI |
+| `@johnhenry/math-plus-tensor-webgpu` | WebGPU **device facade** over [`@johnhenry/backend-webgpu`](/laya-js/backends/): GEMM, fused attention, the tensor-backend ops, plus IR→WGSL fusion. Browsers, Deno, and Node/Bun through Dawn. |
+| `@johnhenry/math-plus-tensor-mlx` | **Experimental.** MLX (Metal) device facade over [`@johnhenry/backend-mlx`](/laya-js/backends/): chainable device arrays with explicit async transfers. darwin/arm64 on Node, Bun and Deno 2. |
+| `@johnhenry/math-plus-tensor-cpu` | The CPU reference `Backend` for the `@johnhenry/tensor-backend` contract: f32 compute on tensor-core's kernels, every optional op native. Node, Bun, Deno, browsers. |
+| `@johnhenry/math-plus-safetensors` | safetensors reader/writer: validated headers, typed views (F16 as `Float16Array`), lazy reads from files, Blobs and HTTP Range requests. Zero deps. |
+| `@johnhenry/math-plus-special` | The one canonical double-precision `erf`/`erfc`/GELU (SciPy-verified). Zero deps; used by tensor-core (which re-exports it), tensor-cpu and frame-arrow. |
 
 <Install pkg="@johnhenry/math-plus-tensor-core" />
 
@@ -33,9 +35,9 @@ Every package here needs Node ≥ 24 (lowered from 26) and is also tested under 
 | Pure JS (`tensor-core`) | Node ≥ 24, Bun, Deno, browsers | It's the default and only `Tensor` | The reference path. Everything else in the family (`fft`, `signal`, `image`, autograd, frames' `toTensor()`) runs on it. Contiguous inputs take flat, bit-identical fast paths; `matmul` is a 4×4 register-blocked GEMM. Single-threaded, no SIMD. |
 | WASM (`tensor-wasm`) | Anywhere with WebAssembly | Explicitly import `Kernels`, write against `WasmTensor` — a *different type* (f32 only, 1-D/2-D ops, manual `free()`) | `matmulInto` runs a cache-blocked SIMD128 GEMM: **~37 GFLOP/s at 1024³** on an M2 (21.6× the old naive loop). Elementwise ops are 1.78× faster than JS at N=1e6 over **resident** buffers — and 2.27× *slower* if you copy in/out per call, which is why the API forces residency on you. |
 | Native FFI (`tensor-wasm/native`) | Deno with `--allow-ffi` + a platform binary | `NativeKernels.load() ?? await Kernels.load()` — `load()` returns `undefined`, never throws | 1.2–5.3× over WASM depending on op; an opt-in `accelerate` build routes GEMM to Apple's `cblas_sgemm`. Binaries are CI artifacts, not published to npm. |
-| WebGPU (`tensor-webgpu`) | Browsers (`navigator.gpu`), Deno (built-in WebGPU), Node ≥ 24 and Bun ≥ 1.2 (Dawn) | `const gpu = await createWebGpuDevice()`, then `gpu.backend.*` ops and `gpu.fuse` / `gpu.compile` | The same runtime laya-js runs its models on: subgroup-matrix, skinny and tiled GEMM kernels, fused flash attention. For a one-shot GEMM on host arrays, `chooseGemmBackend(m, n, k)` picks WebGPU only when **`m·n ≥ 256²` and `m·n·k ≥ 2²⁴`**, otherwise tensor-wasm (see [below](#the-gemm-threshold)). |
+| WebGPU (`tensor-webgpu`) | Browsers (`navigator.gpu`), Deno (built-in WebGPU), Node ≥ 24 and Bun ≥ 1.2 (Dawn) | `const gpu = await createWebGpuDevice()`, then `await gpu.fromTensor(t)`, chainable `WebGpuArray` ops and `gpu.fuse` / `gpu.compile` | The same runtime laya-js runs its models on: subgroup-matrix, skinny and tiled GEMM kernels, fused flash attention. For a one-shot GEMM on host arrays, `chooseGemmBackend(m, n, k)` picks WebGPU only when **`m·n ≥ 256²` and `m·n·k ≥ 2²⁴`**, otherwise tensor-wasm (see [below](#the-gemm-threshold)). |
 | MLX (`tensor-mlx`) | macOS on Apple Silicon: Node, Bun, Deno 2 | `const mlx = createMlxDevice()`, then `await mlx.fromTensor(t)` and chainable `MlxArray` ops | **Experimental** prototype for RFC 0001. Lazy MLX graph on the Metal GPU; no browser build (MLX needs FFI). |
-| CPU `Backend` (`tensor-cpu`) | Anywhere | `createCpuBackend()`: a `Backend` for code written against `@johnhenry/tensor-backend` | Not an accelerator: the reference that model code (such as laya-js's ModernBERT encoder) runs on without a GPU. At least as fast as laya-js's old `backend-cpu`, which now re-exports it. |
+| CPU `Backend` (`tensor-cpu`) | Anywhere | `createCpuBackend()`: a `Backend` for code written against `@johnhenry/tensor-backend`; `createCpuDevice()`: the chainable device-array API on the CPU | Not an accelerator: the reference that model code (such as laya-js's ModernBERT encoder) runs on without a GPU. At least as fast as laya-js's old `backend-cpu`, which now re-exports it. |
 
 The corollary: if you're not sure you need acceleration, you don't — stay on pure-JS `tensor-core` and you keep every sibling package compatible.
 
@@ -47,13 +49,52 @@ The corollary: if you're not sure you need acceleration, you don't — stay on p
 - **Uploads are async** (the one change from the recommendation), so a transfer never looks synchronous in either direction. Devices may be lazy inside, as long as errors surface at the call site.
 - **math-plus owns the CPU reference** (`tensor-cpu`, on tensor-core's kernels); laya-js's `@johnhenry/backend-cpu` is now a re-export of it.
 - **One WebGPU runtime.** `@johnhenry/backend-webgpu` is the single WebGPU implementation; `tensor-webgpu` became a facade over it in 0.2, and the old API was removed in 0.3.
-- **Deno** support came from a `Deno.dlopen` loader in `@johnhenry/backend-mlx`, so `tensor-mlx` now runs its suites under Deno 2 and is configured for JSR (not yet published there).
+- **Deno** support came from a `Deno.dlopen` loader in `@johnhenry/backend-mlx`, so `tensor-mlx` now runs its suites under Deno 2.
 - **Contract growth goes upstream**: the 22 "general numerics" ops (comparisons, `sqrt`, `erf`, `argmax`, `cumsum`, …) went into tensor-backend itself, not into a fork.
 
 Autograd on device arrays is still future work: `tensor-autograd` works on tensor-core `Tensor`s only.
 
+## One array API on every device
+
+`createCpuDevice()` (tensor-cpu), `createWebGpuDevice()` (tensor-webgpu) and `createMlxDevice()` (tensor-mlx) hand back the same chainable arrays, so the same expression reads the same everywhere. The CPU device runs anywhere, which makes it the place to develop and test device code.
+
+```js
+import { Tensor } from '@johnhenry/math-plus-tensor-core';
+import { createCpuDevice } from '@johnhenry/math-plus-tensor-cpu';
+
+const device = createCpuDevice(); // or: await createWebGpuDevice()
+const x = await device.fromTensor(Tensor.from([1, 2, 3, 4, 5, 6]).reshape([2, 3]));
+const y = x.matmul(x.transpose()).add(1).softmax(-1);
+await y.toTensor(); // back on the host
+```
+
+Devices take C-contiguous tensors in the dtypes they support; `f64` stays on the host.
+
+## Layers in autograd
+
+Beyond `Linear`, `Sequential` and `Dropout`, `nn` has `Embedding`, `LayerNorm`, `scaledDotProductAttention`, `MultiheadAttention`, `TransformerEncoderLayer`, `RotaryEmbedding`, `GeGLU`, and the losses `mseLoss`, `huberLoss`, `crossEntropy` and `binaryCrossEntropy`. Layers take a `dtype` option (`"f32"` by default, `"f64"`, or storage-only `"f16"`/`"bf16"`). The attention and transformer layers match PyTorch's state-dict keys, so a checkpoint saved with safetensors loads through the `./safetensors` subpath (`loadSafetensorsInto`). `grad.of` and `grad.valueAndGrad` give gradients without building a model, and `io.writeCheckpoint` / `io.loadCheckpoint` save one.
+
+```js
+import { grad, nn, constant } from '@johnhenry/math-plus-tensor-autograd';
+import { Tensor, random } from '@johnhenry/math-plus-tensor-core';
+
+const { value, grad: g } = grad.valueAndGrad((v) => v.mul(v).sum())(Tensor.from([3, 4]));
+value.item(); // 25
+g.toArray(); // [6, 8]
+
+const layer = new nn.TransformerEncoderLayer(8, 2, { dimFeedforward: 16, batchFirst: true, rng: random.seed(1) });
+layer.forward(constant(random.normal([1, 3, 8], { rng: random.seed(2) }))).value.shape; // [1, 3, 8]
+```
+
+- `MultiheadAttention` returns only the output, not the attention weights.
+- `scaledDotProductAttention`'s mask is `true` = may attend; `MultiheadAttention`'s is `true` = hidden.
+- The transformer layers have no dropout.
+
 ## tensor-core traps
 
+- **`Tensor.from` takes a flat array.** `Tensor.from([[1, 2], [3, 4]])` does
+  not throw from plain JavaScript; it gives shape `[2]` holding `NaN`. Build
+  the shape explicitly: `Tensor.from([1, 2, 3, 4]).reshape([2, 2])`.
 - **Default dtype is `f32`** everywhere (`from`, `zeros`, `arange`, ...);
   `random.randint` defaults to `i32`. Pass `{ dtype: "f64" }` for numeric
   work — most of the family's own tests do.
@@ -96,10 +137,11 @@ Autograd on device arrays is still future work: `tensor-autograd` works on tenso
 - **Gradients accumulate** across `backward()` calls; `zeroGrad()` resets
   `.grad` to `null`. Only leaves get `.grad`; only scalar outputs may call
   `backward()` without an explicit `gradOutput`.
-- **`nn.Linear` initializes at f64** — combined with no-implicit-promotion,
-  f32 inputs throw. This bites hardest via
-  [`math-plus-data`](/math/math-plus-data/)'s collate, which defaults to
-  f32.
+- **Parameters default to `f32`** (they were `f64` before 0.1.3), matching
+  `Tensor.from` and [`math-plus-data`](/math/math-plus-data/)'s collate.
+  With no implicit promotion, `f64` inputs to a default model throw: pass
+  `{ dtype: "f64" }` to the layers, or feed `f32`.
+- **`nn.Linear.weight` is `[out, in]`** (PyTorch's layout).
 - **`trainer.fit(dataLoader)` ignores `config.epochs`** — one pass, since
   an arbitrary `AsyncIterable` isn't guaranteed re-iterable. Put epochs in
   the pipeline (`dataset.epochs(n)`).
@@ -149,8 +191,10 @@ Autograd on device arrays is still future work: `tensor-autograd` works on tenso
   `await gpu.toTensor(x)`, `gpu.backend.matmul` / `linear` / `sdpa`, and
   `gpu.fuse` / `gpu.compile`. The package README has the full
   replacement table.
-- **No chainable array wrapper yet** (unlike `tensor-mlx`'s `MlxArray`):
-  ops are called on `gpu.backend` with backend tensors.
+- **Uploads are chainable arrays since 0.4.0:** `await gpu.fromTensor(t)`
+  resolves to a `WebGpuArray` (`x.matmul(y).add(1).softmax()`). Ops the
+  arrays do not wrap (`linear`, `sdpa`, `rope`, …) are on `gpu.backend`:
+  pass `x.handle` in and `gpu.wrap(result)` to get an array back.
 - **Fusion is f32-only** and forward-only; inputs broadcast with NumPy's
   rules, up to rank 8, and each expression is one dispatch.
 - **One runtime per `GPUDevice`.** Dispatches are batched and submitted

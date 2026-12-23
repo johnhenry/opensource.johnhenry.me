@@ -2,6 +2,8 @@
 title: 'math-plus: data'
 description: Arrow-backed dataframes, Parquet with real pushdown, async dataset pipelines, and the scalar-type bridge — plus the bigint, null, and laziness traps.
 planet: tensor
+sidebar:
+  order: 9
 ---
 
 Four packages in two disjoint halves that share no import edge: the Arrow dataframe pair (`frame-arrow` + `frame-parquet`) and the ML-pipeline pair (`data` + `scalar-types`). Their only common downstream is [`tensor-core`](/math/math-plus-tensor/).
@@ -84,16 +86,32 @@ write path is verified against actual pyarrow, not just self-round-trip.
 
 ## data: pipelines that feed the trainer
 
-`fromAsync(source).map(...).shuffle({seed}).epochs(n, {reshuffle}).batch(16,
-{collate: collate.xy({dtype: "f64"})})` produces exactly
-tensor-autograd `trainer.fit`'s `Batch` shape.
+`fromAsync(source).map(...).epochs(n, {reshuffle}).batch(16,
+{collate: collate.xy()})` produces exactly tensor-autograd `trainer.fit`'s
+`Batch` shape.
+
+```js
+import { collate, fromAsync } from '@johnhenry/math-plus-data';
+import { nn, optim, trainer } from '@johnhenry/math-plus-tensor-autograd';
+import { random } from '@johnhenry/math-plus-tensor-core';
+
+const samples = [{ x: [0], y: [1] }, { x: [1], y: [3] }, { x: [2], y: [5] }, { x: [3], y: [7] }];
+const model = new nn.Linear(1, 1, { rng: random.seed(3) });
+const run = trainer.configure({ model, optimizer: new optim.SGD(model.parameters(), { lr: 0.05 }), lossFn: nn.mseLoss });
+
+const pipeline = fromAsync(samples)
+  .epochs(50, { reshuffle: { seed: 1 } })
+  .batch(4, { collate: collate.xy() });
+const { lossHistory } = await run.fit(pipeline);
+```
 
 - **One-shot vs re-iterable:** arrays are re-iterable; a bare
   `AsyncIterable` is one-shot — second pass throws with a factory hint, and
   `.epochs()` refuses one-shot sources up front. Pass
   `fromAsync(() => stream())`.
-- **`collate` defaults to f32; `nn.Linear` is f64** — tensor-core has no
-  implicit promotion, so pass `{ dtype: "f64" }` or the trainer throws.
+- **Keep the dtypes matched.** `collate` and `nn.*` parameters both default
+  to f32. tensor-core has no implicit promotion, so an f64 model needs
+  `collate.xy({ dtype: "f64" })` too, or the trainer throws.
 - `shuffle()` stacked on `epochs()` shuffles the *concatenated* stream; use
   `epochs(n, { reshuffle: { seed } })` for per-epoch reshuffling.
 - The facade is curated and test-enforced: no `count*`, no raw

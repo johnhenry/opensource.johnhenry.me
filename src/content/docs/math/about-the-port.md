@@ -1,6 +1,8 @@
 ---
 title: "About the port"
 description: "How the AS3-to-TypeScript port that became @johnhenry/math was done, the ~40 real bugs it found and fixed along the way, and the one place it deliberately preserved unverifiable original behavior instead of guessing."
+sidebar:
+  order: 13
 ---
 
 `@johnhenry/math` began as a faithful port of the original
