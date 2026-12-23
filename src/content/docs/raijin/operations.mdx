@@ -1,0 +1,72 @@
+---
+title: "Operations"
+description: "Running raijin validators: restarts, catching up, validator-set changes, recovery, and known limitations."
+sidebar:
+  order: 10
+---
+
+## Restarts
+
+Give every validator that may restart a durable `store` and a `checkpoint`:
+
+```js
+import { PersistentStateStore, IndexedDbKVBackend } from '@johnhenry/raijin-core'
+import { ValidatorNode, kvCheckpointStore } from '@johnhenry/raijin-validator'
+
+const store = await PersistentStateStore.open(new IndexedDbKVBackend({ name: 'chain-state' }))
+const checkpoint = kvCheckpointStore(new IndexedDbKVBackend({ name: 'chain-checkpoint' }))
+const node = await ValidatorNode.create({ /* …config… */ store, checkpoint })
+```
+
+The checkpoint holds the last final block **and what the validator has voted for**. It is written before every vote and after every final block, usually three writes per block.
+
+**Without a checkpoint, a restarted validator counts as faulty.** It has forgotten its votes and can contradict them. If more than `f` validators do that (two of four), the chain can fork.
+
+- `save` must not resolve until the record would survive a crash. If it rejects, the vote is not sent; `node.checkpointError` holds the failure.
+- Keep the checkpoint in a different database from the state.
+- A restarted node resumes in the view it last voted in. If the block it voted for is still undecided, it votes for no other block at that height until the next view.
+
+If you use `PBFTConsensus` directly, pass a [`voteStore`](/raijin/consensus/#remembering-votes) instead.
+
+## Catching up
+
+The engine does not fetch missed blocks, and `ValidatorNode` does not sync on its own. Your application has to notice that a node is behind (its `latestBlock` or `consensus.currentView` trails its peers) and import a peer's state.
+
+In one process, call `node.syncFrom(peer)`. Across a network, send the snapshot yourself. `storeData` is a `Map`, which the wire codec does not take, so send its entries:
+
+```js
+import { encodeMessage, decodeMessage } from '@johnhenry/raijin-core'
+
+// on the peer
+const state = await peer.exportSyncState()
+const bytes = encodeMessage({ ...state, storeData: [...state.storeData] })
+
+// on the node that is behind (start() it first)
+const received = decodeMessage(bytes)
+await node.importSyncState({ ...received, storeData: new Map(received.storeData) })
+```
+
+The import checks the signatures on the view and on the round in flight again. It does **not** prove that `storeData` is the chain's real state, so sync only from a peer you trust for that.
+
+## Changing the validator set
+
+`ValidatorNode` takes its validators as a list of keys (or from `genesis`) and has no method to change them while running.
+
+With `PBFTConsensus` you own the `ValidatorSet`. `add` and `remove` take effect when the next block is final, not during a round. Every node must make the same change at the same height, for example in the `onBlockFinalized` handler for the block that decides it. Keep a removed validator running until the others have finalized that block, because its vote still counts for it. See [Consensus](/raijin/consensus/#validatorset).
+
+## Recovery
+
+| Symptom | What to do |
+| --- | --- |
+| A node is behind or in an older view | Import a peer's state, as above. |
+| `ready()` rejects because the checkpoint and the store disagree | The store is ahead of the checkpoint, usually after a crash between the two writes. Sync from a peer. That means giving up the checkpoint and the votes in it, so treat the validator as faulty until the block it was voting on is final. |
+| Nothing finalizes and more than `f` validators are unreachable | Bring them back. The chain stops on purpose rather than risk two histories. |
+
+## Known limitations
+
+Open issues in the library:
+
+- [#74](https://github.com/johnhenry/raijin/issues/74): after a validator-set change, validators that are in different views can stay stuck.
+- [#75](https://github.com/johnhenry/raijin/issues/75): a crash between the state-store write and the checkpoint write costs the checkpoint. At block 1 the mismatch is not detected.
+- [#76](https://github.com/johnhenry/raijin/issues/76): syncing a node while it is deciding the same height can throw `refusing to apply block` out of the message handler. A transport that does not catch it gets an unhandled rejection.
+- [#78](https://github.com/johnhenry/raijin/issues/78): a chain that has halted because more than `f` validators are gone for good cannot be rescued by removing them.
