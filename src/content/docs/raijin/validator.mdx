@@ -1,11 +1,14 @@
 ---
 title: "Validator"
 description: "@johnhenry/raijin-validator — ValidatorNode composition root, BlockProducer, the fee-ordered Mempool it wires in, transaction gossip, genesis, and checkpointed restarts."
+sidebar:
+  order: 7
 ---
 
 import Install from '../../../components/Install.astro';
+import PkgVersion from '../../../components/PkgVersion.astro';
 
-**`@johnhenry/raijin-validator`** (0.2.0) is the composition root: `ValidatorNode` wires a `StateMachine`, a `PBFTConsensus`, the fee-ordered `Mempool` from [`@johnhenry/raijin-mempool`](/raijin/mempool/), and a `BlockProducer` into the running loop — accept transactions, build a block on the timer when leader, propose, finalize, apply state, prune the mempool. You inject identity, transport, timer, and storage; this package supplies the glue and nothing else.
+**`@johnhenry/raijin-validator`** (<PkgVersion pkg="@johnhenry/raijin-validator" />) is the composition root: `ValidatorNode` wires a `StateMachine`, a `PBFTConsensus`, the fee-ordered `Mempool` from [`@johnhenry/raijin-mempool`](/raijin/mempool/), and a `BlockProducer` into the running loop — accept transactions, build a block on the timer when leader, propose, finalize, apply state, prune the mempool. You inject identity, transport, timer, and storage; this package supplies the glue and nothing else.
 
 <Install pkg="@johnhenry/raijin-validator" />
 
@@ -80,7 +83,7 @@ A node can also be started with **only** `genesisHash` (no `genesis`, no `valida
 
 ### Persistence and restarts
 
-`checkpoint?: CheckpointStore` (`{ load(): Promise<Uint8Array | null>; save(record): Promise<void> }`) makes a restarted validator resume from its last committed block instead of genesis. Pair it with a durable `store`:
+`checkpoint?: CheckpointStore` (`{ load(): Promise<Uint8Array | null>; save(record): Promise<void> }`) makes a restarted validator resume from its last committed block instead of genesis, and remember what it voted for. **Any validator that may restart needs one**: without it a restarted validator counts as faulty, and more than `f` of them can fork the chain. Pair it with a durable `store`:
 
 ```js
 import { PersistentStateStore, IndexedDbKVBackend } from '@johnhenry/raijin-core'
@@ -91,10 +94,11 @@ const checkpoint = kvCheckpointStore(new IndexedDbKVBackend({ name: 'chain-check
 const node = await ValidatorNode.create({ /* …config… */ store, checkpoint })
 ```
 
-- On every finalized block the node saves `{ latestBlock, view }` (wire-codec encoded). During `ready()` it loads it, checks the block's `stateRoot` equals the store's root, and resumes block numbering, parent-hash linkage and consensus's chain tip from it.
+- The node saves `{ latestBlock, view, votes }` (wire-codec encoded) before every vote and after every finalized block, usually three writes per block. `save` must not resolve until the record would survive a crash; if it rejects, the vote is not sent (finalization by the others goes on; see `node.checkpointError`).
+- During `ready()` it loads the record, checks the block's `stateRoot` equals the store's root, and resumes block numbering, parent-hash linkage and consensus's chain tip from it. Records from 0.3.0 and earlier, without votes, still load.
 - Use a **separate** storage location from the state store; a shared key space would put the record inside the state root.
-- Ordering: transactions reach the state store before the checkpoint is written, so after a crash the store can be one block ahead of the checkpoint. A mismatch makes `ready()` reject with a clear error rather than guess; recover with `syncFrom`/`importSyncState` from a peer. A failed `save` does not halt finalization; see `node.checkpointError`.
-- The consensus *view* is recorded but not re-adopted (a view needs its signed justification); a restarted node rejoins the current view through the normal protocol or `importSyncState`.
+- Ordering: transactions reach the state store before the checkpoint is written, so after a crash the store can be one block ahead of the checkpoint. A mismatch makes `ready()` reject with a clear error rather than guess. See [Operations](/raijin/operations/#recovery).
+- A restarted node resumes in the view it last voted in, and catches up with later ones through the normal protocol or `importSyncState`. If it had voted for a block that is still undecided, it proposes and votes for nothing else until the next view.
 - `importSyncState` awaits `store.flush()` when the store has one, so synced state is durable before the node continues.
 
 ## `BlockProducer`
@@ -105,6 +109,10 @@ Config: `{ proposer, consensus, mempool, maxTxPerBlock? }`.
 - `advance(block): Promise<void>` — post-finalization bookkeeping: `nextBlockNumber = number + 1` and `parentHash = await blockHash(block)`. **Async**, since it hashes the parent header, so callers must `await` it. `ValidatorNode` calls this for you.
 - `nextBlockNumber: bigint` — starts at `1n`.
 
+## Types
+
+`ValidatorNodeConfig`, `GossipConfig`, `CheckpointStore`, `BlockProducerConfig`, `ValidatorSyncState` (`{ storeData, latestBlock, consensus }`) and `SyncableStateStore` (a `StateStore` with `exportData`/`importData`).
+
 ## `Mempool` (re-exported)
 
 `export { Mempool } from '@johnhenry/raijin-mempool'` — a convenience re-export, not a separate implementation. See [Mempool](/raijin/mempool/) for the full API (`submit`, `pendingForProposer`, `removeBatch`, `hasCapacityFor`, the fee convention and the eviction rule). `ValidatorNode` constructs it with `maxSize: maxMempoolSize` and a verifier built from `identity.verify`.
@@ -114,6 +122,8 @@ Config: `{ proposer, consensus, mempool, maxTxPerBlock? }`.
 One. Older documentation described a second, FIFO `Mempool` in this package that did no signature verification, threw `'Mempool full'` at capacity, and was the one `ValidatorNode` used. That class is gone: both import paths give you the pool from `@johnhenry/raijin-mempool`.
 
 ## Running more than one node
+
+[Running over a transport](/raijin/transport/) is a complete four-validator example.
 
 Everything above scales to a mesh, but four things change:
 
