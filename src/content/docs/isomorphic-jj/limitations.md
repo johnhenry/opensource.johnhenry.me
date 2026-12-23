@@ -27,6 +27,13 @@ expect from jj, or from the library's own types and help text.
 - `file()` matches changes that contain a path, not changes that modified it.
 - `log()` returns abandoned changes. `offset` is ignored.
 - `split()` does not divide files between the two changes.
+- `undo()` does not move bookmarks or tags back.
+- `undo()` and `operations.restore()` do not reverse the file changes made by
+  `merge()` or `absorb()`.
+- `bookmark.set()` throws `BOOKMARK_EXISTS` for an existing name; use
+  `bookmark.move({ name, to })`. `tag.set()` does move an existing tag.
+- `new({ parents: [a, b] })` starts from the first parent's files. It does not
+  merge the others.
 - `diff()` and `status()` do not show a `write()` until the next `snapshot()`,
   `describe()`, or `new()`. `status().modified` can stay empty; use `diff()`.
 

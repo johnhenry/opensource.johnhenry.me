@@ -15,8 +15,8 @@ remote, a release, a reviewer.
 ## Bookmarks
 
 ```javascript
-await jj.bookmark.create({ name: 'main', changeId });   // create-only (ALREADY_EXISTS otherwise)
-await jj.bookmark.set({ name: 'main', changeId });      // create-or-move
+await jj.bookmark.create({ name: 'main', changeId });   // create-only (BOOKMARK_EXISTS otherwise)
+await jj.bookmark.set({ name: 'main', changeId });      // also create-only; use move()
 await jj.bookmark.move({ name: 'main', to: id });       // repoint anywhere
 await jj.bookmark.advance({ name: 'main', to: id });    // forward ONLY — throws
                                                         // BOOKMARK_NOT_ADVANCEABLE on non-descendants

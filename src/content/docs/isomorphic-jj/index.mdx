@@ -13,8 +13,8 @@ import PkgVersion from '../../../components/PkgVersion.astro';
 
 **`@johnhenry/isomorphic-jj`** is a pure-JavaScript reimplementation of
 [Jujutsu (jj)](https://jj-vcs.github.io/jj/)'s version-control *model*:
-stable change IDs that survive rewrites, an operation log that makes
-anything undoable, no staging area, and conflicts as data instead of
+stable change IDs that survive rewrites, an operation log with repo-wide
+undo, no staging area, and conflicts as data instead of
 blockers. It never shells out — Git compatibility comes from
 [isomorphic-git](https://isomorphic-git.org/) underneath — so the same API
 runs in Node.js, browsers, and workers. Ships a CLI (`isojj`), a `/browser`
@@ -65,7 +65,7 @@ await jj.describe({ message: 'First change' });   // no add, no staging
 await jj.new({ message: 'Next change' });          // start the next change
 
 const log = await jj.log({ revset: 'all()' });
-await jj.undo();                                   // any operation, not just commits
+await jj.undo();                                   // the last operation, not just commits (see Limitations)
 ```
 
 ## The working copy IS a change — internalize this before anything else

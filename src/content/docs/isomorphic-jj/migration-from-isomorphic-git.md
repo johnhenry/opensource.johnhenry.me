@@ -72,7 +72,7 @@ resolve when you choose — per conflict, in bulk by strategy
 **3. History is editable material.** A two-part change where part 1 has a
 bug is not a rebase incident: `jj.edit({ changeId: part1 })`, fix,
 `jj.amend()` — descendants re-parent automatically and every change keeps
-its ID. And any misstep is one `jj.undo()` away, which removes most of the
+its ID. And most missteps are one `jj.undo()` away, which removes much of the
 fear that makes people avoid history editing in git.
 
 ## Migration path
@@ -100,7 +100,8 @@ code just no longer imports it (except to pass the module into
   metadata is JSON — fast in Node, fine in browsers, cap big
   queries with `limit` (there is no `offset`).
 - **Learning curve?** One page of concepts: working copy is a change,
-  `describe` then `new`, bookmarks are for pushing, undo is total. The
+  `describe` then `new`, bookmarks are for pushing, undo covers most operations
+  ([not all](/isomorphic-jj/limitations/#history-and-queries)). The
   [Getting started](/isomorphic-jj/getting-started/) page covers all four.
 
 The repo's

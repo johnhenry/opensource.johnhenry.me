@@ -104,7 +104,7 @@ await jj.abandon({ changeId });     // defaults to @; marks it abandoned
 await jj.unabandon({ changeId });
 await jj.duplicate({ changeId });   // same content, fresh change ID
 await jj.parallelize({ changes: [a, b, c] });  // stack → siblings
-await jj.absorb();                  // route @'s edits into the ancestors that own those lines
+await jj.absorb();                  // route @'s edits into the ancestors that own those lines (cannot be undone)
 ```
 
 Pass `changeId` to `abandon()`: a `revision` argument is ignored and `@` is
@@ -163,9 +163,14 @@ test, and `bisect.status()` returns the current state.
 
 ## The operation log: undo anything
 
-Every mutating call — describe, merge, bookmark move, all of it — appends
-to `.jj/repo/op_log/oplog.jsonl`. That gives you repo-wide undo, not per-ref reflog
-archaeology:
+Mutating calls such as `describe()`, `new()`, and a bookmark move append to
+`.jj/repo/op_log/oplog.jsonl`. That gives you repo-wide history, not per-ref
+reflog archaeology. Not every operation can be reversed yet:
+
+- `undo()` does not move bookmarks or tags back. Use `operations.revert()` to
+  invert one bookmark or tag move.
+- Neither `undo()` nor `operations.restore()` brings back files rewritten by
+  `merge()` or `absorb()`.
 
 ```javascript
 await jj.undo();                                  // roll back the last operation
@@ -181,9 +186,10 @@ await jj.operations.abandon({ operation: opId }); // drop one op from the log
 ```
 
 Division of labor: `undo()` restores the working copy, files, and conflict
-state of the previous operation. For surgically reversing one non-commit
-operation (say, a bookmark move) without disturbing later work, use
-`operations.revert()`. Change-level evolution — how one change was rewritten
+state of the previous operation, within the limits above. For surgically
+reversing one non-commit operation (say, a bookmark move) without disturbing
+later work, use `operations.revert()`. Change-level evolution — how one change
+was rewritten
 over time — is `obslog({ changeId })`.
 
 ## Conflicts are data
@@ -208,8 +214,10 @@ await jj.conflicts.markResolved({ conflictId });  // you fixed the file yourself
 
 Note `merge({ source })` is a *content* merge — it doesn't create a
 two-parent change. For a true merge node in the graph, do what jj does
-(`jj new A B`): `await jj.new({ parents: [a, b], message: 'Merge' })`. The
-`merge()` revset finds only the latter.
+(`jj new A B`): `await jj.new({ parents: [a, b], message: 'Merge' })`. Unlike
+jj, the new change starts with the first parent's files only, so run
+`merge({ source: b })` as well to bring in the other side. The `merge()` revset
+finds only changes with two parents.
 
 ### Merge drivers
 
