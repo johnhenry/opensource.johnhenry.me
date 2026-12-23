@@ -751,6 +751,14 @@ const isEl = (n: unknown): n is ReactLike => !!n && typeof n === 'object' && !Ar
 /** domable's reactToJSON() stringifies React.Fragment as "Symbol(react.fragment)"; treat that (and non-string types) as a fragment. */
 const isFragmentType = (t: unknown): boolean => typeof t !== 'string' || t === 'Fragment' || /^Symbol\((react\.)?fragment\)$/i.test(t);
 
+/**
+ * Tag and attribute names from the tree are written into JSX (which this planet then runs) and HTML as they are, so only
+ * plain names pass: a name such as `a{...expr}` would otherwise become code. An HTML parser accepts such names.
+ */
+const TAG_NAME = /^[a-z][A-Za-z0-9:-]*$/;
+const ATTR_NAME = /^[A-Za-z_][\w:-]*$/;
+const tagOf = (n: ReactLike): string => (TAG_NAME.test(String(n.type)) ? String(n.type) : 'div');
+
 const kids = (n: ReactLike): unknown[] => ([] as unknown[]).concat(n.props?.children ?? []).flat(Infinity);
 
 function attrPairs(props: Record<string, unknown>): [string, string | true][] {
@@ -758,6 +766,7 @@ function attrPairs(props: Record<string, unknown>): [string, string | true][] {
   for (const [k, v] of Object.entries(props)) {
     if (k === 'children' || k === 'key' || k === 'ref' || k === 'dangerouslySetInnerHTML' || v == null || v === false || typeof v === 'function') continue;
     const name = k === 'className' ? 'class' : k === 'htmlFor' ? 'for' : k;
+    if (!ATTR_NAME.test(name)) continue;
     if (v === true) { out.push([name, true]); continue; }
     if (name === 'style' && typeof v === 'object') {
       out.push([name, Object.entries(v as Record<string, unknown>).map(([p, x]) => `${p.replace(/[A-Z]/g, (m) => '-' + m.toLowerCase())}: ${x}`).join('; ')]);
@@ -775,7 +784,7 @@ function reactToHtml(n: unknown): string {
   if (!isEl(n)) return '';
   const inner = (n.props?.dangerouslySetInnerHTML as { __html?: string } | undefined)?.__html ?? kids(n).map(reactToHtml).join('');
   if (isFragmentType(n.type)) return inner;
-  const tag = String(n.type);
+  const tag = tagOf(n);
   const attrs = attrPairs(n.props ?? {}).map(([k, v]) => (v === true ? ` ${k}` : ` ${k}="${v.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}"`)).join('');
   return VOID.has(tag) ? `<${tag}${attrs}>` : `<${tag}${attrs}>${inner}</${tag}>`;
 }
@@ -794,7 +803,7 @@ function reactToJsx(n: unknown, ind: string, refs: Map<unknown, string>): string
   if (!isEl(n)) return '';
   const ref = refs.get(n);
   if (ref) return `${ind}<${ref} />`;
-  const tag = isFragmentType(n.type) ? '' : String(n.type);
+  const tag = isFragmentType(n.type) ? '' : tagOf(n);
   // A fragment has no attributes and renders as the <>…</> shorthand.
   const attrs = tag ? attrPairs(n.props ?? {}).map(([k, v]) => (v === true ? ` ${k}` : / "|"|\{|\}/.test(v) || v.includes('"') ? ` ${k}={${JSON.stringify(v)}}` : ` ${k}="${v}"`)).join('') : '';
   const ch = kids(n);

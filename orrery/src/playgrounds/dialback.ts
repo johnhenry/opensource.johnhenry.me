@@ -2,7 +2,7 @@ import type { Playground } from '../registry';
 import { Agent, Server } from '@johnhenry/dialback';
 import type { Connection } from '@johnhenry/dialback';
 import { probeCompanion, hasDemo, companionBanner, type Companion } from '../companion';
-import { readState, writeState, copyLink } from '../state';
+import { readState, writeState, copyLink, linkCode } from '../state';
 import './dialback.css';
 
 /* ------------------------------------------------------------------ */
@@ -499,7 +499,10 @@ const playground: Playground = {
     /* ------------------------- handler compile ----------------------- */
     type Factory = (state: any, stage: any, agent: string) => (req: Request, ctx: any) => any;
     let factory: Factory | null = null;
+    // A handler that came with the link and is not a preset's is not compiled until the visitor runs it.
+    const gate = linkCode(Object.values(PRESETS).map((p) => p.code), [cur.code], () => { compile(); void sendOne(true); });
     function compile() {
+      if (gate.held) return;
       try {
         const f = new Function('state', 'stage', 'agent', `"use strict";\nreturn (${cur.code}\n);`) as Factory;
         const probe = f({}, stage, '');
@@ -682,6 +685,8 @@ const playground: Playground = {
       const t0 = performance.now();
       try {
         let res: Response;
+        // The path is the visitor's (or a link's). `/../` in it must not reach another demo's routes on the companion.
+        if (live && !new URL(url).pathname.startsWith(`${new URL(publicBase()).pathname}/`)) throw new Error('That path leaves this agent on the companion, so it was not sent.');
         if (live) res = await fetch(url, init);
         else {
           if (!pageServer) throw new Error('not connected — press redial');
@@ -733,6 +738,7 @@ const playground: Playground = {
       if (!b) return;
       st.preset = b.dataset.k!;
       Object.assign(cur, { method: P().method, path: P().path, body: P().body, code: P().code });
+      gate.release();
       renderPresets(); syncInputs(); compile(); refreshPublic(); save();
       sendOne(true);
     });
@@ -740,7 +746,7 @@ const playground: Playground = {
     editor.addEventListener('input', () => { cur.code = editor.value; clearTimeout(ct); ct = window.setTimeout(() => { compile(); save(); }, 250); });
     editor.addEventListener('keydown', (e) => {
       if (e.key === 'Tab') { e.preventDefault(); editor.setRangeText('  ', editor.selectionStart, editor.selectionEnd, 'end'); editor.dispatchEvent(new Event('input')); }
-      if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); compile(); sendOne(true); }
+      if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); gate.release(); compile(); sendOne(true); }
     });
     methodSel.addEventListener('change', () => { cur.method = methodSel.value; refreshPublic(); save(); });
     pathIn.addEventListener('input', () => { cur.path = pathIn.value; refreshPublic(); save(); });
@@ -755,6 +761,7 @@ const playground: Playground = {
     $('.copy-link').addEventListener('click', async (e) => { save(); await new Promise((r) => setTimeout(r, 200)); await copyLink(); const b = e.currentTarget as HTMLElement; b.textContent = 'copied'; setTimeout(() => (b.textContent = 'copy link'), 1200); });
     $('.copy-curl').addEventListener('click', async (e) => { try { await navigator.clipboard.writeText($('.curl-cmd').textContent || ''); } catch {} const b = e.currentTarget as HTMLElement; b.textContent = 'copied'; setTimeout(() => (b.textContent = 'copy'), 1200); });
 
+    if (gate.held) editor.before(gate.notice);
     renderPresets(); syncInputs(); compile(); totals(); refreshPublic();
     await dial();
     // Zero-input demo: once the tunnel is up, send one request around the loop, and show the NAT dropping a direct knock.

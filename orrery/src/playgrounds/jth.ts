@@ -14,7 +14,7 @@ import type { Sandbox } from '@johnhenry/andbox';
 // and the types are) -- it lives on the ./eval subpath alongside it.
 import { buildAllowlist } from '@johnhenry/jth-eval/eval';
 import type { SandboxOption } from '@johnhenry/jth-eval';
-import { readState, writeState, copyLink } from '../state';
+import { readState, writeState, copyLink, linkCode } from '../state';
 import './jth.css';
 
 /* -------------------------------------------------------------- sandbox run */
@@ -798,6 +798,9 @@ const playground: Playground = {
     const DEFAULT_PRESET = PRESETS[1].id; // 'fib'
     const LINK_DEFAULTS = { preset: DEFAULT_PRESET, src: '', timeout: 3000, legacy: false, sandbox: 'none', sandboxOps: '' };
     const initial = readState(LINK_DEFAULTS);
+    // jth source that came with the link and is not a preset is compiled to text, but not run: ((inline JS)) runs in this
+    // page when the stepper traces it, and "run on main thread" runs all of it here.
+    const gate = linkCode(PRESETS.map((p) => p.src), [initial.src], () => { void update(true); });
 
     function persistState() {
       const st: Record<string, unknown> = {
@@ -851,7 +854,7 @@ const playground: Playground = {
       b.className = 'chip preset';
       b.textContent = p.label;
       b.dataset.id = p.id;
-      b.addEventListener('click', () => loadPreset(p));
+      b.addEventListener('click', () => { gate.release(); loadPreset(p); });
       presetBox.appendChild(b);
     }
     function loadPreset(p: Preset, src?: string) {
@@ -927,6 +930,15 @@ const playground: Playground = {
         sandboxReport.innerHTML = `<span class="op-allowed">clear</span> — ${policy.allowlist.size} operator(s) allowed`;
       } else {
         sandboxReport.textContent = '';
+      }
+
+      if (gate.held) {
+        stat('runms', 'not run yet');
+        consoleEl.textContent = '(not run: this program came with the link)';
+        frames = [];
+        stat('total', 0);
+        goto(-1, true);
+        return;
       }
 
       // run — either sandboxed in an andbox Worker (default, timeout-safe) or
@@ -1262,6 +1274,7 @@ ${indented}
     sandboxCustomIn.hidden = sandboxMode !== 'custom';
     renderOpExplorer();
     const startPreset = PRESETS.find((p) => p.id === initial.preset) ?? PRESETS[1];
+    if (gate.held) errbar.before(gate.notice);
     loadPreset(startPreset, initial.src || undefined);
     htmlDslSrc.value = HTML_DSL_DEFAULT;
     void runHtmlDsl();

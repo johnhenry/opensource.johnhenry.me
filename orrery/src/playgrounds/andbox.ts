@@ -1,7 +1,7 @@
 import type { Playground } from '../registry';
 import { createSandbox as mkSandbox, gateCapabilities as gate, createNetworkFetch, createStdio } from '@johnhenry/andbox';
 import type { Sandbox, IframeSandbox, GateStatsResult as GateStats, SandboxFetchInit } from '@johnhenry/andbox';
-import { readState, writeState, copyLink } from '../state';
+import { readState, writeState, copyLink, linkCode } from '../state';
 import './andbox.css';
 
 // Persisted: preset id, timeout ms, rate limit (max calls), and the code
@@ -773,6 +773,8 @@ const playground: Playground = {
 
     // ---- deep link: preset id, timeout, rate limit, and small code edits ----
     const state = readState(STATE_DEFAULTS);
+    // The Worker shares this page's origin and can still import() any URL, so code that came with the link waits for Run too.
+    const linked = linkCode(PRESETS.map(p => p.code), [state.code]);
     let currentPresetId = state.preset;
     const syncUrl = () => {
       const base = PRESETS.find(p => p.id === currentPresetId)?.code ?? '';
@@ -789,12 +791,12 @@ const playground: Playground = {
       const b = (e.target as HTMLElement).closest<HTMLButtonElement>('.ab-preset');
       if (!b) return;
       const p = PRESETS.find(x => x.id === b.dataset.id);
-      if (p) { currentPresetId = p.id; loadPreset(p); syncUrl(); run(); }
+      if (p) { currentPresetId = p.id; loadPreset(p); syncUrl(); linked.release(); run(); }
     };
-    const onRun = () => { run(); };
+    const onRun = () => { linked.release(); run(); };
     const onKill = () => kill();
     const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); run(); }
+      if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); linked.release(); run(); }
       if (e.key === 'Tab' && !e.shiftKey) {
         e.preventDefault();
         const s = ta.selectionStart, en = ta.selectionEnd;
@@ -1019,7 +1021,8 @@ const playground: Playground = {
       root.querySelectorAll<HTMLButtonElement>('.ab-preset').forEach(b => b.setAttribute('aria-pressed', 'false'));
     }
     setState('idle');
-    run().catch(e => { resultEl.textContent = String(e); });
+    if (linked.held) ta.before(linked.notice);
+    else run().catch(e => { resultEl.textContent = String(e); });
     void runIframe(); // the frame panel renders with zero input too (the network panel waits for a click: it calls public hosts)
 
     return () => {
