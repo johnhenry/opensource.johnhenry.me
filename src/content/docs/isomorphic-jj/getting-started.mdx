@@ -1,5 +1,7 @@
 ---
 title: "Getting started"
+sidebar:
+  order: 1
 description: "From empty directory to a working jj repository in Node.js and the browser — init, describe, new, and the mental model shift from git."
 ---
 
@@ -25,6 +27,12 @@ await jj.git.init({ userName: 'Alice', userEmail: 'alice@example.com' });
 `git.init()` creates a colocated repo: a real `.git/` (via isomorphic-git)
 plus `.jj/` metadata. Git tooling sees normal commits; you get jj
 semantics. `dir` should be absolute.
+
+:::caution
+Use an empty directory or a new project. On a Git repository that already has
+commits, `git.init()` moves `main` to a new root commit. See
+[Migration](/isomorphic-jj/migration-from-isomorphic-git/#existing-repositories).
+:::
 
 If you don't need Git objects or remotes, drop `git`/`http` and call
 `jj.init()` instead — storage-only mode, same API minus the `git.*`
@@ -76,10 +84,11 @@ If your "commits" keep collapsing into one, you forgot `new()`. If a
 `describe()` + `new()`, and the describe half applies to whatever change
 you're still sitting on.
 
-Out-of-band edits are fine: since v1.6 the library snapshots the working
-directory before `status()`/`describe()`/`diff()`/`read()`, so files
-created by your editor or shell (not just `jj.write()`) are picked up,
-matching jj's "snapshot before every command".
+Out-of-band edits are fine: the library snapshots the working directory
+before `status()`/`describe()`/`diff()`/`read()`, so files created by your
+editor or shell are picked up, matching jj's "snapshot before every command".
+One exception: after `jj.write()`, call `jj.snapshot()` or `describe()` before
+`diff()`, or the edit does not show.
 
 ## Browser
 
@@ -89,53 +98,63 @@ npm install @johnhenry/isomorphic-jj isomorphic-git @isomorphic-git/lightning-fs
 
 ```javascript
 import { createJJ } from '@johnhenry/isomorphic-jj';
-import { createBrowserFS, detectCapabilities, requestPersistentStorage,
+import { createBrowserFS, requestPersistentStorage,
          getStorageQuota } from '@johnhenry/isomorphic-jj/browser';
 import git from 'isomorphic-git';
 import http from 'isomorphic-git/http/web';   // /web, not /node
 
-const caps = detectCapabilities();
-if (!caps.indexedDB) throw new Error('no IndexedDB, no repo storage');
+if (typeof indexedDB === 'undefined') throw new Error('no IndexedDB, no repo storage');
 
 // Without this, the repo lives in best-effort storage the browser may clear.
 await requestPersistentStorage();
 
-const fs = createBrowserFS({ name: 'my-app-repos' });  // LightningFS / IndexedDB
-const jj = await createJJ({
-  fs,
-  dir: '/repo',
-  git,
-  http,
-  corsProxy: 'https://cors.isomorphic-git.org', // most Git hosts need one
-});
-await jj.git.init({ userName: 'Alice', userEmail: 'alice@example.com' });
+// Most Git hosts need a CORS proxy. createJJ() has no option for one, so
+// rewrite the URL in the http client.
+const proxy = 'https://cors.isomorphic-git.org';
+const proxiedHttp = {
+  request: (req) => http.request({
+    ...req,
+    url: `${proxy}/${req.url.replace(/^https?:\/\//, '')}`,
+  }),
+};
+
+const fs = await createBrowserFS({ name: 'my-app-repos' });  // LightningFS / IndexedDB
+await fs.promises.mkdir('/repo').catch((e) => { if (e.code !== 'EEXIST') throw e; });
+const jj = await createJJ({ fs, dir: '/repo', git, http: proxiedHttp });
+await jj.git.init({ userName: 'Alice', userEmail: 'alice@example.com' });  // first run only
 // ...identical API from here.
 ```
 
 Browser-specific truths:
 
 - **Eviction is real.** IndexedDB is best-effort until
-  `requestPersistentStorage()` succeeds. Check headroom with
-  `getStorageQuota()` → `{ usage, quota, percentage }`.
-- **CORS.** GitHub/GitLab don't send CORS headers on smart-HTTP endpoints;
-  clone/fetch/push from a page go through a `corsProxy`.
+  `requestPersistentStorage()` succeeds. `isPersistentStorage()` tells you the
+  current state, and `getStorageQuota()` returns
+  `{ usage, quota, available, percentage }` (or `null`).
+- **CORS.** GitHub/GitLab don't send CORS headers on smart-HTTP endpoints, so
+  clone/fetch/push from a page must go through a proxy, as above. A public proxy
+  sees your requests, including credentials; run your own for private repos.
+- **Workers.** `detectCapabilities()` reports `indexedDB: false` when there is no
+  `window`, so test `typeof indexedDB` directly in a Web Worker.
 - **Node-only surface**: `background.*` (file watching, auto-snapshot
   timers), and `file.chmod()` — no POSIX modes in IndexedDB.
-- Supported: Chrome 90+, Firefox 88+, Safari 14+, Edge 90+.
+- `createBrowserFS()` also takes `wipe: true` (start empty) and `fs` (bring your
+  own filesystem). `serviceWorker.register(url)`, `.unregister()`, and
+  `.isRegistered()` are thin wrappers over the Service Worker API.
 
 ## The CLI
 
-The package installs `isojj`, a thin argument-passthrough over the same
-API — every method is reachable as `isojj <command> --flag value`. It walks
-up parent directories to find the repo like git/jj does, and dynamically
-loads isomorphic-git when present (without it, `isojj init` builds a
-storage-only repo).
+The package ships `isojj`, a thin wrapper over the same API. In the current
+release it does nothing when started through `npx` or an installed bin link (it
+exits 0 with no output), so run the script with `node`:
 
 ```sh
-npx isojj init --userName Alice --userEmail alice@example.com
-npx isojj log --limit 5
-npx isojj describe "First change"
+node node_modules/@johnhenry/isomorphic-jj/bin/isojj.js init --userName Alice --userEmail alice@example.com
+node node_modules/@johnhenry/isomorphic-jj/bin/isojj.js log --limit 5
+node node_modules/@johnhenry/isomorphic-jj/bin/isojj.js describe -m "First change"
 ```
+
+See [CLI](/isomorphic-jj/cli/) for the commands and flags.
 
 Next: [Repositories](/isomorphic-jj/repositories/) for what actually landed
 on disk, or [History](/isomorphic-jj/history/) to start querying it.
