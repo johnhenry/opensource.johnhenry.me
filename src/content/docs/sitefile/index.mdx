@@ -5,6 +5,9 @@ sidebar:
   order: 0
 ---
 
+import Install from '../../../components/Install.astro';
+import PkgVersion from '../../../components/PkgVersion.astro';
+
 **`@johnhenry/sitefile`** builds static sites the way a Dockerfile builds images. A `Sitefile` is a list of
 instructions: `IMPORT` names a resource (a folder, a file, a URL, a Git repository, an archive, Markdown posts, YAML or
 CSV data), `COPY` and `RENDER` place things in an immutable file tree, `TRANSFORM` runs a plugin, and `EXPORT` writes
@@ -12,7 +15,7 @@ the result as a directory, a zip, tar or tar.gz, a Web Bundle (plain, gzipped or
 several single-file formats ([Export formats](/sitefile/cli/#export-formats)). There is no container runtime and no
 shell, and the npm package has no runtime dependencies.
 
-```
+```dockerfile
 # Sitefile
 ARG TITLE = "Hello"
 COPY ./public/ /
@@ -24,7 +27,7 @@ EXPORT / AS directory
 sitefile build . --build-arg TITLE="My site"     # writes ./dist/
 ```
 
-These pages describe `@johnhenry/sitefile` 0.0.10 (2026-12-04), the current npm release. A feature that is merged
+These pages describe `@johnhenry/sitefile` <PkgVersion pkg="@johnhenry/sitefile" />, the current npm release. A feature that is merged
 but not published yet is marked "on main, in the next release".
 
 ## Traps
@@ -63,9 +66,12 @@ Read these before the reference. Each one is a deliberate rule that a first buil
 
 ## Install
 
+<Install pkg="@johnhenry/sitefile" global />
+
+Or run it without installing:
+
 ```sh
-npm install -g @johnhenry/sitefile
-npx @johnhenry/sitefile build .        # or without installing
+npx @johnhenry/sitefile build .
 ```
 
 Node 26 or later (`engines`). No runtime dependencies.
@@ -84,10 +90,11 @@ changed output bytes (every zip export in 0.0.3, attestations in 0.0.6) and one 
 
 ## Quick start
 
-A blog from Markdown posts with frontmatter, paginated, with tag pages, a feed, a sitemap, fingerprinted CSS and a link
-check:
+The [tutorial](/sitefile/tutorial/) builds a small site step by step, with every file shown. This example is a
+larger recipe and assumes its `posts/`, `templates/`, `public/` and schema files exist: a blog from Markdown posts with
+frontmatter, paginated, with tag pages, a feed, a sitemap, fingerprinted CSS and a link check:
 
-```
+```dockerfile
 ARG SITE_URL = "https://blog.example.com"
 ARG DRAFTS: boolean = false
 IMPORT posts FROM ./posts AS markdown SORT BY date DESC SCHEMA ./post.schema.yaml DRAFTS ${DRAFTS}
@@ -117,6 +124,8 @@ The package is also the engine the CLI uses. It has two entry points in 0.0.10, 
 | `@johnhenry/sitefile` | The language (`parseSitefile`, `validate`, `parseProgram`, `plan`), the build (`build`, `buildToDirectory`, `planBuild`, `loadProgram`, `exportDirectory`, `Tree`, `extractArchive`), the recipe name list (`setRecipeNames`, `resolveRecipe`), network settings, errors (`SitefileError`, `isSitefileError`, `errorJson`) and the site handler | Node 26 or later: it imports `node:` built-ins |
 | `@johnhenry/sitefile/site-handler` | `createSiteHandler` and `createSiteResponder`: what `sitefile serve` answers, as a `(Request) => Promise<Response>` ([Serving](/sitefile/serve/#the-site-handler)). Since 0.0.8 | Anywhere with `Request` and `Response`: no `node:` module and no `Buffer` in its module graph |
 
+[Library](/sitefile/library/) has call examples and the options.
+
 On main, in the next release: a third entry, `@johnhenry/sitefile/build-core`. `buildFromContext({ context, … })`
 builds a recipe from files the host passes in, and `ociImage()` packs the result as the image `--format oci` writes,
 with no `node:` module in its graph, so a web page or a service worker can run the build. Without a host hook, and
@@ -136,12 +145,23 @@ in code and serve the result, and they meet at file formats rather than imports:
 
 ## In this section
 
+- [Tutorial](/sitefile/tutorial/): a first site, a template, data, export and serve
 - [The language](/sitefile/language/): every instruction, templates, stages, data imports
 - [Command line](/sitefile/cli/): build, validate, graph and why, bake, watch, images and registries, export formats
 - [Serving](/sitefile/serve/): `sitefile serve`, detached servers, buckets, servers files and Compose files, the site
   handler
 - [Plugins](/sitefile/plugins/): JavaScript and WebAssembly renderers, the sandbox, external tools
+- [Library](/sitefile/library/): `build()` and `buildToDirectory()` from JavaScript
+- [Error codes](/sitefile/errors/): every `E_…` code
 - [Security model](/sitefile/security/): what a build of someone else's Sitefile can and cannot do
 - [Family](/sitefile/family/): sitefile, fileable and packfile together
 - [sitefile and Docker](/sitefile/docker/): site images Docker runs, Dockerfile stages, shared registries and
   credentials, the BuildKit frontend
+
+The repository has the full references,
+[`docs/CLI.md`](https://github.com/johnhenry/sitefile/blob/main/docs/CLI.md),
+[`docs/LANGUAGE.md`](https://github.com/johnhenry/sitefile/blob/main/docs/LANGUAGE.md),
+[`docs/PLUGINS.md`](https://github.com/johnhenry/sitefile/blob/main/docs/PLUGINS.md) and
+[`docs/DOCKER.md`](https://github.com/johnhenry/sitefile/blob/main/docs/DOCKER.md), and runnable recipes in
+[`examples/`](https://github.com/johnhenry/sitefile/tree/main/examples). They follow the `main` branch, so they can
+describe things that are not in the npm release yet.
