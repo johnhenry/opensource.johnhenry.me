@@ -38,7 +38,7 @@ import { pathToFileURL, fileURLToPath } from "node:url";
 import os from "node:os";
 import { Worker, isMainThread, parentPort, workerData } from "node:worker_threads";
 import { Camera, CanvasRenderer } from "./renderer/CanvasRenderer.js";
-import { Scene, computeRenderConfigHash, computeParamsHash } from "./scene/Scene.js";
+import { Scene, computeRenderConfigHash, computeParamsHash, runAndDispose } from "./scene/Scene.js";
 import { inSceneRun } from "./core/noise.js";
 import { QUALITIES } from "./index.js";
 import { QUALITY_PRESETS, config as manimConfig } from "./_config.js";
@@ -143,7 +143,7 @@ function buildScene(target, opts) {
         return {
             scene,
             run: async () => {
-                await inSceneRun(() => target(scene, params));
+                await inSceneRun(() => runAndDispose(scene, async () => { await target(scene, params); }));
                 scene.finalizeSections();
             },
         };
