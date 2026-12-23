@@ -47,3 +47,24 @@
 .pg-data-plot .dp-channels { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 10px; margin-bottom: 10px; }
 .pg-data-plot .dp-markup { font-size: 11.5px; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--accent); }
 .pg-data-plot .what p { color: var(--ink-2); font-size: 14px; line-height: 1.6; max-width: 80ch; }
+
+/* Heatmap cells: one band each way. */
+.pg-data-plot plot-marks.dp-cells > .dp-cell {
+  inline-size: calc(var(--bandwidth, .05) * 100%);
+  block-size: calc(var(--bandheight, .05) * 100%);
+  background: var(--color, var(--accent));
+  border-radius: 3px;
+}
+/* Ranges with no template: the default CSS stretches the dot; color and thickness are ours. */
+.pg-data-plot plot-marks.dp-range > .plot-dot { border: 0; background: var(--color, var(--accent)); }
+.pg-data-plot plot-marks.dp-range[y2] > .plot-dot { inline-size: 3px; opacity: .65; }
+/* A waffle: repeat="count", laid out by a grid instead of positions. */
+.pg-data-plot plot-marks.dp-waffle { display: grid; grid-template-columns: repeat(10, minmax(0, 22px)); grid-auto-rows: minmax(0, 1fr); gap: 3px; justify-content: center; }
+.pg-data-plot plot-marks.dp-waffle > .plot-dot { inline-size: auto; block-size: auto; border-radius: 3px; border: 0; box-shadow: none; }
+
+.pg-data-plot .dp-face { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; }
+.pg-data-plot .dp-face chernoff-face { inline-size: 130px; block-size: 130px; --chernoff-face-stroke: var(--ink); --chernoff-face-fill: color-mix(in srgb, var(--accent) 25%, transparent); }
+.pg-data-plot .dp-sliders { flex: 1 1 220px; display: grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap: 8px; }
+.pg-data-plot .dp-sliders input { padding: 0; }
+.pg-data-plot .dp-sentence { line-height: 2; }
+.pg-data-plot data-plot.dp-spark { display: inline-block; vertical-align: middle; inline-size: 6em; --plot-height: 1.2em; --plot-margin: 3px; color: var(--accent); }
