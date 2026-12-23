@@ -134,3 +134,35 @@ test('drill-menu, swipe-input and the ? shortcut dialog', async ({ page }) => {
   await page.keyboard.press('Escape');
   await expect(page.locator('.dk-dialog')).toBeHidden();
 });
+
+test('code-editor: the ts and json languages survive a copied link', async ({ page }) => {
+  for (const lang of ['ts', 'json']) {
+    await open(page, `#/domkit?lang=${lang}`);
+    await expect(page.locator('#dk-code')).toHaveAttribute('language', lang);
+    await expect(page.locator('[data-ce="language"]')).toHaveValue(lang);
+  }
+});
+
+test('draw-svg, frame-timer, code-color, query-container and the theme tokens', async ({ page }) => {
+  const errors = watch(page);
+  await open(page, '#/domkit?tab=5');
+  await expect(page.locator('[data-draw-log]')).toContainText('play');
+  await page.locator('[commandfor="dk-draw"][command="--toggle"]').click();
+  await expect(page.locator('#dk-draw')).toHaveAttribute('paused', '');
+  await expect(page.locator('[data-ticks]')).toHaveText('0');
+  await page.locator('[commandfor="dk-clock"]').click();
+  await expect(page.locator('[data-paused]')).toHaveText('false');
+  await expect(page.locator('[data-ticks]')).not.toHaveText('0');
+
+  await tab(page, 'display').click();
+  await expect(page.locator('.dk-cc')).not.toHaveAttribute('data-tokens', '0');
+  expect(await page.locator('.dk-cc').evaluate((el) => (el as HTMLElement & { tokens(): { type: string; text: string }[] }).tokens().filter((t) => t.type === 'keyword').map((t) => t.text))).toContain('const');
+  await expect(page.locator('[data-qc-wrapper]')).toHaveText('ol');
+  await page.locator('[data-qc-width]').fill('30');
+  await page.locator('[data-qbox]').evaluate((el) => { (el as HTMLElement).style.width = '200px'; });
+  await expect(page.locator('[data-qc-wrapper]')).toHaveText('ul');
+
+  await page.locator('[data-accent]').fill('#00ff00');
+  await expect(page.locator('.pg-domkit')).toHaveAttribute('style', /--domkit-accent: #00ff00/);
+  expect(mine(errors), mine(errors).join('\n')).toEqual([]);
+});
