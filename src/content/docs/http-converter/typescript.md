@@ -1,6 +1,8 @@
 ---
 title: "TypeScript"
 description: "Using http-converter's type definitions, including native Request/Response typing."
+sidebar:
+  order: 4
 ---
 
 `@johnhenry/http-converter` includes TypeScript type definitions in
@@ -54,20 +56,33 @@ const response = new Response('{"success":true}', {
   }
 });
 
-// Convert native Response to HAR
-const harEntry = await http.har.fromResponse(response);
+// Convert native Response to HAR. Read it into an HttpResponse first:
+// har.fromResponse does not read a native Response body.
+const harEntry = await http.har.fromResponse(
+  await http.fetch.toResponse(response)
+);
 ```
 
 ## Type definitions
 
-All major types are exported:
+The root export has these types:
 
-- `HttpRequest` — standard HTTP request object
-- `HttpResponse` — standard HTTP response object
-- `HarEntry` — HAR format entry
-- `HarRequest`, `HarResponse` — HAR sub-types
-- `CurlOptions` — options for cURL generation
-- `FetchOptions` — options for fetch code generation
+- `HttpRequest`, `HttpResponse` — the plain request and response objects
+- `HarEntry` — HAR format entry, with `HarRequest`, `HarResponse`,
+  `HarCookie`, `HarHeader`, `HarQueryParam`, `HarPostData`,
+  `HarPostDataParam`, `HarContent`, `HarTimings`
+- `CurlOptions`, `FetchOptions`, `HarOptions`, `StringifyOptions` —
+  conversion options
+- `ParsedBody` — the result of `body.parseBody`
+- `AllFormatsOptions`, `AllFormatsResult` — for `allFormats`
+- `RandomMethodOptions`, `RandomPathOptions`, `RandomHeadersOptions`,
+  `RandomBodyOptions`, `RandomRequestOptions` — for the random generators
+
+The options of `har.toRequest` are exported by the `har` subpath only:
+
+```typescript
+import type { HarToRequestOptions } from '@johnhenry/http-converter/har';
+```
 
 ## Module types
 
@@ -77,8 +92,9 @@ Each module has typed exports:
 import * as string from '@johnhenry/http-converter/string';
 import * as har from '@johnhenry/http-converter/har';
 import * as curl from '@johnhenry/http-converter/curl';
-import * as fetch from '@johnhenry/http-converter/fetch';
+import * as fetchConv from '@johnhenry/http-converter/fetch';
+import type { HttpRequest } from '@johnhenry/http-converter';
 
 // All methods are fully typed
-const parsed: HttpRequest = string.parseRequest('GET / HTTP/1.1\\r\\n\\r\\n');
+const parsed: HttpRequest = string.parseRequest('GET / HTTP/1.1\r\n\r\n');
 ```

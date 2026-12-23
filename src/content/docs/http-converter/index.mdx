@@ -2,6 +2,8 @@
 title: "http-converter"
 description: "A modern, browser-compatible HTTP format converter library. Transform between HTTP strings, HAR (HTTP Archive), cURL commands, and Fetch API calls."
 planet: converter
+sidebar:
+  order: 1
 ---
 
 import Install from '../../../components/Install.astro';
@@ -16,7 +18,7 @@ which format a given input is.
 > author, so this is this library's first real npm release, not a
 > re-publish. Version restarts at `0.0.0` per the family's scope-adoption
 > convention (a new address is a new era), independent of the library's
-> actual maturity: 103 tests and a real bug-fix history predate the scope
+> actual maturity: a test suite and a real bug-fix history predate the scope
 > move — see the
 > [CHANGELOG](https://github.com/johnhenry/http-converter/blob/main/CHANGELOG.md)
 > for the fixes that shipped alongside it (a corrupting cURL tokenizer, HAR
@@ -34,6 +36,8 @@ which format a given input is.
 
 <Install pkg="@johnhenry/http-converter" />
 
+The package declares `node >=26.0.0` in its `engines` field.
+
 ## Quick example
 
 ```javascript
@@ -45,10 +49,14 @@ Host: example.com
 
 `);
 
+// The request line holds only a path. Join it with Host to get an
+// absolute URL; the library does not do this for you.
+request.url = new URL(request.url, `https://${request.headers.host}`).href;
+
 // Convert to cURL (fromRequest is async)
 const curl = await http.curl.fromRequest(request);
 console.log(curl);
-// curl 'https://example.com/api' -H 'host: example.com'
+// curl https://example.com/api -H 'host: example.com' --compressed
 
 // Convert to HAR (fromRequest is async)
 const harEntry = await http.har.fromRequest(request);
@@ -64,17 +72,33 @@ must support native `Request`/`Response` inputs, which require awaiting
 
 ## The pages here
 
+- [Recipes](/http-converter/recipes/) — devtools "Copy as cURL", "Copy as
+  fetch" and HAR files to a request, and recording fetches to a HAR file
 - [API](/http-converter/api/) — the `string`, `har`, `curl`, `fetch`,
   `body`, and `random` modules, plus utilities and the full exports table
 - [TypeScript](/http-converter/typescript/) — using the library's type
   definitions, including native `Request`/`Response` typing
 
+## In the orrery
+
+The [HTTP Converter](https://opensource.johnhenry.me/orrery/#/converter)
+planet converts requests between the formats as you type. The library is
+also used by the [leserve](/leserve/) planet (the wire view), the
+[servant](/servant/) planet (HAR entries), and the orrery's HAR recorder.
+The planets run an older release than the one documented here, so
+`fetch.parse` is not in them yet.
+
+For parsing Structured Field header values, see
+[http-fields](/http-fields/).
+
 ## Browser support
 
 This library uses modern JavaScript features: ES Modules, the
 `TextEncoder` API, the URL API, and the Headers API (for Fetch
-conversions). `Request`/`Response` support is optional. Supported in all
-modern browsers (Chrome 61+, Firefox 60+, Safari 10.1+, Edge 79+).
+conversions). `Request`/`Response` support is optional. It needs Chrome or
+Edge 93+, Firefox 92+, or Safari 15.4+. These minimums follow from the
+syntax and APIs the source uses (the newest is `Object.hasOwn`); they are
+not tested on old browsers.
 
 ## License
 
