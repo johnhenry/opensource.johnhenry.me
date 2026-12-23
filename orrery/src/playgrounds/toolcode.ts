@@ -7,7 +7,7 @@ import type {
 } from '@johnhenry/aimatey-types';
 import {
   createCodeExecutionMiddleware, toolsToCapabilities, toolsToPreamble,
-  extractCodeBlocks, adaptPythonisms, autoAwait, formatResults, resultsToToolCalls,
+  extractCodeBlocks, stripCodeBlocks, adaptPythonisms, autoAwait, formatResults, resultsToToolCalls,
 } from '@johnhenry/aimatey-middleware-andbox';
 import type {
   CodeExecutionResult as CodeResult, SyntheticToolCall,
@@ -215,7 +215,7 @@ ${F}`,
     },
   },
   {
-    id: 'error', label: 'errors · runtime + syntax',
+    id: 'error', label: 'errors · runtime',
     prompt: 'Look up user 42, then list the weather in Paris, Tokyo and Lima.',
     keywords: /\b42\b|error|list|lima/i,
     reply: `Two blocks: first the user, then a loop over the cities.
@@ -226,19 +226,41 @@ print("found", u.name);
 ${F}
 
 ${F}python
-# a real Python loop: '#' comments and 'for x in y:' are not adapted
+# '#' comments and simple 'for x in y:' loops are adapted
 for city in ["Paris", "Tokyo", "Lima"]:
-    w = get_weather(city)
-    print(f"{city}: {w}")
+    w = await get_weather(city)
+    print(f"{city}: {w.temp_c}°C")
 ${F}`,
+  },
+  {
+    // Only print() and browser_*() are auto-awaited; the declared tools are not.
+    id: 'noawait', label: 'forgotten await',
+    prompt: 'Quick one: how warm is Paris right now?',
+    keywords: /forgot|await|quick one/i,
+    reply: `The first block forgets to await the tool call; the second one does it properly.
+
+${F}js
+const w = get_weather("Paris");
+print("without await:", w.temp_c);
+${F}
+
+${F}js
+const w = await get_weather("Paris");
+print("with await:", w.temp_c);
+${F}`,
+    followup: (s) => {
+      const t = /with await: (-?\d+)/.exec(s)?.[1];
+      if (!t || !/without await: undefined/.test(s)) return '';
+      return `Paris is ${t}°C. The first block printed "undefined" and still counted as a success: get_weather() returns a promise, and the middleware does not add await to tool calls. A system prompt should tell the model to.`;
+    },
   },
   {
     // Was "adapter gaps · f-string edge cases": adaptPythonisms() used to only
     // rewrite the first {name} in an f-string, leave dotted names like {o.city}
     // untouched, and — when a block already had a real ${gap} template literal —
     // double-dollar it into $${gap}. All three are fixed now (dotted/indexed
-    // placeholders, every placeholder in a string, and a whole-block bail-out
-    // that avoids corrupting an existing template literal at all). This preset
+    // placeholders, every placeholder in a string, and only f-string literals
+    // are rewritten, so an existing template literal is left alone). This preset
     // demonstrates the fix: no stray "$", no untouched {o.city}.
     id: 'gap', label: 'adapter gaps · dotted f-strings (fixed)',
     prompt: 'Compare the humidity in Oslo and Cairo.',
@@ -418,6 +440,8 @@ const MOCK_META: AdapterMetadata = {
 /** Plays an LLM that cannot call tools: every answer is prose plus fenced code. */
 class MockCoderBackend implements BackendAdapter<IRChatRequest, IRChatResponse> {
   readonly metadata = MOCK_META;
+  /** A reply typed by the visitor, sent instead of the scripted one. */
+  constructor(private readonly edited?: string) {}
   fromIR(request: IRChatRequest): IRChatRequest { return request; }
   toIR(response: IRChatResponse): IRChatResponse { return response; }
 
@@ -428,6 +452,7 @@ class MockCoderBackend implements BackendAdapter<IRChatRequest, IRChatResponse> 
       const prev = textOf([...msgs].reverse().find(m => m.role === 'assistant'));
       return followupReply(prev, last.replace(/^\[tool results\]\s*/, ''));
     }
+    if (this.edited !== undefined) return this.edited;
     const s = scriptFor(last);
     return s ? s.reply : fallbackReply(last);
   }
@@ -558,6 +583,13 @@ function rewriteTags(orig: string, adapted: string, py: boolean): Array<{ text: 
   return tags;
 }
 
+/** Lines that call a declared tool as a statement or assignment with no `await` (the middleware adds none for tools). */
+function unawaitedCalls(code: string): string[] {
+  const names = TOOLS.map(t => t.name).join('|');
+  const re = new RegExp(`(?:^|=)\\s*(?:${names})\\s*\\(`);
+  return code.split('\n').filter(line => re.test(line)).map(line => line.trim());
+}
+
 /* ================================================================ planet */
 
 const DEFAULT_LANGS = LANG_GROUPS.map(g => g.key).join('|');
@@ -623,6 +655,11 @@ function mountRoom(host: HTMLElement): () => void {
           <input data-el="input" placeholder="Ask something (try weather, admin, fahrenheit…)" title="The mock matches keywords: weather, admin, fahrenheit, humidity, until, every…" autocomplete="off">
           <button class="btn primary" data-el="send">Send</button>
         </form>
+        <details class="tc-edit">
+          <summary>edit the model's reply and run it yourself</summary>
+          <textarea class="code" data-el="reply" spellcheck="false" aria-label="model reply"></textarea>
+          <button class="btn" type="button" data-a="runReply">▶ run this reply</button>
+        </details>
         <div class="tc-tools">
           <div class="tc-tools-head">host tools <span class="stat">(run on the page, reached from the Worker by <code>host.call()</code>)</span></div>
           ${TOOLS.map(t => `<div class="tc-tool tc-h-${TOOL_HUE[t.name]}"><code>${t.name}(${Object.keys(t.parameters)[0]})</code><span>${esc(t.description)}</span></div>`).join('')}
@@ -654,6 +691,8 @@ function mountRoom(host: HTMLElement): () => void {
     rail: $('[data-el="rail"]'),
     trace: $('[data-el="trace"]'),
     langs: $('[data-el="langs"]'),
+    reply: $<HTMLTextAreaElement>('[data-el="reply"]'),
+    runReply: $<HTMLButtonElement>('[data-a="runReply"]'),
   };
 
   el.tools.checked = state.tools;
@@ -683,6 +722,7 @@ function mountRoom(host: HTMLElement): () => void {
     el.rerun.textContent = state.tools ? '↻ run again with tool calling off' : '↻ run again with tool calling on';
     el.rerun.disabled = busy || turns.length === 0;
     el.send.disabled = busy;
+    el.runReply.disabled = busy || turns.length === 0;
     for (const b of el.presets.querySelectorAll<HTMLButtonElement>('.tc-preset')) {
       b.classList.toggle('on', b.dataset.p === state.preset && !state.q);
       b.disabled = busy;
@@ -776,7 +816,9 @@ function mountRoom(host: HTMLElement): () => void {
           <div class="tc-block-head"><span class="chip">${esc(b.lang || "''")}</span> block ${i + 1}
             <span class="tc-pill">${tr.executable?.[i] ? (PY_LANGS.has(b.lang) ? 'adaptPythonisms + autoAwait' : 'autoAwait only') : 'skipped'}</span></div>
           <pre>${esc(b.code)}</pre>
-        </div>`).join('')}</div>`;
+        </div>`).join('')}</div>
+      <div class="tc-note"><code>stripCodeBlocks(text)</code> → the prose left over, which becomes <code>_cleanText</code> when a block runs:</div>
+      <pre class="tc-json">${esc(stripCodeBlocks(tr.raw ?? '')) || '(nothing)'}</pre>`;
   }
 
   function renderAdapted(tr: Trace): string {
@@ -804,10 +846,12 @@ function mountRoom(host: HTMLElement): () => void {
       // leftover-brace warnings on unchanged lines too (e.g. f-strings that still hold {x} after rewrite)
       const run = tr.runs.find(r => r.index === bi);
       const sent = run ? run.fullCode === PREAMBLE + '\n' + adapted : null;
+      const bare = unawaitedCalls(adapted);
       out.push(`<div class="tc-diff">
         <div class="tc-block-head"><span class="chip">${esc(b.lang || "''")}</span> block ${bi + 1} ${py ? '' : '<span class="tc-pill">JS lang: Python-isms left alone</span>'}
           ${sent === null ? '' : `<span class="tc-pill ${sent ? 'ok' : 'bad'}">${sent ? '✓ identical to what the middleware sent' : '≠ differs from what the middleware sent'}</span>`}</div>
         <div class="tc-diff-body">${rows.join('')}</div>
+        ${bare.map(l => `<div class="tc-note warn">not awaited: <code>${esc(l)}</code> gets a promise, not the tool's result</div>`).join('')}
       </div>`);
     });
     return `<div class="tc-note">${totalRewrites} rewrite${totalRewrites === 1 ? '' : 's'} by the exported <code>adaptPythonisms()</code> / <code>autoAwait()</code>, the same functions the middleware calls. Then <code>toolsToPreamble(tools)</code> is prepended:</div>
@@ -920,7 +964,7 @@ function mountRoom(host: HTMLElement): () => void {
 
   /* ------------------------------------------------------------ one turn through the real pipeline */
 
-  async function runTurn(text: string): Promise<void> {
+  async function runTurn(text: string, edited?: string): Promise<void> {
     if (busy || !alive) return;
     busy = true;
     const tr: Trace = { id: ++traceSeq, user: text, toolsOn: state.tools, timeoutMs: state.timeout, maxCalls: state.maxCalls, stage: 0, runs: [], langs: new Set(activeCodeLangs()) };
@@ -956,7 +1000,7 @@ function mountRoom(host: HTMLElement): () => void {
 
     try {
       const tBuild = now();
-      const bridge = createBridge(createGenericFrontend({ name: 'toolcode-frontend' }), new MockCoderBackend());
+      const bridge = createBridge(createGenericFrontend({ name: 'toolcode-frontend' }), new MockCoderBackend(edited));
 
       if (tr.toolsOn) {
         // A thin observer around a real sandbox: records the exact code the middleware sends,
@@ -1095,6 +1139,8 @@ function mountRoom(host: HTMLElement): () => void {
       const finalSandbox = sandboxRef.current;
       if (finalSandbox) { liveSandboxes.delete(finalSandbox); void finalSandbox.dispose().catch(() => {}); }
       busy = false;
+      // Offer the reply just received for editing.
+      if (alive && tr.raw !== undefined) el.reply.value = tr.raw;
       refresh();
     }
   }
@@ -1122,6 +1168,11 @@ function mountRoom(host: HTMLElement): () => void {
     if (s) { state.preset = s.id; state.q = ''; } else state.q = text;
     persist();
     void runTurn(text);
+  });
+  on(el.runReply, 'click', () => {
+    const last = turns[turns.length - 1];
+    if (!last || busy || !el.reply.value.trim()) return;
+    void runTurn(last.user, el.reply.value);
   });
   on(el.rerun, 'click', () => {
     const last = turns[turns.length - 1];

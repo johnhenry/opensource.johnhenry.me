@@ -2,6 +2,8 @@
 title: "aimatey-middleware-andbox"
 description: "aimatey middleware for code-based tool execution: lets LLMs without native tool calling use tools by writing code, run sandboxed via andbox."
 planet: toolcode
+sidebar:
+  order: 0
 ---
 
 import Install from '../../../components/Install.astro';
@@ -16,7 +18,7 @@ LLMs that don't support native tool calling can still use tools by writing code.
 
 <Install pkg="@johnhenry/aimatey-middleware-andbox @johnhenry/andbox" />
 
-**Peer dependency:** `@johnhenry/andbox` (the sandbox) is a peer dependency, so it is installed alongside, as above.
+**Peer dependency:** `@johnhenry/andbox` (the sandbox, `>=0.1.0`) is a peer dependency, so it is installed alongside, as above. The package needs Node 26 or newer (andbox runs it on `node:worker_threads`) or a browser. TypeScript declarations are included.
 
 ## Usage
 
@@ -43,8 +45,22 @@ const middleware = createCodeExecutionMiddleware({
   timeoutMs: 30000,
 });
 
-// Use with aimatey
-// bridge.use(middleware);
+// Give it a model reply. Here a hand-written one stands in for the model.
+const reply = {
+  content: [
+    'Fetching it now.',
+    '```js',
+    "const r = await fetch_data({ url: 'https://example.com' });",
+    'print(r.output);',
+    '```',
+  ].join('\n'),
+};
+
+await middleware.after(reply); // logs: Executing tool: fetch_data { url: 'https://example.com' }
+
+reply._codeResults;   // [{ code: "const r = await fetch_data(...);\nprint(r.output);", output: 'done' }]
+reply._cleanText;     // 'Fetching it now.'
+reply._resultSummary; // 'Result: done'
 ```
 
 If you need full control over the sandbox (custom `importMap`, `policy`, `onConsole`, etc.), build it yourself with `toolsToCapabilities()` and pass the instance as `sandbox` instead — the middleware will use it as-is and will **not** be able to add capabilities to it later:
@@ -53,6 +69,7 @@ If you need full control over the sandbox (custom `importMap`, `policy`, `onCons
 import { createCodeExecutionMiddleware, toolsToCapabilities } from '@johnhenry/aimatey-middleware-andbox';
 import { createSandbox } from '@johnhenry/andbox';
 
+// `tools` is the array from the example above
 const executeToolFn = async (name, params) => ({ success: true });
 const sandbox = await createSandbox({
   capabilities: toolsToCapabilities(tools, executeToolFn),
@@ -62,51 +79,125 @@ const sandbox = await createSandbox({
 const middleware = createCodeExecutionMiddleware({ sandbox, tools, executeToolFn });
 ```
 
+## Using with a Bridge
+
+`createCodeExecutionMiddleware()` returns an object with an `after(response)` method. It is not an [aimatey](/aimatey/) `(context, next)` middleware, so `bridge.use(middleware)` fails on the first request. Wrap it in an adapter:
+
+```js
+// `middleware` is from the Usage example; `bridge` is your aimatey Bridge
+function toBridgeMiddleware(codeExec) {
+  return async (context, next) => {
+    const response = await next();
+    const { content } = response.message;
+    const text = typeof content === 'string'
+      ? content
+      : content.map((b) => (b.type === 'text' ? b.text : '')).join('');
+
+    const result = await codeExec.after({ content: text });
+    if (!result._codeResults) return response; // nothing to run
+
+    const folded = `${result._cleanText}\n\n${result._resultSummary}`.trim();
+    return { ...response, message: { ...response.message, content: folded } };
+  };
+}
+
+bridge.use(toBridgeMiddleware(middleware), { name: 'andbox' });
+```
+
+`after()` does not change `content`; the results are in the `_` properties. The adapter above puts `_cleanText` and `_resultSummary` into the message so the caller sees them. To give the model the results, send that text back as the next turn. Use `bridge.chat()`: with `bridge.chatStream()` the reply has already been streamed by the time the adapter changes it.
+
+## Prompting the model
+
+The middleware only runs what the model writes, so say in the system prompt how to write it. For example:
+
+```text
+To use a tool, reply with a ```js code block. Each tool is an async function that
+takes one object argument: await fetch_data({ url: "https://example.com" }).
+Always await tool calls. Use print() to show results.
+```
+
+- **Declared tools are not awaited for the model.** Only `print()` and `browser_*()` calls get an `await` inserted. An un-awaited tool call yields a promise, and if it fails the block can still be reported as successful.
+- **Each tool receives one argument**, the parameters object. Extra positional arguments are dropped.
+- **Tool names must be valid JavaScript identifiers** (`get_weather`, not `get-weather`): each becomes a function declared ahead of every block, so one bad name makes every block fail.
+- `print()` is provided. A block's `return` value is used as its output only when it printed nothing.
+
+## Adapting Python
+
+Blocks tagged `python`, `py` or `tool_code` pass through `adaptPythonisms()` first. It handles:
+
+- `True`, `False`, `None`. They are replaced wherever they appear in the block, including inside strings.
+- f-strings, with name, dotted and indexed placeholders (`f"{o.city} {items[0]}"`)
+- full-line `#` comments
+- simple `for x in y:` loops
+
+Other Python (`if`/`else`, `while`, `def`, comprehensions, keyword arguments as in `f(a=1)`) is not translated, so prefer asking for JavaScript.
+
 ## API
 
 ### `createCodeExecutionMiddleware(options)`
 
-Creates an aimatey middleware object with an `after` hook.
+Returns `{ after(response), resetSandbox() }`.
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
-| `createSandbox` | `(opts) => Sandbox \| Promise<Sandbox>` | one of `createSandbox`/`sandbox` required | andbox's `createSandbox` factory. The middleware creates (and caches) the sandbox itself, with capabilities wired from `tools`/`executeToolFn`. |
-| `sandbox` | `Sandbox` | one of `createSandbox`/`sandbox` required | A pre-built andbox sandbox instance. Must already have been created with `capabilities: toolsToCapabilities(tools, executeToolFn)` — capabilities cannot be added after creation. |
-| `sandboxOptions` | `object` | `{}` | Extra options merged into `createSandbox()` when using the `createSandbox` factory (e.g. `importMap`, `policy`, `onConsole`). Any `capabilities` here are merged with (and can override) the tool-derived ones. |
-| `tools` | `Array<{name, description?, parameters?}>` | *required* | Tool definitions |
-| `executeToolFn` | `(name, params) => Promise<any>` | *required* | Function to execute tools |
-| `maxResultLength` | `number` | `4096` | Max characters per result |
+| `createSandbox` | `(opts) => Sandbox \| Promise<Sandbox>` | one of `createSandbox`/`sandbox` required | andbox's `createSandbox` factory. The middleware creates the sandbox itself, with capabilities wired from `tools`/`executeToolFn`. |
+| `sandbox` | `Sandbox` | one of `createSandbox`/`sandbox` required | A pre-built andbox sandbox instance. Must already have been created with `capabilities: toolsToCapabilities(tools, executeToolFn)`; capabilities cannot be added after creation. |
+| `sandboxOptions` | `object` | `{}` | Extra options merged into `createSandbox()` when using the factory (e.g. `importMap`, `policy`, `onConsole`). Any `capabilities` here are merged with (and can override) the tool-derived ones. |
+| `sandboxScope` | `'conversation' \| 'turn'` | `'conversation'` | How long a factory-created sandbox lives. `'conversation'`: created on first use and reused. `'turn'`: a new one for each `after()` call that has code to run, disposed afterwards. `'turn'` needs the factory. |
+| `tools` | `Array<{name, description?, parameters?}>` | `[]` | Tool definitions |
+| `executeToolFn` | `(name, params) => Promise<any>` | needed if `tools` is not empty | Function to execute tools |
+| `maxResultLength` | `number` | `4096` | Max characters per result in `_resultSummary` |
 | `codeLanguages` | `string[]` | `['js','javascript','tool_code','python','py','']` | Languages to execute |
-| `timeoutMs` | `number` | `30000` | Execution timeout in ms |
+| `timeoutMs` | `number` | `30000` | Execution timeout in ms, per block |
 
-The middleware attaches the following properties to the response:
+`after()` reads `response.content` (or `response.text`) as a string, sets the properties below on the same object and returns it. If there is no block in a listed language, the response is returned untouched and none of them are set.
 
-- `_codeResults` — array of `{code, output, error?}` for each executed block
-- `_toolCalls` — synthetic tool call entries
-- `_cleanText` — response text with code blocks stripped
-- `_resultSummary` — formatted summary string
+- `_codeResults`: array of `{code, output, error?}` for each executed block. If a block throws, `output` still holds what it printed before the throw.
+- `_toolCalls`: synthetic tool call entries, one per executed block
+- `_cleanText`: response text with code blocks stripped
+- `_resultSummary`: formatted summary string
+
+### Limits add up across turns
+
+With the default `sandboxScope: 'conversation'`, one sandbox serves every turn, and andbox's limits are counters on that sandbox. `policy: { limits: { maxCalls: 50 } }` therefore means 50 host calls for the whole conversation, after which every block fails with `Global call limit exceeded (50)`. For a per-turn budget, use `sandboxScope: 'turn'`:
+
+```js
+const perTurn = createCodeExecutionMiddleware({
+  createSandbox,
+  tools,
+  executeToolFn,
+  sandboxScope: 'turn',
+  sandboxOptions: { policy: { limits: { maxCalls: 20 } } },
+});
+```
+
+`resetSandbox()` disposes the cached sandbox so the next `after()` builds a fresh one, with fresh counters. It also clears a cached failure if creating the sandbox failed. It rejects for a pre-built `sandbox`, which the middleware cannot recreate, and does nothing under `'turn'`.
 
 ### Other exports
 
-- `extractCodeBlocks(text)` — extract fenced code blocks from text, returns `Array<{lang, code}>`
-- `stripCodeBlocks(text)` — remove all fenced code blocks from text
-- `adaptPythonisms(code)` — convert Python patterns (`True`, `False`, `None`, f-strings) to JavaScript equivalents
-- `autoAwait(code, asyncFnPatterns?)` — insert `await` before common async calls (`print()`, `browser_*()`, and custom patterns)
-- `toolsToCapabilities(tools, executeToolFn)` — convert tool definitions to an object of callable async functions
-- `toolsToPreamble(tools)` — generate JavaScript code that declares function stubs for each tool
-- `formatResults(results, maxResultLength?)` — format execution results as a summary string
-- `resultsToToolCalls(results)` — convert results to synthetic tool call entries
+- `extractCodeBlocks(text)`: fenced code blocks as `Array<{lang, code}>`, with `lang` lowercased
+- `stripCodeBlocks(text)`: the text with fenced blocks removed
+- `adaptPythonisms(code)`: the Python rewrites above
+- `autoAwait(code, asyncFnPatterns?)`: inserts `await` before `print()`, `browser_*()` and any names you pass
+- `toolsToCapabilities(tools, executeToolFn)`: tool definitions as an object of async capability functions
+- `toolsToPreamble(tools)`: the JavaScript that declares a function for each tool, plus `print()`
+- `formatResults(results, maxResultLength?)`: results as a summary string
+- `resultsToToolCalls(results)`: results as synthetic tool call entries
+
+The types (`CodeExecutionMiddlewareOptions`, `CodeExecutionMiddleware`, `CodeExecutionResponse`, `CodeExecutionResult`, `SyntheticToolCall`, `ToolDefinition`, `ExecuteToolFn`, `CodeBlock`) are exported too.
 
 ## Security model
 
-This middleware routes LLM-authored code through andbox's Worker sandbox and gates which host functions (`tools`) that code can call via `host.call()`. **That capability gate is not a security boundary against adversarial LLM output.** andbox's own [Security model](/andbox/#security-model) documents confirmed ways sandboxed code can act outside what `capabilities` appears to allow — in short:
+This middleware routes LLM-authored code through andbox's Worker sandbox and gates which host functions (`tools`) that code can call via `host.call()`. **That capability gate is not a security boundary against adversarial LLM output.** A Worker is not a boundary; see andbox's [Security model](/andbox/#security-model). In short:
 
-- Worker-global APIs (`fetch`, `WebSocket`, `Worker`, `importScripts`, `indexedDB`) are directly reachable from sandboxed code regardless of which `capabilities` you supplied — omitting a `fetch`-like tool does not block network access.
-- The capability gate can be bypassed via the prototype chain (`host.call('constructor', ...)` resolves to the real global `Object` constructor).
-- `sandboxImport()` will load and execute an arbitrary remote URL.
-- A timeout stops message delivery to a killed Worker, not an in-flight host-side effect that capability call already triggered.
+- andbox removes `fetch`, `WebSocket`, `Worker`, `importScripts`, `indexedDB` and similar globals from the Worker, and `host.call()` reaches only the names you granted. This is hardening, not containment.
+- The platform `import()` operator and timing channels remain, and under Node so do `process`, `require` and the rest of the Node API.
+- `sandboxImport()` loads remote `http(s)` modules unless you restrict it with `sandboxOptions.allowedImportHosts` (`[]` denies all).
+- A timeout stops the Worker, not a host-side effect that a tool call already started. This middleware does not pass andbox's abort signal to `executeToolFn`, so make tools with side effects idempotent.
 
-In other words: wiring `executeToolFn` into the sandbox (as this package does correctly) lets you *organize* which tools well-behaved LLM-generated code can call, and gives you timeouts/rate limits for code you already trust. It does **not** contain code that is deliberately trying to escape. If you're executing output from an untrusted or adversarial model, pair this middleware with OS-level isolation (a separate process/container with its own network and filesystem restrictions) in addition to andbox's Worker boundary — do not rely on the tool-capability gate alone.
+Wiring `executeToolFn` into the sandbox lets you organize which tools well-behaved LLM-generated code can call, and gives you timeouts and rate limits for code you already trust. It does not contain code that is deliberately trying to escape. For output from an untrusted model, add OS-level isolation (a separate process or container with its own network and filesystem restrictions), or look at andbox's [`mode: 'wasm'`](/andbox/wasm-mode/), which is meant for untrusted code. The examples here use the default Worker mode.
+
+The [Orrery demo](/orrery/#/toolcode) runs this pipeline in the page with a scripted model. See the [changelog](https://github.com/johnhenry/aimatey-middleware-andbox/blob/main/CHANGELOG.md) for releases.
 
 ## Source
 

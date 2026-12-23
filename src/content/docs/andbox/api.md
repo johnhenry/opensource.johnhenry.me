@@ -1,8 +1,8 @@
 ---
 title: "API reference"
-description: "Full API reference for @johnhenry/andbox: createSandbox (browser Worker, Node worker thread, wasm, iframe, inline, data-uri, service-worker), the network option, capability gating, virtual module registry, network fetch allowlisting, stdio, and Worker utilities."
+description: "Full API reference for @johnhenry/andbox: createSandbox (browser Worker, Node worker thread, wasm, iframe, inline, data-uri, service-worker), the network option, capability gating, bridges, errors, virtual module registry, network fetch allowlisting, stdio, and Worker utilities."
 sidebar:
-  order: 4
+  order: 6
 ---
 
 ## API
@@ -23,7 +23,7 @@ Creates a new runtime in its own execution context. Returns a promise (Worker, w
 | `allowedImportHosts` | `string[]` | unset | Restricts `sandboxImport()` of remote `http(s)` modules to these hostnames (plus `baseURL`'s own host). **Unset: remote imports are allowed** (0.1.1). Provided: only listed hosts; `[]` denies all remote imports. Import-map targets are host-authored and always allowed. |
 | `untrusted` | `boolean` | `false` | Convenience for untrusted code: selects `mode: 'wasm'`. Throws if combined with another `mode`, and rejects (never falls back to a Worker) if wasm mode is unavailable. |
 | `policy` | `GatePolicy` | -- | Rate limiting policy |
-| `onConsole` | `(level, ...args) => void` | -- | Console output handler |
+| `onConsole` | `(level, ...args) => void` | -- | Console output handler. `this.consoleId` names the call that logged ([Console attribution](#console-attribution)). |
 | `globals` | `Record<string, any>` | `{}` | Global variables (inline/data-uri modes) |
 | `engineURL`, `wasmURL` | `string` | -- | `mode: 'wasm'`: same-origin URLs of the bundled engine module and the `.wasm` (optional under Node). See [Installing the engine](/andbox/wasm-mode/#installing-the-engine). |
 | `fuel`, `memoryBytes`, `stackBytes`, `deadlineMs` | `number` | see [Limits](/andbox/wasm-mode/#limits) | `mode: 'wasm'` limits (also accepted per `evaluate()` call) |
@@ -33,12 +33,14 @@ Creates a new runtime in its own execution context. Returns a promise (Worker, w
 | `iframeSandbox` | `string[]` | `[]` | `mode: 'iframe'`: extra sandbox tokens (`allow-scripts` is always set); `'allow-same-origin'` throws unless `dangerouslyAllowSameOrigin` |
 | `dangerouslyAllowSameOrigin` | `boolean` | `false` | `mode: 'iframe'`: permit `'allow-same-origin'`, which removes the origin boundary |
 | `onFrame` | `(iframe) => void` | -- | `mode: 'iframe'`: called with every new frame (first and after each restart) before it is attached |
+| `frameSrc` | `string[]` | unset | `mode: 'iframe'` (0.3.2): hosts the frame may navigate itself to; `[]` allows none. See [`frameSrc`](/andbox/iframe-mode/#framesrc-where-the-frame-may-navigate). |
+| `bridges` | `Record<string, BridgeDefinition>` | unset | `worker`, `node-worker`, `iframe` (0.3.0): one sandbox global per entry that proxies a host API. Throws in other modes. See [Bridges](/andbox/bridges/). |
 | `network` | `{ allowedHosts, fetch?, credentials? }` | unset | `worker`, `node-worker`, `iframe` (0.1.3): install a global `fetch` in the sandbox that sends every request through the host function (the gated `fetch` capability). `allowedHosts` is required since 0.2.0: a hostname list, a `(url: URL) => boolean \| Promise<boolean>` function, or `'*'`; without it `createSandbox()` throws. **Unset: no `fetch` in worker modes.** Throws in other modes, or with a capability named `fetch`. See [Mediated network](/andbox/network/). |
 | `workerFactory` | `(source: string) => WorkerLike` | -- | Supply the Worker implementation yourself; overrides automatic selection. See `createNodeWorkerFactory()`. |
 | `nodeWorker` | `NodeWorkerOptions` | -- | Node `worker_threads` options and opt-in hardening (below). Throws with a browser Worker or a custom `workerFactory`. |
 | `unref` | `boolean` | `false` | Node only. Unref the thread while the sandbox is idle so it does not keep the process alive; it stays ref'd during startup, `evaluate()` and `defineModule()`. Ignored with a browser Worker. |
 
-**Returns (Worker mode):** `Promise<{ evaluate, defineModule, dispose, stats, isDisposed }>`. `mode: 'iframe'` adds `iframe`, the live `HTMLIFrameElement` (`null` after `dispose()`, replaced after a restart; see [`mode: 'iframe'`](/andbox/iframe-mode/)). In `mode: 'wasm'`, `stats()` also reports `fuelUsed`, `peakMemoryBytes` and `totalFuelUsed`.
+**Returns (Worker mode):** `Promise<{ evaluate, defineModule, dispose, stats, isDisposed }>`. `mode: 'iframe'` adds `iframe`, the live `HTMLIFrameElement` (`null` after `dispose()`, replaced after a restart), and a non-enumerable `frameWindow`, the window the code runs in (see [`mode: 'iframe'`](/andbox/iframe-mode/)). In `mode: 'wasm'`, `stats()` also reports `fuelUsed`, `peakMemoryBytes` and `totalFuelUsed`.
 
 **`nodeWorker` options (Node only):**
 
@@ -61,7 +63,8 @@ Evaluates JavaScript code in the sandbox. The code is wrapped in an async IIFE -
 |--------|------|-------------|
 | `timeoutMs` | `number` | Override default timeout |
 | `signal` | `AbortSignal` | Abort evaluation |
-| `onConsole` | `(level, ...args) => void` | Per-call console handler |
+| `onConsole` | `(level, ...args) => void` | Per-call console handler: gets this call's console output only |
+| `consoleId` | `string \| number` | A name for this call's console output: every console handler gets it as `this.consoleId` |
 | `fuel`, `memoryBytes`, `stackBytes`, `deadlineMs` | `number` | `mode: 'wasm'` only: per-call [limits](/andbox/wasm-mode/#limits) |
 
 **Inside sandbox code (Worker, wasm and iframe modes):**
@@ -73,6 +76,49 @@ Evaluates JavaScript code in the sandbox. The code is wrapped in an async IIFE -
 
 **Capabilities** are called with `this = { signal, name }` (0.0.10): `signal` aborts when the Worker (or frame) is terminated by a timeout, an aborted `evaluate()`, `dispose()` or a crash, and a late result is dropped. Write effectful capabilities as `function`s, not arrows, to receive it.
 
+#### Console attribution
+
+Calls on one sandbox may overlap, and each call's output goes to that call's own `onConsole` while it is running (0.3.1, [andbox#41](https://github.com/johnhenry/andbox/issues/41)). Output from a call that passed no `onConsole`, and output that arrives after a call settled (a timer it left behind), goes to the sandbox-level `onConsole`. Every handler is called with `this.consoleId`, so use a `function`, not an arrow, to read it:
+
+```js
+const sb = await createSandbox({
+  onConsole(level, ...args) { console.log(this.consoleId ?? 'sandbox', level, args); },
+});
+await Promise.all([
+  sb.evaluate(`console.log('A')`, { consoleId: 'pane-a' }),
+  sb.evaluate(`console.log('B')`, { consoleId: 'pane-b' }),
+]);
+await sb.dispose();
+```
+
+This is attribution, not authentication: code in the sandbox that keeps another call's `console` logs as that call. Thread stdout/stderr (`captureStdio`) names no call.
+
+#### Errors
+
+A rejected `evaluate()` has the sandbox error's `name` and `message` (and `code`, when set). `err.stack` is the host's stack; `err.sandboxStack` is the stack as the sandbox saw it, with the evaluated code's frames and any `//# sourceURL=` names (0.3.1). It is `undefined` when the sandbox reported none. In the `new Function`-based modes, andbox's wrapper puts three lines before your code, so in V8 line 2 of your code is reported as line 5.
+
+```js
+try {
+  await sandbox.evaluate('const a = 1;\nthrow new TypeError("bad");');
+} catch (err) {
+  err.name;         // 'TypeError'
+  err.sandboxStack; // 'TypeError: bad\n    at eval (... <anonymous>:5:7) ...'
+}
+```
+
+| What happened | What you get |
+|---|---|
+| `timeoutMs` passed | `name: 'TimeoutError'` |
+| `signal` aborted | `name: 'AbortError'` |
+| `dispose()` | `Sandbox disposed` for pending calls, `Sandbox is disposed` afterwards |
+| `host.call()` with a name you did not grant | `Unknown capability: <name>` |
+| A gate limit | `Global call limit exceeded (N)`, `Capability '<name>' call limit exceeded (N)`, and similar |
+| [`network`](/andbox/network/) refused a host | `TypeError`: `fetch failed: ...`, inside the sandbox |
+| A [bridge](/andbox/bridges/) refused or over limit | `NotAllowedError`, `QuotaExceededError`, `InvalidStateError`, `DataCloneError`, inside the sandbox |
+| The iframe navigated, reloaded or was moved | message contains `Sandbox iframe unloaded` |
+| `mode: 'wasm'` limits and engine faults | `code`: `ERR_ANDBOX_FUEL_EXHAUSTED`, `ERR_ANDBOX_MEMORY_LIMIT`, `ERR_ANDBOX_DEADLINE`, `ERR_ANDBOX_ENGINE` ([`WASM_ERROR_CODES`](#wasm_error_codes)) |
+| Engine packages missing | `createSandbox()` rejects with `code: 'ERR_ANDBOX_ENGINE_MISSING'` (with `untrusted: true`, on `err.cause.code`) |
+
 ### `sandbox.defineModule(name, source)`
 
 Defines a virtual module that sandbox code can import via `sandboxImport(name)`.
@@ -83,11 +129,22 @@ Terminates the Worker (removes the frame in `mode: 'iframe'`) and rejects all pe
 
 ### `sandbox.stats()`
 
-Returns runtime statistics including pending evaluations, virtual modules, and gate stats.
+Returns `{ disposed, pendingEvaluations, virtualModules, gate }`, where `gate` is `{ totalCalls, totalArgBytes, concurrent, perCapability: { [name]: { calls, argBytes } } }`. With [`bridges`](/andbox/bridges/) it adds `bridges` (live `handles`, `streams`, `pendingCalls` per bridge); in `mode: 'wasm'`, `fuelUsed`, `peakMemoryBytes` and `totalFuelUsed`.
+
+### Inline and data-uri instances
+
+`createSandbox({ mode: 'inline' | 'data-uri' })` returns `{ execute, terminate }` synchronously: there is no `evaluate()`, `defineModule()`, `dispose()` or `stats()`, and no capabilities or isolation. `globals` become variables in the code and `print()` collects output.
+
+`execute(code, { timeout })` resolves (it does not reject when the code throws) with `{ success, output, returnValue, error }`. `timeout` defaults to `defaultTimeoutMs`, then 30000. It only stops waiting: the code runs on your thread and is not killed, so a synchronous loop cannot be interrupted.
+
+- **`inline`** runs the code as an async function body, so `return` sets `returnValue`.
+- **`data-uri`** runs the code as an ES module, so `returnValue` is the module's `export default`.
+
+The bundled types do not describe these two modes, so TypeScript rejects `mode: 'inline'` and `'data-uri'`.
 
 ### `gateCapabilities(capabilities, policy?)`
 
-Wraps host functions with rate limiting and payload caps for cooperative callers — not a defense against code specifically trying to bypass it (see [Security model](/andbox/#security-model); sandboxed code in worker mode can still reach the network through the platform `import()` operator). The gated object is built with `Object.create(null)`, so `host.call('constructor', ...)` does not resolve through the prototype chain.
+Returns `{ gated, lookup, stats }`. Wraps host functions with rate limiting and payload caps for cooperative callers — not a defense against code specifically trying to bypass it (see [Security model](/andbox/#security-model); sandboxed code in worker mode can still reach the network through the platform `import()` operator). The gated object is built with `Object.create(null)`, so `host.call('constructor', ...)` does not resolve through the prototype chain. `createSandbox({ policy })` applies the same policy. With no policy, only `maxConcurrent: 16` limits calls (see [Constants](#constants)).
 
 ```js
 import { gateCapabilities } from '@johnhenry/andbox';
@@ -140,7 +197,28 @@ await gatedFetch('https://evil.com/steal');        // throws
 
 ### `createStdio()`
 
-Creates an async iterable stream for console output capture.
+Returns `{ push, end, stream }` for capturing console output. Only `stream` is async iterable.
+
+```js
+import { createStdio } from '@johnhenry/andbox';
+
+const out = createStdio();
+out.push('hello');
+out.end();
+for await (const line of out.stream) console.log(line); // hello
+```
+
+### `defineBridge(definition)`
+
+Checks a [bridge](/andbox/bridges/) definition (throws `TypeError`) and returns it unchanged. `DEFAULT_BRIDGE_LIMITS` is `{ maxHandles: 32, maxStreams: 8, maxResultBytes: 0, timeoutMs: 0 }` (0 = unlimited). The [Chrome AI bridge](/andbox/chrome-ai/) is a separate entry point, `@johnhenry/andbox/bridges/chrome-ai`.
+
+### Constants
+
+| Export | Value |
+|---|---|
+| `DEFAULT_TIMEOUT_MS` | `30000` |
+| `DEFAULT_LIMITS` | `{ maxCalls: 0, maxArgBytes: 0, maxConcurrent: 16 }` (0 = unlimited) |
+| `DEFAULT_CAPABILITY_LIMITS` | `{ maxArgBytes: 0, maxCalls: 0 }` |
 
 ### `makeDeferred()`, `makeAbortError()`, `makeTimeoutError(ms)`
 
@@ -148,7 +226,11 @@ Promise and error utilities used internally, also available for consumers.
 
 ### `makeWorkerSource(options?)`
 
-Returns the Worker script source code as a string (useful for custom Worker setups). `makeWorkerSource({ networkFetch: true })` is the variant `network` uses: `fetch` is the host-backed shim, which calls the host's `fetch` capability (your host must answer `capabilityCall` messages for it, as `createSandbox()` does). `makeWorkerSource()` with no options is unchanged.
+Returns the Worker script source code as a string (useful for custom Worker setups). `makeWorkerSource({ networkFetch: true })` is the variant `network` uses: `fetch` is the host-backed shim, which calls the host's `fetch` capability (your host must answer `capabilityCall` messages for it, as `createSandbox()` does). `makeWorkerSource({ bridges: true })` includes the [bridge](/andbox/bridges/) client, whose globals are built from the manifests sent with the `configure` message. `makeWorkerSource()` with no options includes neither.
+
+### `makeWasmWorkerSource()`
+
+Returns the Worker script for `mode: 'wasm'` as a string.
 
 ### `WASM_ERROR_CODES`
 
