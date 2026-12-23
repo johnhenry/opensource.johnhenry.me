@@ -132,8 +132,8 @@ export async function mount(app) {
   }
 
   // ---- the real servant server, port 7779 -------------------------------
-  // `hostname` needs servant 0.3.0; 0.2.0 ignores it and listens on every
-  // interface, which is why refusal() also checks the peer address.
+  // servant 0.3.0 honours `hostname` (0.2.0 ignored it and listened on every
+  // interface); refusal() still checks the peer address as well.
   await start({ port: PORT, hostname: process.env.ORRERY_HOST || '127.0.0.1' });
 
   // CORS for the browser planet (vite :5173 or a deployed site) calling this port directly.
