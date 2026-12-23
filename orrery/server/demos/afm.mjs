@@ -56,7 +56,80 @@ function samplingFor(mod, name) {
   return name === 'random' ? mod.SamplingMode.Random : mod.SamplingMode.Greedy;
 }
 
+// The wrapper has no call that injects history: it joins a session's turns into one "User: ... / Assistant: ..."
+// string and sends that. Build the same string from the caller's messages, so the model sees the answers the user
+// saw instead of regenerated ones. The session adds the first "User: " itself.
+function promptFrom(messages) {
+  const turns = messages.filter((m) => m?.role === 'user' || m?.role === 'assistant');
+  if (!turns.some((m) => m.role === 'user')) throw new Error('messages[] must include at least one {role:"user"}');
+  if (turns.length === 1) return turns[0].content;
+  return turns
+    .map((m, i) => (i === 0 && m.role === 'user' ? m.content : `${m.role === 'user' ? 'User' : 'Assistant'}: ${m.content}`))
+    .join('\n\n');
+}
+
+// One planet tab: keeps a LanguageModelSession for as long as the socket is open (and the caller asks for it).
+function sessionSocket(ws) {
+  let session = null;
+  let instructions = '';
+  let busy = false;
+  const send = (payload) => ws.send(JSON.stringify(payload));
+  const drop = async () => {
+    const s = session;
+    session = null;
+    if (s) await s.close();
+  };
+  ws.on('close', () => void drop());
+  ws.on('message', async (raw) => {
+    let body;
+    try { body = JSON.parse(String(raw)); } catch { send({ type: 'error', error: 'bad JSON frame' }); return; }
+    if (busy) { send({ type: 'error', error: 'still answering the previous request' }); return; }
+    busy = true;
+    try {
+      const { mod, error } = await loadLib();
+      if (!mod) { send({ type: 'error', error: 'framework unavailable', reason: reasonFor(error), detail: String(error?.message || error) }); return; }
+      const { SystemLanguageModel, LanguageModelSession, Instructions } = mod;
+      const sys = String(body.instructions ?? '');
+      if (!session || !body.keep || sys !== instructions) {
+        await drop();
+        instructions = sys;
+        session = new LanguageModelSession(SystemLanguageModel.default, undefined, [], sys ? new Instructions(sys) : undefined);
+      }
+      const t0 = Date.now();
+      if (body.type === 'prewarm') {
+        await session.prewarm();
+        send({ type: 'prewarmed', ms: Date.now() - t0 });
+        return;
+      }
+      const prompt = String(body.prompt ?? '');
+      let content = '';
+      if (body.mode === 'stream') {
+        for await (const chunk of session.streamResponse(prompt)) {
+          content += chunk;
+          send({ type: 'chunk', text: chunk });
+        }
+      } else {
+        const options = {};
+        if (body.options?.temperature != null) options.temperature = Number(body.options.temperature);
+        if (body.options?.maximumResponseTokens != null) options.maximumResponseTokens = Number(body.options.maximumResponseTokens);
+        const sampling = samplingFor(mod, body.options?.sampling);
+        if (sampling != null) options.sampling = sampling;
+        content = (await session.respond(prompt, options)).content;
+      }
+      send({ type: 'done', content, ms: Date.now() - t0, transcript: session.transcript });
+    } catch (e) {
+      // A failed turn stays in the session's history and fails every later call, so start over.
+      await drop();
+      send({ type: 'error', error: String(e?.message || e) });
+    } finally {
+      busy = false;
+    }
+  });
+}
+
 export function mount(app) {
+  app.ws('/afm/session', sessionSocket);
+
   app.route('GET', '/afm/status', async () => json(await statusPayload()));
 
   app.route('POST', '/afm/chat', async (request) => {
@@ -81,13 +154,9 @@ export function mount(app) {
     const hasOptions = Object.keys(genOptions).length > 0;
 
     try {
-      const userTurns = messages.filter((m) => m?.role === 'user');
-      if (userTurns.length === 0) throw new Error('messages[] must include at least one {role:"user"}');
-      let response;
-      for (const turn of userTurns) {
-        response = hasOptions ? await session.respond(turn.content, genOptions) : await session.respond(turn.content);
-      }
-      return json({ content: response.content, transcriptEntries: response.transcriptEntries });
+      const prompt = promptFrom(messages);
+      const response = hasOptions ? await session.respond(prompt, genOptions) : await session.respond(prompt);
+      return json({ content: response.content, transcriptEntries: response.transcriptEntries, transcript: session.transcript });
     } catch (e) {
       return json({ error: String(e?.message || e) }, 500);
     } finally {
@@ -110,19 +179,13 @@ export function mount(app) {
 
       const sys = messages.find((m) => m?.role === 'system')?.content ?? options.instructions;
       const session = new LanguageModelSession(model, undefined, [], sys ? new Instructions(sys) : undefined);
-      const userTurns = messages.filter((m) => m?.role === 'user');
-      if (userTurns.length === 0) { ws.send(JSON.stringify({ type: 'error', error: 'messages[] must include at least one {role:"user"}' })); return; }
-      const last = userTurns[userTurns.length - 1];
-
       try {
-        // Replay earlier turns (non-streamed) so the session's transcript/context
-        // actually contains them, then stream only the final turn.
-        for (const turn of userTurns.slice(0, -1)) await session.respond(turn.content);
+        const prompt = promptFrom(messages);
         ws.send(JSON.stringify({ type: 'start' }));
-        for await (const chunk of session.streamResponse(last.content)) {
+        for await (const chunk of session.streamResponse(prompt)) {
           ws.send(JSON.stringify({ type: 'chunk', text: chunk }));
         }
-        ws.send(JSON.stringify({ type: 'done' }));
+        ws.send(JSON.stringify({ type: 'done', transcript: session.transcript }));
       } catch (e) {
         ws.send(JSON.stringify({ type: 'error', error: String(e?.message || e) }));
       } finally {
