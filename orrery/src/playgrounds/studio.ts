@@ -114,9 +114,9 @@ async function relaySwFetch(event: any): Promise<Response> {
  *    `#serve-file`/`#fileable` self-imports resolve to browser variants).
  *  - hostable 0.0.1: the package entry, as published (no node: imports left).
  * No Vite shims or dedupe: every line of library logic that runs below is the
- * published package code. hostable exports only compile() (Gateway -> servable
- * tree -> dispatcher, with the middle step internal), so the hostable lanes view
- * is derived from hostable's own descriptor tree by lowerGatewayForTable().
+ * published package code. hostable 0.0.1 does not export its Gateway -> servable
+ * lowering step, so the hostable lanes view is derived from hostable's own
+ * descriptor tree by lowerGatewayForTable().
  * ========================================================================== */
 
 interface Libs {
@@ -655,6 +655,84 @@ export default (
       { method: 'GET', path: '/ticks' },
     ],
   },
+  media: {
+    label: 'files and media',
+    src: `/** @jsxImportSource @johnhenry/servable */
+import { Router, Route, streamBody } from "@johnhenry/servable";
+
+// src= takes a Blob (or a URL), with Range, ETag and Content-Length handled for you.
+const notes = new Blob(["0123456789abcdefghij"], { type: "text/plain" });
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+export default (
+  <Router>
+    <Route path="/notes.txt" src={notes} />
+    <Route path="/save" src={notes} download="notes.txt" />
+    <Route path="/count" handler={() => streamBody((async function* () {
+      for (let n = 1; n <= 3; n++) { await sleep(300); yield \`line \${n}\\n\`; }
+    })(), { headers: { "content-type": "text/plain" } })} />
+  </Router>
+);
+`,
+    requests: [
+      { method: 'GET', path: '/notes.txt' },
+      { method: 'GET', path: '/notes.txt', headers: 'range: bytes=2-5' },
+      { method: 'GET', path: '/save' },
+      { method: 'GET', path: '/count' },
+    ],
+  },
+  headers: {
+    label: 'headers and cookies',
+    src: `/** @jsxImportSource @johnhenry/servable */
+import { Router, Group, Route, setCookie } from "@johnhenry/servable";
+
+export default (
+  <Router>
+    <Group prefix="/docs" headers={{ "cache-control": "max-age=60" }}>
+      <Route path="/about">About this group.</Route>
+      <Route path="/"><a href="/docs/about">about</a></Route>
+    </Group>
+    {/* setCookie() only formats the value. A browser hides Set-Cookie on a
+        Response built in the page, so this route shows it in the body. */}
+    <Route path="/login" method="POST" handler={() => {
+      const cookie = setCookie("session", "abc123", { httpOnly: true, sameSite: "Lax", path: "/", maxAge: 3600 });
+      return Response.json({ "set-cookie": cookie }, { headers: { "set-cookie": cookie } });
+    }} />
+    <Route path="/whoami" handler={(req) => Response.json({ authorization: req.headers.get("authorization") })} />
+  </Router>
+);
+`,
+    requests: [
+      { method: 'GET', path: '/docs/' },
+      { method: 'GET', path: '/docs/about' },
+      { method: 'POST', path: '/login' },
+      { method: 'GET', path: '/whoami', headers: 'authorization: Bearer orrery' },
+    ],
+  },
+  hosts: {
+    label: 'host scoping',
+    src: `/** @jsxImportSource @johnhenry/servable */
+import { Router, Host, Route } from "@johnhenry/servable";
+
+export default (
+  <Router>
+    <Host name="api.example.com">
+      <Route path="/">{{ service: "api" }}</Route>
+    </Host>
+    <Host pattern=":tenant.example.com">
+      <Route path="/" handler={(req) => new Response(\`tenant page for \${new URL(req.url).hostname}\`)} />
+    </Host>
+    <Route path="/">any other host</Route>
+  </Router>
+);
+`,
+    requests: [
+      { method: 'GET', host: 'api.example.com', path: '/' },
+      { method: 'GET', host: 'ada.example.com', path: '/' },
+      { method: 'GET', host: 'localhost', path: '/' },
+    ],
+  },
 };
 
 const H_PRESETS: Record<string, Preset> = {
@@ -682,8 +760,7 @@ export default (
       </Group>
     </Host>
     <Host name="www.example.com">
-      {/* prefix="/" on purpose: a prefix-less Group joins to "." and its routes never match */}
-      <Group prefix="/" from={files} />
+      <Group from={files} />
       <Redirect from="/" to="/site/index.html" status={302} />
     </Host>
     <Host pattern="*.preview.example.com">
@@ -921,7 +998,7 @@ const EXPLAIN: Record<TabId, string> = {
   fileable: `Your JSX runs through <b>fileable's own runtime</b> (<code>Dir</code>/<code>File</code>/<code>Rm</code> are its real exports), then its real pipeline stages: <b>build</b> normalizes the tree, <b>resolve</b> settles props, <b>layout</b> assigns output paths, inlines nameless files and resolves <code>linkTo()</code> and symlinks, and <b>hash</b> computes the same SHA-256 content hashes its <code>.fileable-lock.json</code> stores. The final <b>write</b> stage needs a disk, so this planet stops there: it's a dry run. Edit a page and only that file's hash changes, so only that file would be rewritten.`,
   servable: `The same JSX-to-descriptor trick, aimed at HTTP. <code>compile()</code> turns the tree into one Fetch-style <code>(Request) =&gt; Response</code> function, and the composer calls it directly: no server, no network. <code>&lt;Group from={files}&gt;</code> mounts <b>tab 01's fileable tree</b> as static routes (servable runs fileable's build/resolve/layout itself). The planet wraps each <code>Route</code>/<code>Group</code> in an invisible tracing <code>&lt;Use&gt;</code>, which is how it knows which element answered and can highlight it in the source.`,
   hostable: `A gateway: <code>&lt;Host&gt;</code> scopes match on the request's hostname before any path matching happens, and <code>&lt;Upstream&gt;</code> forwards to a URL, an in-process app, or a handler. hostable lowers the Gateway into one servable tree (the lanes below are that tree's compiled route table, grouped by hostname). Fetch won't let a page set a <code>Host</code> header, so the composer puts your Host into the request URL, which is exactly what servable's <code>URLPattern</code> matching reads.`,
-  deploy: `Two real deploys of <b>tab 02's compiled app</b>, not a mockup. <b>Targets</b>: <code>servable/adapters/cloudflare</code>'s <code>toWorker(compiled)</code> hands back the exact <code>{fetch}</code> shape a Cloudflare Worker exports by default; the Deno/Bun/Node panels are the same compiled app through those adapters' own <code>serve()</code> — genuinely runnable source, not prose. <b>Live preview</b> registers a real <code>ServiceWorker</code> from a blob script at a scoped path: its <code>fetch</code> handler relays each request to this page over a <code>MessageChannel</code>, which answers with the SAME <code>toWorker()</code> handler, so what comes back travelled through an actual installed worker and a real network-shaped request, not an in-page call. <b>The pipeline</b> chains five more real library calls end to end: fileable's <code>plan()</code> hashes a tree with a <code>&lt;Dir encode="wbn"&gt;</code>; since fileable's own <code>.wbn</code> writer is Node-only, packfile's <code>toArchive()</code> builds the identical gzip(Web Bundle) bytes as a bridge, which packfile's <code>fromArchive()</code> reads back and <code>createRouter()</code> serves; servable's <code>&lt;Group from&gt;</code> mounts the same tree's loose files as routes; hostable's <code>&lt;Gateway&gt;&lt;Host&gt;&lt;Upstream app={dialbackServer}&gt;</code> forwards to it through a real <code>@johnhenry/dialback</code> <code>Server</code> — its <code>fetch</code> is a real getter, and with no agent connected its constructor-supplied default handler answers instead.`,
+  deploy: `Two real deploys of <b>tab 02's compiled app</b>, not a mockup. <b>Targets</b>: <code>servable/adapters/cloudflare</code>'s <code>toWorker(compiled)</code> hands back the exact <code>{fetch}</code> shape a Cloudflare Worker exports by default; the Deno/Bun/Node panels are the same compiled app through those adapters' own <code>serve()</code> — genuinely runnable source, not prose. <b>Live preview</b> registers a real <code>ServiceWorker</code> from this planet's own module (<code>import.meta.url</code>) at a scoped path: its <code>fetch</code> handler relays each request to this page over a <code>BroadcastChannel</code>, which answers with the SAME <code>toWorker()</code> handler, so what comes back travelled through an actual installed worker and a real network-shaped request, not an in-page call. <b>The pipeline</b> chains five more real library calls end to end: fileable's <code>plan()</code> hashes a tree with a <code>&lt;Dir encode="wbn"&gt;</code>; since fileable's own <code>.wbn</code> writer is Node-only, packfile's <code>toArchive()</code> builds the identical gzip(Web Bundle) bytes as a bridge, which packfile's <code>fromArchive()</code> reads back and <code>createRouter()</code> serves; servable's <code>&lt;Group from&gt;</code> mounts the same tree's loose files as routes; hostable's <code>&lt;Gateway&gt;&lt;Host&gt;&lt;Upstream app={dialbackServer}&gt;</code> forwards to it through a real <code>@johnhenry/dialback</code> <code>Server</code> — its <code>fetch</code> is a real getter, and with no agent connected its constructor-supplied default handler answers instead.`,
 };
 
 const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'];
@@ -1172,7 +1249,7 @@ async function mountStudio(host: HTMLElement): Promise<() => void> {
   const persist = () => {
     const tab = state.tab as TabId;
     const r = tab === 'servable' || tab === 'hostable' ? reqs[tab] : null;
-    writeState({ ...state, m: r?.method ?? '', p: r?.path ?? '', host: tab === 'hostable' ? r?.host ?? '' : '' }, DEFAULTS);
+    writeState({ ...state, m: r?.method ?? '', p: r?.path ?? '', host: r?.host ?? '' }, DEFAULTS);
   };
 
   /* ---------------- editor ---------------- */
@@ -1334,11 +1411,13 @@ async function mountStudio(host: HTMLElement): Promise<() => void> {
           return btoa(bin);
         };
         return {
-          files: regular.map((a) =>
-            typeof a.content === 'string'
-              ? { path: a.outputPath, content: a.content, encoding: 'utf8' as const }
-              : { path: a.outputPath, content: toBase64(a.content as Uint8Array), encoding: 'base64' as const },
-          ),
+          files: regular.map((a) => {
+            // Inside a <Dir encode="zip|wbn">, outputPath is relative to the archive.
+            const path = a.target !== 'loose' && a.containerPath !== a.outputPath ? `${a.containerPath}/${a.outputPath}` : a.outputPath;
+            return typeof a.content === 'string'
+              ? { path, content: a.content, encoding: 'utf8' as const }
+              : { path, content: toBase64(a.content as Uint8Array), encoding: 'base64' as const };
+          }),
           droppedSymlinks: symlinks.length,
         };
       },
@@ -1530,12 +1609,13 @@ async function mountStudio(host: HTMLElement): Promise<() => void> {
   function renderServableOut(tab: 'servable' | 'hostable') {
     const r = reqs[tab];
     const quick = PRESETS[tab][presetOf(tab)]?.requests ?? [];
+    const hasHost = tab === 'hostable' || quick.some((q) => q.host);
     out.innerHTML = `
       <header class="st-ph"><span class="dot"></span><b>fake request</b><span class="stat">no network: <code>app.fetch(new Request(…))</code></span></header>
       <form class="st-composer" autocomplete="off">
         <div class="row1">
           <select name="method">${METHODS.map((m) => `<option ${m === r.method ? 'selected' : ''}>${m}</option>`).join('')}</select>
-          ${tab === 'hostable' ? `<label class="hostf"><span>Host</span><input name="host" value="${esc(r.host ?? '')}" spellcheck="false"></label>` : ''}
+          ${hasHost ? `<label class="hostf"><span>Host</span><input name="host" value="${esc(r.host ?? '')}" spellcheck="false"></label>` : ''}
           <input name="path" class="path" value="${esc(r.path)}" spellcheck="false">
           <button class="btn primary" type="submit">Send</button>
         </div>
@@ -1543,14 +1623,14 @@ async function mountStudio(host: HTMLElement): Promise<() => void> {
           <label><span>headers</span><textarea name="headers" rows="2" spellcheck="false" placeholder="name: value">${esc(r.headers ?? '')}</textarea></label>
           <label><span>body</span><textarea name="body" rows="2" spellcheck="false">${esc(r.body ?? '')}</textarea></label>
         </div>
-        <div class="quick">${quick.map((q, k) => `<button type="button" class="chip q" data-k="${k}"><b>${q.method}</b> ${tab === 'hostable' ? esc(q.host ?? '') : ''}${esc(q.path)}${q.headers ? ' <i>+hdr</i>' : ''}${q.body ? ' <i>+body</i>' : ''}</button>`).join('')}</div>
+        <div class="quick">${quick.map((q, k) => `<button type="button" class="chip q" data-k="${k}"><b>${q.method}</b> ${hasHost ? esc(q.host ?? '') : ''}${esc(q.path)}${q.headers ? ' <i>+hdr</i>' : ''}${q.body ? ' <i>+body</i>' : ''}</button>`).join('')}</div>
       </form>
       <div class="st-route-vis"></div>
       <div class="st-resp"></div>`;
     const form = $<HTMLFormElement>('.st-composer', out);
     const read = () => {
       const fd = new FormData(form);
-      reqs[tab] = { method: String(fd.get('method')), path: String(fd.get('path') || '/'), host: tab === 'hostable' ? String(fd.get('host') || 'localhost') : undefined, headers: String(fd.get('headers') ?? ''), body: String(fd.get('body') ?? '') };
+      reqs[tab] = { method: String(fd.get('method')), path: String(fd.get('path') || '/'), host: hasHost ? String(fd.get('host') || 'localhost') : undefined, headers: String(fd.get('headers') ?? ''), body: String(fd.get('body') ?? '') };
       persist();
     };
     form.addEventListener('submit', (e) => { e.preventDefault(); read(); void send(tab); });
@@ -1660,7 +1740,7 @@ async function mountStudio(host: HTMLElement): Promise<() => void> {
   async function send(tab: 'servable' | 'hostable', stages?: Parameters<typeof renderPipe>[0]) {
     if (!compiled) return;
     const r = reqs[tab];
-    const hostName = tab === 'hostable' ? (r.host || 'localhost').trim() : 'localhost';
+    const hostName = (r.host || 'localhost').trim();
     const path = r.path.startsWith('/') ? r.path : '/' + r.path;
     const headers = new Headers();
     const dropped: string[] = [];
@@ -2041,7 +2121,7 @@ async function mountStudio(host: HTMLElement): Promise<() => void> {
       </section>
       <section class="dp-section">
         <header class="st-ph"><span class="dot"></span><b>live preview via a real Service Worker</b><span class="stat dp-sw-stat">not registered</span></header>
-        <p class="dp-note">Registers this very module as a real, installed <code>ServiceWorker</code> (its scriptURL is <code>import.meta.url</code> -- a real same-origin URL Vite already serves; <code>blob:</code>/<code>data:</code> URLs are rejected by every engine's <code>register()</code>, so there's no way around a real URL without a static file this room doesn't own). Its scope is capped at this module's own directory, which doesn't cover the page itself, so the actual request below runs from a hidden, SW-controlled iframe rather than the page -- the worker's <code>fetch</code> handler relays it to this page over a <code>MessageChannel</code>, which answers with the exact <code>toWorker(compiled).fetch</code> shown above.</p>
+        <p class="dp-note">Registers this very module as a real, installed <code>ServiceWorker</code> (its scriptURL is <code>import.meta.url</code> -- a real same-origin URL Vite already serves; <code>blob:</code>/<code>data:</code> URLs are rejected by every engine's <code>register()</code>, so there's no way around a real URL without a static file this room doesn't own). Its scope is capped at this module's own directory, which doesn't cover the page itself, so the actual request below runs from a hidden, SW-controlled iframe rather than the page -- the worker's <code>fetch</code> handler relays it to this page over a <code>BroadcastChannel</code>, which answers with the exact <code>toWorker(compiled).fetch</code> shown above.</p>
         <div class="dp-swrow">
           <button class="btn primary dp-register" type="button">register &amp; send a request</button>
           <input class="dp-swpath" spellcheck="false" autocomplete="off" value="${esc(defaultSwPath)}">
@@ -2163,7 +2243,8 @@ async function mountStudio(host: HTMLElement): Promise<() => void> {
     state.tab = tab;
     tabBtns.forEach((b) => { const onb = b.dataset.tab === tab; b.classList.toggle('on', onb); b.setAttribute('aria-selected', String(onb)); });
     root.dataset.tab = tab;
-    explain.innerHTML = EXPLAIN[tab];
+    const lib = tab === 'deploy' ? 'servable' : tab;
+    explain.innerHTML = `${EXPLAIN[tab]} <a href="https://opensource.johnhenry.me/${lib}/" target="_blank" rel="noopener">${lib} docs &#8599;</a>`;
     if (tab === 'deploy') {
       $<HTMLElement>('.st-grid').style.display = 'none';
       deployPanel.style.display = '';
@@ -2186,7 +2267,7 @@ async function mountStudio(host: HTMLElement): Promise<() => void> {
     estat.innerHTML = `<code>@jsxImportSource ${TABS.find((t) => t.id === tab)!.pkg}</code>`;
     scopeBox.innerHTML = tab === 'fileable'
       ? 'in scope: <code>Dir File Rm linkTo warn markdownToHtml</code> (imports are shown for realism; the planet provides them)'
-      : `in scope: <code>${tab === 'hostable' ? 'Gateway Upstream compileServable ' : ''}Router Group Host Route Use ErrorBoundary NotFound Redirect ResponseTag sse</code> · <code>files</code> = tab 01's tree · top-level <code>await</code> works`;
+      : `in scope: <code>${tab === 'hostable' ? 'Gateway Upstream compileServable ' : ''}Router Group Host Route Use ErrorBoundary NotFound Redirect ResponseTag setCookie sse streamBody</code> · <code>files</code> = tab 01's tree · top-level <code>await</code> works`;
     out.innerHTML = '';
     pipe.innerHTML = '';
     if (tab === 'fileable') prevHashes = new Map();
