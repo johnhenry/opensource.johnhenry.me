@@ -2,7 +2,7 @@
 title: "Security model"
 description: "What building someone else's Sitefile can and cannot do: reads stay in the context, remote means public HTTPS, pins are enforced, nothing executes unless you allow it by name, and serve answers only local names."
 sidebar:
-  order: 5
+  order: 8
 ---
 
 A Sitefile can come from someone else: a Git URL, a theme image, a shared stage. So a build treats its Sitefile as

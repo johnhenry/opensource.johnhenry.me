@@ -2,10 +2,10 @@
 title: "Serving"
 description: "sitefile serve: images, folders, archives and buckets over HTTP, what a request is answered with, sharing options, live reload, detached servers, servers files and Compose files, and the site handler as a function."
 sidebar:
-  order: 3
+  order: 4
 ---
 
-```
+```text
 sitefile serve [-p [host:]port] [-d] [--name n] [--spa] <image|./dir|archive|bucket:name[/prefix]>
 sitefile serve --watch [-p [host:]port] [build options] [context]
 sitefile servers [-a] [--json]
@@ -60,6 +60,9 @@ files are not served.
 | `--open[=path]`, `--qr` | Opens the browser at start; prints a QR code of the URL |
 | `--log-format json`, `--log-ip`, `--quiet` | The access log as one JSON object per line, with client addresses, or off |
 
+`SITEFILE_SERVE_AUTH`, `SITEFILE_TLS_CERT` and `SITEFILE_TLS_KEY` are listed with the other
+[environment variables](/sitefile/cli/#environment-variables).
+
 In a terminal, a foreground server reads single keys: `o` opens the browser, `u` prints the URLs, `r` rebuilds or
 re-reads, `c` clears the screen, `q` quits and `h` lists them.
 
@@ -101,8 +104,8 @@ A detached server keeps its options in a record under `$SITEFILE_HOME/servers/`,
 same way. `serve -d --watch` works too, for a directory (since 0.0.4) and for a Sitefile project (since 0.0.6); since
 0.0.9 it returns only once the first build has finished. Detached servers are not supported on Windows.
 
-0.0.10 has one wrong message: `serve -d --name` on a taken name suggests `sitefile rm <name>`. The command is
-`sitefile server rm <name>` (corrected on main, in the next release).
+In 0.0.10, `serve -d --name` on a taken name, `up` on a name it did not start, and `up --help` suggest
+`sitefile rm <name>`. There is no such command: use `sitefile server rm <name>` (corrected on main, in the next release).
 
 ## Buckets
 
@@ -165,7 +168,7 @@ services:
     image: postgres:16                    # not a site
 ```
 
-```
+```text
 $ sitefile up -f compose.yaml
 Started docs (3f2a…) serving /work/docs at http://127.0.0.1:8081/
 Started app (9c41…) serving /work/app at http://127.0.0.1:52144/
@@ -225,6 +228,10 @@ const response = await handler(new Request('https://site.test/'));
   request the site answers, before the rules and again on the final status and headers. It can pass, edit headers,
   rewrite the path or respond itself, under the limits of a build plugin (64 MiB, 50 ms per call by default), and
   every failure answers `500` rather than the file. A servers file takes `attach:` for a server.
+- **Attachments on detached servers.** `serve -d` takes `--attach`, `--attach-memory` and `--attach-timeout`.
+- **Attachments an image suggests.** An image can carry a module under `/_attach/` and name it with
+  `dev.sitefile.attach.<name>.file`, `.digest` and `.about` labels. `serve <image>` only prints a note about it; it
+  runs when you pass `--attach <name>`.
 - **Files under `/_attach/` are never served** (a `404`, as for `_redirects`). A site that publishes a directory of
   that name has to rename it.
 - **Server identity.** A process that starts detached servers can give them a key; a request with an

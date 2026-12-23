@@ -2,7 +2,7 @@
 title: "sitefile and Docker"
 description: "sitefile builds static content into OCI images that Docker runs: site images on an nginx base, files-only images as Dockerfile stages, shared registries and credentials, docker build through the BuildKit frontend, and where Docker stays the right tool."
 sidebar:
-  order: 7
+  order: 10
 ---
 
 sitefile fits next to Docker rather than replacing it: Docker runs things, and sitefile builds static content into the
@@ -10,7 +10,7 @@ same image format Docker uses. The two meet at OCI images and registries.
 
 ## 1. sitefile builds the site image, Docker runs it
 
-```
+```dockerfile
 # Sitefile
 COPY ./public/ /
 RENDER --escape=html ./index.html TO /index.html
@@ -32,7 +32,7 @@ docker run -p 8080:80 ghcr.io/me/site:1.4      # or Kubernetes, ECS, Fly, Cloud 
 Because the output is a normal image, Dockerfiles can consume it. For this, build a **files-only** image: without
 `BASE`, the site's files sit under `/srv/www` (change it with `AT`) and the image has no entrypoint.
 
-```
+```dockerfile
 # Sitefile
 COPY ./public/ /
 RENDER --escape=html ./index.html TO /index.html
@@ -117,7 +117,7 @@ its visibility is set by hand in the package's settings (on 2026-12-14 it was pu
 pulled without a login). If `docker build` cannot pull the frontend (typically
 `denied` or `unauthorized` from `ghcr.io`), the package is not public yet; build the image yourself, as below.
 
-```
+```dockerfile
 # syntax=<frontend image>
 FROM scratch
 COPY . /
