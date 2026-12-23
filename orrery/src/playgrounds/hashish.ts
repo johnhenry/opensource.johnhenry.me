@@ -61,14 +61,23 @@ class IndexedDBStorage implements StorageAdapter {
     const n = await this.run<number>('kv', 'readonly', (os) => os.count(key));
     return n > 0;
   }
+  /** Read and write in one readwrite transaction: addDocument() updates the same bucket from many calls at once. */
+  private async updateBucket(key: string, change: (ids: DocumentId[]) => DocumentId[]): Promise<void> {
+    const db = await this.open();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction('buckets', 'readwrite');
+      const os = tx.objectStore('buckets');
+      const req = os.get(key) as IDBRequest<DocumentId[] | undefined>;
+      req.onsuccess = () => { os.put(change(req.result ?? []), key); };
+      tx.oncomplete = () => resolve();
+      tx.onerror = tx.onabort = () => reject(tx.error);
+    });
+  }
   async addToBucket(key: string, id: DocumentId): Promise<void> {
-    const cur = (await this.run<DocumentId[]>('buckets', 'readonly', (os) => os.get(key) as IDBRequest<DocumentId[]>)) ?? [];
-    if (!cur.includes(id)) cur.push(id);
-    await this.run('buckets', 'readwrite', (os) => os.put(cur, key));
+    await this.updateBucket(key, (ids) => (ids.includes(id) ? ids : [...ids, id]));
   }
   async removeFromBucket(key: string, id: DocumentId): Promise<void> {
-    const cur = (await this.run<DocumentId[]>('buckets', 'readonly', (os) => os.get(key) as IDBRequest<DocumentId[]>)) ?? [];
-    await this.run('buckets', 'readwrite', (os) => os.put(cur.filter((x) => x !== id), key));
+    await this.updateBucket(key, (ids) => ids.filter((x) => x !== id));
   }
   async getBucket(key: string): Promise<DocumentId[]> {
     return (await this.run<DocumentId[]>('buckets', 'readonly', (os) => os.get(key) as IDBRequest<DocumentId[]>)) ?? [];
@@ -133,14 +142,21 @@ function bandPalette(bandIndex: number): string {
   return `hsl(${h}, 85%, 62%)`;
 }
 
-/** Purely for the "shingles" chip display — the library does its own shingling internally. */
-function displayShingles(text: string, size = 5): string[] {
-  const t = text.trim();
-  if (t.length < size) return t.length ? [t] : [];
+type Unit = 'char' | 'word';
+
+/** Mirrors the library's (unexported) shingling, for the chips and highlights. */
+function displayShingles(text: string, size: number, unit: Unit): string[] {
+  const parts: string | string[] = unit === 'word' ? text.trim().split(/\s+/).filter(Boolean) : text;
+  const join = (p: string | string[]) => (typeof p === 'string' ? p : p.join(' '));
+  if (parts.length === 0) return [];
+  if (parts.length <= size) return [join(parts)];
   const out = new Set<string>();
-  for (let i = 0; i <= t.length - size; i++) out.add(t.slice(i, i + size));
+  for (let i = 0; i + size <= parts.length; i++) out.add(join(parts.slice(i, i + size)));
   return [...out];
 }
+
+/** Chance that a pair with Jaccard similarity s shares at least one of b bands of r rows. */
+const candidateProbability = (s: number, r: number, b: number) => 1 - (1 - s ** r) ** b;
 
 function snippet(text: string, n = 46): string {
   const t = text.trim().replace(/\s+/g, ' ');
@@ -161,7 +177,7 @@ export default {
     root.innerHTML = `
       <div class="panel">
         <p class="hash-intro">
-          Every document below is split into overlapping 5-character <b>shingles</b>, hashed
+          Every document below is split into overlapping <span id="shingle-desc">5-character</span> <b>shingles</b>, hashed
           <span class="stat"><b id="hf-label">50</b></span> ways into a <b>MinHash signature</b>,
           then that signature is cut into <b>bands</b>. Two documents only become LSH
           <b>candidates</b> if they agree on <i>every</i> position within at least one band —
@@ -191,6 +207,15 @@ export default {
           <input class="query-box" id="query-box" placeholder="Type or paste a sentence to search the index…" spellcheck="false">
           <div class="top-matches" id="top-matches"><span class="hint">Top matches update as you type.</span></div>
           <div class="shingle-chips" id="query-shingles"></div>
+          <div class="hh-results">
+            <p class="hint"><code>query({ text, rerank: true, minSimilarity, limit })</code></p>
+            <div class="hh-results-controls">
+              <label class="field">minSimilarity <input type="number" id="min-input" min="0" max="1" step="0.05"></label>
+              <label class="field">limit <input type="number" id="limit-input" min="1" max="100" step="1"></label>
+            </div>
+            <div id="results-list" class="hint">No query yet.</div>
+            <p class="hint" id="seed-note"></p>
+          </div>
         </div>
         <div class="panel">
           <strong>Index parameters</strong>
@@ -213,6 +238,19 @@ export default {
               <input type="range" id="lat-slider" min="0" max="120" step="5" value="20">
               <span style="color:var(--ink-3);font-size:11px">stand-in for a network <code>StorageAdapter</code> (e.g. <code>RedisStorage</code>) so concurrency is visible; 0 = pure in-memory</span>
             </label>
+            <label class="field">
+              <span class="field-row"><span>Shingle unit</span></span>
+              <select id="unit-select"><option value="char">characters</option><option value="word">words</option></select>
+            </label>
+            <label class="field">
+              <span class="field-row"><span>Shingle size</span><span class="field-val" id="size-val">5</span></span>
+              <input type="range" id="size-slider" min="1" max="10" step="1" value="5">
+            </label>
+            <label class="field">
+              <span class="field-row"><span>Seed</span></span>
+              <span style="display:flex;gap:8px"><input type="number" id="seed-input" step="1"><button type="button" class="btn small" id="btn-seed">random</button></span>
+              <span style="color:var(--ink-3);font-size:11px">picks the hash functions; signatures only compare when every writer and reader uses the same seed</span>
+            </label>
           </div>
           <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap">
             <button class="btn small" id="btn-reindex">↻ re-stream index</button>
@@ -230,7 +268,8 @@ export default {
         </p>
         <div class="storage-row">
           <label class="storage-radio"><input type="radio" name="hh-storage" value="memory" checked> <span><b>in-memory</b> — this tab only</span></label>
-          <label class="storage-radio"><input type="radio" name="hh-storage" value="shared"> <span><b>IndexedDB</b> — shared across tabs <em>(locks the MinHash function count — signatures must match)</em></span></label>
+          <label class="storage-radio"><input type="radio" name="hh-storage" value="shared"> <span><b>IndexedDB</b> — shared across tabs <em>(locks hash count, shingles and seed — signatures must match)</em></span></label>
+          <button class="btn small" id="btn-migrate" title="Copies this index into IndexedDB with migrateTo()">Move to IndexedDB</button>
           <span class="stat" id="storage-status"></span>
         </div>
         <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;align-items:center">
@@ -250,6 +289,11 @@ export default {
         </div>
         <p class="hint" style="margin:0 0 8px">Every document is scored against the query above and shows its match rank; shared shingles are <mark>highlighted</mark>. Order never changes. Click a document to edit it.</p>
         <div class="corpus-list" id="corpus-list"></div>
+      </div>
+      <div class="panel">
+        <strong>Who becomes a candidate</strong>
+        <p class="hint">The curve is <code>1 − (1 − s^r)^b</code> for <b>r</b> rows per band and <b>b</b> bands; the dashed line is the threshold <code>(1/b)^(1/r)</code>. Each dot is a pair of corpus documents at its exact similarity: <span style="color:var(--accent)">filled</span> if the pair shares a band, hollow if not. At most the first 60 documents are plotted.</p>
+        <div id="scurve"></div>
       </div>
       <div class="panel">
         <strong>Signature &amp; bands</strong>
@@ -361,6 +405,16 @@ export default {
     const bucketList = el<HTMLDivElement>('#bucket-list');
     const bucketSummary = el<HTMLElement>('#bucket-summary');
     const copyBtn = el<HTMLButtonElement>('#btn-copy');
+    const unitSelect = el<HTMLSelectElement>('#unit-select');
+    const sizeSlider = el<HTMLInputElement>('#size-slider');
+    const sizeVal = el<HTMLElement>('#size-val');
+    const seedInput = el<HTMLInputElement>('#seed-input');
+    const minInput = el<HTMLInputElement>('#min-input');
+    const limitInput = el<HTMLInputElement>('#limit-input');
+    const resultsList = el<HTMLDivElement>('#results-list');
+    const seedNote = el<HTMLElement>('#seed-note');
+    const scurveEl = el<HTMLDivElement>('#scurve');
+    const migrateBtn = el<HTMLButtonElement>('#btn-migrate');
     const linkSlider = el<HTMLInputElement>('#link-slider');
     const linkVal = el<HTMLElement>('#link-val');
     const groupStrip = el<HTMLDivElement>('#group-strip');
@@ -372,14 +426,14 @@ export default {
 
     // ---------- deep link + handoff ----------
     const DEFAULT_QUERY = 'The quick brown fox jumps over a lazy dog';
-    const stateDefaults = { hf: 50, bw: 3, conc: 4, lat: 20, link: 3, q: DEFAULT_QUERY };
+    const stateDefaults = { hf: 50, bw: 3, conc: 4, lat: 20, link: 3, q: DEFAULT_QUERY, unit: 'char', size: 5, seed: SEED, min: 0, limit: 10 };
     const linked = readState(stateDefaults);
     const clampNum = (v: unknown, lo: number, hi: number, d: number) => {
       const n = Number(v);
       return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d;
     };
     hfSlider.value = String(clampNum(linked.hf, 10, 150, 50));
-    bwSlider.value = String(clampNum(linked.bw, 1, 10, 5));
+    bwSlider.value = String(clampNum(linked.bw, 1, 10, 3));
     concSlider.value = String(clampNum(linked.conc, 1, 16, 4));
     latSlider.value = String(clampNum(linked.lat, 0, 120, 20));
     hfVal.textContent = hfLabel.textContent = hfSlider.value;
@@ -387,6 +441,19 @@ export default {
     concVal.textContent = concLabel.textContent = concSlider.value;
     latVal.textContent = latSlider.value;
     let minShared = clampNum(linked.link, 1, 30, 3);
+    let shingleUnit: Unit = linked.unit === 'word' ? 'word' : 'char';
+    let shingleSize = Math.round(clampNum(linked.size, 1, 10, 5));
+    let seed = Math.round(clampNum(linked.seed, 0, 2 ** 31 - 1, SEED));
+    minInput.value = String(clampNum(linked.min, 0, 1, 0));
+    limitInput.value = String(Math.round(clampNum(linked.limit, 1, 100, 10)));
+    function showShingleControls() {
+      unitSelect.value = shingleUnit;
+      sizeSlider.value = String(Math.min(10, shingleSize));
+      sizeVal.textContent = String(shingleSize);
+      seedInput.value = String(seed);
+      el('#shingle-desc').textContent = `${shingleSize}-${shingleUnit === 'word' ? 'word' : 'character'}`;
+    }
+    showShingleControls();
     let initialQuery = linked.q;
 
     const handoff = receive<SpintaxVariants | ChunkerChunksDedupe>('hashish');
@@ -430,11 +497,10 @@ export default {
     let bucketSize = Number(bwSlider.value);
     /** 'shared' hands the index an IndexedDBStorage adapter instead of the default in-memory Map. */
     let storageMode: 'memory' | 'shared' = 'memory';
+    const settings = () => ({ seed, numberOfHashFunctions, bucketSize, shingleSize, shingleUnit });
     const makeHashish = () =>
       new Hashish({
-        seed: SEED,
-        numberOfHashFunctions,
-        bucketSize,
+        ...settings(),
         ...(storageMode === 'shared' ? { storage: new IndexedDBStorage(SHARED_DB_NAME) } : {}),
       });
     let hashish = makeHashish();
@@ -450,14 +516,17 @@ export default {
     let selectedBucket: number[] | null = null;
 
     function saveState() {
-      writeState({ hf: numberOfHashFunctions, bw: bucketSize, conc: concurrency, lat: latencyMs, link: minShared, q: queryBox.value }, stateDefaults);
+      writeState(
+        { hf: numberOfHashFunctions, bw: bucketSize, conc: concurrency, lat: latencyMs, link: minShared, q: queryBox.value, unit: shingleUnit, size: shingleSize, seed, min: Number(minInput.value) || 0, limit: Number(limitInput.value) || 10 },
+        stateDefaults,
+      );
     }
 
     function setIndexStats(ms: number) {
       statCount.textContent = String(docs.filter((d) => d.indexed).length);
       statHf.textContent = String(numberOfHashFunctions);
       statBw.textContent = String(bucketSize);
-      statBands.textContent = String(Math.ceil(numberOfHashFunctions / bucketSize));
+      statBands.textContent = String(Math.floor(numberOfHashFunctions / bucketSize));
       statTime.textContent = ms.toFixed(2);
     }
 
@@ -556,7 +625,7 @@ export default {
     }
     async function renderBucketsInner() {
       const idx = hashish;
-      const bands = Math.ceil(numberOfHashFunctions / bucketSize);
+      const bands = Math.floor(numberOfHashFunctions / bucketSize);
       const buckets = new Map<string, number[]>();
       const sigs = new Map<number, number[]>();
       for (const d of docs) {
@@ -587,6 +656,8 @@ export default {
       minShared = Math.min(minShared, bands);
       linkSlider.value = String(minShared);
       linkVal.textContent = String(minShared);
+
+      renderCurve(bands, pairShared);
 
       // union-find over pairs sharing >= minShared buckets -> near-duplicate groups
       const parent = new Map<number, number>();
@@ -678,6 +749,29 @@ export default {
       selectedBucket = null;
       paintCellGroups();
       paintCorpusGroups();
+    }
+
+    function renderCurve(bands: number, pairShared: Map<number, number>) {
+      const W = 520, H = 200, pad = 26;
+      const x = (v: number) => (pad + v * (W - pad * 2)).toFixed(1);
+      const y = (v: number) => (H - pad - v * (H - pad * 2)).toFixed(1);
+      const points = Array.from({ length: 101 }, (_, i) => `${x(i / 100)},${y(candidateProbability(i / 100, bucketSize, bands))}`).join(' ');
+      const threshold = (1 / bands) ** (1 / bucketSize);
+      const plotted = docs.filter((d) => d.indexed).slice(0, 60);
+      let dots = '';
+      for (let i = 0; i < plotted.length; i++) for (let j = i + 1; j < plotted.length; j++) {
+        const a = plotted[i], b = plotted[j];
+        const sim = hashish.similarity(a.text, b.text);
+        const shares = pairShared.has(Math.min(a.id, b.id) * 1_000_003 + Math.max(a.id, b.id));
+        dots += `<circle cx="${x(sim)}" cy="${y(candidateProbability(sim, bucketSize, bands))}" r="3.5" class="${shares ? 'hh-dot hit' : 'hh-dot'}"><title>#${a.id} and #${b.id}: similarity ${sim.toFixed(2)}, ${shares ? 'candidates' : 'not candidates'}</title></circle>`;
+      }
+      scurveEl.innerHTML = `<svg viewBox="0 0 ${W} ${H}" class="hh-curve" role="img" aria-label="Candidate probability against similarity">
+        <line x1="${pad}" y1="${y(0)}" x2="${W - pad}" y2="${y(0)}" class="hh-axis"/><line x1="${pad}" y1="${y(0)}" x2="${pad}" y2="${y(1)}" class="hh-axis"/>
+        <line x1="${x(threshold)}" y1="${y(0)}" x2="${x(threshold)}" y2="${y(1)}" class="hh-threshold"/>
+        <polyline points="${points}" class="hh-line"/>${dots}
+        <text x="${pad}" y="${H - 8}">0</text><text x="${W - pad}" y="${H - 8}" text-anchor="end">similarity 1</text>
+        <text x="4" y="14">P(candidate)</text><text x="${x(threshold)}" y="14" text-anchor="middle">t = ${threshold.toFixed(2)} · b = ${bands}, r = ${bucketSize}</text>
+      </svg>`;
     }
 
     function paintCorpusGroups() {
@@ -785,6 +879,8 @@ export default {
         tableEmpty.style.display = '';
         tableEmpty.textContent = 'No query yet.';
         topMatches.innerHTML = '<span class="hint">Top matches update as you type.</span>';
+        resultsList.textContent = 'No query yet.';
+        seedNote.textContent = '';
         simTable.style.display = 'none';
         lastRows = []; lastCandidates = new Set(); lastQueryShingles = new Set();
         paintCorpusMatches();
@@ -793,41 +889,53 @@ export default {
         return;
       }
 
-      queryShingles.innerHTML = displayShingles(text)
+      queryShingles.innerHTML = displayShingles(text, shingleSize, shingleUnit)
         .slice(0, 200)
         .map((s) => `<span class="chip">${s.replace(/</g, '&lt;').replace(/ /g, '·')}</span>`)
         .join('');
 
-      if (await hashish.hasDocument(QUERY_ID)) await hashish.removeDocument(QUERY_ID);
+      // The signature comes from a scratch instance with the same settings, so a query never writes to the index
+      // (which other tabs may share).
+      const idx = hashish;
+      const signatureFor = async (withSeed: number) => {
+        const scratch = new Hashish({ ...settings(), seed: withSeed });
+        await scratch.addDocument(QUERY_ID, text);
+        return (await scratch.getSignature(QUERY_ID))!;
+      };
+      let querySig: number[];
+      let results: Awaited<ReturnType<Hashish['query']>>;
+      let limited: typeof results;
       try {
-        await hashish.addDocument(QUERY_ID, text);
-      } catch {
+        querySig = await signatureFor(seed);
+        results = (await idx.query({ text, rerank: true })).filter((r) => r.id !== QUERY_ID);
+        const minSimilarity = Math.min(1, Math.max(0, Number(minInput.value) || 0));
+        const limit = Math.max(1, Math.round(Number(limitInput.value) || 10));
+        limited = (await idx.query({ text, rerank: true, minSimilarity, limit })).filter((r) => r.id !== QUERY_ID);
+      } catch (err) {
         vizEmpty.style.display = '';
-        vizEmpty.textContent = 'Query text could not be indexed.';
+        vizEmpty.textContent = `Query failed: ${err instanceof Error ? err.message : String(err)}`;
         vizBody.style.display = 'none';
-        tableEmpty.style.display = '';
-        tableEmpty.textContent = 'Query text could not be indexed.';
-        simTable.style.display = 'none';
         return;
       }
+      const otherSig = await signatureFor(seed + 1);
       if (token !== queryToken || destroyed) return;
 
-      const querySig = (await hashish.getSignature(QUERY_ID))!;
-      const results = await hashish.query({ id: QUERY_ID, rerank: true });
-      const candidateIds = new Set(results.filter((r) => r.id !== QUERY_ID).map((r) => r.id));
-      const exactSimById = new Map(results.filter((r) => r.id !== QUERY_ID).map((r) => [r.id, r.similarity ?? 0]));
-
-      await hashish.removeDocument(QUERY_ID);
-      if (token !== queryToken || destroyed) return;
+      const candidateIds = new Set(results.map((r) => r.id));
+      const exactSimById = new Map(results.map((r) => [r.id, r.similarity ?? 0]));
+      const textById = new Map(docs.map((d) => [d.id, d.text]));
+      resultsList.innerHTML = limited.length
+        ? limited.map((r) => `<div><span class="chip">#${Number(r.id)}</span> <b>${(r.similarity ?? 0).toFixed(3)}</b> ${snippet(textById.get(Number(r.id)) ?? '', 60).replace(/&/g, '&amp;').replace(/</g, '&lt;')}</div>`).join('')
+        : 'No results.';
 
       vizEmpty.style.display = 'none';
       vizBody.style.display = '';
       tableEmpty.style.display = 'none';
       simTable.style.display = '';
 
-      const bands = Math.ceil(numberOfHashFunctions / bucketSize);
+      const bands = Math.floor(numberOfHashFunctions / bucketSize);
 
       // per doc: signature + which bands fully agree with the query
+      let otherSeedCandidates = 0;
       type Row = { doc: Doc; sig: number[] | undefined; matchedBands: number[]; est: number; exact: number };
       const rows: Row[] = [];
       for (const doc of docs) {
@@ -837,6 +945,9 @@ export default {
         const matchedBands: number[] = [];
         if (sig) {
           est = estimateSimilarity(querySig, sig);
+          for (let start = 0; start + bucketSize <= otherSig.length; start += bucketSize) {
+            if (otherSig.slice(start, start + bucketSize).every((v, k) => v === sig[start + k])) { otherSeedCandidates++; break; }
+          }
           for (let b = 0; b < bands; b++) {
             const start = b * bucketSize;
             const end = Math.min(start + bucketSize, numberOfHashFunctions);
@@ -852,10 +963,11 @@ export default {
       }
       if (token !== queryToken || destroyed) return;
 
+      seedNote.textContent = `The same query hashed with seed ${seed + 1} would share a band with ${otherSeedCandidates} of these documents; with seed ${seed}, the index's own, ${candidateIds.size}.`;
       renderSignatureGrid(querySig, rows, bands, candidateIds);
       renderSimilarityTable(rows, candidateIds);
       renderTopMatches(rows, candidateIds);
-      lastRows = rows; lastCandidates = candidateIds; lastQueryShingles = new Set(displayShingles(text));
+      lastRows = rows; lastCandidates = candidateIds; lastQueryShingles = new Set(displayShingles(text, shingleSize, shingleUnit));
       paintCorpusMatches();
       paintQueryOnIndexPanels();
     }
@@ -919,7 +1031,7 @@ export default {
         qbSummaryEl.textContent = '';
         return;
       }
-      const nBands = Math.ceil(numberOfHashFunctions / bucketSize);
+      const nBands = Math.floor(numberOfHashFunctions / bucketSize);
       const perBand: number[][] = Array.from({ length: nBands }, () => []);
       for (const r of lastRows) for (const b of r.matchedBands) perBand[b]?.push(r.doc.id);
       const shared = perBand.filter((d) => d.length).length;
@@ -931,14 +1043,24 @@ export default {
           <span class="qb-n">${b + 1}</span>${ids.length ? `<span class="qb-ids">${ids.map((i) => '#' + i).join(' ')}</span>` : ''}</span>`).join('');
     }
 
-    /** Wrap every character run covered by a shingle the query also has in <mark>. */
+    /** Wrap every run covered by a shingle the query also has in <mark>. */
     function highlightShared(text: string, qs: Set<string>): string {
       const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;');
       if (!qs.size) return esc(text);
-      const t = text.trim();
-      const off = text.indexOf(t);
       const covered = new Uint8Array(text.length);
-      for (let i = 0; i + 5 <= t.length; i++) if (qs.has(t.slice(i, i + 5))) covered.fill(1, off + i, off + i + 5);
+      if (shingleUnit === 'word') {
+        const words = [...text.matchAll(/\S+/g)];
+        const n = Math.min(shingleSize, words.length);
+        for (let i = 0; i + n <= words.length; i++) {
+          const run = words.slice(i, i + n);
+          if (!qs.has(run.map((w) => w[0]).join(' '))) continue;
+          const last = run[run.length - 1];
+          covered.fill(1, run[0].index, last.index! + last[0].length);
+        }
+      } else {
+        const n = Math.min(shingleSize, text.length);
+        for (let i = 0; i + n <= text.length; i++) if (qs.has(text.slice(i, i + n))) covered.fill(1, i, i + n);
+      }
       let html = '', run = '', on = false;
       const flush = () => { if (run) html += on ? `<mark>${esc(run)}</mark>` : esc(run); run = ''; };
       for (let i = 0; i < text.length; i++) { const c = !!covered[i]; if (c !== on) { flush(); on = c; } run += text[i]; }
@@ -1114,6 +1236,24 @@ export default {
       linkVal.textContent = String(minShared);
     });
     linkSlider.addEventListener('change', () => { saveState(); void renderBuckets().then(() => runQuery()); });
+    unitSelect.addEventListener('change', () => {
+      shingleUnit = unitSelect.value === 'word' ? 'word' : 'char';
+      shingleSize = shingleUnit === 'word' ? 2 : 5;
+      showShingleControls();
+      saveState();
+      void fullReindex();
+    });
+    sizeSlider.addEventListener('input', () => { sizeVal.textContent = sizeSlider.value; });
+    sizeSlider.addEventListener('change', () => { shingleSize = Number(sizeSlider.value); showShingleControls(); saveState(); void fullReindex(); });
+    const setSeed = (value: number) => {
+      seed = Math.min(2 ** 31 - 1, Math.max(0, Math.round(value) || 0));
+      showShingleControls();
+      saveState();
+      void fullReindex();
+    };
+    seedInput.addEventListener('change', () => setSeed(Number(seedInput.value)));
+    el<HTMLButtonElement>('#btn-seed').addEventListener('click', () => setSeed(Math.floor(Math.random() * 1_000_000)));
+    for (const input of [minInput, limitInput]) input.addEventListener('change', () => { saveState(); void runQuery(); });
     el<HTMLButtonElement>('#btn-reindex').addEventListener('click', () => { void fullReindex(); });
     copyBtn.addEventListener('click', async () => {
       saveState();
@@ -1132,9 +1272,11 @@ export default {
       docs.push({ id: nextId++, text: 'New document — click in and start typing to see it join the index.', indexed: false });
       void fullReindex();
     });
-    el<HTMLButtonElement>('#btn-reset').addEventListener('click', () => {
+    el<HTMLButtonElement>('#btn-reset').addEventListener('click', async () => {
       editDebounces.forEach((t) => clearTimeout(t));
       editDebounces.clear();
+      reindexAbort?.abort();
+      if (storageMode === 'shared') await hashish.clear(); // otherwise the old documents come back in a new tab
       docs = PRESETS.map((text) => ({ id: nextId++, text, indexed: true }));
       void fullReindex();
     });
@@ -1144,8 +1286,31 @@ export default {
     // the signature length); bucketSize is purely query-time math over per-position
     // buckets (see renderBucketsInner), so it stays free to change per tab.
     function applyStorageLock() {
-      hfSlider.disabled = storageMode === 'shared';
+      const shared = storageMode === 'shared';
+      hfSlider.disabled = unitSelect.disabled = sizeSlider.disabled = seedInput.disabled = shared;
+      el<HTMLButtonElement>('#btn-seed').disabled = migrateBtn.disabled = shared;
     }
+
+    migrateBtn.addEventListener('click', async () => {
+      try {
+        const destination = new IndexedDBStorage(SHARED_DB_NAME);
+        const existing = (await loadFromShared(new Hashish({ ...settings(), storage: destination }))).length;
+        if (existing) {
+          storageStatus.textContent = 'IndexedDB already holds an index: choose "IndexedDB" to load it (nothing was moved)';
+          return;
+        }
+        const moved = await hashish.migrateTo(destination);
+        if (destroyed) return;
+        hashish = moved;
+        storageMode = 'shared';
+        root.querySelector<HTMLInputElement>('input[name="hh-storage"][value="shared"]')!.checked = true;
+        applyStorageLock();
+        storageStatus.textContent = `moved ${await moved.size()} documents into IndexedDB with migrateTo()`;
+        sendToTab('hashish', 'hashish', 'shared-index-changed', { at: Date.now() });
+      } catch (err) {
+        storageStatus.textContent = `move failed: ${err instanceof Error ? err.message : String(err)}`;
+      }
+    });
 
     /** Pulls whatever documents are already in the shared store (written by another tab, maybe) into `docs`. */
     async function loadFromShared(idx: Hashish): Promise<Doc[]> {
@@ -1239,9 +1404,18 @@ export default {
         if (!data || !Array.isArray(data.documents)) throw new Error('not a Hashish exportIndex() snapshot (missing "documents")');
         snapshotStatus.textContent = `importing ${data.documents.length} document${data.documents.length === 1 ? '' : 's'}…`;
         const storage = storageMode === 'shared' ? new IndexedDBStorage(SHARED_DB_NAME) : undefined;
+        // A file without a seed gets this tab's, so that queries here use the same hash functions.
+        const seeded = data.options.seed != null;
+        data.options.seed ??= seed;
+        reindexAbort?.abort();
+        await storage?.clear(); // otherwise the old documents come back in a new tab
         const imported = await Hashish.importIndex(data, storage);
         if (destroyed) return;
         hashish = imported;
+        seed = data.options.seed!;
+        shingleUnit = data.options.shingleUnit === 'word' ? 'word' : 'char';
+        shingleSize = Number(data.options.shingleSize) || 5;
+        showShingleControls();
         if (data.options.numberOfHashFunctions) {
           numberOfHashFunctions = data.options.numberOfHashFunctions;
           hfSlider.value = String(Math.min(150, Math.max(10, numberOfHashFunctions)));
@@ -1260,7 +1434,9 @@ export default {
         setIndexStats(0);
         await renderBuckets();
         await runQuery();
-        snapshotStatus.textContent = `imported ${docs.length} document${docs.length === 1 ? '' : 's'} via Hashish.importIndex()${data.options.seed == null ? ' (no seed in the file — signatures were freshly re-derived)' : ''}`;
+        snapshotStatus.textContent = `imported ${docs.length} document${docs.length === 1 ? '' : 's'} via Hashish.importIndex()${seeded ? '' : ' (no seed in the file — signatures were derived with this tab\'s seed)'}`;
+        saveState();
+        if (storageMode === 'shared') sendToTab('hashish', 'hashish', 'shared-index-changed', { at: Date.now() });
       } catch (err) {
         snapshotStatus.textContent = `import failed: ${err instanceof Error ? err.message : String(err)}`;
       }
