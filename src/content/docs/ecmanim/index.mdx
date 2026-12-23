@@ -2,20 +2,24 @@
 title: "ecmanim"
 description: "A TypeScript port of manim — the Mathematical Animation Engine — that renders the same Scene code to video in Node via ffmpeg and live in the browser via Canvas-2D or WebGL, with near-complete manim API parity."
 planet: ecmanim
+sidebar:
+  order: 0
 ---
 
+import Install from '../../../components/Install.astro';
+import PkgVersion from '../../../components/PkgVersion.astro';
+
 <img alt="ecmanim" class="only-light" width="450"
-     src="/ecmanim/assets/ecmanim-logo-light.png">
+     src="/ecmanim/assets/ecmanim-logo-light.png" />
 <img alt="ecmanim" class="only-dark" width="450"
-     src="/ecmanim/assets/ecmanim-logo-dark.png">
+     src="/ecmanim/assets/ecmanim-logo-dark.png" />
 
-> Previously published as `ecmanim` (last unscoped release 0.11.1). Renamed to
-> `@johnhenry/ecmanim` and restarted at 0.0.0 on import — a new address and
-> era, not a maturity signal.
+<Install pkg="@johnhenry/ecmanim" />
 
-```bash
-npm install @johnhenry/ecmanim
-```
+> Also published as unscoped **`ecmanim`**, with identical contents and the same
+> version from 0.12.0 on. Use either name, but not both in one app. The scoped
+> package restarted its version line at 0.0.0, and versions 0.3–0.11 were skipped
+> so the two names line up.
 
 Source: [github.com/johnhenry/ecmanim](https://github.com/johnhenry/ecmanim)
 
@@ -33,7 +37,7 @@ The exact same `Scene`, mobject, and animation code as the Node build — render
 live on this page, no server involved. (Adapted from `examples/browser/index.html`
 in the repo.)
 
-<script type="module">
+<script type="module" set:html={`
 import {
   play, record, Scene, Circle, Square, Text, Create, Write, Transform,
   Rotate, FadeOut, BLUE, GREEN, YELLOW, RED, RegularPolygon,
@@ -62,7 +66,7 @@ const run = () => play(Demo, { canvas, quality: 'medium', background: '#0d1117' 
 
 // Loop: the scene ends on a FadeOut, so a single pass leaves an empty
 // canvas for anyone who arrives a few seconds late. Re-running keeps the
-// homepage demo showing something. `loop` guards against overlapping runs
+// homepage demo showing something. the looping flag guards against overlapping runs
 // if a manual replay lands mid-cycle.
 let looping = false;
 const loop = async () => {
@@ -96,7 +100,7 @@ document.getElementById('download').addEventListener('click', async () => {
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 });
-</script>
+`} />
 
 A **TypeScript** port of [manim](https://github.com/ManimCommunity/manim) — the
 Mathematical Animation Engine popularized by 3Blue1Brown — that renders the same
@@ -120,7 +124,7 @@ await render(Demo, { output: "demo.mp4", quality: "high" });
 
 ## What makes it different
 
-- **TypeScript, build-free in dev.** Node 25 runs the `.ts` sources directly via
+- **TypeScript, build-free in dev.** Node 24 or newer runs the `.ts` sources directly via
   type-stripping — no compile step to iterate. `tsc` emits `dist/` + `.d.ts` for
   publishing and browser bundlers. See `npm run build` / `type-check` / `test`.
 - **Three render targets, one Scene.** The *exact same* mobject/animation/scene
@@ -133,16 +137,19 @@ await render(Demo, { output: "demo.mp4", quality: "high" });
   loads into *both* ecmanim and Python manim, and a shared **Rust→WASM math
   core** callable from JS and Python (verified byte-identical). See
   [docs/plugins.md](/ecmanim/guides/plugins/).
-- **Near-complete manim parity.** ~390 exports, ~120 registered mobjects, ~67
-  animations, all 45 registered rate functions (51 exported), and the full
-  ~2200-color palette. See the [parity table](#api-parity-with-manim).
+- **Near-complete manim parity.** 800+ exports on the main entry, ~120 registered
+  mobjects, ~70 animations, 58 rate functions, and the full ~2200-color palette. See the [parity table](#api-parity-with-manim).
 
 ## Install
 
 ```bash
 npm install @johnhenry/ecmanim
-# ffmpeg (and ffprobe) must be on PATH for Node video output
+npm pkg set type=module   # scene files use ES module imports
 ```
+
+ecmanim needs Node 24 or newer, and `ffmpeg` (with `ffprobe`) on `PATH` for video
+output. In a CommonJS project (the `npm init -y` default), rendering a scene file
+fails with "Cannot use import statement outside a module", hence the second line.
 
 (Working from a clone of the repo instead, a plain `npm install` pulls
 `@napi-rs/canvas` + `three` + `harfbuzzjs` + `yoga-layout` as optional
@@ -162,7 +169,7 @@ full list and what degrades when each is missing.
 ```js
 import { render, Scene, Circle, Text, Create, YELLOW, BLUE } from "@johnhenry/ecmanim/node";
 
-class Intro extends Scene {
+export class Intro extends Scene {
   async construct() {
     const t = new Text("Hello, ecmanim", { fontSize: 0.8, color: YELLOW, point: [0, 3, 0] });
     await this.play(new Create(t));
@@ -174,7 +181,8 @@ class Intro extends Scene {
 await render(Intro, { output: "intro.mp4", quality: "medium" });   // low | medium | high | fourk | production
 ```
 
-Or from the CLI (see [docs/cli.md](/ecmanim/guides/cli/)):
+Or from the CLI (see [docs/cli.md](/ecmanim/guides/cli/)), which finds scenes by
+their `export`:
 
 ```bash
 npx -p @johnhenry/ecmanim ecmanim render intro.ts Intro -q high -o intro.mp4
@@ -200,17 +208,50 @@ npx -p @johnhenry/ecmanim ecmanim render intro.ts Intro -q high -o intro.mp4
 See `examples/browser/index.html` for a full page and
 `examples/browser-three/index.html` for the WebGL backend.
 
+## Measure, inspect and place
+
+`@johnhenry/ecmanim/measure` answers "where is this, how big is it, and does it
+collide?" without drawing a frame. It is read-only until you ask it to place
+something. The same checks run from the command line as `ecmanim inspect scene.ts`.
+
+```ts
+import { Scene, Text } from "@johnhenry/ecmanim/node";
+import { measureText, inspectScene } from "@johnhenry/ecmanim";
+import { planPlacement, applyPlacement, stackingSolver } from "@johnhenry/ecmanim/measure";
+
+const scene = new Scene();
+const labels = [
+  new Text("Alpha", { fontSize: 0.5 }),
+  new Text("Beta", { fontSize: 0.5 }).shift([0.1, 0.1, 0]),
+];
+scene.add(...labels);
+
+console.log(measureText(labels[0]).lines.length);        // 1: size and baselines of real text
+console.log(inspectScene(scene).problems.length > 0);    // true: the labels overlap
+const plan = planPlacement(labels, { solver: stackingSolver({ gap: 0.2 }) });
+console.log(applyPlacement(plan).ok);                    // true: moved both or none
+console.log(inspectScene(scene).problems.length);        // 0: clean
+```
+
+See [measurement](/ecmanim/guides/measurement/) and
+[placement](/ecmanim/guides/placement/).
+
 ## Backends
 
 | Entry point | Target | Output | Notes |
 |-------------|--------|--------|-------|
-| `ecmanim` | isomorphic core | — | all mobjects/animations/scenes/colors + the plugin API; no renderer glue |
-| `ecmanim/node` | Node.js | mp4, webm, gif, mov, png-sequence, png, **svg** | `@napi-rs/canvas` → PNG frames piped to `ffmpeg`; partial-movie caching + sections |
-| `ecmanim/browser` | browser (Canvas-2D) | live `<canvas>` + WebM | `play()` for real-time, `record()` → WebM `Blob` via `MediaRecorder` |
-| `ecmanim/browser-three` | browser (WebGL) | live `<canvas>` + WebM | Three.js: hardware depth buffer, MSAA, OrbitControls; same `play`/`record` API |
-| `ecmanim/authoring` | Node | plan IR / formats | plan-IR dry-run, quality gates, pluggable Format lifecycle + llm/tts/render providers ([docs/authoring-studio.md](/ecmanim/guides/authoring-studio/)) |
-| `ecmanim/studio` | Node + browser | live-preview dev server | hot-reloading `<manim-player>` preview + schema→props controls ([docs/authoring-studio.md](/ecmanim/guides/authoring-studio/)) |
-| `ecmanim/measure` | isomorphic | measurement, inspection, placement | text and bounds, coordinate spaces, safe areas, frame inspection, solver-backed label placement ([measurement](/ecmanim/guides/measurement/), [placement](/ecmanim/guides/placement/)) |
+| `@johnhenry/ecmanim` | isomorphic core | — | all mobjects/animations/scenes/colors + the plugin API; no renderer glue |
+| `@johnhenry/ecmanim/node` | Node.js | mp4, webm, gif, mov, png-sequence, png, **svg** | `@napi-rs/canvas` → PNG frames piped to `ffmpeg`; partial-movie caching + sections |
+| `@johnhenry/ecmanim/browser` | browser (Canvas-2D) | live `<canvas>` + WebM | `play()` for real-time, `record()` → WebM `Blob` via `MediaRecorder` |
+| `@johnhenry/ecmanim/browser-three` | browser (WebGL) | live `<canvas>` + WebM | Three.js: hardware depth buffer, MSAA, OrbitControls; same `play`/`record` API |
+| `@johnhenry/ecmanim/service` | Node | render service | coordinator (HTTP job queue), pull-model workers, signed webhooks, artifact storage |
+| `@johnhenry/ecmanim/encoders` | Node + browser | APNG, frame ZIP, GIF bytes | raw isomorphic encoders: RGBA in, `Uint8Array` out |
+| `@johnhenry/ecmanim/measure` | Node + browser | measurements, reports, placements | text and bounds, coordinate spaces, safe areas, frame inspection, solver-backed label placement ([measurement](/ecmanim/guides/measurement/), [placement](/ecmanim/guides/placement/)) |
+| `@johnhenry/ecmanim/physics/rapier2d`, `.../rapier3d` | optional dependency | rigid-body physics | collision engines over optional Rapier WASM ([docs/physics.md](/ecmanim/guides/physics/)) |
+| `@johnhenry/ecmanim/authoring` | Node | plan IR / formats | plan-IR dry-run, quality gates, pluggable Format lifecycle + llm/tts/render providers ([docs/authoring-studio.md](/ecmanim/guides/authoring-studio/)) |
+| `@johnhenry/ecmanim/skeletal` | Node + browser | skeletal animation | `Skeleton`, FK, `Pose` tweening, `PoseLibrary` ([docs/skeletal.md](/ecmanim/guides/skeletal/)) |
+| `@johnhenry/ecmanim/mcp` | Node | MCP server library | needs the optional peers `@modelcontextprotocol/server` and `zod` ([docs/mcp.md](https://github.com/johnhenry/ecmanim/blob/main/docs/mcp.md)) |
+| `@johnhenry/ecmanim/studio` | Node + browser | live-preview dev server | hot-reloading `<manim-player>` preview + schema→props controls ([docs/authoring-studio.md](/ecmanim/guides/authoring-studio/)) |
 
 The Canvas-2D CPU backend is the default and the only one needed for headless
 Node video. The Three.js backend is a browser-only GPU accelerator that swaps
@@ -238,12 +279,32 @@ npx -p @johnhenry/ecmanim ecmanim render scene.ts -s            # just the final
 npx -p @johnhenry/ecmanim ecmanim render scene.ts -n 2,5        # only play() indices 2..5
 npx -p @johnhenry/ecmanim ecmanim cfg --write                   # write manim.config.json
 npx -p @johnhenry/ecmanim ecmanim init scene.ts                 # scaffold a starter scene
+npx -p @johnhenry/ecmanim ecmanim inspect scene.ts              # check layout (cut, overlap, ...) without rendering
 npx -p @johnhenry/ecmanim ecmanim plugins                       # list registered mobjects/animations/…
 npx -p @johnhenry/ecmanim ecmanim checkhealth                   # node / ffmpeg / canvas / fonts
+npx -p @johnhenry/ecmanim py2ts scene.py -o scene.ts --import-from @johnhenry/ecmanim/node   # convert a Python manim scene
 ```
+
+The file that `ecmanim init` writes imports `ecmanim/node`. With the scoped package
+installed, change that import to `@johnhenry/ecmanim/node` before rendering. For the
+same reason, pass `--import-from` to `py2ts`.
 
 Full flag and subcommand reference, config-file format, caching, and sections:
 [docs/cli.md](/ecmanim/guides/cli/).
+
+## Claude Code skills
+
+The package ships a [`skills/`](https://github.com/johnhenry/ecmanim/tree/main/skills)
+folder for authoring ecmanim scenes with Claude Code: a router skill (`ecmanim`)
+plus domain skills for timelines, captions and audio, voiceover, presentation,
+interchange, physics, the authoring pipeline, Studio, the CLI, practical authoring,
+data visualization, subtitles and the MCP server. Nothing is loaded automatically.
+Copy them into your project (or into `~/.claude/skills/`):
+
+```bash
+mkdir -p .claude/skills
+cp -r node_modules/@johnhenry/ecmanim/skills/ecmanim* .claude/skills/
+```
 
 ## Plugins
 
@@ -251,17 +312,33 @@ Extend the engine three ways — see [docs/plugins.md](/ecmanim/guides/plugins/)
 
 ```js
 import { use, loadManifest, loadWasm } from "@johnhenry/ecmanim";
-import heartPlugin from "./examples/plugins/heart-plugin.ts";
-import cyberpunk from "./examples/plugins/cyberpunk.manifest.json" with { type: "json" };
 
-use(heartPlugin);        // native: register a Heart mobject, Heartbeat animation, color, rate func
-loadManifest(cyberpunk); // portable JSON manifest: colors/rateFunctions/surfaces/shapes (also loads in Python manim)
-await loadWasm();         // shared Rust→WASM math core (also callable from Python via wasmtime)
+// native: register colors, rate functions, mobjects and animations
+use({
+  name: "brand",
+  install(r) {
+    r.registerColor("BRAND", "#ff5c8a");
+    r.registerRateFunction("easeQuad", (t) => t * t);
+  },
+});
+
+// portable JSON manifest (also loads in Python manim)
+loadManifest({
+  name: "brand-manifest",
+  version: "1.0.0",
+  colors: { NEON: "#39ff14" },
+});
+
+await loadWasm(); // shared Rust→WASM math core (also callable from Python via wasmtime)
 ```
+
+The repository has larger examples in
+[`examples/plugins/`](https://github.com/johnhenry/ecmanim/tree/main/examples/plugins).
 
 ## Examples
 
-Render any of these with `node examples/<name>.ts` (writes to `examples/out/`):
+These are in the repository, not in the npm package. From a clone, render any of
+them with `node examples/<name>.ts` (writes to `examples/out/`):
 
 | File | Shows |
 |------|-------|
@@ -291,9 +368,18 @@ Render any of these with `node examples/<name>.ts` (writes to `examples/out/`):
 | `examples/plugins/heart-plugin.ts` | native `use()` plugin |
 | `examples/plugins/cyberpunk.manifest.json` | portable cross-language manifest |
 
+## Parity campaigns
+
+The repository also holds recreations of other tools' example galleries: the
+Remotion showcase, the Manim gallery, Motion Canvas, D3, 3Blue1Brown, Mermaid,
+Lottie, ECharts, GSAP, p5.js and Reveal.js/Slidev. Each
+[`examples/<target>-parity/`](https://github.com/johnhenry/ecmanim/tree/main/examples)
+directory has a scorecard README that states where it diverges from the original,
+and an `npm run demos:<target>` script.
+
 ## Architecture
 
-```
+```text
 src/
   core/
     math/vector.ts     [x,y,z] point/vector math + direction constants (UP, RIGHT, …)
@@ -357,7 +443,7 @@ src/
     changing.ts        AnimatedBoundary, TracedPath
     numbers.ts         ChangingDecimal, ChangeDecimalToValue
     specialized.ts     Broadcast, ChangeSpeed
-    rate_functions.ts  all 58 rate curves (45 registered by name)
+    rate_functions.ts  all 58 rate curves
   renderer/
     CanvasRenderer.ts  isomorphic: draws mobjects to any 2D context (+ 3D z-buffer path)
     zbuffer.ts         software rasterizer w/ per-pixel depth buffer (3D)
@@ -436,7 +522,7 @@ The rectangles, coordinate spaces and failure results that ecmanim shares with
 | Changing | AnimatedBoundary, TracedPath | ✅ same | |
 | Trackers | ValueTracker, DecimalNumber, Integer, ComplexValueTracker, always_redraw | ✅ same | `alwaysRedraw`; DecimalNumber is raster-backed (see below) |
 | Updaters | `mob.add_updater(fn)` | `mob.addUpdater((mob, dt) => …)` | run each frame during play/wait |
-| Rate funcs | smooth, rush_into, there_and_back, … (58) | ✅ camelCase (58 exported, 45 registered) | `smooth`, `rushInto`, `thereAndBack`, … |
+| Rate funcs | smooth, rush_into, there_and_back, … (58) | ✅ camelCase (58) | `smooth`, `rushInto`, `thereAndBack`, … |
 | Colors | WHITE, BLUE, RED, … | ✅ same names + ~2200 palette | X11/XKCD/SVG/BS381/AS2700/DVIPS namespaces + `Color.lerp`, hex parsing |
 | Images | `ImageMobject` | ✅ `ImageMobject` | positioned, scaled, faded |
 | SVG files | `SVGMobject` | ✅ `SVGMobject` | parses paths/shapes/groups/transforms → animatable VMobjects |
@@ -470,19 +556,14 @@ The rectangles, coordinate spaces and failure results that ecmanim shares with
 
 ## Status
 
-- **`@johnhenry/ecmanim` is at 0.18.0** — versions restarted at 0.0.0 under the
-  new scope (see the provenance note at the top); the codebase carries the full
-  history of the unscoped `ecmanim` releases through 0.11.1.
+- **Current release:** `@johnhenry/ecmanim` <PkgVersion pkg="@johnhenry/ecmanim" />.
 - **Stable:** the core mobject/animation/scene API, the Node Canvas-2D → ffmpeg
   video pipeline, the browser Canvas-2D backend, plugins, and the CLI — covered
-  by the ~850-test `node --test` suite (110+ files), including headless
-  render integration tests.
+  by the `node --test` suite, including headless render integration tests.
 - **Newer / opt-in:** the adoption layers (authoring/Studio, render service,
-  physics, interchange, voiceover, FlexGroup) and the non-deterministic GPU
-  paths (`browser-three`, `renderGL`) are functional but younger than the
-  core.
-- **In progress on `main`:** ASS/SSA subtitle import/export (see the
-  CHANGELOG's Unreleased section) — not yet released or documented here.
+  physics, interchange, voiceover, FlexGroup, [ASS/SSA subtitles](/ecmanim/guides/subtitles/),
+  the MCP server) and the non-deterministic GPU paths (`browser-three`, `renderGL`)
+  are functional but younger than the core.
 
 ## Source
 
@@ -491,9 +572,11 @@ The rectangles, coordinate spaces and failure results that ecmanim shares with
 
 ## Testing
 
+From a clone of the repository:
+
 ```bash
-npm test    # node --test — ~850 tests across 110+ files (math, mobjects, animations,
-            # 3D/z-buffer, plugins, manifest, CLI/config, Studio/Player, integration + headless renders)
+npm test    # node --test: math, mobjects, animations, 3D/z-buffer, plugins, manifest,
+            # CLI/config, Studio/Player, integration + headless renders
 ```
 
 ## Building
@@ -503,10 +586,11 @@ npm run type-check   # tsc --noEmit (strict-ish; see tsconfig.json)
 npm run build        # tsc → dist/ (JS + .d.ts + sourcemaps) for publish/bundlers
 ```
 
-Node 25+ runs the `.ts` sources directly (type-stripping), so no build is needed
+Node 24+ runs the `.ts` sources directly (type-stripping), so no build is needed
 for local development, the CLI, or the examples — `dist/` exists for publishing
 and browser bundlers via the package `exports` map (`.`, `./node`, `./browser`,
-`./browser-three`).
+`./browser-three`, `./service`, `./encoders`, `./measure`, `./authoring`,
+`./studio`, `./skeletal`, `./physics/rapier2d`, `./physics/rapier3d`, `./mcp`).
 
 ## License
 
