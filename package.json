@@ -5,7 +5,7 @@
   "type": "module",
   "description": "Documentation hub for John Henry's open-source projects",
   "engines": {
-    "node": "24.x"
+    "node": "26.x"
   },
   "scripts": {
     "predev": "node scripts/sync-circuit-assets.mjs && npm run build:orrery",
@@ -29,10 +29,10 @@
   "dependencies": {
     "@astrojs/starlight": "^0.41.7",
     "@erisera-code/circuit": "^0.1.0",
-    "@johnhenry/ecmanim": "^0.18.0",
+    "@johnhenry/ecmanim": "^0.20.0",
     "astro": "^7.2.4",
     "serve": "^14.2.4",
-    "sharp": "^0.33.5"
+    "sharp": "^0.35.6"
   },
   "devDependencies": {
     "es-module-lexer": "^2.3.2"

@@ -282,8 +282,7 @@ in the repository or the workflow file. A broken build fails the job before
 anything is uploaded, so the live site keeps serving the previous deployment.
 
 The site is static. CI builds it on Node 26 (see `deploy.yml`); `.node-version`,
-`.nvmrc` and `engines.node` still say 24, a leftover from the previous host, and
-should be raised together with the Orrery's Node 26 requirement.
+`.nvmrc` and `engines.node` say 26 too, like the Orrery's own requirement.
 
 ## Orrery (live playground) at /orrery
 
