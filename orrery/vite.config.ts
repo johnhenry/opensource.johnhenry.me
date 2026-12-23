@@ -55,32 +55,10 @@ export default { timingSafeEqual };`,
   };
 }
 
-/**
- * @johnhenry/math-grapher (the grapher room) imports only `randomUUID` from
- * node:crypto (session ids). Shim it ONLY for importers inside that package;
- * the package is excluded from pre-bundling so this runs in dev as well as build.
- */
-function grapherNodeShims(): Plugin {
-  const ID = '\0grapher-shim:crypto';
-  return {
-    name: 'grapher-node-shims',
-    enforce: 'pre',
-    resolveId(id, importer) {
-      if (!importer || !importer.includes('/@johnhenry/math-grapher/')) return null;
-      return id === 'node:crypto' || id === 'crypto' ? ID : null;
-    },
-    load(id) {
-      if (id !== ID) return null;
-      return `export function randomUUID(){ return globalThis.crypto.randomUUID(); }
-export default { randomUUID };`;
-    },
-  };
-}
-
 export default defineConfig({
   // Served at the domain root by default; the docs site builds it with --base=/orrery/ (hash routing, no rewrites needed).
   base: process.env.ORRERY_BASE || '/',
-  plugins: [dialbackNodeShims(), grapherNodeShims()],
+  plugins: [dialbackNodeShims()],
   build: {
     target: 'es2022',
     chunkSizeWarningLimit: 4000,
