@@ -11,7 +11,6 @@ import {
   cycle,
   gamepad,
   audio,
-  microphoneAnalyser,
   framed,
   functionsCss,
   type Signals,
@@ -40,6 +39,32 @@ const WASD = ['KeyW', 'KeyA', 'KeyS', 'KeyD'];
 const CONFETTI_COUNT = 10; // one --room-random-{2i} / {2i+1} pair (x, y) per piece
 const RANDOM_COUNT = CONFETTI_COUNT * 2;
 const AUDIO_BINS = 8;
+
+/**
+ * The microphone behind an AnalyserNode, as css-signals' microphoneAnalyser() gives it, except that nothing here waits on
+ * the AudioContext. Where the browser holds audio back (Firefox does, for a page with no microphone permission of its
+ * own) resume() never settles, and a caller waiting for it is left with the stream open and no stop() to close it. The
+ * context starts by itself once the browser allows it; stop() ends the tracks at once and closes the context behind it.
+ */
+async function openMicrophone(fftSize = 256): Promise<{ analyser: AnalyserNode; stop: () => Promise<void> }> {
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+  const context = new AudioContext();
+  const stop = async () => {
+    for (const track of stream.getTracks()) track.stop();
+    if (context.state !== 'closed') void context.close().catch(() => {});
+  };
+  try {
+    if (context.state === 'suspended') void context.resume().catch(() => {});
+    const analyser = context.createAnalyser();
+    analyser.fftSize = fftSize;
+    context.createMediaStreamSource(stream).connect(analyser);
+    return { analyser, stop };
+  } catch (err) {
+    await stop();
+    throw err;
+  }
+}
+
 const SWATCHES = ['#ff6b6b', '#4dd0e1', '#ffd166', '#9b5de5', '#06d6a0'];
 
 const playground: Playground = {
@@ -376,7 +401,7 @@ function buildRoom(host: HTMLElement): () => void {
       audioBusy = true;
       audioStatus.textContent = 'requesting microphone…';
       try {
-        const mic = await microphoneAnalyser();
+        const mic = await openMicrophone();
         // The planet may have been torn down while the permission prompt was open.
         if (disposed) {
           await mic.stop();
