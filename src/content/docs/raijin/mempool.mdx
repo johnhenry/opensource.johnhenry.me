@@ -1,11 +1,14 @@
 ---
 title: "Mempool"
 description: "@johnhenry/raijin-mempool — the fee-ordered transaction pool ValidatorNode runs: the fee-byte convention, eviction rules, dedup, events, and gossip."
+sidebar:
+  order: 6
 ---
 
 import Install from '../../../components/Install.astro';
+import PkgVersion from '../../../components/PkgVersion.astro';
 
-**`@johnhenry/raijin-mempool`** (0.1.1) is the fee-ordered transaction pool: verify on entry (injected verifier), deduplicate by sender+nonce, order by fee for block building, evict the cheapest when full, optionally gossip accepted transactions to peers. It is the pool [`ValidatorNode`](/raijin/validator/) runs, and `@johnhenry/raijin-validator` re-exports it.
+**`@johnhenry/raijin-mempool`** (<PkgVersion pkg="@johnhenry/raijin-mempool" />) is the fee-ordered transaction pool: verify on entry (injected verifier), deduplicate by sender+nonce, order by fee for block building, evict the cheapest when full, optionally gossip accepted transactions to peers. It is the pool [`ValidatorNode`](/raijin/validator/) runs, and `@johnhenry/raijin-validator` re-exports it.
 
 <Install pkg="@johnhenry/raijin-mempool" />
 

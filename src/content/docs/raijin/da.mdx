@@ -1,11 +1,14 @@
 ---
 title: "Data availability"
 description: "@johnhenry/raijin-da — the DALayer interface, what commitments prove, LocalDA and CelestiaDA, the EthBlobDA stub, and size-bounded encode/decode."
+sidebar:
+  order: 8
 ---
 
 import Install from '../../../components/Install.astro';
+import PkgVersion from '../../../components/PkgVersion.astro';
 
-**`@johnhenry/raijin-da`** (0.0.4) abstracts "post these bytes somewhere retrievable" behind one interface, `DALayer`, with three backends: `LocalDA` (in-memory, dev/tests), `CelestiaDA` (a Celestia light node's REST API), and `EthBlobDA` (EIP-4844 — a stub that throws). `encode()`/`decode()` handle compression framing for the payloads. `viem` is an optional peer dependency you only need if you implement the ETH path.
+**`@johnhenry/raijin-da`** (<PkgVersion pkg="@johnhenry/raijin-da" />) abstracts "post these bytes somewhere retrievable" behind one interface, `DALayer`, with three backends: `LocalDA` (in-memory, dev/tests), `CelestiaDA` (a Celestia light node's REST API), and `EthBlobDA` (EIP-4844 — a stub that throws). `encode()`/`decode()` handle compression framing for the payloads. `viem` is an optional peer dependency you only need if you implement the ETH path.
 
 <Install pkg="@johnhenry/raijin-da" />
 
@@ -29,6 +32,8 @@ Other traps:
 - **`decode()` caps its output at 16 MiB.** DA bytes are untrusted by definition, and DEFLATE reaches roughly 1000:1 on repetitive input, so a few kilobytes can ask for gigabytes. Oversized payloads are refused with `DASizeLimitError`; raise the cap per call with `decode(data, { maxDecompressedSize })` if a payload is genuinely expected to be larger.
 - **`CelestiaDA` refuses to send an auth token over cleartext `http:` to a non-loopback host.** The node token is a node credential and usually carries write access. Use `https:`, a loopback host (the default `http://localhost:26658` is fine), or opt in explicitly with `allowInsecureAuth: true`.
 - **`retrieve()` throws on a miss; `verify()` returns `false`.** Same unknown-hash situation, different failure channels — don't catch around `verify`.
+
+In a browser, `encode()` looks for `fflate` with a runtime `import("fflate")` that a bundler does not rewrite. Unless the page can resolve that name (an import map, say), `encode()` stores payloads raw. Pass `encode(data, { deflate })` and `decode(data, { inflate })` to compress there.
 
 ## `LocalDA`
 
@@ -74,7 +79,7 @@ The compressed frame carries the **decompressed** length so `decode()` can refus
 
 `decode()` never returns more than `maxDecompressedSize` bytes (default `MAX_DECOMPRESSED_SIZE`, 16 MiB): the declared length is checked against the cap before inflating, the inflater is bounded by that declared length, and the result is checked again in case the inflater ignored its bound. Both frame types are capped.
 
-Errors: every rejection is a `DADecodeError` (missing or unknown magic, a truncated frame, a failure inside the compression library — wrapped rather than propagated raw), and size refusals are the `DASizeLimitError` subclass, carrying `limit` and `requested`. Options: `encode(data, { deflate })` and `decode(data, { maxDecompressedSize, inflate })`. Supply a codec explicitly in environments where the optional fflate import does not resolve; an `Inflate` must honor its `limit` argument as a memory bound, not a post-hoc truncation.
+Errors: every rejection is a `DADecodeError` (missing or unknown magic, a truncated frame, a failure inside the compression library — wrapped rather than propagated raw), and size refusals are the `DASizeLimitError` subclass, carrying `limit` and `requested`. Options: `encode(data, { deflate })` and `decode(data, { maxDecompressedSize, inflate })`. Supply a codec explicitly in environments where the optional fflate import does not resolve (the option types are `EncodeOptions` and `DecodeOptions`, the codec function types `Deflate` and `Inflate`). An `Inflate` must honor its `limit` argument as a memory bound, not a post-hoc truncation.
 
 ## Wiring it into a node
 
