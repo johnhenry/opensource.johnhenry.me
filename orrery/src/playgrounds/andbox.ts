@@ -340,10 +340,10 @@ const playground: Playground = {
         <p><code>evaluate(code, { timeoutMs, signal })</code> races the worker. On timeout (or when Kill aborts the signal) andbox calls
         <code>worker.terminate()</code>, the only thing that can stop a <code>while (true)</code>, and boots a replacement worker. Note the fps counter:
         the page never stutters, because the runaway loop is burning a different thread.</p>
-        <p>The <b>network allowlist</b> and <b>importMap · real CDN module</b> presets add two more host capabilities:
+        <p>The <b>network allowlist</b> preset uses one more host capability:
         <code>fetchAllowed(url)</code> is a host-side <code>createNetworkFetch(['api.example.com'], mockFetch)</code> — an
         allowlisted host that tries to redirect off it gets rejected outright (<code>redirect: 'manual'</code>, no follow), not
-        silently obeyed. The CDN preset's <code>createSandbox({ importMap })</code> maps a bare specifier to a real
+        silently obeyed. The <b>importMap · real CDN module</b> preset adds no capability: <code>createSandbox({ importMap })</code> maps a bare specifier to a real
         <code>esm.sh</code> URL that <code>sandboxImport()</code> resolves and imports for real. The event log's console lines
         now travel through a real <code>createStdio()</code> stream — <code>onConsole</code> only <code>push()</code>es; a
         background <code>for await</code> loop reading its <code>stream</code> is what actually renders the rows — and

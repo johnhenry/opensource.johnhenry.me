@@ -84,6 +84,10 @@
 .pg-toolcode .tc-input input { flex: 1; min-width: 0; padding: 9px 11px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg-inset); color: var(--ink); font-size: 13px; }
 .pg-toolcode .tc-input input:focus { outline: none; border-color: var(--accent); }
 .pg-toolcode .tc-empty { color: var(--ink-3); font-size: 13px; padding: 20px; text-align: center; }
+.pg-toolcode .tc-edit summary { cursor: pointer; font-size: 12px; color: var(--ink-2); }
+.pg-toolcode .tc-edit textarea { width: 100%; box-sizing: border-box; min-height: 180px; margin: 6px 0; resize: vertical; }
+.pg-toolcode .tc-edit .btn { font-size: 12px; padding: 6px 10px; }
+.pg-toolcode .tc-edit .btn:disabled { opacity: .5; cursor: progress; }
 .pg-toolcode .tc-tools { border-top: 1px dashed var(--line); padding-top: 8px; display: grid; gap: 4px; }
 .pg-toolcode .tc-tools-head { font-size: 12px; color: var(--ink-2); }
 .pg-toolcode .tc-tool { display: grid; grid-template-columns: 150px 1fr; gap: 8px; font-size: 12px; color: var(--ink-2); padding-left: 10px; border-left: 3px solid var(--tc-hue, var(--line)); }
