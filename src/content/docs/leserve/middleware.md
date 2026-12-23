@@ -1,6 +1,8 @@
 ---
 title: "Middleware & helpers"
 description: "Body parsing, response helpers, authentication middleware, middleware composition, and the test harness."
+sidebar:
+  order: 2
 ---
 
 Everything on this page is built around the same `(Request) => Response`
@@ -15,17 +17,40 @@ import { json, text, form, buffer, respond, error, redirect } from "@johnhenry/l
 
 ### Request parsing
 
+A request body can be read once, so pick one of these for a given request.
+Calling a second one on the same request throws.
+
 ```js
-const handler = async (request) => {
-  const data = await json(request);              // parse JSON body
-  const body = await text(request, { limit: 1024 }); // with size limit
-  const formData = await form(request);          // parse FormData
-  const raw = await buffer(request);             // parse ArrayBuffer
-};
+await json(request);                    // parse JSON
+await json(request, { limit: 1024 });   // parse JSON, at most 1024 bytes
+await text(request);                    // read as text
+await text(request, { limit: 1024 });   // read as text, at most 1024 bytes
+await form(request);                    // parse FormData
+await buffer(request);                  // ArrayBuffer
 ```
 
-The `limit` option (bytes) throws with `{ status: 413 }` when exceeded — the
-body is streamed and counted, not fully buffered before the check runs.
+Only `json()` and `text()` take `limit` (bytes); `form()` and `buffer()` read
+the whole body, whatever its size. With a `limit`, the body is counted as it
+streams in, and going over it throws an error with `status: 413`, which
+`serve()` turns into a `413` response. `limit: 0` means no limit.
+
+Invalid JSON throws a `SyntaxError` with no `status`, so `serve()` answers
+`500`. Catch it to answer `400`:
+
+```js
+import { json, respond, error } from "@johnhenry/leserve/body";
+
+const handler = async (request) => {
+  let data;
+  try {
+    data = await json(request, { limit: 1024 });
+  } catch (err) {
+    if (err.status === 413) throw err;
+    return error("Invalid JSON", 400);
+  }
+  return respond(data);
+};
+```
 
 ### Response helpers
 
@@ -72,6 +97,9 @@ apiKeyAuth(async (key, request) => {
   return key === process.env.API_KEY;
 }, { header: "x-api-key" }); // default header
 ```
+
+The scheme name is matched exactly (`Bearer `, `Basic `), so a lower-case
+`authorization: bearer …` gets a `401`.
 
 A malformed (non-base64) `Authorization: Basic` header, or one missing the
 `:` separator, correctly returns `401` rather than throwing a raw 500.
@@ -122,4 +150,20 @@ assert.strictEqual(body.name, "Ada");
 
 Methods: `app.get()`, `app.head()`, `app.post()`, `app.put()`, `app.patch()`,
 `app.delete()`. Objects and strings passed as a body are auto-serialized
-with the appropriate `content-type`.
+with the appropriate `content-type`. `FormData`, `ArrayBuffer` and
+`Uint8Array` are passed through. Other body types, such as `URLSearchParams`
+and `Blob`, are turned into JSON by these methods; send them by calling `app`
+itself, which takes a path and a `Request` init:
+
+```js
+await app("/login", { method: "POST", body: new URLSearchParams({ user: "ada" }) });
+```
+
+`testHandler(handler, { base, context })` takes two options: `base` is the URL
+that paths are resolved against (default `http://localhost`), and `context` is
+passed to the handler as its second argument. It is `undefined` unless you set
+it, so a handler that reads `context.state` needs
+`{ context: { state: new Map() } }`.
+
+The harness calls the handler directly, so a thrown error rejects instead of
+becoming a `500`.
