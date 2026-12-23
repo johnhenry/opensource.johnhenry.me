@@ -11,8 +11,8 @@ is the lookup table. There is a single entry point, `@johnhenry/safe-fragment` (
 Importing it never touches `window`, `document`, `HTMLElement` or `customElements`.
 
 :::note[Published]
-`0.0.0` is on npm (2026-10-03). Its security review was signed off by the maintainer on 2026-10-01
-([safe-fragment#1](https://github.com/johnhenry/safe-fragment/issues/1)).
+The package is on npm. Its security review was signed off by the maintainer on 2026-10-01
+([safe-fragment#1](https://github.com/johnhenry/safe-fragment/issues/1)); that is not an independent third-party audit.
 :::
 
 | Page | Covers |
@@ -65,6 +65,7 @@ The five constants `PLAIN_TEXT_V1`, `ARTICLE_V1`, `UI_V1`, `EMAIL_V1` and `COMPO
 | `BeforeRenderDetail`, `RenderDetail`, `RejectDetail`, `ActionDetail`, `LinkDetail`, `ClearDetail` | [Element](/safe-fragment/api/element/#types) |
 | `SanitizerEngineKind`, `SanitizationNote`, `SanitizationReport` | [Element](/safe-fragment/api/element/#types) |
 | `SanitizeToFragmentOptions`, `SanitizeToFragmentResult`, `PreloadSanitizerOptions` | [Sanitize API](/safe-fragment/sanitize-api/) |
+| `CidResolver`, `InertRealmMode` | [Element](/safe-fragment/api/element/#types) |
 | `DOMPurifyFactory`, `DOMPurifyLoader`, `DOMPurifyLike` | [Sanitize API](/safe-fragment/sanitize-api/#loaddompurify) |
 | `ProfileDefinition`, `CustomElementAllowlistEntry`, `DeriveProfileOverrides`, `BuiltInProfileName` | [Profiles](/safe-fragment/api/profiles/#types) |
 | `SafeFragmentErrorCode` | [Errors](/safe-fragment/api/errors/) |

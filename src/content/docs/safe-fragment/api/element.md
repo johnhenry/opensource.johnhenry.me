@@ -21,6 +21,8 @@ never does it. **Idempotent** for a tag name: if the tag is already defined it r
 | `fetch` | disabled | `Partial<FetchCapability>`: the [`src` remote-fetch capability](/safe-fragment/remote-src/). |
 | `loadDOMPurify` | none | A `DOMPurifyLoader` supplying the fallback engine's factory, for pages with no bundler or import map. Also becomes the app-wide loader. |
 | `maxInputLength` | `1000000` | Longest markup string accepted per render, in UTF-16 code units; longer sources reject with `SOURCE_TOO_LARGE`. |
+| `resolveCid` | none | A `CidResolver` for `cid:` URLs (`email-v1`). Without it they are removed. See [`email-v1`](/safe-fragment/profiles/#email-v1). |
+| `inertRealm` | `"auto"` | Where the engines parse; see [Where parsing happens](/safe-fragment/sanitize-api/#where-parsing-happens). |
 | `document` | ambient | Explicit `Document` override, mainly for tests that build their own realm. |
 | `customElementRegistry` | ambient | Explicit `CustomElementRegistry` override. |
 | `htmlElementBase` | ambient | Explicit `HTMLElement` base class override. |
@@ -36,7 +38,7 @@ Returns the `<safe-fragment>` element class for the ambient (or given) realm, bu
 
 The factory behind both. Takes the `HTMLElement` base class as a parameter instead of a top-level `class ... extends HTMLElement`,
 so the module never dereferences `HTMLElement` at evaluation time (which would throw in Node or SSR). `deps` is a
-`SafeFragmentElementDeps`: `{ fetchCapability: FetchCapability, maxInputLength?: number }`. Returns a constructor with the
+`SafeFragmentElementDeps`: `{ fetchCapability: FetchCapability, maxInputLength?: number, resolveCid?: CidResolver, inertRealm?: InertRealmMode }`. Returns a constructor with the
 `observedAttributes` `profile`, `src`, `render-mode`, `scope`, `id-policy`, `content`, `disabled`, `strict`, `loading`.
 
 ## `registerExampleSandbox(options?)`
@@ -101,6 +103,8 @@ Typed `addEventListener` and `removeEventListener` overloads use `SafeFragmentEv
 - `RenderScope`: `"light" | "shadow"`.
 - `IdPolicy`: `"prefix" | "keep-in-shadow"`.
 - `SanitizerEngineKind`: `"native" | "dompurify"`.
+- `InertRealmMode`: `"auto" | "iframe" | "document"`.
+- `CidResolver`: `(contentId: string) => string | null | undefined`.
 - `SourceKind`: `"html-property" | "template-child" | "src" | "content-attribute"`.
 
 ### Result and detail types

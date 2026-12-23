@@ -1,24 +1,26 @@
 ---
 title: "Limitations and traps"
-description: "Known gaps and traps in safe-fragment, traps first, each linked to its issue or ADR (#1 to #8, #11), plus what is solid and what is not a goal."
+description: "Known gaps and traps in safe-fragment, traps first, linked to their issues and ADRs, plus what is solid and what is not a goal."
 sidebar:
   order: 9
 ---
 
-Traps first: the gaps and surprises a reader cannot recover from the API alone. Each known gap has an issue. The package is
-published as `0.0.0` (2026-10-03; its security review was signed off by the maintainer on 2026-10-01, [safe-fragment#1](https://github.com/johnhenry/safe-fragment/issues/1)); read this page before relying on it. The positive guarantees are on
+Traps first: the gaps and surprises a reader cannot recover from the API alone. The package is published on npm. Its security
+review was signed off by the maintainer on 2026-10-01 ([safe-fragment#1](https://github.com/johnhenry/safe-fragment/issues/1));
+that is a maintainer sign-off, not an independent third-party audit. Read this page before relying on it. The positive guarantees are on
 [Security model](/safe-fragment/security/).
 
 ## Known gaps
 
-Each has an issue in [johnhenry/safe-fragment](https://github.com/johnhenry/safe-fragment/issues).
+Issues are in [johnhenry/safe-fragment](https://github.com/johnhenry/safe-fragment/issues).
 
-- **No independent security review yet** ([safe-fragment#1](https://github.com/johnhenry/safe-fragment/issues/1)). Do not release
-  or rely on this for hostile content before it.
-- **`email-v1` is a scaffold**: `cid:`, Outlook VML and MSO conditional comments are unhandled, and it has no email-specific
-  corpus ([safe-fragment#2](https://github.com/johnhenry/safe-fragment/issues/2)).
-- **No SVG/MathML in any profile** ([safe-fragment#3](https://github.com/johnhenry/safe-fragment/issues/3)). They are dropped with
-  their whole subtree.
+- **The security review was not independent.** It was signed off by the maintainer
+  ([safe-fragment#1](https://github.com/johnhenry/safe-fragment/issues/1)).
+- **`email-v1` has no CSS.** A preheader hidden with `style="display:none"` becomes visible text, and remote `https:` images
+  load, tracking pixels included ([`email-v1`](/safe-fragment/profiles/#email-v1)).
+- **SVG and MathML are opt-in and partial**: no animation, `image`, `foreignObject`, filters or `style`
+  ([SVG and MathML](/safe-fragment/profiles/#svg-and-mathml-opt-in)).
+- **`<use>` differs by engine**: the native engine removes it, DOMPurify keeps a same-fragment one.
 - **The native Sanitizer API spec is still moving**; only Chromium (and, per CI, Firefox) ship `setHTML`, and Safari takes the
   DOMPurify path ([safe-fragment#4](https://github.com/johnhenry/safe-fragment/issues/4)).
 - **DOMPurify's cost is quadratic in removed nodes**: `maxInputLength` bounds it, it does not remove it
@@ -26,8 +28,9 @@ Each has an issue in [johnhenry/safe-fragment](https://github.com/johnhenry/safe
   Safari.
 - **`article-v1`/`ui-v1` keep relative `img src`**, a credentialed same-origin GET the moment the content renders; opt in to
   `blockRelativeAutoLoadUrls` ([safe-fragment#6](https://github.com/johnhenry/safe-fragment/issues/6)).
-- **`ui-v1` allows `class`**, which can match host selectors
-  ([safe-fragment#7](https://github.com/johnhenry/safe-fragment/issues/7)).
+- **`ui-v1` and `component-template-v1` remove every `class`** until you derive a profile with `allowedClasses`. The classes you
+  name can match the host page's selectors, so choose them with its stylesheet in mind
+  ([Class allowlist](/safe-fragment/profiles/#class-allowlist)).
 - **`<style>` is not supported** in any profile (dropped with its content): sanitizing CSS is a separate, larger security
   surface ([ADR 0006](/safe-fragment/decisions/#adr-0006-style-is-a-non-goal), [safe-fragment#11](https://github.com/johnhenry/safe-fragment/issues/11)). Keep component stylesheets outside the
   sanitized template; see [Styles](/safe-fragment/profiles/#styles).
@@ -76,7 +79,8 @@ Each has an issue in [johnhenry/safe-fragment](https://github.com/johnhenry/safe
   `INVALID_PROFILE`; derive a new name.
 - **A `-v<N>` name suffix must match `version`.** Changing the suffix when deriving without setting `version` fails with
   `PROFILE_MISMATCH`.
-- **A profile can only narrow or extend within the validated envelope.** No dangerous elements, `on*`/`style`, or dangerous
+- **A profile can only narrow or extend within the validated envelope.** No dangerous elements (`<select>` and `<textarea>`
+  among them), `on*`/`style`, or dangerous
   schemes can be registered, and there is no wildcard `data-*`.
 - **`deriveProfile` replaces `customElements`** rather than merging them.
 
@@ -100,12 +104,12 @@ Implemented and covered by the Vitest Browser Mode suite (real Chromium, WebKit 
 the adversarial XSS corpus and a benign-content corpus compared across both sanitization engines:
 
 - The sanitizer pipeline (both engines, `enforceProfile`, rebuild), the report, and the public `sanitizeToFragment` API.
-- `plain-text-v1`, `article-v1`, `ui-v1`, `component-template-v1`; custom profiles via `registerProfile`.
+- `plain-text-v1`, `article-v1`, `ui-v1`, `email-v1`, `component-template-v1`; custom profiles via `registerProfile`.
 - `<safe-fragment>`'s lifecycle, `render()` results, events, shadow and light scope, `loading="lazy"`.
 - The `src` fetch capability model.
 - `<example-sandbox>`, including a direct isolation-proof test and Trusted Types support.
 
-"Solid" means tested by the project's own suite, not independently reviewed
+"Solid" means tested by the project's own suite, not audited by a third party
 ([safe-fragment#1](https://github.com/johnhenry/safe-fragment/issues/1)).
 
 ## Not goals
