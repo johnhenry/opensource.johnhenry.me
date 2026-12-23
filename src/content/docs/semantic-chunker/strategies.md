@@ -1,6 +1,8 @@
 ---
 title: "Strategies & tuning"
 description: "The three chunkers, eleven boundary detection methods, chunk-size enforcement, split modes, and the bundled xenova/ollama embedding adapters."
+sidebar:
+  order: 1
 ---
 
 Everything here operates on the same contract: a chunker is a factory that
@@ -26,21 +28,22 @@ text is re-embedded, so expect one extra `embed` call per yielded chunk.
 | `methodOptions` | `{}` | Options for the chosen method |
 | `zScoreThreshold` | `2` | Convenience shortcut for the default `"SD"` method's threshold |
 | `splitMode` | `"sentence"` | `"sentence"`, `"paragraph"`, or `"markdown"` segmentation |
-| `split` | `0` | Hard-split segments longer than this many characters (0 disables) |
+| `split` | `0` | Hard-split segments longer than this many characters (0 disables). See the [limitation](/semantic-chunker/#limitations) |
+| `hardSplit` | `"char"` | How `split` and `maxChunkSize` cut: `"char"` at the exact length, `"word"` at whitespace |
 | `overlap` | `0` | Trailing segments from the previous chunk prepended to the next |
 | `maxChunkSize` | `0` | Split oversized chunks at their weakest interior point (0 disables) |
 | `minChunkSize` | `0` | Merge undersized chunks into their most-similar neighbor (0 disables) |
 
 ## `sentence(options)`
 
-One embedded chunk per segment. Takes `embed`, `split`, and `splitMode` with
-the same meanings. No boundary detection — this is the first pass of
+One embedded chunk per segment. Takes `embed`, `split`, `hardSplit`, and
+`splitMode` with the same meanings. No boundary detection — this is the first pass of
 `semantic`, exposed directly.
 
 ## `full(options)`
 
-The whole text as a single embedded chunk, or fixed `split`-character slices.
-Takes `embed` and `split`.
+The whole text as a single embedded chunk, or `split`-character slices.
+Takes `embed`, `split`, and `hardSplit`.
 
 ## Split modes
 
@@ -48,7 +51,7 @@ Takes `embed` and `split`.
 | --- | --- | --- |
 | `"sentence"` | Sentences via [compromise](https://github.com/spencermountain/compromise) | Default |
 | `"paragraph"` | Blank-line-separated blocks | For plain prose |
-| `"markdown"` | Headings, paragraphs, fenced code blocks | A heading always starts a new segment; fenced code blocks are never split in half |
+| `"markdown"` | Headings, paragraphs, fenced code blocks | A heading always starts a new segment; a fenced code block is one segment (`split` and `maxChunkSize` can still cut it) |
 
 Chunk text is reassembled by joining segments with a single space —
 original whitespace, newlines, and blank lines between segments are **not**
@@ -74,15 +77,25 @@ const chunker = semantic({
 | `"IQ"` | Interquartile-range outliers | `iqrMultiplier` (1.5) |
 | `"MAD"` | Median absolute deviation outliers | `madMultiplier` (3) |
 | `"PercentChange"` | Percentage drop vs the previous dropoff | `percentThreshold` (20) |
-| `"MA"` | Deviation below a moving average | `windowSize` (3), `deviationThreshold` (1.5) |
-| `"LM"` | Local minima detection | `sensitivity` (0.2) |
+| `"MA"` | Dropoffs far *below* a moving average; finds nothing at its default | `windowSize` (3), `deviationThreshold` (1.5) |
+| `"LM"` | Local minima: cuts where neighbors are *most* similar | `sensitivity` (0.2) |
 | `"CUSUM"` | Cumulative sum of deviations from the mean | `threshold` (5) |
 | `"ChangePoint"` | Single change point maximizing mean difference | — |
 | `"Hampel"` | Hampel filter (windowed median + MAD) | `windowSize` (7), `nSigma` (3) |
 | `"ModifiedZScore"` | Modified z-score (median/MAD based) | `threshold` (3.5) |
-| `"Agentic"` | Re-embeds segment text with a transformers.js model | `model` (`Xenova/all-MiniLM-L6-v2`), `threshold` (0.5), `windowSize` (2) |
+| `"Agentic"` | Re-embeds segment text (all but the first) with its own transformers.js model, not your `embed` | `model` (`Xenova/all-MiniLM-L6-v2`), `threshold` (0.5), `windowSize` (2) |
 
 Method-specific behavior worth knowing before you tune:
+
+- **`MA` cannot fire at its default.** It flags a dropoff below
+  `average × (1 - deviationThreshold)`, which at 1.5 is a negative number. Any
+  value of 1 or more finds nothing. A value below 1 flags unusually *similar*
+  pairs.
+- **`LM` flags local minima of the dropoff**, that is, the most similar
+  neighboring pairs. It does not mark topic breaks.
+- **`MAD`, `ModifiedZScore` and `Hampel` find nothing when most dropoffs are
+  equal.** The median deviation is then 0 and is replaced with 1, which puts the
+  limits outside the range a dropoff can reach.
 
 - **`SD` is one-sided; `MAD`, `IQ`, and `ModifiedZScore` are two-sided.**
   `SD` only flags unusually *high* dropoffs (real topic breaks). The robust
@@ -101,19 +114,24 @@ Method-specific behavior worth knowing before you tune:
   split. Use it to find the dominant topic shift, not to chunk a long
   document.
 - **`Agentic` requires `@huggingface/transformers`** (optional peer, loaded
-  lazily) and must not run in the same process as the `embed/xenova` adapter
-  — see the [conflict trap](/semantic-chunker/#dont-mix-the-agentic-method-with-the-xenova-adapter).
+  lazily) and must not run in the same process as `@xenova/transformers`
+  — see the [conflict trap](/semantic-chunker/#dont-mix-the-agentic-method-with-xenovatransformers).
 
 The raw detection functions are exported for direct use:
 
 ```javascript
 import { dropoffMethods } from "@johnhenry/semantic-chunker";
 
-const boundaries = dropoffMethods.findSignificantDropoffsIQ(dropoffs, 1.5);
+const dropoffs = [0.1, 0.2, 0.9, 0.15, 0.1].map((dropoff, i) => ({
+  index: i + 1,
+  dropoff,
+}));
+const boundaries = dropoffMethods.findSignificantDropoffsIQ(dropoffs, 1.5); // [3]
 ```
 
 Each takes `{ index, dropoff }[]` and returns the sorted indices of
-significant dropoffs.
+significant dropoffs. Their names and arguments are in the
+[API reference](/semantic-chunker/api/#dropoffmethods).
 
 ## Tuning chunk sizes
 
@@ -133,13 +151,14 @@ const chunker = semantic({
 ```
 
 - `maxChunkSize` splits an oversized chunk at its highest-dropoff interior
-  point, repeatedly, until compliant. A chunk consisting of a single segment
-  is never split — one very long sentence can still exceed the limit.
+  point, repeatedly. A chunk that is still too long, such as one very long
+  sentence, is then cut into slices of at most that length: mid-word by
+  default, at whitespace with `hardSplit: "word"`.
 - `minChunkSize` merges an undersized chunk across its lower-dropoff (more
   similar) boundary.
-- **`minChunkSize` runs after `maxChunkSize`, so when the two conflict,
-  `minChunkSize` wins** — a merge can recreate a chunk larger than
-  `maxChunkSize`.
+- **`maxChunkSize` wins when the two conflict.** A merge made for
+  `minChunkSize` can produce a chunk over the maximum, and that chunk is then
+  sliced.
 - `overlap` prepends the previous chunk's trailing segments without moving
   boundaries; overlapped text is included when the chunk is re-embedded.
 
@@ -156,11 +175,17 @@ dependency installed; neither is loaded unless you import it.
 | Model | `Supabase/gte-small` (downloaded on first use) | `nomic-embed-text:latest` (must be pulled first) |
 | Needs | Network on first run; `HF_ACCESS_TOKEN` env var if the model requires auth | A running `ollama serve` with the model pulled |
 
-**The xenova adapter loads its model at import time** — the module has a
-top-level `await pipeline(...)`, so `import "@johnhenry/semantic-chunker/embed/xenova"`
-blocks until the model is loaded (first run: downloaded). Import it lazily
-if startup latency matters, and don't import it in environments without
-network access or a warm cache.
+Install the peer for the adapter you use:
+
+```sh
+npm install @xenova/transformers@^2.17.2   # embed/xenova, the ready-made embed
+npm install ollama@^0.5.8                  # embed/ollama
+npm install @huggingface/transformers@^3.1.2   # "Agentic", or xenova() on v3
+```
+
+Importing either adapter does no work. `embed/xenova` loads its library and
+model the first time you call `embed`, so the first call is slow (and downloads
+the model on first use).
 
 ```javascript
 import semantic from "@johnhenry/semantic-chunker";
@@ -169,18 +194,8 @@ import { embed } from "@johnhenry/semantic-chunker/embed/xenova";
 const chunker = semantic({ embed, zScoreThreshold: 1 });
 ```
 
-Or write your own — anything matching `(text) => number[] | Promise<number[]>`:
-
-```javascript
-const embed = async (text) => {
-  const res = await fetch("https://your-embedding-api.example/embed", {
-    method: "POST",
-    body: JSON.stringify({ text }),
-    headers: { "Content-Type": "application/json" },
-  });
-  return res.json();
-};
-```
+Or write your own — anything matching `(text) => number[] | Promise<number[]>`.
+The [Embedders](/semantic-chunker/embedders/) page has recipes.
 
 Whatever you choose, use **one embedder per run** — mixed vector dimensions
 are silently accepted and silently wrong (see the

@@ -2,6 +2,8 @@
 title: "semantic-chunker"
 description: "Split text into semantically meaningful chunks by detecting similarity dropoffs between embedded segments — bring your own embedding function."
 planet: chunker
+sidebar:
+  order: 0
 ---
 
 import Install from '../../../components/Install.astro';
@@ -20,8 +22,7 @@ as optional subpath imports (`embed/xenova` for a local transformer,
 `embed/ollama` for a local Ollama server), but their model dependencies are
 optional peers you install yourself.
 
-> Previously published as `semantic-chunker` (last release 0.0.4, now
-> deprecated). Renamed to `@johnhenry/semantic-chunker` and restarted at
+> Previously published as `semantic-chunker` (last release 0.0.4). Renamed to `@johnhenry/semantic-chunker` and restarted at
 > 0.0.0 on import into the @johnhenry family — a new address and era, not a
 > maturity signal.
 
@@ -29,22 +30,33 @@ optional peers you install yourself.
 
 <Install pkg="@johnhenry/semantic-chunker" />
 
-Requires Node.js >= 26.0.0 (`engines.node`).
+In Node the package requires 26.0.0 or later (`engines.node`). The main entry
+and the `xenova()` adapter also run in a browser; see
+[Embedders](/semantic-chunker/embedders/).
 
 ## Quick start
+
+This runs as written. The "embedder" only checks which topic a sentence
+mentions, so the result is the same every time; swap in a real model for your
+own text.
 
 ```javascript
 import semantic from "@johnhenry/semantic-chunker";
 
-const embed = async (text) => {
-  /* return a number[] from your embedding model of choice */
-};
+const embed = async (text) =>
+  /pig|mud|corn/i.test(text) ? [1, 0.1] : [0.1, 1];
+
+const document =
+  "Pigs like mud. Pigs eat corn. Pigs sleep at noon. " +
+  "Rockets fly to space. Rockets burn fuel. Rockets land on ships.";
 
 const chunker = semantic({ embed, zScoreThreshold: 1 });
 
 for await (const [text, embedding] of chunker(document)) {
-  console.log({ text, embedding });
+  console.log(text);
 }
+// Pigs like mud. Pigs eat corn. Pigs sleep at noon.
+// Rockets fly to space. Rockets burn fuel. Rockets land on ships.
 ```
 
 Every chunker is an async generator yielding `[text, embedding]` pairs. The
@@ -95,38 +107,61 @@ embedding models mid-corpus (or an API returns a short vector on error),
 boundaries skew toward "everything is dissimilar" with no diagnostic. Keep
 one embedder — one dimensionality — per run.
 
-## Don't mix the `Agentic` method with the xenova adapter
+## Don't mix the `Agentic` method with `@xenova/transformers`
 
-The `"Agentic"` boundary method re-embeds segments via
-`@huggingface/transformers` (v3). The bundled `embed/xenova` adapter uses
-`@xenova/transformers` (v2). Their onnxruntime native bindings conflict in
-the same process: once v3 has run inference, subsequent v2 inference **hangs
-forever** — no error, no timeout. When using `"Agentic"`, build your
-embedding function on `@huggingface/transformers` too, or use a non-onnx
-embedder such as Ollama.
+The `"Agentic"` boundary method loads its own model through
+`@huggingface/transformers` (v3). The ready-made `embed` export of
+`embed/xenova` uses `@xenova/transformers` (v2). Their onnxruntime native
+bindings conflict in the same process: once v3 has run inference, later v2
+inference **hangs forever** — no error, no timeout. When you use `"Agentic"`,
+build your embedding function with `xenova()` on `@huggingface/transformers`,
+or use a non-onnx embedder such as Ollama.
 
-## Tiny inputs never split
+`"Agentic"` also has limits of its own in 0.0.3: it ignores your `embed`,
+loads its model again on every call, and never compares the first segment with
+the second.
+
+## Short documents often don't split
 
 Boundary detection is statistical: it flags *outliers* among the similarity
-dropoffs. A two-sentence document has one dropoff — a distribution with zero
-standard deviation, in which nothing is an outlier. Documents with only a
-handful of segments come back as one chunk regardless of threshold. That's
-correct behavior, not a bug: give the methods enough segments to establish
-what "normal" similarity looks like.
+dropoffs. With the default `"SD"` method and its threshold of 2, a document of
+fewer than 7 segments always comes back as one chunk: with so few dropoffs, no
+value can be more than two standard deviations above the mean. The six
+sentences in the quick start give one chunk at the default and two at
+`zScoreThreshold: 1`. Lower the threshold for short documents.
+
+## Limitations
+
+- Segments are embedded one at a time, so an API embedder is called
+  sequentially.
+- Output chunks are rebuilt by joining segments with a single space. Original
+  whitespace is lost, and there are no offsets back into the source.
+- Lengths (`split`, `maxChunkSize`, `minChunkSize`) are characters, not tokens.
+- In `semantic()`, `split` inserts a space wherever it cut a segment, including
+  inside words. Use `maxChunkSize` instead.
+- `overlap` is added after sizes are checked. With `maxChunkSize`, a chunk that
+  grows past the limit is cut into character slices, which can end mid-word
+  (`hardSplit: "word"` avoids that) and can be shorter than `minChunkSize`.
+- Empty input makes `semantic()` and `full()` yield one empty chunk and call
+  `embed("")`. `sentence()` yields nothing.
 
 ## The pages here
 
-- [Strategies & tuning](/semantic-chunker/strategies/) — the full API for
-  all three chunkers, the eleven boundary detection methods and their
-  options, chunk-size enforcement, overlap, split modes, and the two bundled
-  embedding adapters
+- [Strategies & tuning](/semantic-chunker/strategies/) — the three chunkers,
+  the eleven boundary detection methods and their options, chunk-size
+  enforcement, overlap and split modes
+- [Embedders](/semantic-chunker/embedders/) — the two bundled adapters, and
+  recipes for an HTTP API, a browser and Ollama
+- [API](/semantic-chunker/api/) — every export, option, type and error
+
+To remove near-duplicate chunks before you index them, see
+[chunk, then dedupe](/hashish/#chunk-then-dedupe).
 
 ## Status
 
-Small and stable: ~200 lines of library source with a 36-test offline unit
-suite (deterministic mock embedder, fully predictable boundaries) plus gated
-integration tests against real Xenova and Ollama embedders. CI runs the unit
-suite and TypeScript checks on Node 26.
+Small and stable. CI runs an offline unit suite (deterministic mock embedder,
+fully predictable boundaries) and TypeScript checks on Node 26; integration
+tests against real Xenova and Ollama embedders are gated.
 
 Source: [github.com/johnhenry/semantic-chunker](https://github.com/johnhenry/semantic-chunker) ·
 Runnable examples in [`examples/`](https://github.com/johnhenry/semantic-chunker/tree/main/examples) —
