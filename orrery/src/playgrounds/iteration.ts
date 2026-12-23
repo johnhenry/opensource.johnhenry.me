@@ -15,19 +15,19 @@ import {
   windowedAsync,
   zipAsync,
   mapConcurrentAsync,
-  HALT,
-  HALT_AFTER,
   AsyncChannel,
   CHANNEL_END,
   abortable,
   throwIfAborted,
   teeAsync,
   prefetchAsync,
-  type Transducer,
-  type ReducerStep,
 } from '@johnhenry/iteration';
+import { mountPanels, PANELS_HTML } from './iteration.panels';
 
-const { map, filter, take, drop, group, dedupe, accumulate } = transducers;
+const {
+  map, filter, take, drop, group, dedupe, accumulate, flatMap,
+  takeWhile, dropWhile, distinct, partitionBy, interpose, enumerate,
+} = transducers;
 
 type Sig<T> = Signal<T>;
 type Comp<T> = Computed<T>;
@@ -224,29 +224,6 @@ class Rx {
 }
 
 // ---------------------------------------------------------------------------
-// A flatMap transducer is not shipped by the library, but the documented
-// step protocol (buffer array + optional `.complete`, see README "The step
-// protocol") is a real, public extension point -- this composes with every
-// other transducer here and with transduceSync/transduceAsync unmodified.
-// ---------------------------------------------------------------------------
-function flatMapTd<In, Out>(fn: (item: In) => Iterable<Out>): Transducer<In, Out> {
-  return (next: ReducerStep<Out>) => {
-    const step: ReducerStep<In> = (buffer, item) => {
-      for (const out of fn(item)) {
-        const r = next(buffer, out as never);
-        if (r === HALT) return HALT;
-        // 0.2.0: take(n) marks the buffer with HALT_AFTER on its nth item ("emit, then stop").
-        // Stop expanding here and hand the buffer, mark included, back to the driver.
-        if ((buffer as unknown as Record<symbol, unknown>)[HALT_AFTER]) break;
-      }
-      return buffer;
-    };
-    if (next.complete) step.complete = (buffer) => next.complete!(buffer);
-    return step;
-  };
-}
-
-// ---------------------------------------------------------------------------
 // Hand-rolled sources. The library has no RNG / timer / word-list sources of
 // its own (only `pause`, which these lean on) -- every *stage* below is a
 // real @johnhenry/iteration export.
@@ -296,7 +273,8 @@ function defaultSource(): SourceConfig {
 
 type StageKind =
   | 'map' | 'filter' | 'take' | 'drop' | 'chunk' | 'window'
-  | 'zip' | 'flatMap' | 'dedupe' | 'scan' | 'asyncMap';
+  | 'zip' | 'flatMap' | 'dedupe' | 'scan' | 'asyncMap'
+  | 'takeWhile' | 'dropWhile' | 'distinct' | 'partitionBy' | 'interpose' | 'enumerate';
 
 interface Stage {
   id: number;
@@ -337,13 +315,21 @@ function makeStage(kind: StageKind): Stage {
     case 'dedupe': return { ...base, keyExpr: '' };
     case 'scan': return { ...base, expr: '(acc, x) => acc + x', init: '0' };
     case 'asyncMap': return { ...base, expr: 'x => `fetched:${x}`', concurrency: 3, latencyMs: 600 };
+    case 'takeWhile': return { ...base, expr: 'x => x < 10' };
+    case 'dropWhile': return { ...base, expr: 'x => x < 5' };
+    case 'distinct': return { ...base, keyExpr: '' };
+    case 'partitionBy': return { ...base, keyExpr: 'x => Math.floor((x - 1) / 3)' };
+    case 'interpose': return { ...base, init: "'|'" };
+    case 'enumerate': return { ...base, n: 0 };
   }
 }
 
 const STAGE_LABELS: Record<StageKind, string> = {
   map: 'map', filter: 'filter', take: 'take', drop: 'drop', chunk: 'chunk (group)',
-  window: 'window', zip: 'zip', flatMap: 'flatMap', dedupe: 'dedupe', scan: 'scan (accumulate)',
+  window: 'window', zip: 'zip', flatMap: 'flatMap', dedupe: 'dedupe (adjacent)', scan: 'scan (accumulate)',
   asyncMap: 'async map (bounded)',
+  takeWhile: 'takeWhile', dropWhile: 'dropWhile', distinct: 'distinct (all repeats)',
+  partitionBy: 'partitionBy', interpose: 'interpose', enumerate: 'enumerate',
 };
 
 interface State {
@@ -440,6 +426,7 @@ function stageFromLink(link: unknown): Stage | null {
   const stage = makeStage(l.kind as StageKind);
   for (const [k, v] of Object.entries(l)) {
     if (k === 'id' || k === 'kind' || !(k in stage)) continue;
+    if (k === 'zipWith' && v !== 'index' && v !== 'letters' && v !== 'random') continue;
     if (typeof v === typeof (stage as unknown as Record<string, unknown>)[k]) (stage as unknown as Record<string, unknown>)[k] = v;
   }
   return stage;
@@ -508,6 +495,7 @@ const playground: Playground = {
 
     let stopRequested = false;
     let runToken = 0; // invalidates a previous in-flight run when a new one starts
+    let runAbort: AbortController | null = null; // Stop aborts the running pipeline
 
     // DOM refs populated by renderStages()
     let countRefs: HTMLElement[] = []; // index 0 = source, 1..n = stages, n+1 = sink node
@@ -579,6 +567,20 @@ const playground: Playground = {
             <label class="field"><span class="bp-field-label">consumer interval (ms, both lanes) <span class="ck-val" id="bpConsumeMsVal">260</span></span><input type="range" id="bpConsumeMs" min="40" max="800" step="20" value="260"></label>
             <label class="field"><span class="bp-field-label">prefetch depth (lane B) <span class="ck-val" id="bpPrefetchVal">4</span></span><input type="range" id="bpPrefetch" min="1" max="10" step="1" value="4"></label>
           </div>
+          <div class="bp-controls">
+            <label class="field">tee limit (unread items per branch)<select id="bpTeeLimit">
+              <option value="0">none</option><option value="1">1</option><option value="2">2</option><option value="4">4</option><option value="8">8</option>
+            </select></label>
+            <label class="field">tee overflow<select id="bpTeeOverflow" disabled>
+              <option value="wait">wait</option><option value="drop-oldest">drop-oldest</option><option value="error">error</option>
+            </select></label>
+          </div>
+          <p class="hint">
+            With a limit, <code>teeAsync(2, { limit, overflow })</code> bounds how far one lane may run ahead of the other:
+            <code>wait</code> holds the faster lane back, <code>drop-oldest</code> makes the slower lane skip items, and
+            <code>error</code> throws in the lane that tried to pull ahead. See
+            <a href="https://opensource.johnhenry.me/iteration/tee/" target="_blank" rel="noopener">the tee tutorial</a>.
+          </p>
           <div class="btn-row">
             <button class="btn primary" id="bpStart">▶ Start</button>
             <button class="btn" id="bpStop" disabled>■ Stop (abortable + throwIfAborted)</button>
@@ -604,6 +606,7 @@ const playground: Playground = {
           </div>
           <div class="bp-log" id="bpLog"></div>
         </div>
+        ${PANELS_HTML}
       </div>`;
 
     const sinkListEl = host.querySelector('#sinkList') as HTMLOListElement;
@@ -660,6 +663,8 @@ const playground: Playground = {
         case 'map':
         case 'filter':
         case 'flatMap':
+        case 'takeWhile':
+        case 'dropWhile':
           return `<label class="field">fn<input type="text" data-stage-id="${id}" data-field="expr" value="${escapeHtml(stage.expr)}"></label>`;
         case 'take':
         case 'drop':
@@ -673,7 +678,13 @@ const playground: Playground = {
               <option value="index" ${stage.zipWith === 'index' ? 'selected' : ''}>index (0, 1, 2...)</option>
               <option value="random" ${stage.zipWith === 'random' ? 'selected' : ''}>random numbers</option>
             </select></label>`;
+        case 'interpose':
+          return `<label class="field">separator<input type="text" data-stage-id="${id}" data-field="init" value="${escapeHtml(stage.init)}"></label>`;
+        case 'enumerate':
+          return `<label class="field">start<input type="number" data-stage-id="${id}" data-field="n" value="${stage.n}"></label>`;
         case 'dedupe':
+        case 'distinct':
+        case 'partitionBy':
           return `<label class="field">key fn (optional)<input type="text" placeholder="x => x" data-stage-id="${id}" data-field="keyExpr" value="${escapeHtml(stage.keyExpr)}"></label>`;
         case 'scan':
           return `
@@ -744,40 +755,81 @@ const playground: Playground = {
     function codeForSource(cfg: SourceConfig): string {
       switch (cfg.kind) {
         case 'count': return `countAsync(${cfg.start}, Infinity, ${cfg.step})`;
-        case 'random': return `randomAsync(${cfg.min}, ${cfg.max})  // custom: yields Math.random() in range`;
-        case 'ticker': return `tickerAsync(${cfg.intervalMs})  // await pause(${cfg.intervalMs}) between ticks`;
+        case 'random': return `randomAsync(${cfg.min}, ${cfg.max})`;
+        case 'ticker': return `tickerAsync(${cfg.intervalMs})`;
         case 'words': return `asyncFrom(${wordsList(cfg.words).map((w) => JSON.stringify(w)).join(', ')})`;
       }
     }
     function codeForStage(stage: Stage, prev: string): string {
+      const key = stage.keyExpr.trim();
+      const through = (t: string) => `transduceAsync(${t})(${prev})`;
       switch (stage.kind) {
-        case 'map': return `transduceAsync(map(${stage.expr}))(${prev})`;
-        case 'filter': return `transduceAsync(filter(${stage.expr}))(${prev})`;
-        case 'take': return `transduceAsync(take(${stage.n}))(${prev})`;
-        case 'drop': return `transduceAsync(drop(${stage.n}))(${prev})`;
-        case 'chunk': return `transduceAsync(group(${stage.n}))(${prev})`;
-        case 'dedupe': return `transduceAsync(dedupe(${stage.keyExpr.trim() || ''}))(${prev})`;
-        case 'scan': return `transduceAsync(accumulate(${stage.expr}, ${stage.init}))(${prev})`;
-        case 'flatMap': return `transduceAsync(flatMapTd(${stage.expr}))(${prev})  // custom transducer, ReducerStep protocol`;
+        case 'map': return through(`map(${stage.expr})`);
+        case 'filter': return through(`filter(${stage.expr})`);
+        case 'take': return through(`take(${stage.n})`);
+        case 'drop': return through(`drop(${stage.n})`);
+        case 'chunk': return through(`group(${stage.n})`);
+        case 'dedupe': return through(`dedupe(${key})`);
+        case 'distinct': return through(`distinct(${key})`);
+        case 'partitionBy': return through(`partitionBy(${key})`);
+        case 'takeWhile': return through(`takeWhile(${stage.expr})`);
+        case 'dropWhile': return through(`dropWhile(${stage.expr})`);
+        case 'interpose': return through(`interpose(${stage.init.trim() || 'undefined'})`);
+        case 'enumerate': return through(`enumerate(${stage.n})`);
+        case 'scan': return through(`accumulate(${stage.expr}, ${stage.init.trim() || 'undefined'})`);
+        case 'flatMap': return through(`flatMap(${stage.expr})`);
         case 'window': return `windowedAsync(${prev}, ${stage.n})`;
-        case 'zip': return `zipAsync([${prev}, ${stage.zipWith}Async()])`;
-        case 'asyncMap': return `mapConcurrentAsync(${stage.expr}, ${prev}, { concurrency: ${stage.concurrency}, ordered: ${stage.ordered} })  // + await pause(${stage.latencyMs}) simulated latency`;
+        case 'zip': return `zipAsync([${prev}, ${stage.zipWith === 'index' ? 'countAsync(0, Infinity, 1)' : stage.zipWith === 'letters' ? 'lettersAsync()' : 'randomAsync(0, 100)'}])`;
+        case 'asyncMap': return `mapConcurrentAsync(async (item) => {
+  await pause(${stage.latencyMs} + Math.random() * ${stage.latencyMs} * 0.4); // simulated latency
+  return (${stage.expr})(item);
+}, ${prev}, { concurrency: ${Math.max(1, stage.concurrency)}, ordered: ${stage.ordered} })`;
       }
     }
-    function composeCode(src: SourceConfig, list: Stage[], speed: number): string {
-      const lines = [
+    /** The sources the library does not ship, printed with the code that uses them. */
+    const SOURCE_HELPERS: Record<string, string> = {
+      randomAsync: `async function* randomAsync(min, max) {
+  while (true) yield Math.round((min + Math.random() * (max - min)) * 100) / 100;
+}`,
+      tickerAsync: `async function* tickerAsync(ms) {
+  for (let i = 0; ; i++) {
+    await pause(ms);
+    yield i;
+  }
+}`,
+      lettersAsync: `async function* lettersAsync() {
+  for (let i = 0; ; i++) yield String.fromCharCode(97 + (i % 26));
+}`,
+    };
+    function composeCode(src: SourceConfig, list: Stage[], speed: number, max: number): string {
+      const body = [`const s0 = ${codeForSource(src)};`];
+      list.forEach((stage, i) => body.push(`const s${i + 1} = ${codeForStage(stage, `s${i}`)};`));
+      const uses = (kind: StageKind, zip?: Stage['zipWith']) => list.some((s) => s.kind === kind && (!zip || s.zipWith === zip));
+      const helpers = [
+        src.kind === 'random' || uses('zip', 'random') ? SOURCE_HELPERS.randomAsync : '',
+        src.kind === 'ticker' ? SOURCE_HELPERS.tickerAsync : '',
+        uses('zip', 'letters') ? SOURCE_HELPERS.lettersAsync : '',
+      ].filter(Boolean);
+      return [
         `import {`,
         `  countAsync, asyncFrom, pause, transduceAsync, transducers,`,
         `  windowedAsync, zipAsync, mapConcurrentAsync,`,
         `} from '@johnhenry/iteration';`,
-        `const { map, filter, take, drop, group, dedupe, accumulate } = transducers;`,
+        `const {`,
+        `  map, filter, take, drop, group, dedupe, accumulate, flatMap,`,
+        `  takeWhile, dropWhile, distinct, partitionBy, interpose, enumerate,`,
+        `} = transducers;`,
         ``,
-        `let s0 = ${codeForSource(src)};`,
-      ];
-      list.forEach((stage, i) => lines.push(`let s${i + 1} = ${codeForStage(stage, `s${i}`)};`));
-      const last = `s${list.length}`;
-      lines.push('', `for await (const value of ${last}) {`, `  console.log(value);`, `  await pause(${speed}); // paced for visualization`, `}`);
-      return lines.join('\n');
+        ...(helpers.length ? [...helpers, ``] : []),
+        ...body,
+        ``,
+        `let n = 0;`,
+        `for await (const value of s${list.length}) {`,
+        `  console.log(value);`,
+        `  if (++n >= ${max}) break;`,
+        `  await pause(${speed}); // paced for visualization`,
+        `}`,
+      ].join('\n');
     }
 
     // -- the reactive graph ---------------------------------------------------
@@ -785,7 +837,7 @@ const playground: Playground = {
     //           └─ syncSource                          (patches unfocused inputs)
     //   stages ─┬─ structure ───▶ renderStages        (ids/kinds/concurrency only)
     //           └─ syncStages
-    //   source, stages, speedMs ──▶ code  (computedBind → <pre>)
+    //   source, stages, speedMs, maxTokens ──▶ code  (computedBind → <pre>)
     //   source, stages, speedMs, maxTokens ──▶ link ──▶ writeState
     //   running ──▶ lock · sinkCount ──▶ sinkLabel · error ──▶ errorText/errorHidden
 
@@ -813,7 +865,7 @@ const playground: Playground = {
       });
     });
 
-    rx.bound('code', codeEl, [source, stages, speedMs], composeCode);
+    rx.bound('code', codeEl, [source, stages, speedMs, maxTokens], composeCode);
 
     const link = rx.computed('link', [source, stages, speedMs, maxTokens], (src: SourceConfig, list: Stage[], speed: number, max: number) =>
       JSON.stringify({ src: sourceToLink(src), stages: list.map(stageToLink), speed, max }));
@@ -924,16 +976,22 @@ const playground: Playground = {
       }
     }
 
-    function applyStage(prev: AsyncIterable<unknown>, stage: Stage): AsyncIterable<unknown> {
+    function applyStage(prev: AsyncIterable<unknown>, stage: Stage, signal: AbortSignal): AsyncIterable<unknown> {
       switch (stage.kind) {
-        case 'map': return transduceAsync(map(compileFn(stage.expr)))(prev);
-        case 'filter': return transduceAsync(filter(compileFn(stage.expr) as (x: unknown) => boolean))(prev);
-        case 'take': return transduceAsync(take(stage.n))(prev);
-        case 'drop': return transduceAsync(drop(stage.n))(prev);
-        case 'chunk': return transduceAsync(group(stage.n))(prev);
-        case 'dedupe': return transduceAsync(dedupe(stage.keyExpr.trim() ? compileFn(stage.keyExpr) : undefined))(prev);
-        case 'scan': return transduceAsync(accumulate(compileFn(stage.expr) as (a: unknown, b: unknown) => unknown, compileValue(stage.init)))(prev);
-        case 'flatMap': return transduceAsync(flatMapTd(compileFn(stage.expr) as (x: unknown) => Iterable<unknown>))(prev);
+        case 'map': return transduceAsync(map(compileFn(stage.expr)))(prev, { signal });
+        case 'filter': return transduceAsync(filter(compileFn(stage.expr) as (x: unknown) => boolean))(prev, { signal });
+        case 'take': return transduceAsync(take(stage.n))(prev, { signal });
+        case 'drop': return transduceAsync(drop(stage.n))(prev, { signal });
+        case 'chunk': return transduceAsync(group(stage.n))(prev, { signal });
+        case 'dedupe': return transduceAsync(dedupe(stage.keyExpr.trim() ? compileFn(stage.keyExpr) : undefined))(prev, { signal });
+        case 'scan': return transduceAsync(accumulate(compileFn(stage.expr) as (a: unknown, b: unknown) => unknown, compileValue(stage.init)))(prev, { signal });
+        case 'flatMap': return transduceAsync(flatMap(compileFn(stage.expr) as (x: unknown) => Iterable<unknown>))(prev, { signal });
+        case 'takeWhile': return transduceAsync(takeWhile(compileFn(stage.expr) as (x: unknown) => boolean))(prev, { signal });
+        case 'dropWhile': return transduceAsync(dropWhile(compileFn(stage.expr) as (x: unknown) => boolean))(prev, { signal });
+        case 'distinct': return transduceAsync(distinct(stage.keyExpr.trim() ? compileFn(stage.keyExpr) : undefined))(prev, { signal });
+        case 'partitionBy': return transduceAsync(partitionBy(stage.keyExpr.trim() ? compileFn(stage.keyExpr) : undefined))(prev, { signal });
+        case 'interpose': return transduceAsync(interpose(compileValue(stage.init)))(prev, { signal });
+        case 'enumerate': return transduceAsync(enumerate(stage.n))(prev, { signal });
         case 'window': return windowedAsync(prev, stage.n);
         case 'zip': return zipAsync([prev, makeZipSource(stage.zipWith)]);
         case 'asyncMap': {
@@ -948,10 +1006,11 @@ const playground: Playground = {
               return fn(item);
             } finally {
               inFlight--;
-              setInFlight(stage.id, inFlight);
+              // A stopped run's late calls must not repaint the next run's badges.
+              if (!signal.aborted) setInFlight(stage.id, inFlight);
             }
           };
-          return mapConcurrentAsync(wrapped, prev, { concurrency: Math.max(1, stage.concurrency), ordered: stage.ordered });
+          return mapConcurrentAsync(wrapped, prev, { concurrency: Math.max(1, stage.concurrency), ordered: stage.ordered, signal });
         }
       }
     }
@@ -961,17 +1020,20 @@ const playground: Playground = {
       running.value = true;
       stopRequested = false;
       const myToken = ++runToken;
+      const ac = new AbortController();
+      runAbort = ac;
       resetVisuals();
 
       try {
         let iter: AsyncIterable<unknown> = instrument(makeSource(source.peek()), () => bumpCount(0));
         stages.peek().forEach((stage, i) => {
-          const raw = applyStage(iter, stage);
+          const raw = applyStage(iter, stage, ac.signal);
           iter = instrument(raw, () => bumpCount(i + 1));
         });
 
         let n = 0;
-        for await (const item of iter) {
+        // abortable() also covers windowedAsync, zipAsync and a bare source, which take no signal themselves.
+        for await (const item of abortable(iter, ac.signal)) {
           if (myToken !== runToken || stopRequested) break;
           pushSink(item);
           n++;
@@ -979,7 +1041,7 @@ const playground: Playground = {
           await pause(speedMs.peek());
         }
       } catch (err) {
-        errorMsg.value = err instanceof Error ? err.message : String(err);
+        if (!ac.signal.aborted) errorMsg.value = err instanceof Error ? err.message : String(err);
       } finally {
         if (myToken === runToken) running.value = false;
       }
@@ -989,6 +1051,9 @@ const playground: Playground = {
       stopRequested = true;
       runToken++; // invalidate the current run so a stray tick can't keep animating
       running.value = false;
+      runAbort?.abort(); // rejects the pending next() at once, instead of waiting for the next item
+      runAbort = null;
+      badgeRefs.forEach((badges) => badges.forEach((b) => b.classList.remove('active')));
     }
 
     // -- events: every handler is just a signal write ------------------------
@@ -1124,6 +1189,10 @@ const playground: Playground = {
     const bpCountB = host.querySelector('#bpCountB') as HTMLElement;
     const bpLogEl = host.querySelector('#bpLog') as HTMLElement;
 
+    const bpTeeLimitIn = host.querySelector('#bpTeeLimit') as HTMLSelectElement;
+    const bpTeeOverflowIn = host.querySelector('#bpTeeOverflow') as HTMLSelectElement;
+    bpTeeLimitIn.addEventListener('change', () => { bpTeeOverflowIn.disabled = bpTeeLimitIn.value === '0'; });
+
     let bpRunning = false;
     let bpAbort: AbortController | null = null;
     let bpChannelRef: AsyncChannel<number> | null = null;
@@ -1229,8 +1298,9 @@ const playground: Playground = {
           bpLog(`lane ${label}: got ${value} after ${waitMs.toFixed(0)} ms wait`);
           await pause(consumeMsGetter());
         }
-      } catch {
-        /* aborted -- abortable() rejects the in-flight next() promptly */
+      } catch (err) {
+        // aborted: abortable() rejects the in-flight next() promptly. Anything else is tee's overflow: 'error'.
+        if (!signal.aborted) bpLog(`lane ${label} stopped: ${err instanceof Error ? err.message : String(err)}`);
       }
     }
 
@@ -1241,6 +1311,8 @@ const playground: Playground = {
       bpStopBtn.disabled = false;
       bpCapacityIn.disabled = true;
       bpPrefetchIn.disabled = true;
+      bpTeeLimitIn.disabled = true;
+      bpTeeOverflowIn.disabled = true;
       bpLogEl.innerHTML = '';
       bpBarsA.innerHTML = '';
       bpBarsB.innerHTML = '';
@@ -1260,13 +1332,15 @@ const playground: Playground = {
       const channel = new AsyncChannel<number>({ limit: capacity });
       bpChannelRef = channel;
 
-      const [laneA, laneBRaw] = teeAsync(2)(bpChannelSource(channel, capacity));
+      const limit = Number(bpTeeLimitIn.value);
+      const teeOptions = limit ? { limit, overflow: bpTeeOverflowIn.value as 'wait' | 'drop-oldest' | 'error' } : undefined;
+      const [laneA, laneBRaw] = teeAsync(2, teeOptions)(bpChannelSource(channel, capacity));
       const laneB = prefetchAsync(prefetchDepth, laneBRaw);
 
       void bpProducer(channel, capacity, ac.signal, () => Number(bpProduceMsIn.value), () => Number(bpBurstIn.value)).catch(() => {});
       void bpConsumeLane('A', laneA, ac.signal, () => Number(bpConsumeMsIn.value), bpBarsA, bpAvgA, bpCountA);
       void bpConsumeLane('B', laneB, ac.signal, () => Number(bpConsumeMsIn.value), bpBarsB, bpAvgB, bpCountB);
-      bpLog(`started — AsyncChannel({ limit: ${capacity} }) → teeAsync(2) → lane A direct, lane B prefetchAsync(${prefetchDepth}, …)`);
+      bpLog(`started — AsyncChannel({ limit: ${capacity} }) → teeAsync(2${teeOptions ? `, { limit: ${limit}, overflow: '${teeOptions.overflow}' }` : ''}) → lane A direct, lane B prefetchAsync(${prefetchDepth}, …)`);
     }
 
     function bpStopLab() {
@@ -1276,6 +1350,8 @@ const playground: Playground = {
       bpStopBtn.disabled = true;
       bpCapacityIn.disabled = false;
       bpPrefetchIn.disabled = false;
+      bpTeeLimitIn.disabled = false;
+      bpTeeOverflowIn.disabled = bpTeeLimitIn.value === '0';
       bpAbort?.abort();
       bpAbort = null;
       // Unstick anything left waiting on the channel: break() resolves a
@@ -1302,6 +1378,8 @@ const playground: Playground = {
     bpStopBtn.addEventListener('click', bpStopLab);
     bpLater(bpStartLab, 400); // auto-start so the lab is already running with zero input, like the pipe above
 
+    const disposePanels = mountPanels(host);
+
     host.addEventListener('input', onInput);
     host.addEventListener('change', onChange);
     host.addEventListener('click', onClick);
@@ -1314,6 +1392,8 @@ const playground: Playground = {
     return () => {
       stopRequested = true;
       runToken++;
+      runAbort?.abort();
+      disposePanels();
       for (const t of timers) clearTimeout(t);
       host.removeEventListener('input', onInput);
       host.removeEventListener('change', onChange);
