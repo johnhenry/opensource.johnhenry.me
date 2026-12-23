@@ -20,6 +20,8 @@ Browse them in the [repository](https://github.com/johnhenry/safe-fragment/tree/
 first: type or paste HTML, or click a real attack from the test corpus (img `onerror`, `javascript:` links, `svg onload`,
 formaction hijacking).
 
+For a live page, the [Untrusted Desk](/orrery/#/workbench) Orrery planet renders untrusted notes with `<safe-fragment>`.
+
 ## Running them
 
 ```sh

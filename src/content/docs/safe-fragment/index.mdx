@@ -5,9 +5,13 @@ sidebar:
   order: 0
 ---
 
-:::note[Status: 0.0.0 on npm]
-`@johnhenry/safe-fragment@0.0.0` was **published on 2026-10-03** with provenance. Its security review was **signed off by the
-maintainer on 2026-10-01** ([safe-fragment#1](https://github.com/johnhenry/safe-fragment/issues/1)). Read
+import Install from '../../../components/Install.astro';
+import PkgVersion from '../../../components/PkgVersion.astro';
+
+:::note[Status]
+`@johnhenry/safe-fragment` <PkgVersion pkg="@johnhenry/safe-fragment" /> is on npm. Its security review was **signed off by the
+maintainer on 2026-10-01** ([safe-fragment#1](https://github.com/johnhenry/safe-fragment/issues/1)), which is not an independent
+third-party audit. Read
 [Limitations and traps](/safe-fragment/limitations/) before using it for anything beyond experimentation. To report a suspected
 sanitizer bypass, see the repository's
 [SECURITY.md](https://github.com/johnhenry/safe-fragment/blob/main/SECURITY.md).
@@ -42,12 +46,18 @@ This is **not** a generic `<inner-html>` wrapper. `<safe-fragment>` never assign
 Importing the package never touches `window`, `document`, `HTMLElement` or `customElements`, so it is safe to import from
 Node or SSR code; nothing is defined until you call `registerSafeFragment()`.
 
+## Install
+
+<Install pkg="@johnhenry/safe-fragment" />
+
+Pages with no bundler need a `dompurify` import-map entry for Safari; see [Getting started](/safe-fragment/getting-started/#no-bundler-the-import-map).
+
 ## What is in the box
 
 | Piece | What it is |
 | --- | --- |
 | `<safe-fragment>` | The element. One markup source, one named profile, sanitized render, events. |
-| Profiles | `plain-text-v1`, `article-v1`, `ui-v1`, `component-template-v1` (for a web component's template: `<slot>`, `part`, and ids kept inside a shadow root on request) and the `email-v1` scaffold; versioned, frozen, and extensible by deriving your own. |
+| Profiles | `plain-text-v1`, `article-v1`, `ui-v1`, `component-template-v1` (for a web component's template: `<slot>`, `part`, and ids kept inside a shadow root on request) and `email-v1` for received HTML mail; versioned, frozen, and extensible by deriving your own. |
 | `sanitizeToFragment()` | The same pipeline without the element: a detached, profile-conformant `DocumentFragment` plus a report. |
 | `src` fetch | Optional remote markup, **disabled by default**, GET-only, origin-allowlisted, size- and time-capped. |
 | `<example-sandbox>` | A *separate* component that runs application-authored, executable code in an `allow-scripts`-only iframe. Never for untrusted input. |
@@ -60,7 +70,8 @@ Node or SSR code; nothing is defined until you call `registerSafeFragment()`.
 - [Security model](/safe-fragment/security/) and [Limitations and traps](/safe-fragment/limitations/): what is guaranteed and what is still yours.
 - [API reference](/safe-fragment/api/): every export.
 
-The source is on [GitHub](https://github.com/johnhenry/safe-fragment). There is no npm link because nothing has been published.
+The source is on [GitHub](https://github.com/johnhenry/safe-fragment), the package on [npm](https://www.npmjs.com/package/@johnhenry/safe-fragment), and what changed in each release in its
+[changelog](https://github.com/johnhenry/safe-fragment/blob/main/CHANGELOG.md).
 
 ## Family
 
