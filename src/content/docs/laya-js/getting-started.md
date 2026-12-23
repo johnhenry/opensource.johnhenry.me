@@ -15,7 +15,7 @@ npm install @johnhenry/laya @johnhenry/backend-webgpu   # anywhere with a GPU: W
 npm install @johnhenry/laya                             # CPU reference only
 ```
 
-Both GPU backends are optional peer dependencies (`laya` 0.3 accepts versions 0.2 through 0.4 of each). `laya` loads them with a dynamic `import()` only when they are selected.
+Both GPU backends are optional peer dependencies (`laya` 0.3.2 accepts `backend-mlx` 0.2 through 0.5 and `backend-webgpu` 0.2 through 0.6). `laya` loads them with a dynamic `import()` only when they are selected.
 
 On darwin/arm64, `@johnhenry/backend-mlx` pulls in two things:
 
@@ -63,7 +63,7 @@ The three published checkpoints:
 | `aac6fef/laya-multilingual-mlx`: 1,800+ languages | mmBERT-base, 322M | ≈ 644 MB |
 | `aac6fef/laya-typed-decisions-mlx`: fine-tuned for typed choice/score/yes-no | ModernBERT-large | ≈ 843 MB |
 
-`@johnhenry/laya-router` picks between them by detected language and task. `predictShortlist` narrows a choice question with hundreds of options to the top *k* by embedding similarity before it asks the model.
+`@johnhenry/laya-router` picks between them by detected language and task. `predictShortlist` narrows a choice question with hundreds of options to the top *k* by embedding similarity before it asks the model. The other question types, `score` and `noul`, and the answer fields are on [Questions and answers](/laya-js/questions-and-answers/).
 
 To download half as much, make a q8 copy with `laya quantize` and load that instead; `load()` detects it by itself. See [Quantized checkpoints](/laya-js/quantized-checkpoints/).
 
@@ -77,6 +77,8 @@ To download half as much, make a q8 copy with `laya quantize` and load that inst
 | `compile` | false | trace the forward pass with `mlx_compile`, once per input shape (MLX only) |
 | `quantized` | `"device"` | for q8/q4 checkpoints: keep the weights quantized on MLX/WebGPU, or `"dequantize"` on the host |
 | `offline`, `revision`, `token`, `subfolder`, `onProgress`, `fetch` | | passed to `@johnhenry/hf-cache` |
+
+The [API page](/laya-js/api/) lists the rest.
 
 ### Lower-level API: now async
 
@@ -93,18 +95,21 @@ const x = await backend.fromHost({ dtype: "f16", shape: [2, 3], data: new Float1
 ## From the shell
 
 ```bash
-npx @johnhenry/laya-cli predict \
+npx -p @johnhenry/laya-cli -p @johnhenry/backend-mlx laya predict \
   --state "I was billed twice. Please refund the duplicate." \
   --questions '{"department": {"type": "choice", "instructions": "Who should handle this?", "criteria": ["billing", "technical", "sales"]}}'
 ```
+
+Outside Apple Silicon, see [the CLI page](/laya-js/cli/#get-a-gpu-backend) for the WebGPU backend. Without a backend package the command runs on the CPU reference, which is very slow.
 
 `laya predict` prints the same JSON that `laya-mlx predict` prints. With `--backend mlx`, the README example's output is byte-identical to the Python CLI's. `laya predict --route` picks the checkpoint by language. `laya bench` mirrors laya-mlx's benchmark worker. `laya quantize --model <repo|dir> --bits 8|4 --out <dir>` writes a quantized checkpoint.
 
 ## In the browser, without installing anything
 
-The [demos page](https://johnhenry.github.io/laya-js/) links both examples, deployed to GitHub Pages on every push to laya-js `main`:
+The [demos page](https://johnhenry.github.io/laya-js/) links the browser demos, deployed to GitHub Pages on every push to laya-js `main`:
 
 - [Playground](https://johnhenry.github.io/laya-js/playground/): pick a checkpoint, edit the state, build questions and see a probability bar for every option.
 - [Snake](https://johnhenry.github.io/laya-js/snake/): the laya-mlx Snake demo, where the model picks every move and a cycle-safety shield steps in when it would die.
+- [Flappy Bird](https://johnhenry.github.io/laya-js/flappy/), [Checkers](https://johnhenry.github.io/laya-js/checkers/), [Tetris](https://johnhenry.github.io/laya-js/tetris/) and [Dino Run](https://johnhenry.github.io/laya-js/dino/): more games the model plays. Snake, Flappy Bird, Checkers, Tetris and Dino Run also have terminal versions.
 
-Both need WebGPU (Chrome or Edge 113+) and share one Cache API store, so the weights download once for both. Their source is in the repo's [`examples/`](https://github.com/johnhenry/laya-js/tree/main/examples) directory.
+Playing with the model needs WebGPU (Chrome or Edge 113+). The demos share one origin, so a downloaded checkpoint is cached for all of them. Their source is in the repo's [`examples/`](https://github.com/johnhenry/laya-js/tree/main/examples) directory.
