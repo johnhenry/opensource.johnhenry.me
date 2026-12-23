@@ -4,6 +4,7 @@ description: "Declare relationships once and edit from either direction: bidirec
 ---
 
 import Install from '../../../components/Install.astro';
+import PkgVersion from '../../../components/PkgVersion.astro';
 
 **`@johnhenry/constrain`** manages bidirectional numeric state in JavaScript. When someone
 trims a clip, changes its duration or moves the end time, one equation keeps the three
@@ -28,7 +29,7 @@ decides how to render the result; the library never touches the DOM.
 
 <Install pkg="@johnhenry/constrain" />
 
-The latest published version is `0.3.0`. Upgrading from 0.1.0? Failures changed shape
+The latest published version is <PkgVersion pkg="@johnhenry/constrain" />. Upgrading from 0.1.0? Failures changed shape
 (`reason`, `category`, `detail`); see [Migrating to 0.2.0](/constrain/migrating-to-0-2-0/).
 
 Requires Node.js 26 or later (`engines.node` is `>=26.0.0`). Every public import ships
@@ -50,9 +51,9 @@ TypeScript declarations; no `@types` package is needed.
   result shape that Constrain, Window Algebra and ecmanim share.
 - [Geometry and palettes](/constrain/geometry/): `createLayout`, `Point`, `Size`, `Rect`,
   the coordinate convention, and OKLCH `createPalette`.
-- [Solvers and extensions](/constrain/solvers/): the optional local nonlinear adapter and
-  the worker runners for packing, diagram routing, quadratic fitting, nonlinear geometry
-  and physics.
+- [Choosing a solver](/constrain/solvers/): when to keep a live model (affine or `nonlinear()`)
+  and when to send a request to a worker runner for packing, diagram routing, quadratic
+  fitting, nonlinear geometry or physics.
 - [TypeScript](/constrain/typescript/): inferred paths, rules, handles and runner outcomes.
 - [Pure core](/constrain/core/): `@johnhenry/constrain/core`, plain-JSON state and a pure reducer.
 - [Record and replay edits](/constrain/recording/): `@johnhenry/constrain/recording`.
@@ -64,6 +65,8 @@ TypeScript declarations; no `@types` package is needed.
 - [Linked floating windows](/constrain/window-algebra/): `@johnhenry/constrain/window-algebra`, links,
   groups, conditions, snapping, the overlay and inspector, reflow and persistence for Window Algebra
   windows.
+- [Examples](/constrain/examples/): the Orrery planets and the library's demo pages.
+- [Limitations](/constrain/limitations/): size limits and what is left to the caller.
 - [Benchmarks](/constrain/benchmarks/): what an edit costs, from the pure core to linked gestures
   in the browser.
 - [Compatibility with Window Algebra](/constrain/compatibility/): the matrix that checks the two
