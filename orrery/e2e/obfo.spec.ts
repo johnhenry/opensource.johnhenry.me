@@ -73,6 +73,33 @@ test('fill() writes JSON into the form and the round trip holds', async ({ page 
   await expect(page.locator('[data-roundtrip]')).toContainText('nickname');
 });
 
+test('submitter, files, custom parse, unsubscribe and the signalle summary', async ({ page }) => {
+  const errors = watch(page);
+  await open(page);
+  await expect(page.locator('[data-summary]')).toContainText('top-level keys');
+
+  await page.locator('[data-form] button[value="publish"]').click();
+  await expect(page.locator('[data-submitted]')).toContainText('"action": "publish"');
+  expect((await live(page)).action).toBeUndefined();
+
+  await page.locator('[data-form] input[name="attachments"]').setInputFiles({ name: 'a.txt', mimeType: 'text/plain', buffer: Buffer.from('hello') });
+  await expect.poll(async () => (await live(page)).attachments).toEqual(['File a.txt (5 bytes)']);
+  await page.locator('[data-take]').click();
+  await expect(page.locator('[data-fill]')).not.toHaveValue(/attachments/);
+
+  expect((await live(page)).callsign).toBe('countess');
+  await page.locator('[data-parse]').check();
+  await expect.poll(async () => (await live(page)).callsign).toBe('COUNTESS');
+
+  await page.locator('[data-toggle-observe]').click();
+  await page.locator('[data-form] input[name="name"]').fill('nobody hears this');
+  await page.waitForTimeout(200);
+  expect((await live(page)).name).toBe('Ada Lovelace');
+  await page.locator('[data-toggle-observe]').click();
+  await expect.poll(async () => (await live(page)).name).toBe('nobody hears this');
+  expect(mine(errors), mine(errors).join('\n')).toEqual([]);
+});
+
 test('formFromObject() generates a form that reads back as the same JSON', async ({ page }) => {
   await open(page);
   await expect(page.locator('[data-gen-check]')).toHaveClass(/ok/);
@@ -92,11 +119,16 @@ test('formFromObject() generates a form that reads back as the same JSON', async
 test('the cast table is computed by obfo itself', async ({ page }) => {
   await open(page);
   const rows = page.locator('[data-rules] tbody tr');
-  await expect(rows).toHaveCount(9);
+  await expect(rows).toHaveCount(13);
   await expect(rows.nth(0).locator('td').nth(1)).toHaveText('"42"');
   await expect(rows.nth(0).locator('td').nth(2)).toHaveText('42');
   await expect(rows.nth(4).locator('td').nth(2)).toHaveText('false');
   await expect(rows.nth(6).locator('td').nth(2)).toHaveText('["js","html"]');
+  await expect(rows.nth(9).locator('td').nth(2)).toHaveText('9007199254740993n');
+  await expect(rows.nth(10).locator('td').nth(2)).toHaveText('Date 2000-01-01T00:00:00.000Z');
+  await expect(rows.nth(11).locator('td').nth(2)).toHaveText('0');
+  await expect(page.locator('[data-plain]')).toContainText('obfo(form) → null');
+  await expect(page.locator('[data-plain]')).toContainText('{"title":"Sketch","pages":12}');
 });
 
 test('an array of rows hands off to Data Plot Studio', async ({ page }) => {

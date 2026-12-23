@@ -1,8 +1,8 @@
 ---
 title: "Limitations and traps"
-description: "What obfo does with forms you didn't write, what it doesn't read, what fill and observe can't do, and how to test it without a browser."
+description: "What obfo does with forms you didn't write, which field names break it, what it doesn't read, what fill and observe can't do, and how to test it without a browser."
 sidebar:
-  order: 6
+  order: 7
 ---
 
 ## Forms you didn't write
@@ -17,6 +17,27 @@ objects and arrays. It doesn't validate anything either. A form whose markup com
   `form.reportValidity()` before reading.
 - **throw.** A missing key, a `bigint` cast on non-integer text or a `file` cast on a text input throws; with
   `observe`, pass `onError`. Containers are read recursively, so thousands of nested containers throw a `RangeError`.
+
+## Field names that break reading
+
+In a browser, a form exposes its fields as properties of the form element, by `name` or `id`, and a field can hide a
+DOM member obfo calls. In `@johnhenry/obfo` 0.0.0:
+
+- A field named `children`, `getAttribute` or `hasAttribute` makes `obfo` throw a `TypeError`, including on a form built
+  by `formFromObject` from JSON with that key.
+- `formFromObject` throws on a root-level key named `append` that is followed by other keys.
+- A field named `addEventListener` or `removeEventListener` makes `observe` throw when it observes that form.
+
+In a form you write yourself, give the input no `name` and put the key in `data-obfo-name`, which the browser does not
+expose on the form:
+
+```html
+<input data-obfo-name="children" />
+```
+
+`formFromObject` sets both attributes, so with JSON you generate a form from, rename the key.
+
+happy-dom does not expose fields this way, so tests under it won't show the problem.
 
 ## What isn't read
 

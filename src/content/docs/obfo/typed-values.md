@@ -51,8 +51,8 @@ you keep one field a string (`data-obfo-cast="string"`) or make one a `Date` (`d
 ## Details
 
 - **Dates stay strings.** `auto` keeps what the input holds, so the value is stable, serializable and timezone-free. An
-  empty `data-obfo-cast` on a date input, by contrast, gives `new Date(value)`, which is UTC midnight for a date and
-  local time for a `datetime-local` string.
+  empty `data-obfo-cast` on a date input, by contrast, gives `new Date(value)`, which is UTC midnight. To get a `Date`
+  from a `datetime-local` input, use `data-obfo-cast="date"` (local time); an empty cast leaves it a string.
 - **Files are arrays of `File`.** Unlike the `files` cast (a live `FileList`), `auto` copies them into an array. `File`
   objects are structured-cloneable, so the whole result can be posted to a Worker; `JSON.stringify` turns each into
   `{}`.
