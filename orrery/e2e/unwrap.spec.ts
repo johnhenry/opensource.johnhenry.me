@@ -166,3 +166,92 @@ test('it fits a phone', async ({ page }) => {
   await open(page);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
 });
+
+test('the demo key and the sample schema are not applied to pasted text', async ({ page }) => {
+  await open(page, '#/unwrap?sample=token');
+  const pasted = await page.locator('[data-input]').inputValue();
+  await expect(page.locator('[data-key]')).toHaveValue('orrery-demo-key');
+  // Emptied first, so that the tree seen afterwards is the one read from the pasted text.
+  const paste = async (value: string) => {
+    await page.locator('[data-input]').fill('');
+    await expect(page.locator('.uw-name')).toHaveCount(0);
+    await page.locator('[data-input]').fill(value);
+    await expect(page.locator('.uw-name').first()).toBeVisible();
+  };
+  await paste(`${pasted} `);
+  await expect(page.locator('[data-notes]')).toContainText('Unchanged');
+  await expect(page.locator('[data-key]')).toHaveValue('');
+  await expect(page.locator('[data-check-key]')).toHaveValue('');
+  const editor = page.locator('[data-editor]');
+  await editor.fill((await editor.inputValue()).replace('grace', 'ada'));
+  await expect(page.locator('[data-notes]')).toContainText('now unsigned');
+
+  await page.locator('[data-sample="protobuf"]').click();
+  await expect(page.locator('[data-schema]')).toBeVisible();
+  await paste('CglvcmRfODgxMjMQARoFQS0xMTgaBUItMjA3');
+  await expect(page.locator('[data-schema]')).toBeHidden();
+  await page.locator('.uw-name[data-kind="protobuf"]').click();
+  await expect(page.locator('[data-detail]')).not.toContainText('PAID');
+});
+
+test('signature, certificate and hash checks, and a value set by path', async ({ page }) => {
+  const errors = watch(page);
+  await open(page, '#/unwrap?sample=token');
+  await page.locator('[data-check-sig]').click();
+  await expect(page.locator('[data-verdict]')).toContainText('Signature is valid (HS256)');
+  await page.locator('[data-check-key]').fill('another-secret');
+  await page.locator('[data-check-sig]').click();
+  await expect(page.locator('[data-verdict]')).toContainText('does not match');
+
+  await page.locator('[data-sample="certificate"]').click();
+  await expect(page.locator('[data-title]')).toContainText('X.509');
+  await page.locator('[data-host]').fill('www.example.test');
+  await page.locator('[data-check-chain]').click();
+  await expect(page.locator('[data-verdict]')).toContainText('www.example.test is covered');
+
+  await page.locator('[data-sample="cron"]').click();
+  await expect(page.locator('[data-title]')).toContainText(/cron/i);
+  await page.locator('[data-hash-box] summary').click();
+  await page.locator('[data-hash]').fill('0'.repeat(64));
+  await page.locator('[data-check-hash]').click();
+  await expect(page.locator('[data-hash-result]')).toContainText('does not match');
+
+  await page.locator('[data-sample="login"]').click();
+  await expect(page.locator('.uw-name[data-kind="jwt"]')).toBeVisible();
+  await page.locator('[data-set]').click();
+  await expect(page.locator('[data-notes]')).toContainText('Changed $.role');
+  await page.locator('[data-use]').click();
+  await expect(page.locator('[data-editor]')).toHaveValue(/"role": "admin"/);
+  expect(mine(errors), mine(errors).join('\n')).toEqual([]);
+});
+
+test('the tree as text and JSON, two values compared, and your own format', async ({ page }) => {
+  const errors = watch(page);
+  await open(page);
+  await expect(page.locator('[data-diff]')).toContainText('$.payload.role');
+  await page.locator('[data-view] summary').click();
+  await expect(page.locator('[data-view-out]')).toContainText('JSON Web Token');
+  await page.locator('[data-format="json"]').click();
+  await expect(page.locator('[data-view-out]')).toContainText('"kind": "url"');
+
+  await page.locator('[data-example]').click();
+  await expect(page.locator('[data-ext-stat]')).toContainText('1 format');
+  await expect(page.locator('.uw-name[data-kind="custom"]')).toContainText('Order ID');
+  await page.locator('[data-proto]').fill('message {');
+  await page.locator('[data-apply]').click();
+  await expect(page.locator('[data-ext-stat]')).toContainText('.proto');
+  expect(mine(errors), mine(errors).join('\n')).toEqual([]);
+});
+
+test('a HAR file is listed by request, and strict masks what could not be identified', async ({ page }) => {
+  await open(page);
+  const safe = page.locator('[data-safe]'), report = page.locator('[data-report]');
+  await expect(report).toContainText('Zq8vR2…');
+  await page.locator('[data-strict]').check();
+  await expect(safe).not.toContainText('Zq8vR2nXw7');
+  await page.locator('[data-log-sample="har"]').click();
+  await expect(report).toContainText('HAR file · 2 requests');
+  await expect(report).toContainText('request 1');
+  await expect(safe).not.toContainText('hunter2');
+  await expect(safe).not.toContainText('s3cr3tSessionValue91');
+});
