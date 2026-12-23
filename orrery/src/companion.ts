@@ -81,6 +81,22 @@ export function hasDemo(c: Companion | null, id: string): boolean {
 export const CONNECT_HINT = 'Your browser may ask to allow access to your local network. That is this connection.';
 
 /**
+ * Why a request to `url` may have failed even though its server is running: Safari lets no https page contact an http
+ * address, not even localhost. Empty when that can't be the reason. The browser reports it like any other failure, so this
+ * can only say that it is possible.
+ */
+export function insecureBlockNote(url: string): string {
+  return location.protocol === 'https:' && url.startsWith('http:')
+    ? 'Safari always blocks this connection, because this site is https and that address is http. Use Chrome, or run the Orrery itself on your machine (npm run dev).'
+    : '';
+}
+
+/** What to check after connectCompanion() found nothing. Plain text. */
+export function connectHelp(): string {
+  return `Check that npm run node is running and that your browser allows this site to reach the local network. ${insecureBlockNote(getCompanionUrl())}`.trim();
+}
+
+/**
  * Banner for a planet: live (green) or fallback (neutral) with a button that connects. After a successful connect, main.ts
  * mounts the planet again, so it picks the real server up.
  */
@@ -105,7 +121,7 @@ export function companionBanner(c: Companion | null, demoId: string, fallbackNot
     note.textContent = 'Connecting… answer your browser if it asks about the local network.';
     if (await connectCompanion()) return; // the planet is mounted again
     btn.disabled = false;
-    note.textContent = `No answer from ${getCompanionUrl()}. Check that npm run node is running and that your browser allows this site to reach the local network.`;
+    note.textContent = `No answer from ${getCompanionUrl()}. ${connectHelp()}`;
   });
   return d;
 }

@@ -1,4 +1,4 @@
-import { DEFAULT_COMPANION_URL, getCompanionUrl, setCompanionUrl, probeCompanion, connectCompanion, CONNECT_HINT, type Companion } from './companion';
+import { DEFAULT_COMPANION_URL, getCompanionUrl, setCompanionUrl, probeCompanion, connectCompanion, connectHelp, CONNECT_HINT, type Companion } from './companion';
 import { playgroundsAlphabetical } from './registry';
 import { getThemeChoice, setThemeChoice, onThemeChange, type ThemeChoice } from './theme';
 
@@ -90,7 +90,7 @@ npm run dev         # the site, http://localhost:5173</pre>
     status.className = `companion-banner ${c ? 'live' : 'fallback'}`;
     status.innerHTML = c
       ? `<span class="dot"></span><b>Reachable</b> — ${esc(c.name)} at <code>${esc(c.base)}</code> · Node ${esc(c.node)} on ${esc(c.platform)}/${esc(c.arch)} · ${c.demos.filter((d) => d.ok).length}/${c.demos.length} demos mounted`
-      : `<span class="dot"></span><b>Not reachable</b> at <code>${esc(url)}</code> — planets use their in-page stand-ins. Start it with <code>npm run node</code>, then press Connect. If it is running, check that your browser allows this site to reach the local network.`;
+      : `<span class="dot"></span><b>Not reachable</b> at <code>${esc(url)}</code> — planets use their in-page stand-ins. ${esc(connectHelp())}`;
     demos.innerHTML = c
       ? `<table class="settings-table"><thead><tr><th>demo</th><th>status</th><th>describe</th></tr></thead><tbody>${c.demos.map((d) =>
           `<tr class="${d.ok ? 'ok' : 'bad'}"><td><code>${esc(d.id)}</code></td><td>${d.ok ? '✓ mounted' : '✕ failed'}</td><td>${esc(d.describe || '')}${d.error ? `<div class="err">${esc(d.error.split('\n')[0])}</div>` : ''}</td></tr>`).join('')}</tbody></table>`

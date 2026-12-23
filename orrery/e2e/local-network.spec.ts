@@ -64,8 +64,26 @@ test('a refused connection says so and can be tried again', async ({ page, baseU
   await page.goto('./#/letterpress');
   await page.click('[data-companion-connect]');
   await expect(page.locator('.companion-banner .note')).toContainText('No answer from http://localhost:7777');
+  await expect(page.locator('.companion-banner .note')).not.toContainText('Safari'); // this page is http, so nothing blocks it
   await expect(page.locator('[data-companion-connect]')).toBeEnabled();
   expect(hits).toHaveLength(1);
+});
+
+test('on an https page, a refused connection also names the Safari block', async ({ page, baseURL, browserName }) => {
+  test.skip(browserName === 'firefox', "the page never renders from the stand-in https address in Playwright's Firefox (cause unknown); the note depends on the address, not the engine");
+  // The deployed site is https. Serve this build under an https address, without a server for it.
+  const site = 'https://orrery.test';
+  await page.route(`${site}/**`, async (route) => {
+    const r = await route.fetch({ url: route.request().url().replace(site, new URL(baseURL!).origin) });
+    await route.fulfill({ response: r });
+  });
+  await watchLocal(page, site);
+  await page.goto(`${site}/orrery/#/letterpress`);
+  await page.click('[data-companion-connect]');
+  await expect(page.locator('.companion-banner .note')).toContainText('Safari always blocks this');
+  await page.goto(`${site}/orrery/#/settings`);
+  await page.click('#cprobe');
+  await expect(page.locator('#cstatus')).toContainText('Safari always blocks this');
 });
 
 test('Settings connects on its button and colours the home page plugs', async ({ page, baseURL }) => {
