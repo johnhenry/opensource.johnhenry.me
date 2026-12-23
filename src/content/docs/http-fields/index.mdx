@@ -2,6 +2,8 @@
 title: "http-fields"
 description: "Parse and serialize HTTP Structured Field Values (RFC 8941 & RFC 9651) — strict, zero-dependency, bidirectional."
 planet: fields
+sidebar:
+  order: 0
 ---
 
 import Install from '../../../components/Install.astro';
@@ -14,8 +16,8 @@ completely, plus the RFC 9651 extensions (Dates and Unicode Display Strings),
 with strict parsing, bidirectional translation, zero dependencies, and full
 TypeScript definitions.
 
-> Previously published as `http-fields` (deprecated at 0.1.0). Same library,
-> same API — the scoped package restarts its version line at 0.0.0: a new
+> Previously published as the unscoped `http-fields` (last release 0.1.0).
+> Same library — the scoped package restarts its version line at 0.0.0: a new
 > address and era, not a maturity signal.
 
 ## Install
@@ -45,12 +47,13 @@ this table, so read it before anything else:
 | --- | --- | --- |
 | Integer | `42` | `42` |
 | Decimal | `3.14` | `3.14` |
+| Decimal (whole number) | `1.0` | `{ type: 'decimal', value: 1 }` |
 | String | `"hello"` | `"hello"` |
 | Token | `application/json` | `{ type: 'token', value: 'application/json' }` |
 | Byte Sequence | `:SGVsbG8=:` | `{ type: 'binary', value: 'SGVsbG8=', decoded: 'Hello' }` |
 | Boolean | `?1` / `?0` | `true` / `false` |
-| Date (RFC 9651) | `@1672531200` | `{ type: 'date', value: Date }` |
-| Display String (RFC 9651) | `%"Hello 世界"` | `{ type: 'displaystring', value: 'Hello 世界' }` |
+| Date (RFC 9651) | `@1672531200` | `{ type: 'date', value: Date, seconds: 1672531200 }` |
+| Display String (RFC 9651) | `%"Hello %e4%b8%96%e7%95%8c"` | `{ type: 'displaystring', value: 'Hello 世界' }` |
 
 Two traps worth knowing on day one:
 
@@ -65,14 +68,19 @@ Two traps worth knowing on day one:
 
 ## The pages here
 
-- [API](/http-fields/api/) — `parse`, `serialize`, helpers, error handling
+- [API](/http-fields/api/) — `parse`, `parseAuto`, `serialize`, helpers, error
+  handling
 - [Header helpers](/http-fields/headers/) — typed parsers for Priority,
   Cache-Status, Accept-CH, Sec-CH-UA, No-Vary-Search
 - [Comparison](/http-fields/comparison/) — vs `structured-headers`, including
   the one deliberate spec deviation each library makes
 
+Related: the [HTTP Converter](/http-converter/), and
+[`@johnhenry/http-fields-signatures`](https://github.com/johnhenry/http-fields-signatures)
+(RFC 9421 HTTP Message Signatures, built on this library).
+
 Source: [github.com/johnhenry/http-fields](https://github.com/johnhenry/http-fields) ·
 Runnable examples in [`examples/`](https://github.com/johnhenry/http-fields/tree/main/examples) ·
 The test suite runs the official
 [httpwg structured-field-tests](https://github.com/httpwg/structured-field-tests)
-vectors — 2,214 tests.
+vectors.
