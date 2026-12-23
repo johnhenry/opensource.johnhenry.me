@@ -1,17 +1,89 @@
 ---
 title: '@johnhenry/mcp-gate'
 description: A config-driven MCP security and policy proxy — authorization, DLP redaction, rate limiting, circuit breaking, and audit, fronting many upstreams as one endpoint.
+sidebar:
+  order: 6
 ---
 
 import Install from '../../../components/Install.astro';
+import PkgVersion from '../../../components/PkgVersion.astro';
 
 <Install pkg="@johnhenry/mcp-gate" />
 
 A policy proxy that sits in front of one or more MCP servers and presents them to a client as a single endpoint. Built on [`@johnhenry/mcp-query`](/agent-query/mcp-query/).
 
+## Run it
+
+The usual way to use the gate is the `mcp-gate` command. It takes one argument, a `.ts` or `.js` module that default-exports a `GateConfig`, and serves the gate over stdio:
+
+```ts
+// gate.config.ts
+import type { GateConfig } from '@johnhenry/mcp-gate';
+
+const config: GateConfig = {
+  upstreams: {
+    everything: { command: "npx", args: ["-y", "@modelcontextprotocol/server-everything"] },
+    docs: { url: "https://example.com/mcp", getToken: () => process.env.DOCS_TOKEN },
+  },
+  policy: { denyDestructive: true, deny: ["*.get-env"] },
+  redact: [{ pattern: /\b\d{3}-\d{2}-\d{4}\b/g, replacement: "[SSN]" }],
+  rateLimit: { concurrency: 8 },
+  circuitBreaker: { threshold: 5, cooldownMs: 10_000 },
+};
+
+export default config;
+```
+
+```bash
+npx mcp-gate ./gate.config.ts
+```
+
+It accepts no flags, `--help` included. To use it from an MCP host, put it where the raw server was:
+
+```json
+{
+  "mcpServers": {
+    "governed": { "command": "npx", "args": ["mcp-gate", "./gate.config.ts"] }
+  }
+}
+```
+
+In your own code, `createGate(config)` returns `server` (connect it to a transport), `client` (call tools through the same policy without serving anything), `approvals`, `handler()` (an HTTP handler for 2026-07-28), `addUpstream`, `removeUpstream`, `updateUpstream` and `close()`.
+
 ```ts
 import { createGate } from '@johnhenry/mcp-gate';
 ```
+
+## Configuration
+
+`createGate` checks the config and throws on an unknown or misspelled key. An upstream is `{ command, args?, env? }` (stdio), `{ url, headers?, getToken?, auth? }` (Streamable HTTP), or an mcp-query connection config (`transport: () => Transport`). Its name is the namespace.
+
+| Field | What it sets |
+|---|---|
+| `upstreams` | the servers to front, by name |
+| `policy` | `{ allow?, deny?, approve?, denyDestructive?, skills? }`, or a function returning `'allow'`, `'deny'` or `'approve'`; default allows everything |
+| `approval` | who decides `approve` verdicts; see [below](#human-in-the-loop-approval) |
+| `redact` | `{ pattern, replacement?, flags? }` rules |
+| `rateLimit` | `{ concurrency?, keyFn? }` |
+| `circuitBreaker` | `{ threshold?, cooldownMs? }` |
+| `partitionFrom` | derives the tenant key from request `_meta`; default `_meta.partition` |
+| `namespace` | prefix names with `server.`; default `true` |
+| `audit` | receives each `CallAuditEntry`; default one line on stderr |
+| `inboundAuth` | map a verified bearer token into each call's context |
+| `interactions` | what happens to an upstream's `input_required` round: `'answer'` (default), `'forward'` or `'deny'` |
+| `interactionTimeoutMs`, `urlElicitation`, `answerPolicy` | limits on forwarded rounds: time to answer, hosts a URL elicitation may use (none unless listed), policy on the answers |
+| `extensions` | which MCP extensions are offered (tasks, skills and MCP Apps by default), plus an opt-in `passthrough` list and `tasksSecret` |
+| `builtinSkills` | serve the gate's own usage guides as skills; default `false` |
+| `codeMode` | opt-in [code mode](#code-mode) |
+| `card` | a Server Card for the gate's endpoint (`gateServerCard`, `createGateCardHandler`) |
+| `clientInfo` | identity sent to upstreams |
+| `experimental.files` | policy for the draft files extension; uploads are refused unless the host is allowed |
+
+Globs use `*` and match `server.tool`. The first matching rule wins: `deny`, then `denyDestructive`, then "not in `allow`", then `approve`, then allow. `explainPolicy(policy)` returns the verdict together with the list and glob that decided it. The compiler and the redactors are also importable alone, from `@johnhenry/mcp-gate/policy` and `@johnhenry/mcp-gate/redact`.
+
+HTTP upstreams can use OAuth through `auth` (`client_credentials` or `enterprise`), with secrets given as references (`{ env: 'NAME' }` or `{ get }`), never inline. The enterprise flow is tested only against a mock identity provider.
+
+The [package README](https://github.com/johnhenry/mcp-query/tree/main/packages/mcp-gate) covers each field in detail.
 
 ## What it enforces
 
@@ -97,23 +169,52 @@ Right after the policy's allow/deny decision and *before* the circuit breaker, r
 
 Hidden is de-cluttering, not access control: a caller that already knows the name can still call it, and the call still goes through the full approval flow. Use `deny` or `allow` to actually forbid a tool. Only declarative `policy.approve` globs are listed this way; a function policy's `'approve'` verdicts are call-time only.
 
+## Code mode
+
+With `codeMode: true` (or `'only'`, or `{ mode, limits }`), a client gets two tools: `gate_search_api` finds upstream tools and returns their TypeScript signatures, and `gate_execute` runs a short JavaScript program in a sandbox whose tool calls go through the same policy, approval, redaction and audit as direct calls. Only the program's result returns to the model. `policy` and `rateLimit` do not apply to the two tools themselves, so any caller of the gate can start a run.
+
+It is off by default, needs 0.11.0 or later and the optional peer `quickjs-emscripten`, and works with `createGate` only:
+
+```bash
+npm install quickjs-emscripten
+```
+
 ## Browser usage
 
-`createGate` spawns and connects to upstream servers, so it is **Node-only**. The pure policy helpers have no such dependency, and a bundler that sets the `browser` export condition (Vite, webpack, and esbuild's browser platform all do) resolves `@johnhenry/mcp-gate` to a subset entry containing only them:
+`createGate` and the `mcp-gate` command spawn processes and serve a gateway, so they are **Node-only**. A bundler that sets the `browser` export condition (Vite, webpack, and esbuild's browser platform all do) resolves `@johnhenry/mcp-gate` to a browser-safe entry.
 
-- `compilePolicy`
-- `policyListFilter`
-- `redact`
-- `validateGateConfig`
+Its `createGateClient(config)` is the governed client without the gateway server: policy, approval, circuit breaker, rate limit, redaction and audit around an `MCPClient`. Upstreams are `{ url }` or a connection config; a stdio `{ command }` upstream throws.
 
-The published type declarations for that entry also include `policyListAnnotator`, the helper behind `discovery: 'annotated'`. `compilePolicy` returns `'approve'` for `approve` rules. That is enough to preview a policy or a redaction rule set in a config-authoring dashboard; run `createGate` in a Node process.
+```ts
+import { createGateClient } from '@johnhenry/mcp-gate';
+
+const gate = await createGateClient({
+  upstreams: { docs: { url: 'https://example.com/mcp' } },
+  policy: { denyDestructive: true, approve: ['docs.publish_*'] },
+  approval: { timeoutMs: 60_000 }, // pending approvals appear in gate.approvals.list()
+  redact: [{ pattern: /sk-[a-z0-9]+/g }],
+});
+await gate.client.callTool('docs.search', { q: 'hello' });
+```
+
+The entry also has `compilePolicy`, `explainPolicy`, `policyListFilter`, `policyListAnnotator`, `validateGateConfig`, `redact`, `redactValue`, `resolveHttpUpstream`, `CircuitOpenError` and the elicitation and files guards.
+
+## Limitations
+
+- Approvals, rate-limit and circuit-breaker state live in the gate process.
+- `rateLimit` caps concurrency; it is not a requests-per-second limit.
+- `denyDestructive` is enforced when a tool is called, not in listings, and it relies on the upstream's `destructiveHint`.
+- Redaction is pattern matching. It does not see encoded values, and it never rewrites skill files.
+- `getToken` and `auth` give one credential per upstream connection, not one per tenant.
 
 ## A note on the SDK
 
-`mcp-gate` depends on `@modelcontextprotocol/client` and `@modelcontextprotocol/server`, both `^2.0.0` (the v2 split packages), plus `@johnhenry/mcp-query` at `^0.8.0`. It does not depend on the v1 monolith `@modelcontextprotocol/sdk`. `mcp-query` itself now peer-depends on those same two v2 packages, so there is a single SDK lineage across the pair.
+`mcp-gate` depends on `@modelcontextprotocol/client` and `@modelcontextprotocol/server`, both `^2.0.0` (the v2 split packages), plus `@johnhenry/mcp-query`. It does not depend on the v1 monolith `@modelcontextprotocol/sdk`. `mcp-query` itself now peer-depends on those same two v2 packages, so there is a single SDK lineage across the pair.
 
 A consumer that pins `@modelcontextprotocol/sdk@^1.x` for its own client code has no conflict with the gate — they are separate package names and install side by side. Wire compatibility across the two generations is exercised in the gate's own tests, which connect a v1-SDK `Client` to the gate's v2 server.
 
 ## Versions
 
-Unlike its siblings, `mcp-gate` was not renamed and continues its original line — currently **0.9.0**, which declares `engines.node >=26.0.0`. Versions `0.0.1` through `0.2.0` are deprecated: they depend on the pre-rename `@johnhenry/mcpq`. Use `0.2.1` or later; `approval.discovery` arrived in 0.4.0.
+Unlike its siblings, `mcp-gate` was not renamed and continues its original line — currently **<PkgVersion pkg="@johnhenry/mcp-gate" />**, which declares `engines.node >=26.0.0`. Versions `0.0.1` through `0.2.0` are deprecated: they depend on the pre-rename `@johnhenry/mcpq`. Use `0.2.1` or later; `approval.discovery` arrived in 0.4.0.
+
+[Changelog](https://github.com/johnhenry/mcp-query/blob/main/packages/mcp-gate/CHANGELOG.md).

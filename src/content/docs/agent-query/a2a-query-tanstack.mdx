@@ -1,11 +1,13 @@
 ---
 title: '@johnhenry/a2a-query-tanstack'
 description: TanStack Query bridge for a2a-query — queryOptions/mutationOptions factories that sync a2a-query's own cache into TanStack's, with zero extra refetches.
+sidebar:
+  order: 10
 ---
 
 import Install from '../../../components/Install.astro';
 
-<Install pkg="@johnhenry/a2a-query-tanstack" peers="@johnhenry/a2a-query @tanstack/react-query" />
+<Install pkg="@johnhenry/a2a-query-tanstack" peers="@johnhenry/a2a-query @tanstack/react-query react" />
 
 `queryOptions`/`mutationOptions` factories that delegate fetching to [`a2a-query`](/agent-query/a2a-query/) while syncing its own reactive cache into TanStack Query's — same shape as [`mcp-query-tanstack`](/agent-query/mcp-query-tanstack/).
 
@@ -35,6 +37,10 @@ function TaskView({ agent, taskId }: { agent: string; taskId: string }) {
   );
 }
 ```
+
+## Without React
+
+Nothing in this package imports React. The root entry and `@johnhenry/a2a-query-tanstack/core` are the same module, which depends on `@tanstack/query-core` alone, so a Vue, Svelte or plain app can use the factories with `query-core`. `react` and `@tanstack/react-query` are optional peers.
 
 ## The three factories
 
@@ -84,3 +90,5 @@ TanStack's own `staleTime`/`gcTime` still apply as a safety margin on top — bu
 ## Scope
 
 Verification/simulation-shaped: this package only bridges reads (`task`, `card`) and the one send mutation. `respond`/`cancel`/artifacts aren't wrapped in `queryOptions`/`mutationOptions` yet — use `A2AQuery`/`TaskHandle` directly for those (`artifactQueryKey` exists so your own artifact wrappers land under the right prefix).
+
+[Changelog](https://github.com/johnhenry/a2a-query-tanstack/blob/main/CHANGELOG.md).
