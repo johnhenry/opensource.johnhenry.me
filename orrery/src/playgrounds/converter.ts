@@ -387,7 +387,7 @@ function detectStructuredHeaders(headers: Record<string, string | string[]>): St
     if (!isStructuredHeaderName(name)) continue;
     const value = Array.isArray(raw) ? raw.join(', ') : raw;
     if (!value) continue;
-    hits.push({ name, value, attempt: attemptParse(value, 'auto') });
+    hits.push({ name, value, attempt: attemptParse(value, 'auto', name) });
   }
   return hits;
 }

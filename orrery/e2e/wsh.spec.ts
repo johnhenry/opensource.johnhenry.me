@@ -20,12 +20,12 @@ function watch(page: Page) {
   return errors;
 }
 /**
- * Errors that are about this planet (not the favicon, nor a companion probe that finds nothing). Also not:
- *  - WebKit's wording for the socket the companion drops when the test rotates its host key;
- *  - an uncaught "no Ed25519" error: Linux WebKit sometimes fails a key generation, and the site-wide identity panel
- *    does not catch it. This planet catches its own, and the assertions above fail if it cannot make a key.
+ * Errors that are about this planet (not the favicon, nor a companion probe that finds nothing). Also not WebKit's
+ * wording for the socket the companion drops when the test rotates its host key. (Linux WebKit sometimes fails a key
+ * generation: the site-wide identity panel and this planet both catch that, and the assertions above fail if the
+ * planet cannot make a key.)
  */
-const mine = (errors: string[]) => errors.filter((e) => !/favicon|manifest|apple-touch|ERR_CONNECTION_REFUSED|orrery\.json|downloadable font|127\.0\.0\.1:7780\/' failed: The network connection was lost|^pageerror: Error: wsh requires WebCrypto Ed25519/i.test(e));
+const mine = (errors: string[]) => errors.filter((e) => !/favicon|manifest|apple-touch|ERR_CONNECTION_REFUSED|orrery\.json|downloadable font|127\.0\.0\.1:7780\/' failed: The network connection was lost/i.test(e));
 
 const status = (page: Page) => page.locator('.status').first();
 const termText = (page: Page) => page.locator('.xterm-rows').first().innerText();

@@ -428,9 +428,8 @@ const playground: Playground = {
       offs.push(() => el.removeEventListener(ev, fn));
     };
 
-    // A "send to Domable" handoff from Math Observatory: { expr, derivative }
-    // (accepting a couple of likely field-name spellings since nothing on
-    // the site sends this kind yet -- this is the receiving half only).
+    // A "send to Domable" handoff from Math Observatory, which sends
+    // { expr, derivative }. The other field-name spellings are accepted too.
     const mathHandoff = receive<{ expr?: string; f?: string; derivative?: string; dStr?: string; df?: string }>('domable');
     const handoffExpr = mathHandoff?.payload?.expr ?? mathHandoff?.payload?.f;
     const handoffDeriv = mathHandoff?.payload?.derivative ?? mathHandoff?.payload?.dStr ?? mathHandoff?.payload?.df;
