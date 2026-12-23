@@ -679,8 +679,8 @@ const playground: Playground = {
       <pre class="code" data-r="e2elog" style="max-height:170px;overflow:auto;font-size:11px;margin-top:8px"></pre>
       <div class="muted" style="margin-top:8px">"real key exchange" calls <code>WshClient.initiateE2E()</code> on the live connection — a genuine
       <code>KEY_EXCHANGE</code> message goes out (watch the handshake viewer), but neither demo host answers it, so it times out. In current wsh releases only a
-      reverse host (<code>createReverseHost</code>) answers this exchange; <code>createWshServer</code> does not. For a direct connection, newer releases than the one this planet runs can seal the
-      whole session with <code>sealSession</code>.
+      reverse host (<code>createReverseHost</code>) answers this exchange; <code>createWshServer</code> does not. For a direct connection, a host can seal the
+      whole session with its <code>sealSession</code> option; the demo hosts here do not set it.
       "local loopback" builds two real <code>WshSession</code>s in-page, hands both a fresh AES-256-GCM key standing in for what a completed exchange would
       produce, and calls the real <code>enableE2E()</code>/<code>write()</code> on each — including a tampered frame to show authentication failing.</div>`;
     const btnE2eLive = q<HTMLButtonElement>(e2ePanel, '[data-a=live]');
