@@ -41,7 +41,7 @@ Templates are static by default. `{{attribute}}` makes a template read its host 
   props, no bindings in `<template>` nested in a template, none in server-rendered roots. Details and the exact
   rules: [HTML syntax](/html-modules/api/html-syntax/#data-binding-in-templates).
 
-See it live: `examples/data.html`. The errors a malformed `props` or binding raises are in
+See it live: [`examples/data.html`](https://github.com/johnhenry/html-modules/blob/main/examples/data.html). The errors a malformed `props` or binding raises are in
 [Errors](/html-modules/api/errors/).
 
 ## Form-associated components
@@ -67,4 +67,4 @@ component a submit or reset button (click, Enter and Space; it is the form's def
 `submitter`; a custom element cannot be `form.requestSubmit(button)`'s argument, so the library fires the event itself
 and calls `form.submit()` unless it was cancelled). Not supported: non-string form values, radio-style groups,
 `formaction` and friends on a component, engines without form-associated custom elements. Reference: [HTML syntax](/html-modules/api/html-syntax/#form-associated-components);
-live: `examples/forms.html`.
+live: [`examples/forms.html`](https://github.com/johnhenry/html-modules/blob/main/examples/forms.html).

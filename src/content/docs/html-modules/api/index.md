@@ -41,7 +41,7 @@ The bin is `html-module` (`bin/html-module.js`); see [Compiler and CLI](/html-mo
 
 The root entry point exports exactly these 56 names (`npm run check` prints the count):
 
-```
+```text
 DELIMITER EXPORT_DEFAULTS HTMLComponent HTMLStylesheet IMPORT_DEFAULTS adoptStylesheet applyBinding bindModule
 bindingName camelCase compileHTMLModule compileRecord componentRoot componentsOf configureRuntime createHTMLModules createLoader
 createNamespace defineElement defineHTMLComponent defineHTMLModuleElements defineHTMLStylesheet elementNameProblem

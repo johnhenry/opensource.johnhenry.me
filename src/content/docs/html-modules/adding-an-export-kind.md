@@ -51,7 +51,7 @@ shared record, plus the equivalence test, is what keeps them in step.
 
 ## Project layout
 
-```
+```text
 src/
   names.js         export names, namespaces and delimiters
   settings.js      the settings vocabulary, validation and precedence
