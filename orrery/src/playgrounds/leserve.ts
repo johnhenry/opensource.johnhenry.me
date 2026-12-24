@@ -19,6 +19,7 @@ import { setTrailers, getTrailers } from '@johnhenry/leserve/trailers';
 import { probeCompanion, hasDemo, companionBanner, type Companion } from '../companion';
 import { handoffButton } from '../bus';
 import { readState, writeState, copyLink, linkCode } from '../state';
+import { withBodyStream } from '../request-body';
 import './leserve.css';
 
 type LeHandler = (request: Request, context?: unknown) => unknown;
@@ -343,29 +344,8 @@ function compileHandler(src: string): (request: Request, context: unknown) => un
   );
   if (typeof fn !== 'function') throw new Error('Handler source must evaluate to a function: (request, context) => Response');
   const handler = fn as (request: Request, context: unknown) => unknown;
+  // leserve's json()/text() with a `limit` read `request.body` as a stream; without it a limited body would parse as ''.
   return (request, context) => handler(withBodyStream(request), context);
-}
-
-/**
- * Firefox has no Request.prototype.body. leserve's json()/text() with a `limit` read `request.body` as a stream (Node,
- * Deno, Bun and the other browsers have it) and take a missing one for an empty body, so there a limited body parsed as
- * '' instead of being measured. Where the property is missing, give the request a stream over a copy of its bytes.
- */
-function withBodyStream(request: Request): Request {
-  if (!(request instanceof Request) || 'body' in Request.prototype || request.method === 'GET' || request.method === 'HEAD') return request;
-  const copy = request.clone();
-  let stream: ReadableStream<Uint8Array> | undefined;
-  Object.defineProperty(request, 'body', {
-    configurable: true,
-    get: () => (stream ??= new ReadableStream<Uint8Array>({
-      async start(controller) {
-        const bytes = new Uint8Array(await copy.arrayBuffer());
-        if (bytes.byteLength) controller.enqueue(bytes);
-        controller.close();
-      },
-    })),
-  });
-  return request;
 }
 
 /** What serve() answers when the handler throws: the error's own 4xx/5xx status and message, else a plain 500. */

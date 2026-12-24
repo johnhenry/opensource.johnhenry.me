@@ -548,6 +548,8 @@ test.describe('safe-fragment: the profile switcher', () => {
 test.describe('safe-fragment: strict CSP and Trusted Types, in a separate document', () => {
   const frameOf = (page: Page) => page.frameLocator('iframe[data-tt-frame]');
   const stat = (page: Page, id: string) => frameOf(page).locator(`#${id} b`);
+  /** What the frame's own log says, line by line: the counters have to add up to it. */
+  const logged = async (page: Page, who: string) => (await frameOf(page).locator('#samples').innerText()).split('\n').filter((l) => l.startsWith(`[${who}] `));
 
   test('safe-fragment renders under require-trusted-types-for with zero violations; a raw innerHTML is refused', async ({ page }, info) => {
     const errors = watch(page);
@@ -575,8 +577,13 @@ test.describe('safe-fragment: strict CSP and Trusted Types, in a separate docume
     expect(await frameOf(page).locator('#notes script, #notes iframe, #notes form, #notes [onerror], #notes [onclick]').count()).toBe(0);
     await expect(stat(page, 'stat-canary')).toHaveText('0');
 
-    // the two counters: safe-fragment 0, the control at least 1 (a refused innerHTML is itself a violation)
+    // the counters: safe-fragment 0, the control at least 1 (a refused innerHTML is itself a violation). What the browser reports for the
+    // notes' own on* attributes differs between builds (0 or one each), so the page must say whatever this one did (#74).
     await expect(stat(page, 'stat-sf')).toHaveText('0');
+    const attributeReports = await logged(page, 'on* attribute');
+    expect(attributeReports.filter((l) => !l.startsWith('[on* attribute] script-src-attr'))).toEqual([]);
+    await expect(stat(page, 'stat-attr')).toHaveText(String(attributeReports.length));
+    await expect(status).toHaveAttribute('data-attr', String(attributeReports.length));
     const controlViolations = Number(await stat(page, 'stat-control').innerText());
     expect(controlViolations).toBeGreaterThanOrEqual(1);
     await expect(frameOf(page).locator('#verdict')).toContainText('Control: blocked, TypeError');
@@ -608,7 +615,7 @@ test.describe('safe-fragment: strict CSP and Trusted Types, in a separate docume
       await expect(frame.locator(`button[data-profile="${profile}"]`)).toHaveAttribute('aria-pressed', 'true');
       await expect(frame.locator('#notes safe-fragment').first()).toHaveAttribute('profile', profile);
     }
-    expect(await f.evaluate(() => (window as any).__violations)).toEqual([]);
+    expect(await f.evaluate(() => (window as any).__violations.filter((d: string) => d !== 'script-src-attr'))).toEqual([]);
     await expect(stat(page, 'stat-sf')).toHaveText('0');
     await expect(stat(page, 'stat-control')).toHaveText(String(control0));
     await expect(page.locator('[data-tt-status]')).toHaveAttribute('data-sf', '0');
@@ -619,6 +626,31 @@ test.describe('safe-fragment: strict CSP and Trusted Types, in a separate docume
     expect(await f.evaluate(() => (window as any).__violations)).toContain('require-trusted-types-for');
     await expect(stat(page, 'stat-sf')).toHaveText('0');
     await expect(page.locator('[data-tt-status]')).toHaveAttribute('data-sf', '0');
+  });
+
+  test('an on* attribute report is counted on its own, and any other violation against safe-fragment', async ({ page }) => {
+    await openDesk(page);
+    const frame = frameOf(page);
+    await expect(frame.locator('body[data-tt-state="done"]')).toBeAttached({ timeout: 30_000 });
+    const f = (await (await page.locator('iframe[data-tt-frame]').elementHandle())!.contentFrame())!;
+    // the engines here may not report on* attributes themselves, so send the frame the event a browser that does would send
+    const report = (violatedDirective: string) => f.evaluate((d) => {
+      document.dispatchEvent(new SecurityPolicyViolationEvent('securitypolicyviolation', { violatedDirective: d, effectiveDirective: d, documentURI: location.href, originalPolicy: '', blockedURI: 'inline', disposition: 'enforce', statusCode: 200 }));
+    }, violatedDirective);
+    const status = page.locator('[data-tt-status]');
+    const attr0 = Number(await stat(page, 'stat-attr').innerText());
+
+    await report('script-src-attr');
+    await expect(stat(page, 'stat-attr')).toHaveText(String(attr0 + 1));
+    await expect(status).toHaveAttribute('data-attr', String(attr0 + 1));
+    await expect(status).toContainText(`0 violations · ${attr0 + 1} on* attribute report`);
+    await expect(frame.locator('#verdict')).toContainText(`zero violations of its own. This browser also reported ${attr0 + 1} on* attribute(s)`);
+
+    await report('style-src-attr');
+    await expect(stat(page, 'stat-sf')).toHaveText('1');
+    await expect(status).toHaveAttribute('data-sf', '1');
+    await expect(status).toHaveClass(/bad/);
+    await expect(stat(page, 'stat-attr')).toHaveText(String(attr0 + 1));
   });
 
   test('the frame is served by the orrery itself, with the policy in the document and nothing inline', async ({ page }) => {

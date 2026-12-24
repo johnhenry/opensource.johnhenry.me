@@ -6,11 +6,14 @@ import type { SanitizationReport } from '@johnhenry/safe-fragment';
  * The strict-CSP frame of the Untrusted Desk planet. A separate document (workbench/tt.html) that the planet embeds in an iframe.
  * Its <meta> CSP has `require-trusted-types-for 'script'` and `trusted-types dompurify`, no inline script or style, no eval.
  *
- * Two things are measured, separately:
- *   - safe-fragment's own rendering of untrusted notes: how many `securitypolicyviolation` events it causes (measured: 0 in the e2e engines; some Chromium builds report `script-src-attr`, see site issue #74);
+ * How many `securitypolicyviolation` events each of these causes:
+ *   - safe-fragment's own rendering of untrusted notes: none;
+ *   - the notes' own `on*` attributes: some Chromium builds report `script-src-attr` for each one when a sanitizer parses the note, before it
+ *     removes them (site issue #74, johnhenry/safe-fragment#18). The policy is doing its job and no handler runs, but it is an event, so it
+ *     has a counter of its own instead of hiding in, or contradicting, the first one;
  *   - the control, a raw `el.innerHTML = ...` on the same payload: it throws a TypeError and DOES cause a violation.
  * Violations are attributed by phase: events that arrive while the control runs (and its settle time) are the control's,
- * every other one is counted against safe-fragment. Nothing here assigns a string to an HTML sink, because that would throw.
+ * every other one is counted against safe-fragment, or as an `on*` attribute report if it is a `script-src-attr`. Nothing here assigns a string to an HTML sink, because that would throw.
  * ──────────────────────────────────────────────────────────────────────────── */
 
 const PROFILES = ['article-v1', 'ui-v1', 'email-v1', 'plain-text-v1'] as const;
@@ -43,11 +46,11 @@ const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 /* ---- violation bookkeeping: registered first, before anything of safe-fragment's runs ---- */
 let phase: 'safe-fragment' | 'control' = 'safe-fragment';
-const counts = { safeFragment: 0, control: 0 };
+const counts = { safeFragment: 0, attribute: 0, control: 0 };
 const samples: string[] = [];
 const onViolation = (event: SecurityPolicyViolationEvent) => {
-  const who = phase === 'control' ? 'control' : 'safe-fragment';
-  if (phase === 'control') counts.control++; else counts.safeFragment++;
+  const who = phase === 'control' ? 'control' : event.violatedDirective === 'script-src-attr' ? 'on* attribute' : 'safe-fragment';
+  if (who === 'control') counts.control++; else if (who === 'on* attribute') counts.attribute++; else counts.safeFragment++;
   samples.push(`[${who}] ${event.violatedDirective}: ${(event.sample || event.blockedURI || '').slice(0, 70)}`);
   paint();
 };
@@ -70,6 +73,7 @@ const cspText = document.querySelector('meta[http-equiv="Content-Security-Policy
 const statBox = (id: string, label: string) => { const b = el('b', {}, '0'); const s = el('div', { class: 'stat neutral', id }, b, el('span', {}, label)); return { s, b }; };
 
 const sfStat = statBox('stat-sf', 'violations from safe-fragment rendering');
+const attrStat = statBox('stat-attr', 'script-src-attr reports for on* attributes in the notes');
 const ctlStat = statBox('stat-control', 'violations from the raw innerHTML control');
 const canaryStat = statBox('stat-canary', 'payload handlers that ran');
 const engineStat = statBox('stat-engine', 'sanitizer engine');
@@ -90,7 +94,7 @@ profileBar.append(el('span', { class: 'lbl' }, ' '), rawButton);
 app.replaceChildren(
   el('h1', {}, 'Strict CSP + Trusted Types ', el('span', {}, '· safe-fragment inside')),
   profileBar,
-  el('div', { class: 'stats' }, sfStat.s, ctlStat.s, canaryStat.s, engineStat.s),
+  el('div', { class: 'stats' }, sfStat.s, attrStat.s, ctlStat.s, canaryStat.s, engineStat.s),
   verdict,
   el('div', { class: 'panel' }, el('h2', {}, 'the policy (from this page\'s <meta>)'), el('pre', { id: 'csp' }, cspText.split(';').map((d) => d.trim()).filter(Boolean).join(';\n') + ';')),
   el('div', { class: 'panel' }, el('h2', {}, 'untrusted notes, rendered through <safe-fragment>'), notesBox),
@@ -101,6 +105,8 @@ function paint() {
   hookRealms();
   sfStat.b.textContent = String(counts.safeFragment);
   sfStat.s.className = `stat ${counts.safeFragment === 0 ? 'ok' : 'bad'}`;
+  attrStat.b.textContent = String(counts.attribute);
+  attrStat.s.className = 'stat neutral';
   ctlStat.b.textContent = String(counts.control);
   ctlStat.s.className = `stat ${state.controlTried ? (counts.control > 0 ? 'ok' : 'bad') : 'neutral'}`;
   const ran = window.__ttPwned?.length ?? 0;
@@ -109,12 +115,12 @@ function paint() {
   engineStat.b.textContent = state.engine;
   engineStat.s.className = 'stat neutral';
   for (const b of profileButtons) b.setAttribute('aria-pressed', String(b.dataset.profile === state.profile));
-  verdict.textContent = `${state.controlTried ? `Control: ${state.controlResult}. ` : ''}${counts.safeFragment === 0 ? 'safe-fragment rendered every note with zero policy violations.' : `safe-fragment caused ${counts.safeFragment} violation(s).`}`;
+  verdict.textContent = `${state.controlTried ? `Control: ${state.controlResult}. ` : ''}${counts.safeFragment === 0 ? 'safe-fragment rendered every note with zero violations of its own.' : `safe-fragment caused ${counts.safeFragment} violation(s).`}${counts.attribute ? ` This browser also reported ${counts.attribute} on* attribute(s) in the notes as they were parsed, before they were removed.` : ''}`;
   verdict.className = `verdict ${counts.safeFragment === 0 ? 'ok' : 'bad'}`;
   sampleLog.textContent = samples.length ? samples.join('\n') : '(none)';
-  document.body.dataset.ttCounts = `${counts.safeFragment}/${counts.control}`;
+  document.body.dataset.ttCounts = `${counts.safeFragment}/${counts.attribute}/${counts.control}`;
   // The planet mirrors these numbers outside the frame. Same origin, and only ever this one message shape.
-  parent.postMessage({ wbTT: { profile: state.profile, engine: state.engine, safeFragmentViolations: counts.safeFragment, controlViolations: counts.control, controlBlocked: state.controlResult.startsWith('blocked'), controlTried: state.controlTried, ran, renders: state.renders } }, location.origin);
+  parent.postMessage({ wbTT: { profile: state.profile, engine: state.engine, safeFragmentViolations: counts.safeFragment, attributeReports: counts.attribute, controlViolations: counts.control, controlBlocked: state.controlResult.startsWith('blocked'), controlTried: state.controlTried, ran, renders: state.renders } }, location.origin);
 }
 
 /** Render every note through <safe-fragment>: the string goes in as a property, never through an HTML sink. */
