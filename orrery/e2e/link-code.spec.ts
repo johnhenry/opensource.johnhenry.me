@@ -55,8 +55,7 @@ for (const c of cases) {
     await expect(page.locator(NOTICE)).toHaveCount(0);
   });
 
-  test(`#/${c.id}: the default state still runs by itself`, async ({ page, browserName }) => {
-    test.fixme(c.id === 'dialback' && browserName === 'firefox', 'the in-page tunnel never answers in Firefox: issue #137');
+  test(`#/${c.id}: the default state still runs by itself`, async ({ page }) => {
     await open(page, c.id);
     await expect(page.locator(c.ran)).toBeVisible();
     await expect(page.locator(NOTICE)).toHaveCount(0);

@@ -4,6 +4,7 @@ import type { Connection } from '@johnhenry/dialback';
 import { probeCompanion, hasDemo, companionBanner, type Companion } from '../companion';
 import { readState, writeState, copyLink, linkCode } from '../state';
 import { receive, handoffBanner, escapeHtml } from '../bus';
+import { withBodyStream, STREAM_REQUEST_BODIES } from '../request-body';
 import './dialback.css';
 
 /* ------------------------------------------------------------------ */
@@ -525,6 +526,28 @@ const playground: Playground = {
     let pair: ReturnType<typeof memoryPair> | null = null;
     let gen = 0;
     const arrivals = new Map<string, Promise<void>>();
+    // Where a Request cannot be built from a stream (Firefox), the Agent's rebuilt Request has the wrong body. The tap sees every frame of
+    // it, so there it also collects the body, and the handler gets a Request made from those bytes.
+    interface Incoming { headers: Record<string, string>; chunks: Uint8Array<ArrayBuffer>[]; ended: Promise<void>; end: () => void }
+    const incomingBodies = new Map<string, Incoming>();
+    function collectBody(m: Wire) {
+      const { id, payload } = m;
+      if (!id) return;
+      if (m.kind === 'request' && payload?.body) {
+        let end = () => {};
+        const ended = new Promise<void>((done) => { end = done; });
+        incomingBodies.set(id, { headers: payload.headers ?? {}, chunks: [], ended, end });
+      } else if (m.kind === 'request:body') {
+        incomingBodies.get(id)?.chunks.push(Uint8Array.from(atob(payload?.body ?? ''), (ch) => ch.charCodeAt(0)));
+      } else if (m.kind === 'request:body:end') incomingBodies.get(id)?.end();
+    }
+    async function withTunnelledBody(request: Request, id: string): Promise<Request> {
+      const b = incomingBodies.get(id);
+      if (!b) return request;
+      await b.ended;
+      incomingBodies.delete(id);
+      return new Request(request.url, { method: request.method, headers: b.headers, body: new Blob(b.chunks) });
+    }
 
     // Wire-tap counters + log rows
     const kinds = new Map<string, { in: number; out: number }>();
@@ -546,6 +569,7 @@ const playground: Playground = {
 
     const tap: Tap = (dir, m) => {
       if (!m || typeof m.kind !== 'string') return;
+      if (!STREAM_REQUEST_BODIES && dir === 'in') collectBody(m);
       const k = kinds.get(m.kind) ?? { in: 0, out: 0 };
       k[dir]++; kinds.set(m.kind, k); renderKinds();
       const shown = m.kind === 'response:body' ? { ...m, payload: { ...m.payload, body: String(m.payload?.body ?? '').slice(0, 48) + '…' } } : m;
@@ -599,7 +623,7 @@ const playground: Playground = {
       if (st.slowmo) await (arrivals.get(ctx.id) ?? Promise.resolve());
       if (!factory) return new Response('no handler compiled', { status: 500 });
       try {
-        const out = await factory(state, stage, agentId)(request, ctx);
+        const out = await factory(state, stage, agentId)(withBodyStream(await withTunnelledBody(request, ctx.id)), ctx);
         if (!(out instanceof Response)) throw new TypeError(`handler returned ${typeof out}, not a Response`);
         return out;
       } catch (e: any) {
@@ -611,6 +635,7 @@ const playground: Playground = {
     async function dial() {
       const my = ++gen;
       hangup(false);
+      incomingBodies.clear();
       registered = false; agentId = '';
       agentIdText.textContent = 'Agent';
       setConn('dialing');
@@ -694,7 +719,8 @@ const playground: Playground = {
         if (live) res = await fetch(url, init);
         else {
           if (!pageServer) throw new Error('not connected — press redial');
-          res = await pageServer.fetch(new Request(`https://public.example${cur.path.startsWith('/') ? cur.path : '/' + cur.path}`, init));
+          // The Server asks `request.body !== null`, so without a `body` (Firefox) it announced one for a GET and the Agent never answered.
+          res = await pageServer.fetch(withBodyStream(new Request(`https://public.example${cur.path.startsWith('/') ? cur.path : '/' + cur.path}`, init)));
         }
         const buf = new Uint8Array(await res.arrayBuffer());
         const ms = performance.now() - t0;
