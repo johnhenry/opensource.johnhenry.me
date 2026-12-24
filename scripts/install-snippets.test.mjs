@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { resolveEntry, scanImports, splitSpecifier } from './lib/cdn-map.mjs';
+import { buildImportMap, resolveEntry, scanImports, splitSpecifier } from './lib/cdn-map.mjs';
 import { cdnState, comboKey, identifier, mergedImportMap } from '../src/lib/install-snippets.mjs';
 
 test('resolveEntry prefers the browser condition, then import/default', () => {
@@ -26,6 +26,34 @@ test('scanImports separates static from dynamic imports and ignores strings', ()
   const { statics, dynamics } = scanImports(src);
   assert.deepEqual(statics.sort(), ['./y.js', 'x']);
   assert.deepEqual(dynamics, ['lazy']);
+});
+
+test('buildImportMap: a dependency with extensionless imports is mapped to its /+esm build; our own package is reported', async (t) => {
+  const cdn = 'https://cdn.jsdelivr.net/npm';
+  const files = {
+    '@j/top@1.0.0/package.json': JSON.stringify({ type: 'module', exports: './index.js', dependencies: { noext: '2.0.0', plain: '3.0.0' } }),
+    '@j/top@1.0.0/index.js': `export { a } from "noext"; export { p } from "plain"; export { l } from "./lib.js";`,
+    '@j/top@1.0.0/lib.js': 'export const l = 1;',
+    'noext@2.0.0/package.json': JSON.stringify({ module: './esm/index.js' }),
+    'noext@2.0.0/esm/index.js': `export { a } from './a/utils';`,
+    'plain@3.0.0/package.json': JSON.stringify({ type: 'module', main: './index.js' }),
+    'plain@3.0.0/index.js': `export { p } from './p.js';`,
+    'plain@3.0.0/p.js': 'export const p = 1;',
+    '@j/bad@1.0.0/package.json': JSON.stringify({ type: 'module', exports: './index.js' }),
+    '@j/bad@1.0.0/index.js': `export { x } from './x';`,
+  };
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    const body = files[String(url).slice(cdn.length + 1)];
+    return new Response(body ?? '', { status: body === undefined ? 404 : 200 });
+  });
+  const top = await buildImportMap({ name: '@j/top', version: '1.0.0', specifiers: ['@j/top'] });
+  assert.deepEqual(top.imports, { '@j/top': `${cdn}/@j/top@1.0.0/index.js`, noext: `${cdn}/noext@2.0.0/+esm`, plain: `${cdn}/plain@3.0.0/index.js` });
+  assert.deepEqual(top.converted, ['noext']);
+  assert.deepEqual(top.problems, []);
+
+  const bad = await buildImportMap({ name: '@j/bad', version: '1.0.0', specifiers: ['@j/bad'] });
+  assert.equal(bad.imports['@j/bad'], `${cdn}/@j/bad@1.0.0/index.js`);
+  assert.match(bad.problems.join(), /extensionless relative import \.\/x/);
 });
 
 const data = {

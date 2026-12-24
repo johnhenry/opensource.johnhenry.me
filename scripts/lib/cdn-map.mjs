@@ -12,8 +12,12 @@
 //   dynamic      bare specifiers only reached through import() (optional)
 //   problems     anything it could not resolve
 //
-// A dependency that ships only CommonJS cannot load raw; it is mapped to
-// jsDelivr's `/+esm` build of the same version instead (noted in `converted`).
+// A dependency that ships only CommonJS cannot load raw, and neither can one
+// whose ES modules import each other without a file extension (a bundler adds it,
+// a browser asks the CDN for `./utils` and gets a 404: @opentelemetry/api). Both
+// are mapped to jsDelivr's `/+esm` build of the same version instead (noted in
+// `converted`). The package under test is never converted for its extensionless
+// imports: that is a fault in what it publishes, and it is reported as a problem.
 
 import { init, parse } from 'es-module-lexer';
 
@@ -156,6 +160,11 @@ function looksLikeEsm(file, pj, src) {
   return esm && !cjs;
 }
 
+/** Does this module import another file of its own package without a file extension? */
+export function importsWithoutExtension(src) {
+  return scanImports(src).statics.some((s) => /^\.{0,2}\//.test(s) && !/\.\w+$/.test(s));
+}
+
 /**
  * Crawl the graph that `specifiers` reach. `version` pins the package under
  * test; every other package's version comes from the range its importer
@@ -187,7 +196,7 @@ export async function buildImportMap({ name, version, specifiers, mapLazyDeps = 
       problems.add(`${spec}: ${url} not found`);
       return;
     }
-    if (!looksLikeEsm(file, pkg.pj, src)) {
+    if (!looksLikeEsm(file, pkg.pj, src) || (pkg.n !== name && importsWithoutExtension(src))) {
       // jsDelivr's own /+esm bundles import each other as /npm/<name>@<v>[/<subpath>]/+esm,
       // so use the same URL shape: two spellings would load two copies (two Reacts).
       const sub = spec.startsWith('#') ? `/${file}` : splitSpecifier(spec).subpath.slice(1);
