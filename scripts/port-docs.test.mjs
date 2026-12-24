@@ -150,7 +150,9 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   buildSynced,
+  fetchFileAt,
   fetchTag,
+  findAssetDrift,
   findDrift,
   pageUrl,
   renderPage,
@@ -304,6 +306,48 @@ test('buildSynced + findDrift: generates from a tagged repo and detects drift', 
   } finally {
     fs.rmSync(base, { recursive: true, force: true });
     fs.rmSync(docsRoot, { recursive: true, force: true });
+  }
+});
+
+test('files: served as they are from the tag, or from a pinned commit until the tag has them', () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'pd-test-'));
+  const publicRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'pd-public-'));
+  try {
+    const repo = path.join(base, 'o', 'lib.git');
+    fs.mkdirSync(repo, { recursive: true });
+    const git = (...a) => execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { encoding: 'utf8' }).trim();
+    const commit = (name, text) => { fs.writeFileSync(path.join(repo, name), text); git('add', '.'); git('commit', '-q', '-m', name); };
+    git('init', '-q');
+    commit('README.md', '# Lib\n');
+    git('tag', 'v1');
+    commit('llms.txt', '# Lib\n\n[a](docs/a.md)\n');
+    const ref = git('rev-parse', 'HEAD');
+    git('tag', 'v2');
+    commit('llms.txt', 'later\n');
+
+    const build = (tag, file) => buildSynced(
+      [{ section: 'lib', repo: 'o/lib', tag, strict: true, siteOwned: [], pages: [], files: [{ from: 'llms.txt', to: 'llms.txt', ...file }] }],
+      { fetch: (r, t) => fetchTag(r, t, base), fetchFile: (r, c, f) => fetchFileAt(r, c, f, base) }
+    );
+    const text = (b) => b.assets.get('lib/llms.txt')?.toString();
+
+    assert.deepEqual(build('v1', {}).problems, ['lib: llms.txt does not exist at v1']);
+    const pinned = build('v1', { ref });
+    assert.deepEqual(pinned.problems, []);
+    assert.equal(text(pinned), '# Lib\n\n[a](docs/a.md)\n'); // byte for byte: no banner, no rewritten links
+    assert.equal(text(build('v2', {})), text(pinned));
+    assert.match(build('v2', { ref }).problems[0], /v2 has llms\.txt now: remove its ref/);
+    assert.throws(() => build('v1', { ref: 'main' }), /full commit id/);
+
+    assert.deepEqual(findAssetDrift(pinned.assets, publicRoot), ['missing: public/lib/llms.txt']);
+    fs.mkdirSync(path.join(publicRoot, 'lib'));
+    fs.writeFileSync(path.join(publicRoot, 'lib', 'llms.txt'), text(pinned));
+    assert.deepEqual(findAssetDrift(pinned.assets, publicRoot), []);
+    fs.appendFileSync(path.join(publicRoot, 'lib', 'llms.txt'), 'hand edit\n');
+    assert.deepEqual(findAssetDrift(pinned.assets, publicRoot), ['differs from its source: public/lib/llms.txt']);
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true });
+    fs.rmSync(publicRoot, { recursive: true, force: true });
   }
 });
 

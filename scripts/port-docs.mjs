@@ -308,6 +308,22 @@ export function fetchTag(repo, tag, base = gitBase()) {
   return dir;
 }
 
+/** The bytes of one file of `repo` at a commit id (a tag clone does not have it). */
+export function fetchFileAt(repo, commit, file, base = gitBase()) {
+  if (!/^[0-9a-f]{40}$/.test(commit)) throw new Error(`${repo}: ref must be a full commit id, not ${commit}`);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'port-docs-'));
+  const git = (...args) => execFileSync('git', ['-C', dir, ...args], { stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024 });
+  try {
+    git('init', '--quiet');
+    git('fetch', '--quiet', '--depth', '1', `${base}/${repo}.git`, commit);
+    return git('show', `FETCH_HEAD:${file}`);
+  } catch (err) {
+    throw new Error(`could not read ${file} of ${repo} at ${commit}: ${String(err.stderr || err.message).trim()}`);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 /** Site URL of a section page: `api/index` -> `/sec/api/`, `x` -> `/sec/x/`. */
 export function pageUrl(section, slug) {
   const clean = slug === 'index' ? '' : slug.replace(/(^|\/)index$/, '$1');
@@ -439,10 +455,12 @@ export function renderPage({ page, repo, tag, source, rewrite }) {
 
 /**
  * Builds { relativePath -> content } for every enabled page of every synced
- * section, cloning each repo once. `fetch` is injectable for tests.
+ * section, cloning each repo once, and { path under public/ -> bytes } for
+ * every file a section serves as it is. The fetchers are injectable for tests.
  */
-export function buildSynced(sections = SYNCED, { fetch = fetchTag, only } = {}) {
+export function buildSynced(sections = SYNCED, { fetch = fetchTag, fetchFile = fetchFileAt, only } = {}) {
   const files = new Map();
+  const assets = new Map();
   const problems = [];
   const cleanup = [];
   const crossMap = crossLinkMap(sections);
@@ -456,7 +474,7 @@ export function buildSynced(sections = SYNCED, { fetch = fetchTag, only } = {}) 
         if (sec.siteOwned.includes(p.slug)) problems.push(`${sec.section}: ${p.slug} is both generated and siteOwned`);
       }
       const enabled = sec.pages.filter((p) => !p.pending);
-      if (!enabled.length) continue;
+      if (!enabled.length && !sec.files?.length) continue;
       const dir = fetch(sec.repo, sec.tag);
       cleanup.push(dir);
       const map = new Map(
@@ -480,11 +498,19 @@ export function buildSynced(sections = SYNCED, { fetch = fetchTag, only } = {}) 
           renderPage({ page, repo: sec.repo, tag: sec.tag, source: fs.readFileSync(file, 'utf8'), rewrite })
         );
       }
+      for (const { from, to, ref } of sec.files ?? []) {
+        const file = path.join(dir, from);
+        const tagged = fs.existsSync(file);
+        if (tagged && ref) problems.push(`${sec.section}: ${sec.tag} has ${from} now: remove its ref from the manifest`);
+        else if (tagged) assets.set(`${sec.section}/${to}`, fs.readFileSync(file));
+        else if (ref) assets.set(`${sec.section}/${to}`, fetchFile(sec.repo, ref, from));
+        else problems.push(`${sec.section}: ${from} does not exist at ${sec.tag}`);
+      }
     }
   } finally {
     for (const d of cleanup) fs.rmSync(d, { recursive: true, force: true });
   }
-  return { files, problems };
+  return { files, assets, problems };
 }
 
 function walk(dir) {
@@ -532,11 +558,20 @@ export function findDrift(files, sections = SYNCED, docsRoot = DOCS_ROOT) {
   return drift;
 }
 
+/** The same for files served as they are. */
+export function findAssetDrift(assets, publicRoot = PUBLIC_ROOT) {
+  return [...assets].flatMap(([rel, content]) => {
+    const target = path.join(publicRoot, rel);
+    if (!fs.existsSync(target)) return [`missing: public/${rel}`];
+    return fs.readFileSync(target).equals(content) ? [] : [`differs from its source: public/${rel}`];
+  });
+}
+
 function syncMain(argv) {
   const check = argv.includes('--check');
   const onlyArg = argv.find((a) => a.startsWith('--only='));
   const only = onlyArg ? onlyArg.slice(7).split(',') : undefined;
-  const { files, problems } = buildSynced(SYNCED, { only });
+  const { files, assets, problems } = buildSynced(SYNCED, { only });
   if (problems.length) {
     console.error('Cannot generate the synced pages:\n');
     for (const p of problems) console.error(`  - ${p}`);
@@ -544,18 +579,23 @@ function syncMain(argv) {
   }
   const sections = only ? SYNCED.filter((s) => only.includes(s.section)) : SYNCED;
   if (check) {
-    const drift = findDrift(files, sections);
+    const drift = [...findDrift(files, sections), ...findAssetDrift(assets)];
     if (drift.length) {
       console.error('Committed docs have drifted from the pinned release tags:\n');
       for (const d of drift) console.error(`  - ${d}`);
       console.error('\nRun `npm run port:docs` and commit the result (or fix scripts/docs-manifest.mjs).');
       process.exit(1);
     }
-    console.log(`port:docs --check: ${files.size} generated page(s) match their pinned tags.`);
+    console.log(`port:docs --check: ${files.size} generated page(s) and ${assets.size} file(s) match their pinned sources.`);
     return;
   }
   for (const [rel, content] of files) {
     const target = path.join(DOCS_ROOT, rel);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(target, content);
+  }
+  for (const [rel, content] of assets) {
+    const target = path.join(PUBLIC_ROOT, rel);
     fs.mkdirSync(path.dirname(target), { recursive: true });
     fs.writeFileSync(target, content);
   }

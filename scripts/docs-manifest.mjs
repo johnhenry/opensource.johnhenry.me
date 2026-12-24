@@ -18,6 +18,11 @@
 //              predecessor already exists at that slug, so links to it point at
 //              the site; without it they point at the repo at the tag until the
 //              page is enabled.
+//   files      optional files served as they are, under the section: `from`
+//              (path in the repo), `to` (path under public/<section>/), and
+//              `ref`, a full commit id to read the file from while the pinned
+//              tag does not have it yet. Once the tag has the file, the sync
+//              fails until `ref` is removed, so the copy follows the tag.
 //   siteOwned  slugs of pages that exist only on this site; the sync never
 //              touches them (only these may use <Install> and components)
 //   strict     when true, `--check` also fails on any page in the section that is
@@ -104,6 +109,8 @@ export const SYNCED = [
     tag: '@johnhenry/ecmanim@0.20.0',
     // The landing page carries the live demo and logo patches; it stays here.
     strict: true,
+    // 0.20.0 was released before the primer was written. Its programs were run against the published 0.20.0.
+    files: [{ from: 'llms.txt', to: 'llms.txt', ref: '9955d7549057a445bc0081f9dde2d4721afaf8eb' }],
     siteOwned: ['index'],
     pages: [
       { from: "docs/README.md", slug: "guides/index", title: "Documentation index", order: 1 },

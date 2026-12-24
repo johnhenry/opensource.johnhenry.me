@@ -32,8 +32,9 @@ loading the generated snippet in Chromium.
 **A clean import from esm.sh is not proof of browser support.** esm.sh replaces Node built-ins with browser
 polyfills or stubs. Several Node-only entry points (fileable's root, packfile's root, webwire, objectify, jth,
 mport's `./node`) import from esm.sh without an error and then fail when you call them. It can go the other way
-too: `@johnhenry/mcp-query/otel` loads from esm.sh but not as raw files, because `@opentelemetry/api`'s ESM build
-uses extensionless relative imports.
+too: `@opentelemetry/api`, which `@johnhenry/mcp-query` imports, loads from esm.sh but not as raw files, because its
+ES modules import each other without file extensions. The import maps here take it from jsDelivr's bundled `/+esm`
+build instead.
 
 ## Three ways to load a package
 
