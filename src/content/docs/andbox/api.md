@@ -183,9 +183,11 @@ registry.dispose();                                  // revokes blob URLs / drop
 
 The registry also has `has(path)`, `paths()` and `isDisposed()`. `resolveSpecifier(specifier, parentPath?)` tries import-map resolution first, then a relative-path (`./`, `../`) lookup against the registry's own files, and returns `null` if neither matched. **Under Node, relative imports just work:** `await import(registry.resolve('index.js'))` runs `index.js`, and its `./util.js` import is resolved by the hook (relative, bare-name, import map, cycles, extensionless and `index.js` lookups). **In a browser (`blob:` backend)** only resolution is solved, not automatic rewriting of `import` statements inside the source text: a literal `import "./util.js"` in blob-served source will not resolve on its own, so call `resolveSpecifier()` yourself and use the URL it returns. See [andbox#13](https://github.com/johnhenry/andbox/issues/13).
 
-### `createNetworkFetch(allowedHosts?, fetchFn?)`
+### `createNetworkFetch(allowedHosts, fetchFn?)`
 
-Creates a fetch function that checks the request hostname against an allowlist before calling through. Useful for keeping cooperative code pointed at the hosts you intend. It is redirect-safe: requests use `redirect: 'manual'` and any redirect response is rejected rather than followed (see [Security model](/andbox/#security-model)). It is what `network: { allowedHosts: [...] }` puts in front of the sandbox's `fetch`. Unlike `network.allowedHosts`, a missing or empty list here still allows every host ([andbox#44](https://github.com/johnhenry/andbox/issues/44)).
+Creates a fetch function that checks the request hostname against an allowlist before calling through. Useful for keeping cooperative code pointed at the hosts you intend. It is redirect-safe: requests use `redirect: 'manual'` and any redirect response is rejected rather than followed (see [Security model](/andbox/#security-model)). It is what `network: { allowedHosts: [...] }` puts in front of the sandbox's `fetch`.
+
+`allowedHosts` is required since 0.4.0. A list needs at least one entry, and entries follow the same rules as [`network.allowedHosts`](/andbox/network/#allowedhosts): hostnames only, so an entry with a port, scheme, path or wildcard throws. `createNetworkFetch('*')` allows every host and leaves redirects to the underlying `fetch`. A missing or empty list throws a `TypeError`; before 0.4.0 it allowed every host ([andbox#44](https://github.com/johnhenry/andbox/issues/44)).
 
 ```js
 import { createNetworkFetch } from '@johnhenry/andbox';
@@ -193,6 +195,9 @@ import { createNetworkFetch } from '@johnhenry/andbox';
 const gatedFetch = createNetworkFetch(['api.example.com']);
 await gatedFetch('https://api.example.com/data'); // OK
 await gatedFetch('https://evil.com/steal');        // throws
+
+createNetworkFetch();                              // throws a TypeError since 0.4.0
+createNetworkFetch('*', myFetch);                  // every host, on purpose
 ```
 
 ### `createStdio()`
