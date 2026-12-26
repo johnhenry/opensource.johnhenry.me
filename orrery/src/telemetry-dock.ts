@@ -32,6 +32,7 @@
  * by arrival using `metric.time`'s own clock only, and the flame bars order
  * spans using `span.start`/`span.duration`'s own clock only.
  */
+import { escapeHtml } from './bus';
 import { setSink, hasSink, type TrainingEvent } from '@johnhenry/math-plus-telemetry';
 import { Tensor, random } from '@johnhenry/math-plus-tensor-core';
 import { constant, nn, optim } from '@johnhenry/math-plus-tensor-autograd';
@@ -271,9 +272,9 @@ export function mountTelemetryDock(): void {
     const maxDur = Math.max(...spans.map((s) => s.duration), 1e-6);
     const rows = spans.slice(-12).reverse().map((s) => {
       const pct = Math.max(2, (s.duration / maxDur) * 100);
-      return `<div class="td-flame-bar" title="${s.name} · ${s.category} · start=${s.start.toFixed(2)}ms (performance.now)">
+      return `<div class="td-flame-bar" title="${escapeHtml(s.name)} · ${escapeHtml(s.category)} · start=${s.start.toFixed(2)}ms (performance.now)">
         <div class="td-flame-fill" style="width:${pct}%"></div>
-        <span class="td-flame-dur">${s.name} ${fmtMs(s.duration)}</span>
+        <span class="td-flame-dur">${escapeHtml(s.name)} ${fmtMs(s.duration)}</span>
       </div>`;
     });
     flameEl.innerHTML = rows.join('');

@@ -14,7 +14,6 @@ const ranges = { ...orrery.dependencies, ...orrery.optionalDependencies, ...orre
 export const HELD_BACK = {
   '@johnhenry/browsermesh-pod': 'breaking; orrery/src/bus.ts uses the pod for every cross-tab handoff',
   '@johnhenry/browsermesh-primitives': 'moves with browsermesh-pod',
-  '@johnhenry/math-plus-mcp': '0.4.1 has no browser entry: it imports node:url, node:fs and node:path, so the build fails',
 };
 
 const parse = (v) => v.split('-')[0].split('.').map(Number);
