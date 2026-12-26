@@ -69,11 +69,13 @@ Two things follow. The `<1.0.0` upper bound means a future 1.x of a peer is flag
 - **A WebRTC connection could be taken over** after its peer had proven its key, by somebody who controls the signalling ([GHSA-v3fv-vvw3-f2fm](https://github.com/johnhenry/browsermesh/security/advisories/GHSA-v3fv-vvw3-f2fm), `transport` `>=0.6.0 <0.16.0`). Each peer is protected by its own version, and the new version works with older peers.
 - **A peer with `write` could keep a key of a `CloudStorage` bucket or `MeshKv` store from being changed**, also after its access was revoked ([GHSA-39xj-54g4-5f2v](https://github.com/johnhenry/browsermesh/security/advisories/GHSA-39xj-54g4-5f2v), `apps` `>=0.3.0 <0.33.0`). If this happened to you: update every peer, revoke the peer's `write`, wait until `revoke()` reports the others as confirmed, then write the key again.
 
-This `apps` needs that `transport` for WebRTC. If you use `ingress` or `egress`, update them in the same step, to `ingress` `>=0.9.5` and `egress` `>=0.6.2`: earlier ones keep an affected `transport` of their own.
+This `apps` needs that `transport` for WebRTC. **`apps` does not bring `transport` along:** it is an optional peer, so install or update it yourself, as in the command below. If you use `ingress` or `egress`, update them in the same step, to `ingress` `>=0.9.5` and `egress` `>=0.6.2`: earlier ones keep an affected `transport` of their own.
 
 ```sh
 npm install @johnhenry/browsermesh-apps@latest @johnhenry/browsermesh-transport@latest
 ```
+
+**Firefox: use `transport` `>=0.16.1`.** Before it, a WebRTC connection could fail or go silent after a renegotiation, such as an ICE restart or a new track ([issue 629](https://github.com/johnhenry/browsermesh/issues/629)). The correction is in `transport` only, and `apps` accepts `>=0.16.0`, so an update of `apps` alone leaves the old one in place. One case is still open: see [Known limits](#known-limits).
 
 New in `apps` 0.33: a session says whether its peer has proven its key.
 
@@ -85,21 +87,11 @@ node.onIncomingData((from, data, { identityProven }) => {
 
 `identityProven` is `true` for a wsh link and for a WebRTC connection whose peer has signed for it. `getSession()` and `listSessions()` have it too. It only informs: the node refuses nothing because of it.
 
-If you come from `apps` 0.30 or `transport` 0.13, these also changed:
+The other changes, with what to do about each, are under [Upgrading](/browsermesh/upgrading/). Three are not there yet, and what that page says about earlier names of `embed` is out of date:
 
-| Before | Now |
-| --- | --- |
-| The earlier debug key in `localStorage` | Removed. Set `browsermesh_debug` to `'true'` |
-| `CloudStorage` and `MeshKv` followed the oldest founder they heard of | Pass `founder`, the pod id of the peer that created the bucket or store. The creator passes its own |
-| `CloudStorage` and other functions with an optional peer threw in a browser | Import `@johnhenry/browsermesh-apps/peers/netway` or `.../peers/discovery` once before you use them. See [the application layer](/browsermesh/apps/) |
-| `revoke()` rejected when a peer could not be reached | It resolves with `{ confirmed, unconfirmed }` and tells the others when they connect |
-| `durability: 'replicated'` when a replica had the data | Only when the replica can find the object too. A replica on `apps` 0.31 or earlier always gives `'local-only'` |
-| `PexStrategy` forgot a peer after 30 seconds | Call `removePeer(id)` when a connection closes |
-| `SharedWorkerRelayStrategy` needed `worker-src blob:` in a Content-Security-Policy | `worker-src data:` |
-| `egress` accepted `@johnhenry/wsh` `>=0.55.0` | `>=0.70.0`. A provider with Wisp and its own `dial` also passes `wispCore` |
-| `WispTransport` of `transport` | Deprecated. It never spoke the standard Wisp protocol; [`egress`](/browsermesh/egress/) does |
-
-Older changes are under [Upgrading](/browsermesh/upgrading/). That page does not have these yet, and what it says about the earlier debug key is out of date.
+- `embed` `>=0.2.0` has no names of earlier releases any more. Import `BrowsermeshEmbed` or `EmbeddedPod`. Without a `containerId`, the widget renders only into the element with the id `browsermesh`; if there is none, it shows nothing and gives no error.
+- In a browser, `CloudStorage` and other functions with an optional peer need `@johnhenry/browsermesh-apps/peers/netway` or `.../peers/discovery` imported once before you use them. See [the application layer](/browsermesh/apps/).
+- `WispTransport` of `transport` is deprecated. It never spoke the standard Wisp protocol; [`egress`](/browsermesh/egress/) does.
 
 ## browsermesh and wsh
 
@@ -117,7 +109,7 @@ Older changes are under [Upgrading](/browsermesh/upgrading/). That page does not
 
 - **A revoked peer can still read what it already decrypted.** `CloudStorage` hands a bucket's AES-256-GCM key to each granted peer. Revoking a grant stops future key distribution and replication; there is no key rotation on revoke.
 - **Concurrent writes to one key resolve silently.** `CloudStorage`'s manifest and `MeshKv` are last-writer-wins maps: a timestamp decides, a tie goes to the greater node id, and nothing reports the conflict. A peer that has `write` can set a time ahead of the clocks, and its entry then wins until you revoke its access.
-- **In Firefox, a WebRTC connection can fail or go silent after a renegotiation**, such as an ICE restart or a new track ([issue 629](https://github.com/johnhenry/browsermesh/issues/629)). Chromium and WebKit did not show it in the tests.
+- **In Firefox, a WebRTC connection can still fail when both sides restart ICE at the same moment** ([issue 638](https://github.com/johnhenry/browsermesh/issues/638)). Chromium and WebKit go on carrying data in that case.
 - **`ingress` and `egress` need a direct link to the pod they name.** Routed (multi-hop) delivery does not carry either protocol.
 
 What each package protects and does not, written from the source: [`docs/security.md`](/browsermesh/security/).
