@@ -3,6 +3,8 @@
  * Nothing here contacts it until the visitor asks: connectCompanion() does, from a button; probeCompanion() only reports a
  * connection made earlier in this tab. Neither throws.
  */
+import { escapeHtml } from './bus';
+
 export interface CompanionDemo { id: string; describe: string; ok: boolean; error: string | null }
 export interface Companion { name: string; port: number; node: string; platform: string; arch: string; demos: CompanionDemo[]; base: string; wsBase: string }
 
@@ -104,12 +106,12 @@ export function companionBanner(c: Companion | null, demoId: string, fallbackNot
   const d = document.createElement('div');
   d.className = `companion-banner ${live ? 'live' : 'fallback'}`;
   if (live) {
-    d.innerHTML = `<span class="dot"></span><b>Live</b> — talking to the real server in the Node companion at <code>${c!.base.replace(/^https?:\/\//, '')}</code>. <a href="#/settings">settings</a>`;
+    d.innerHTML = `<span class="dot"></span><b>Live</b> — talking to the real server in the Node companion at <code>${escapeHtml(c!.base.replace(/^https?:\/\//, ''))}</code>. <a href="#/settings">settings</a>`;
     return d;
   }
   d.innerHTML = `<span class="dot"></span><b>In-page stand-in</b> — ${fallbackNote} `
     + (c
-      ? `<div class="err">companion is up but this demo failed to mount${err ? `: ${err.split('\n')[0]}` : ''}</div>`
+      ? `<div class="err">companion is up but this demo failed to mount${err ? `: ${escapeHtml(err.split('\n')[0])}` : ''}</div>`
       : `To use the real server, run <code>npm run node</code> in the repo, then connect. <a href="#/settings">settings</a>
         <div class="connect"><button type="button" class="btn" data-companion-connect>Connect to companion</button> <span class="note" role="status">${CONNECT_HINT}</span></div>`);
   const btn = d.querySelector<HTMLButtonElement>('[data-companion-connect]');

@@ -68,7 +68,11 @@ export function setRoomTests(roomId: string, r: Omit<RoomTests, 'at'>): void {
   } catch {}
 }
 export function getRoomTests(): Record<string, RoomTests> {
-  try { return JSON.parse(localStorage.getItem(TKEY) || '{}'); } catch { return {}; }
+  try {
+    // What is stored may be anything: the badges put these values into HTML, so only numbers get out of here.
+    const all = Object.entries(JSON.parse(localStorage.getItem(TKEY) || '{}') as Record<string, Partial<RoomTests> | null>);
+    return Object.fromEntries(all.filter(([, t]) => t).map(([id, t]) => [id, { pass: Number(t!.pass) || 0, fail: Number(t!.fail) || 0, at: Number(t!.at) || 0 }]));
+  } catch { return {}; }
 }
 
 /* ------------------------------------------------------------------ */

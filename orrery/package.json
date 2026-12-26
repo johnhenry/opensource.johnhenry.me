@@ -59,10 +59,10 @@
     "@johnhenry/letterpress": "^0.2.2",
     "@johnhenry/math": "^0.6.0",
     "@johnhenry/math-grapher": "^0.0.1",
-    "@johnhenry/math-plus-fft": "^0.0.6",
+    "@johnhenry/math-plus-fft": "^0.0.7",
     "@johnhenry/math-plus-image": "^0.0.4",
-    "@johnhenry/math-plus-mcp": "^0.0.5",
-    "@johnhenry/math-plus-signal": "^0.3.2",
+    "@johnhenry/math-plus-mcp": "^0.5.0",
+    "@johnhenry/math-plus-signal": "^0.3.3",
     "@johnhenry/math-plus-telemetry": "^0.0.3",
     "@johnhenry/math-plus-tensor-autograd": "^0.1.5",
     "@johnhenry/math-plus-tensor-core": "^0.2.2",
@@ -120,7 +120,7 @@
   },
   "optionalDependencies": {
     "@johnhenry/apple-foundation-models": "^0.0.0",
-    "@johnhenry/objectify": "^0.1.1"
+    "@johnhenry/objectify": "^0.1.2"
   },
   "engines": {
     "node": ">=26.0.0"

@@ -818,7 +818,7 @@ function pretty(text: string): string {
 }
 
 function esc(s: string): string {
-  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
 function timeAgo(ms: number): string {
@@ -1013,12 +1013,12 @@ const playground: Playground = {
         instancesEl.innerHTML = instanceCache
           .map((r) => {
             const sel = r.id === selectedInstance ? ' sel' : '';
-            return `<div class="ob-inst-row${sel}" data-id="${r.id}">
+            return `<div class="ob-inst-row${sel}" data-id="${esc(r.id)}">
               <span class="chip">${esc(r.id)}</span>
               <span class="ob-inst-class">${esc(r.className || '(untyped)')}</span>
               <span class="ob-inst-desc">${esc(r.description || '')}</span>
               ${isExpired(r) ? '<span class="chip ob-expired">expired</span>' : r.expiresAt ? '<span class="stat">expires</span>' : ''}
-              <span class="stat">v${r.versions}</span>
+              <span class="stat">v${esc(String(r.versions))}</span>
             </div>`;
           })
           .join('');
@@ -1039,7 +1039,8 @@ const playground: Playground = {
       }
       let log: LogEntry[];
       try {
-        log = await backend.log(selectedInstance);
+        // Shown in HTML below, so a version from storage or the companion has to be the number it says it is.
+        log = (await backend.log(selectedInstance)).map((v) => ({ ...v, version: Number(v.version) }));
       } catch (e) {
         detailEl.innerHTML = `<pre class="code">${esc(JSON.stringify({ error: (e as Error).message }))}</pre>`;
         return;
@@ -1116,7 +1117,7 @@ const playground: Playground = {
               ? '<span class="stat">(object created here — no prior version)</span>'
               : ops.length === 0
                 ? '<span class="stat">(no change)</span>'
-                : ops.map((o) => `<div class="ob-diff-row ob-op-${o.op}">${o.op} <code>${esc(o.path || '""')}</code>${'value' in o ? ' → ' + esc(JSON.stringify(o.value)) : ''}</div>`).join('')}
+                : ops.map((o) => `<div class="ob-diff-row ob-op-${esc(o.op)}">${esc(o.op)} <code>${esc(o.path || '""')}</code>${'value' in o ? ' → ' + esc(JSON.stringify(o.value)) : ''}</div>`).join('')}
         </div>
         ${rows}
       `;

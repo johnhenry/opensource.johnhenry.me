@@ -104,6 +104,17 @@ test('#/domable: markup in the link is made safe before anything is built from i
   await expect(page.locator('[data-el="dom-stat"]')).toContainText('3 handler(s) removed');
 });
 
+test('#/domable: an animation in the markup cannot give a link another address', async ({ page }) => {
+  const shape = '<rect width="300" height="100" />';
+  await open(page, 'domable', { pane: 'html', html: `<svg width="300" height="100"><a><set attributeName="href" to="javascript:void(${SET})" />${shape}</a></svg><svg width="9" height="9"><rect><animate attributeName="width" to="9" dur="1s" /></rect></svg>` });
+  const stage = page.locator('.pg-domable [data-el="preview"] .stage');
+  await stage.locator('a rect').click();
+  await page.waitForTimeout(500);
+  expect(await flag(page), 'the click ran the animated address').toBeUndefined();
+  await expect(stage.locator('set[attributeName]')).toHaveCount(0);
+  await expect(stage.locator('animate[attributeName="width"]')).toHaveCount(1); // other animations stay
+});
+
 test('#/signals: a link cannot put markup where a number belongs', async ({ page }) => {
   await open(page, 'signals', { size: `"><img src="x:" onerror="${SET}">` });
   expect(await flag(page)).toBeUndefined();
@@ -139,6 +150,65 @@ test('text from a handoff is escaped in the banner', async ({ page }) => {
   await handOff(page, 'fields', 'header-field', { name: IMG, value: '1', type: 'auto' }, `converter${IMG}`);
   expect(await flag(page)).toBeUndefined();
   await expect(page.locator('.handoff-banner')).toContainText('<img');
+});
+
+const SHORT = '<img src=x: onerror=__linkCodeRan=1>'; // fits in the 40 characters of a document that Hashish shows
+
+test('#/hashish: documents from a handoff are shown as text', async ({ page }) => {
+  await handOff(page, 'hashish', 'spintax-variants', { variants: ['a', 'b', 'c'].map((w) => `${SHORT} ${w}`), total: 3, stride: 1 }, 'spintax');
+  await expect(page.locator('.pg-hashish .row-label', { hasText: '<img src=x:' }).first()).toBeVisible();
+  await expect(page.locator('.pg-hashish img')).toHaveCount(0);
+  expect(await flag(page)).toBeUndefined();
+});
+
+test('#/spintax to #/hashish: a template in the link stays text after Send to Hashish', async ({ page }) => {
+  await open(page, 'spintax', { p: '-1', tpl: `{${SHORT}|${SHORT} b} c` });
+  await page.locator('button.handoff', { hasText: 'to Hashish' }).click();
+  await expect(page.locator('.pg-hashish .row-label', { hasText: '<img src=x:' }).first()).toBeVisible();
+  await page.waitForTimeout(500);
+  expect(await flag(page)).toBeUndefined();
+});
+
+test('#/domable to #/studio to #/packfile: text in the markup of a link stays text', async ({ page }) => {
+  const text = IMG.replace(/</g, '&lt;').replace('globalThis', 'parent.globalThis');
+  await open(page, 'domable', { pane: 'html', html: `<section><p>${text}</p><div><textarea>${text}</textarea><svg><style>/*${text}*/</style></svg><i>a &amp;lt; b</i></div></section>` });
+  await page.locator('button.handoff', { hasText: 'Scaffold as files' }).click();
+  await page.locator('button.handoff', { hasText: 'Pack this tree' }).click();
+  const body = page.frameLocator('.pv-iframe').locator('body');
+  await expect(body.locator('p')).toHaveText(/^<img src="x:"/);
+  await expect(body.locator('textarea')).toHaveValue(/^<img src="x:"/);
+  await expect(body.locator('i')).toHaveText('a &lt; b');
+  await expect(body.locator('img')).toHaveCount(0);
+  expect(await flag(page)).toBeUndefined();
+});
+
+test('#/packfile: the preview does not run scripts of files from another planet', async ({ page }) => {
+  await handOff(page, 'packfile', 'fileable-tree', { files: [{ path: 'index.html', content: `<!doctype html><h1>kept</h1><script>parent.${FLAG} = 1</script>` }] }, 'studio');
+  await expect(page.frameLocator('.pv-iframe').locator('h1')).toHaveText('kept');
+  expect(await flag(page)).toBeUndefined();
+  await page.locator('.pv-preset').first().click(); // the planet's own files, whose script writes this line
+  await expect(page.frameLocator('.pv-iframe').locator('body')).toContainText('served from blob:');
+});
+
+/* ---- what this browser has stored, and what the companion answers ---- */
+
+test('stored test results are shown as numbers', async ({ page }) => {
+  await page.addInitScript((v) => { if (location.protocol.startsWith('http')) localStorage.setItem('orrery:tests', v); }, JSON.stringify({ spintax: { pass: `">${IMG}`, fail: IMG, at: 1 }, hashish: { pass: 3, fail: 1, at: 1 } }));
+  await page.goto('./');
+  await expect(page.locator('[data-badge-room="hashish"]').first()).toBeAttached();
+  await page.waitForTimeout(500);
+  expect(await flag(page)).toBeUndefined();
+  await expect(page.locator('[data-badge-room="hashish"]').first()).toHaveAttribute('title', /3 passed, 1 failed/);
+});
+
+test('#/objectify: stored objects are shown as text', async ({ page }) => {
+  const rec = { id: `ab">${IMG}`, className: 'Counter', description: IMG, createdAt: 1, versions: [{ version: `1">${IMG}`, method: IMG, at: 1, state: null }] };
+  await page.addInitScript((v) => { if (location.protocol.startsWith('http')) localStorage.setItem('orrery:objectify:instances:v1', v); }, JSON.stringify([rec]));
+  await open(page, 'objectify');
+  await expect(page.locator('.pg-objectify .ob-inst-row')).toHaveCount(1);
+  await page.locator('.pg-objectify .ob-inst-row').click();
+  await expect(page.locator('.pg-objectify .ob-version-row')).toHaveCount(1);
+  expect(await flag(page)).toBeUndefined();
 });
 
 /* ---- the Node companion ---- */
@@ -197,5 +267,14 @@ test('#/mcpq: arguments in the link fill the form only where they have the type 
 
   await open(page, 'mcpq', { tool: 'echo', args: JSON.stringify({ text: markup }) });
   await expect(page.locator('.pg-mcpq [data-k="text"]')).toHaveValue(markup);
+  expect(await flag(page)).toBeUndefined();
+});
+
+test('#/letterpress: an error text from the companion is shown as text', async ({ page }) => {
+  await companion(page);
+  const demos = [{ id: 'letterpress', describe: '', ok: false, error: `no such module ${IMG}` }];
+  await page.route('http://localhost:7777/orrery.json', (route) => route.fulfill({ json: { name: 'stub', port: 7777, node: 'v26', platform: 'test', arch: 'test', demos }, headers: { 'access-control-allow-origin': '*' } }));
+  await open(page, 'letterpress');
+  await expect(page.locator('.companion-banner .err')).toContainText('no such module <img');
   expect(await flag(page)).toBeUndefined();
 });

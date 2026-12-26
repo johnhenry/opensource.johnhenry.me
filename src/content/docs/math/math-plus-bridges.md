@@ -67,10 +67,10 @@ linalg.det(a); // 5
 
 - Conversion defaults to `f32`. Pass `{ dtype: 'f64' }` when precision matters.
 - Without `variables`, `compileExpr` takes the free variables in alphabetical order.
-- **The results depend on your Node.js version.** The package accepts `@johnhenry/math` `^0.0.1 || ^0.5.0`. On Node.js 26 npm installs math 0.5, and on Node.js 24 math 0.0.1, which lacks later fixes. The next two points need math 0.5. With math 0.0.1, `solve` and `inv` return numbers for a singular matrix, and the rank of a matrix with very small entries can be 0.
+- **On Node.js 24, npm warns** (`EBADENGINE`) that `@johnhenry/math` asks for Node.js 26. The package works there. With npm's `engine-strict`, or Yarn 1, the install stops: use Node.js 26. Before 0.2.0, npm installed math 0.0.1 on Node.js 24 without a warning, and `solve` and `inv` returned numbers for a singular matrix. An old lockfile keeps that copy until you update.
 - `linalg.solve` and `linalg.inv` throw a `SingularMatrixError` for a singular matrix (since 0.1.0). `linalg.leastSquares(a, b)` still gives an answer.
 - `rank`, `pseudoInverse` and `conditionNumber` do not depend on the scale of the matrix. For a nearly singular one, the rank can be full and the pseudo-inverse can have very large entries.
-- **It can carry its own copy of `@johnhenry/math`.** If your project uses math 0.6, npm installs 0.5 next to it. `instanceof` is then false across the two copies, and expressions are parsed with your copy but compiled by code written for the other. Use math 0.5 in your project to share one copy.
+- **Use one copy of `@johnhenry/math`.** The package accepts math 0.5 and 0.6, so a project on either shares its copy. With another version, npm installs a second one: `instanceof` is then false across the two, and expressions are parsed with your copy but compiled by code written for the other.
 
 ## adapter-onnx: run an ONNX model on math-plus tensors
 
