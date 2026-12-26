@@ -48,12 +48,20 @@ Know before wiring it up:
 
 - **Nothing is configurable at runtime — there are no env vars.** Limits are compile-time constants: 1,000,000 elements, 16 pipeline steps (checked after every step), matrices up to 500 x 500 for `linalg_solve` and 100 x 100 for `linalg_ops`, and size limits on expressions.
 - Every symbolic tool that transforms or solves an expression, and `linalg_ops`, runs in a worker thread with a limit of 5 s and 256 MB. Past that it returns an error, so one expensive expression does not block the server. At most four workers run at once; up to 64 more calls wait. Before 0.4.0, `symbolic_simplify`, `symbolic_differentiate`, `symbolic_integrate` and `symbolic_solve` had no limit.
-- **The CAS depends on your Node.js version.** The package accepts `@johnhenry/math` `^0.0.1 || ^0.5.0`. On Node.js 26 npm installs math 0.5, and on Node.js 24 math 0.0.1, which lacks later fixes: `symbolic_simplify` turns `(x^2 - 1)/(x - 1)` into `x + 1` only with the newer one.
-- `a sin(x)` is an error with math 0.5: write `a*sin(x)`. The old version read it as `asin(x)`.
-- **It does not bundle for a browser.** The entry imports Node modules ([math-plus#291](https://github.com/johnhenry/math-plus/issues/291)).
+- **On Node.js 24, npm warns** (`EBADENGINE`) that `@johnhenry/math` asks for Node.js 26. The server works there. With npm's `engine-strict`, or Yarn 1, the install stops: use Node.js 26. Before 0.5.0, npm installed a much older math on Node.js 24, and the symbolic tools gave other results.
+- `a sin(x)` is an error: write `a*sin(x)`.
 - Every failure is an `isError` tool result, never a protocol exception.
 - It's embeddable: `buildServer()` + an in-memory transport gives you the full wire path in-process (the repo's `examples/09-mcp-tools.mjs` does this).
+- **In a browser** the tools run without the time and memory limits; see [below](#in-a-browser).
 - For a *stateful* agent-drivable surface — sessions, reactive cells — that's a different project: [`math-grapher`](/math/math-grapher/).
+
+### In a browser
+
+Since 0.5.0 a bundler that builds for the browser (the `browser` condition in `exports`) gets an entry without Node.js built-ins, with the same names and the same sixteen tools. Connect it with an in-memory transport.
+
+- **The tools run on the thread that calls them, without the 5 s and 256 MB limits.** Do not pass on expressions that you do not trust.
+- There are no skills, because they are files: `createServer()` gives what `buildServer()` gives, `skillsDir` is `undefined`, and `loadSkills()` rejects.
+- Bundlers for edge runtimes that use the `browser` condition get this entry too. Bundle a server that needs the skills without that condition.
 
 ## interop-python: the bridge, and the NaN trap it exists to fix
 

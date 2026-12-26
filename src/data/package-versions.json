@@ -1307,19 +1307,19 @@
       "section": "math",
       "status": "ready",
       "summary": "Plain ESM; math-plus-tensor-core and math-plus-scalar-types come in through the import map.",
-      "npm": "0.0.6",
+      "npm": "0.0.7",
       "jsr": "0.0.5",
       "importMap": {
         "imports": {
-          "@johnhenry/math": "https://cdn.jsdelivr.net/npm/@johnhenry/math@0.5.1/dist/index.js",
-          "@johnhenry/math-plus-fft": "https://cdn.jsdelivr.net/npm/@johnhenry/math-plus-fft@0.0.6/dist/index.js",
-          "@johnhenry/math-plus-scalar-types": "https://cdn.jsdelivr.net/npm/@johnhenry/math-plus-scalar-types@0.0.5/dist/index.js",
+          "@johnhenry/math": "https://cdn.jsdelivr.net/npm/@johnhenry/math@0.6.0/dist/index.js",
+          "@johnhenry/math-plus-fft": "https://cdn.jsdelivr.net/npm/@johnhenry/math-plus-fft@0.0.7/dist/index.js",
+          "@johnhenry/math-plus-scalar-types": "https://cdn.jsdelivr.net/npm/@johnhenry/math-plus-scalar-types@0.0.6/dist/index.js",
           "@johnhenry/math-plus-special": "https://cdn.jsdelivr.net/npm/@johnhenry/math-plus-special@0.1.1/dist/index.js",
           "@johnhenry/math-plus-tensor-core": "https://cdn.jsdelivr.net/npm/@johnhenry/math-plus-tensor-core@0.2.2/dist/index.js"
         }
       },
       "esmSh": {
-        ".": "https://esm.sh/@johnhenry/math-plus-fft@0.0.6"
+        ".": "https://esm.sh/@johnhenry/math-plus-fft@0.0.7"
       }
     },
     "@johnhenry/math-plus-image": {
@@ -1343,27 +1343,27 @@
       "section": "math",
       "status": "node",
       "summary": "An MCP server and the math-plus-mcp CLI. The entry imports Node built-ins, so it does not load in a browser.",
-      "npm": "0.4.1",
+      "npm": "0.5.0",
       "jsr": "0.4.0"
     },
     "@johnhenry/math-plus-signal": {
       "section": "math",
       "status": "ready",
       "summary": "Plain ESM; math-plus-fft, math-plus-tensor-core and math-plus-scalar-types come in through the import map.",
-      "npm": "0.3.2",
+      "npm": "0.3.3",
       "jsr": "0.3.1",
       "importMap": {
         "imports": {
-          "@johnhenry/math": "https://cdn.jsdelivr.net/npm/@johnhenry/math@0.5.1/dist/index.js",
-          "@johnhenry/math-plus-fft": "https://cdn.jsdelivr.net/npm/@johnhenry/math-plus-fft@0.0.6/dist/index.js",
-          "@johnhenry/math-plus-scalar-types": "https://cdn.jsdelivr.net/npm/@johnhenry/math-plus-scalar-types@0.0.5/dist/index.js",
-          "@johnhenry/math-plus-signal": "https://cdn.jsdelivr.net/npm/@johnhenry/math-plus-signal@0.3.2/dist/index.js",
+          "@johnhenry/math": "https://cdn.jsdelivr.net/npm/@johnhenry/math@0.6.0/dist/index.js",
+          "@johnhenry/math-plus-fft": "https://cdn.jsdelivr.net/npm/@johnhenry/math-plus-fft@0.0.7/dist/index.js",
+          "@johnhenry/math-plus-scalar-types": "https://cdn.jsdelivr.net/npm/@johnhenry/math-plus-scalar-types@0.0.6/dist/index.js",
+          "@johnhenry/math-plus-signal": "https://cdn.jsdelivr.net/npm/@johnhenry/math-plus-signal@0.3.3/dist/index.js",
           "@johnhenry/math-plus-special": "https://cdn.jsdelivr.net/npm/@johnhenry/math-plus-special@0.1.1/dist/index.js",
           "@johnhenry/math-plus-tensor-core": "https://cdn.jsdelivr.net/npm/@johnhenry/math-plus-tensor-core@0.2.2/dist/index.js"
         }
       },
       "esmSh": {
-        ".": "https://esm.sh/@johnhenry/math-plus-signal@0.3.2"
+        ".": "https://esm.sh/@johnhenry/math-plus-signal@0.3.3"
       }
     },
     "@johnhenry/math-plus-telemetry": {
@@ -1856,7 +1856,7 @@
       "section": "objectify",
       "status": "node",
       "summary": "The TypeScript adapter: it stores objects with better-sqlite3 (a native addon). The objectify command is a separate package, @johnhenry/objectify-cli.",
-      "npm": "0.1.1",
+      "npm": "0.1.2",
       "jsr": null
     },
     "@johnhenry/objectify-cli": {
@@ -2756,7 +2756,7 @@
         "chromium esm.sh: https://esm.sh/@johnhenry/math-grapher@0.0.1: TypeError: t.custom is not a function"
       ]
     },
-    "@johnhenry/math-plus-fft@0.0.6": {
+    "@johnhenry/math-plus-fft@0.0.7": {
       "date": "2026-12-26",
       "browsers": [
         "chromium"
@@ -2772,7 +2772,7 @@
       "jsdelivr": true,
       "esmsh": true
     },
-    "@johnhenry/math-plus-signal@0.3.2": {
+    "@johnhenry/math-plus-signal@0.3.3": {
       "date": "2026-12-26",
       "browsers": [
         "chromium"

@@ -19,6 +19,8 @@ Four packages in two disjoint halves that share no import edge: the Arrow datafr
 npm install @johnhenry/math-plus-frame-arrow @johnhenry/math-plus-frame-parquet
 ```
 
+**Update the two together.** If only one of them is updated, npm can install two copies of `frame-arrow`, and `col` and `fn` from your copy then fail on a Frame that `readParquet` returns.
+
 ## The three traps that bite everyone first
 
 **int64 is `bigint`, and `JSON.stringify` throws on it.** CSV inference
@@ -56,6 +58,10 @@ last in both directions. `fn.count()` counts nulls; `sum`/`mean` skip them;
 - Dates (`date32`) read as day counts, `timestamp_*` and `uint64` as `bigint`,
   `decimal128` as exact text such as `"1.10"`, and a `map` as an array of
   `[key, value]` pairs. Arithmetic on a decimal column throws.
+- A comparison on a `list`, `struct` or `map` column throws, such as
+  `col("m").eq(...)`. Filter the rows instead:
+  `frame.toRows().filter((row) => row.m?.some(([key]) => key === "a"))`.
+  Before 0.2.0, such a comparison on a map gave no rows, without an error.
 - For a CSV file whose header repeats a name, pass your own names:
   `Frame.fromCSV(text, { header: ["a", "b"] })`.
 - Arithmetic on a non-numeric column throws instead of writing NaN; bare
@@ -90,10 +96,10 @@ write path is verified against actual pyarrow, not just self-round-trip.
   lossy `Date` parsers); dictionary columns write as plain STRING and read
   back `utf8`.
 - A `filter` is checked against the file. An unknown column, struct field or
-  operator throws, as do filters on DECIMAL and MAP columns. Read those columns
-  first. Then use the Frame's own `filter` for a decimal, and filter the rows
-  of `toRows()` for a map: the Frame's `filter` matches nothing there, without
-  an error.
+  operator throws, as do filters on DECIMAL and MAP columns, also when
+  `columns` leaves them out. Read those columns first. Then use the Frame's own
+  `filter` for a decimal, and filter the rows of `toRows()` for a map, or for a
+  decimal inside a list, struct or map.
 - Since 0.3.0, a condition without an operator throws, such as
   `{ value: {} }`: leave the column out instead. A `Date` works for date and
   timestamp columns only. For a number column of epoch milliseconds, pass
@@ -131,6 +137,11 @@ const { lossHistory } = await run.fit(pipeline);
 - **Keep the dtypes matched.** `collate` and `nn.*` parameters both default
   to f32. tensor-core has no implicit promotion, so an f64 model needs
   `collate.xy({ dtype: "f64" })` too, or the trainer throws.
+- `chunk(n)` and `batch(n)` throw a `RangeError` for a size that is not a
+  positive integer, when the dataset is read.
+- On Node.js 24, npm warns (`EBADENGINE`) that `@johnhenry/iteration` asks for
+  Node.js 26. The package works there. With npm's `engine-strict`, or Yarn 1,
+  the install stops: use Node.js 26.
 - `shuffle()` stacked on `epochs()` shuffles the *concatenated* stream; use
   `epochs(n, { reshuffle: { seed } })` for per-epoch reshuffling.
 - The facade is curated and test-enforced: no `count*`, no raw
@@ -148,3 +159,8 @@ after arithmetic** — `@johnhenry/math` outward-rounds every non-exact op by
 ~1 ULP per side to preserve containment, so even 1×3 comes back a hair
 wider than exact. That same property makes `Interval` useful as a rounding
 -error oracle for f32 GPU results.
+
+On Node.js 24, npm warns that `@johnhenry/math` asks for Node.js 26, as it does
+for [`adapter-math`](/math/math-plus-bridges/#adapter-math-math-values-and-symbolic-on-tensors).
+[`math-plus-signal`](/math/math-plus-signal/) gets math through this package, so
+the same holds for it.

@@ -225,11 +225,8 @@ function tapClientTransport(t: InstanceType<typeof InMemoryTransport>, wire: (di
 }
 
 /* ───────────────────────────── math-plus-mcp example args ───────────────────────────── */
-// math-plus-mcp's 9 tools (verified from node_modules/@johnhenry/math-plus-mcp/dist/server.js):
-// symbolic_parse, symbolic_simplify, symbolic_differentiate, symbolic_integrate, symbolic_solve,
-// symbolic_evaluate, linalg_solve, tensor_pipeline, stats_summary. None carry annotations
-// (no readOnlyHint/destructiveHint) — the server registers every tool the same way. Most of
-// their zod schemas have no .default(), so these are the room's own seed examples (also used
+// One entry for each of math-plus-mcp's 16 tools. All of them are annotated readOnlyHint: true and
+// destructiveHint: false. Most of their zod schemas have no .default(), so these are the room's own seed examples (also used
 // to pre-fill the form and to seed the cache on arrival), each chosen to have a hand-checkable
 // answer: linalg_solve's A is diagonal(2,3) so x=[2,3]; stats_summary's values are the classic
 // Wikipedia population-std-dev example (mean 5, popStd 2).
@@ -243,6 +240,13 @@ const MATH_EXAMPLES: Record<string, Json> = {
   linalg_solve: { a: [[2, 0], [0, 3]], b: [4, 9] },
   tensor_pipeline: { data: [[1, 2], [3, 4]], ops: [{ op: 'sum' }] },
   stats_summary: { values: [2, 4, 4, 4, 5, 5, 7, 9] },
+  symbolic_limit: { expression: 'sin(x)/x', variable: 'x', point: 0 },
+  symbolic_taylor: { expression: 'exp(x)', variable: 'x', center: 0, order: 4 },
+  symbolic_expand: { expression: '(x+1)^2*(x-1)' },
+  symbolic_factor: { expression: 'x^2 - 5*x + 6', variable: 'x' },
+  symbolic_substitute: { expression: 'x^2 + y', variable: 'x', replacement: 'y+1' },
+  symbolic_solve_system: { equations: ['x + y = 3', 'x - y = 1'], variables: ['x', 'y'] },
+  linalg_ops: { op: 'det', a: [[1, 2], [3, 4]] },
 };
 const MATH_PRESETS: [label: string, tool: string][] = [
   ['solve x²−4=0', 'symbolic_solve'],
@@ -325,11 +329,11 @@ const PRESETS_DEMO: Record<string, PolicyDoc> = {
   'Human approves writes': { denyDestructive: true, approve: ['demo.add_note', 'demo.roll_dice', 'demo.flaky_call'] },
   'YOLO (allow all)': {},
 };
-// math-plus-mcp tools carry no destructiveHint (nothing is annotated), so denyDestructive is a
+// No math-plus-mcp tool is destructive (all say readOnlyHint: true), so denyDestructive is a
 // no-op here — these presets gate by name instead, which is the honest lever for this server.
 const PRESETS_MATH: Record<string, PolicyDoc> = {
   'Sensible default': { approve: ['math.tensor_pipeline'] },
-  'Symbolic only (deny numeric)': { deny: ['math.linalg_solve', 'math.tensor_pipeline', 'math.stats_summary'] },
+  'Symbolic only (deny numeric)': { deny: ['math.linalg_solve', 'math.linalg_ops', 'math.tensor_pipeline', 'math.stats_summary'] },
   'YOLO (allow all)': {},
 };
 const presetsFor = (k: ServerKind) => (k === 'demo' ? PRESETS_DEMO : PRESETS_MATH);
@@ -905,7 +909,7 @@ const playground: Playground = {
     function renderMathLiveBody() {
       $('.mq-live-sub').textContent = 'stateless — no resources, no subscriptions';
       $('.mq-live-body').innerHTML = `
-    <p class="muted small">math-plus-mcp's tools take structured JSON in, JSON out — no expression is ever <code>eval</code>'d. Pick a preset, then run it below with <code>callTool()</code>.</p>
+    <p class="muted small">math-plus-mcp's tools take structured JSON in, JSON out — no expression is ever <code>eval</code>'d. Pick a preset, then run it below with <code>callTool()</code>. In a browser the tools run on this page's own thread, without the time limit they have in Node, so a very large expression can freeze the tab.</p>
     <div class="mq-preset-btns">${MATH_PRESETS.map(([lbl, tool]) => `<button class="mini" data-tool="${esc(tool)}">${esc(lbl)}</button>`).join('')}</div>`;
     }
     // Delegated once: .mq-live-body outlives every session, so adding this per render would stack listeners.

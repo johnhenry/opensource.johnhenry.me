@@ -57,7 +57,7 @@ Extend `src/bus.ts` with `sendToTab()` over `browsermesh-pod`'s `BroadcastChanne
 
 ### 2.5 A real math server behind Agent Query — M
 `@johnhenry/math-plus-mcp`'s `buildServer()` is browser-safe (MCP SDK, zod, math, tensor-core, adapter-math). Agent Query's transport factory creates `InMemoryTransport.createLinkedPair()` + `buildServer()` per connect and swaps the fake server for nine real tools (six `symbolic_*`, `linalg_solve`, a `tensor_pipeline`, `stats_summary`) under mcp-gate policies. Offer Grapher's server as a second server, and later Ecmanim's. Lazy-load: adapter-math pulls in frame-arrow/apache-arrow.
-*Status:* shipped in Agent Query (`buildServer()` from `math-plus-mcp`).
+*Status:* shipped in Agent Query (`buildServer()` from `math-plus-mcp`, now with sixteen tools).
 
 ### 2.6 Studio "Deploy" tab and Pipeline — M
 `servable/adapters/cloudflare` `toWorker(compiled)` returns a pure `{fetch}`; generate Deno/Bun/Cloudflare/Node entry sources and run the same `{fetch}` in a Service Worker (see 4.1). Chain fileable `plan()` (`<Dir encode="wbn">`) → packfile `fromArchive`/`createRouter` → servable `<Group from>` → hostable `<Gateway><Host><Upstream app={dialbackServer}>` (`Upstream app` works in-page because dialback's `Server` has a `fetch` getter) → optional public URL through the companion's dialback. Timing and hashes per stage; each stage links to its planet. Build as Studio tab 04 rather than a new planet to avoid duplication.
