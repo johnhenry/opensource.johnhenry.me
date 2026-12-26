@@ -20,32 +20,28 @@ JS, which has the full access of the process. Turn a
 It controls which operators a program may call and rejects inline JS and
 `::name`. It runs in your process: there is no memory limit and no CPU limit.
 
-## The timeout does not stop synchronous code
+## The timeout does not interrupt a single call
 
-`timeout` (jth-eval) and `timeoutMs` (the compiler's `run`) reject a program
-that is still waiting on a promise when the time is up. A synchronous program,
-such as a large `times` loop, blocks the thread until it finishes and then
-resolves as if it had been on time.
+`timeout` (jth-eval) and `timeoutMs` (the compiler's `run`) are checked between
+items and between the iterations of `times`, `while` and `until`, so a long
+loop is stopped. One operator, host function or piece of inline JS that takes
+long blocks the thread until it returns; the run is rejected after that.
 
 To get a hard limit, evaluate in a worker or child process that you can
 terminate. The [jth planet](/orrery/#/jth) does this with
 [andbox](/andbox/).
 
-## Error output
+## A name that cannot be written
 
-A stack underflow in a program run by the CLI prints a Node stack trace instead
-of the one-line form other errors use.
-
-## Names that cannot be written
-
-`..` and `|𝑥|` are registered operators that the lexer does not accept in
-source. Use `abs` for `|𝑥|`.
+`|𝑥|` is a registered operator that the lexer does not accept in source. Use
+`abs`.
 
 ## Browsers
 
-`@johnhenry/jth-runtime` imports Node's `async_hooks`. A plain import map that
-points at the published files cannot resolve it; use a bundler with a shim, or
-a CDN that supplies one.
+The packages that are not Node-only load in a browser from a plain import map.
+Browsers have no `AsyncLocalStorage`, so a direct `captureOutput(sink, fn)`
+covers only the synchronous part of `fn`. `run({ captureLog: true })` and
+`evalJth` are not affected.
 
 ## Versions
 

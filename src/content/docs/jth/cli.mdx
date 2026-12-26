@@ -48,11 +48,9 @@ jth run program.jth
 jth run -c '2 3 + peek;'    # inline: prints 5
 ```
 
-Lexer, parser, and most runtime errors are reported as one line with a source
-position (`JthRuntimeError at 1:1: ...`). A stack underflow is the exception:
-`jth run -c '+;'` prints Node's stack trace for a `StackUnderflowError` and
-exits with code 7. The message still names the operator and how many items it
-needed.
+Errors are reported as one line with a source position
+(`JthRuntimeError at 1:1: ...`), and the exit code is 1. A stack underflow
+names the operator and how many items it needed.
 
 ## Sandbox
 

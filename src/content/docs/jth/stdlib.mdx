@@ -8,7 +8,7 @@ sidebar:
 import Install from '../../../components/Install.astro';
 
 **`@johnhenry/jth-stdlib`** is the standard library of the jth language — the
-150 operator names (aliases included) covered operator-by-operator in the
+178 operator names (aliases included) covered operator-by-operator in the
 [operator reference](/jth/operators/). This page is about the *package*: how
 it loads, what it does to the registry, and when you need to touch it at all.
 
@@ -58,30 +58,30 @@ this is the shape of the library:
 |------------------|----------------------------------------------------|
 | Arithmetic | `+`, `-`, `*`, `/`, `%`, `**`, `++`, `--`, `abs`, `sqrt` |
 | Variadic math | `Σ`, `Π`, `min`, `max` |
-| Stack | `swap`, `dupe`, `drop`, `over`, `rot`, `peek`, `clear`, `collect`, `spread`, `keepN`, `retrieve`, `dig`, `bury` |
+| Stack | `swap`, `dupe`, `drop`, `over`, `rot`, `peek`, `clear`, `collect`, `spread`, `keepN`, `keepHalf`, `dropHalf`, `retrieve`, `dig`, `bury`, `cycle`, `recycle`, `hold`, `seed` |
 | Comparison | `=`, `==`, `!=`, `<`, `>`, `<=`, `>=`, `<=>` (aliases `eq?`, `lt?`, …) |
 | Logic | `&&`, `\|\|`, `~~`/`not`, `xor`, `nand`, `nor` |
 | Control flow | `if`, `elseif`, `else`, `times`, `while`, `until`, `break`, `when` |
 | Error handling | `try`, `throw`, `error?` |
-| String | `strcat`, `strseq`, `upper`, `lower`, `trim`, `len`, `starts?`, `ends?` |
+| String | `strcat`, `strseq`, `upper`, `lower`, `trim`, `len`, `starts?`, `ends?`, `split`, `join`, `replace`, `slice`, `substring` |
 | Type | `typeof`, `number?`, `string?`, `array?`, `nil?`, `empty?`, `contains?` |
 | Array | `push`, `pop`, `shift`, `unshift`, `map`, `filter`, `reduce`, `fold`, `bend` |
-| Dictionary | `keys`, `values`, `entries`, `merge`, `record` |
+| Dictionary | `keys`, `values`, `entries`, `merge`, `record`, `get`, `set`, `hasKey`, `drill`, `drillSet` |
 | Serialization | `into-json`, `from-json`, `into-lines`, `from-lines` |
 | Combinators | `each`, `fanout`, `zip`, `compose` |
 | Async | `_` (await), `__` (Promise.all) |
 | Meta | `apply`/`exec`, `$`, `$$`, `<<-`, `->>` |
-| Iterator | `iter`, `next`, `..` |
+| Iterator | `iter`, `next`, `..`, `take`, `drain`, `lazy-map`, `lazy-filter` |
 | Sequences | `fibonacci` |
-| Statistics | `mean`, `median`, `mode`, `modes` |
+| Statistics | `mean`, `median`, `mode`, `modes`, `variance`, `stddev`, `sample-variance`, `sample-stddev` |
 | Hyperoperations | `***` (tetration), `****` (pentation), and further |
 | Dynamic patterns | `2+`, `3*`, `10log`, … |
 
 ## What the stdlib deliberately leaves out
 
 Console I/O is the stdlib's only contact with the world outside the stack —
-`peek` and `peek-all` — which is why those two are exactly the set blocked by
-jth-eval's `"restricted"` sandbox. There is no file, network, or process
+`peek` and `peek-all`. jth-eval's `"restricted"` sandbox blocks those two, and
+`get`, `set`, `drill` and `drillSet`, which reach any property by name. There is no file, network, or process
 access in the standard vocabulary. Network-facing operators (for example the
 Ollama helpers in `@johnhenry/jth-ai`) are deliberately kept out of the
 default vocabulary and must be wired in explicitly from the JS host; HTML

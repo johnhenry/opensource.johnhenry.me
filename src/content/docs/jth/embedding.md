@@ -34,7 +34,7 @@ the full stack array, and the output of `peek`/`peek-all`.
 | `values` | `Record<string, unknown>` | `{}` | Injected as zero-arity operators |
 | `operators` | `Record<string, StackOperator>` | `{}` | Custom operators — build with `op(arity)(fn)` from jth-runtime |
 | `stack` | `unknown[]` | `[]` | Pre-load the stack |
-| `timeout` | `number` | `5000` | Rejects a program still waiting on async work after this many ms; does not stop synchronous code |
+| `timeout` | `number` | `5000` | Rejects the program after this many ms. Checked between items and loop iterations, so one long call (inline JS, a host function) is not interrupted |
 | `sandbox` | `boolean \| "restricted" \| string[]` | `false` | See below |
 | `captureOutput` | `boolean` | `true` | Collect what `peek`/`peek-all` print into `result.output` instead of logging it. Inline-JS `console.log` calls are never captured |
 
@@ -48,7 +48,7 @@ Four modes, from open to closed:
 | `sandbox` value | Meaning |
 |-------|---------|
 | `false` | Everything: all registered operators, inline JS allowed |
-| `"restricted"` | The jth-stdlib operators except `peek`/`peek-all` |
+| `"restricted"` | The jth-stdlib operators except `peek`, `peek-all`, `get`, `set`, `drill` and `drillSet` |
 | `string[]` | Explicit allowlist of operator names |
 | `true` | Bare mode: only your injected `values`/`operators` resolve |
 
@@ -86,9 +86,8 @@ Two rules that surprise people:
 
 Don't mistake the sandbox for OS-level isolation: it restricts which
 *operators* a program may call. Evaluation still runs in-process with host JS
-semantics — no memory limits, and the timeout (a `Promise.race`) does not
-interrupt synchronous code: a long loop runs to the end and `evalJth` resolves
-normally. See [Limitations and security](/jth/limitations/).
+semantics — no memory limits, and the timeout is only checked between items and
+loop iterations: one long call runs to its end, and `evalJth` rejects after it. See [Limitations and security](/jth/limitations/).
 
 ## jth-eval: persistent contexts
 
