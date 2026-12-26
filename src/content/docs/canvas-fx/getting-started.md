@@ -130,6 +130,23 @@ video) to move while you capture. `toText()` returns the characters that
 `glyphs()` drew, or converts the result with the `cell`, `chars`, `font`,
 `mode` and `background` options you pass.
 
+To record a whole `<video>` source, pass `until: "ended"`. It takes the video
+back to its start, plays it once, and resolves when it ends:
+
+```js
+const controller = new AbortController();
+const video = await element.record({
+  until: "ended",
+  signal: controller.signal, // controller.abort() gives up
+  onProgress: ({ time, duration }) => console.log(time / duration),
+});
+```
+
+The recording runs in real time and has no sound. The browser must allow the
+video to play: unless it is `muted`, call `record()` from a click or a key
+press. A live stream has no end, so use `duration` for a camera. In a hidden
+page, frames are drawn on a timer, which browsers may slow to once a second.
+
 ## Images from other origins
 
 An image from another origin can be read only if its server sends CORS

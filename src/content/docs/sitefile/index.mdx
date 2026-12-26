@@ -83,10 +83,15 @@ or notarized, and on Windows detached servers (`serve -d`) are not supported. Fr
 `cargo install --locked --path rust` in a clone (a stable Rust toolchain and a C compiler).
 
 **Provenance:** a new package. sitefile was never published to npm under any name, and `0.0.0` (2026-11-06) was its
-first version. Under npm's caret rules `^0.0.10` matches only `0.0.10`, so pin exactly until a deliberate `0.1.0`, and
+first version. Under npm's caret rules `^0.0.11` matches only `0.0.11`, so pin exactly until a deliberate `0.1.0`, and
 read the [changelog](https://github.com/johnhenry/sitefile/blob/main/CHANGELOG.md) before moving: 0.0.x releases have
 changed output bytes (every zip export in 0.0.3, attestations in 0.0.6) and one pin format (JavaScript plugin
 `INTEGRITY` in 0.0.3).
+
+**Upgrading from 0.0.10:** files under `/_attach/` are no longer served (a `404`), so rename a published directory of
+that name. A WebAssembly plugin may have one memory and at most four tables. If you use a Rust binary, update it: up to
+0.0.10 it used wasmtime 29, which has published advisories, among them a sandbox escape on arm64 (RUSTSEC-2026-0096). The Docker frontend is the Rust build, so change a pinned
+`# syntax=ghcr.io/johnhenry/sitefile-frontend:0.0.10` to `0.0.11` too.
 
 ## Quick start
 
@@ -117,19 +122,15 @@ sitefile serve --watch .               # build in memory, serve on 127.0.0.1, li
 
 ## Library
 
-The package is also the engine the CLI uses. It has two entry points in 0.0.10, both with types:
+The package is also the engine the CLI uses. It has three entry points, all with types:
 
 | Import | What it is | Runs in |
 | --- | --- | --- |
 | `@johnhenry/sitefile` | The language (`parseSitefile`, `validate`, `parseProgram`, `plan`), the build (`build`, `buildToDirectory`, `planBuild`, `loadProgram`, `exportDirectory`, `Tree`, `extractArchive`), the recipe name list (`setRecipeNames`, `resolveRecipe`), network settings, errors (`SitefileError`, `isSitefileError`, `errorJson`) and the site handler | Node 26 or later: it imports `node:` built-ins |
 | `@johnhenry/sitefile/site-handler` | `createSiteHandler` and `createSiteResponder`: what `sitefile serve` answers, as a `(Request) => Promise<Response>` ([Serving](/sitefile/serve/#the-site-handler)). Since 0.0.8 | Anywhere with `Request` and `Response`: no `node:` module and no `Buffer` in its module graph |
+| `@johnhenry/sitefile/build-core` | `buildFromContext` and `ociImage`: [a build without a file system](/sitefile/library/#buildfromcontext-without-a-file-system). Since 0.0.11 | Anywhere, a web page or a service worker included |
 
 [Library](/sitefile/library/) has call examples and the options.
-
-On main, in the next release: a third entry, `@johnhenry/sitefile/build-core`. `buildFromContext({ context, … })`
-builds a recipe from files the host passes in, and `ociImage()` packs the result as the image `--format oci` writes,
-with no `node:` module in its graph, so a web page or a service worker can run the build. Without a host hook, and
-for `IMPORT`, `PLUGIN`, `TOOL` and an OCI `BASE`, it fails with `E_UNSUPPORTED`; it never runs a plugin.
 
 ## Where it fits
 

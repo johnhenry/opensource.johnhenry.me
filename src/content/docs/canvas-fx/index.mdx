@@ -99,6 +99,17 @@ TypeScript declarations, a `custom-elements.json` manifest, and
 `vscode.html-custom-data.json` for editor completion in HTML. New to it?
 Start with [Getting started](/canvas-fx/getting-started/).
 
+### Upgrading from 0.1.0
+
+`^0.1.0` doesn't reach `0.2.x`, so change the range or the CDN URL. Two results differ:
+
+- An effect that names an already filled parameter again draws differently. In `crt(0.5, scanlines 0.2, 0.3, 0.4)`
+  the last value now reaches `glow`; before, it was lost.
+- With `html`, where the browser supports it, `toBlob()` and `toDataURL()` return the picture. Before, they returned
+  `null` and `"data:,"`.
+
+If you import `…/src/effects.mjs` from esm.sh, drop the `src/`.
+
 ## Effects
 
 | Effect | What it does |
@@ -166,7 +177,8 @@ image (2 to 256, default 8). `dither` is `none`, `ordered` or
   interpolating numbers or cross-fading to a different list.
 - **Chaining:** a `<pixel-canvas>` can be another's source.
 - **Saving:** `toBlob()`, `toGIF()` (an animated GIF, exact colors for pixel
-  art), `record()` (video), and `captureStream()`.
+  art), `record()` (video; `until: "ended"` records a whole `<video>`), and
+  `captureStream()`.
 - **As text:** `glyphs()` draws the image in characters, and `toText()`
   gives the result back as a string, one line per row.
 - **Live HTML (experimental):** `<pixel-canvas html>` draws its own HTML
@@ -243,10 +255,7 @@ animation waits for `play()` and transitions apply at once.
   colors; beyond that the chain runs on the CPU.
 - `record()` needs `MediaRecorder`.
 - `html` needs HTML-in-canvas, which in Chromium is behind
-  `chrome://flags/#canvas-draw-element` or an origin trial. With `html`,
-  the element's `toBlob()` and `toDataURL()` don't return the result in 0.1.0;
-  call those of its `canvas` property instead (a standard canvas, whose
-  `toBlob()` takes a callback), or use `toGIF()`.
+  `chrome://flags/#canvas-draw-element` or an origin trial.
 - The package is for browsers: importing it in Node throws, because there is
   no `HTMLElement`.
 - A cross-origin image can only be read if its server allows it (see below).

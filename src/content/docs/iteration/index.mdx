@@ -22,7 +22,9 @@ minutes in plain Node.
 
 <Install pkg="@johnhenry/iteration" />
 
-The latest published version is <PkgVersion pkg="@johnhenry/iteration" />. Version 0.3.0 deprecates the size-first form of `chunkedSync` and
+The latest published version is <PkgVersion pkg="@johnhenry/iteration" />. Since 0.4.0, invalid sizes throw a
+`RangeError`: for example a fraction for `prefetchAsync(n)` or for the `concurrency` of `mapConcurrentAsync`, or `NaN`
+for the `limit` of an `AsyncChannel`. Version 0.3.0 deprecates the size-first form of `chunkedSync` and
 `chunkedAsync` and changes `nth` for non-integer indexes: see
 [Migrating from 0.2 to 0.3.0](/iteration/migrating-to-0-3-0/). Coming from 0.1, see also
 [Migrating from 0.1 to 0.2.0](/iteration/migrating-to-0-2-0/).

@@ -69,12 +69,13 @@ export const SYNCED = [
   {
     section: 'constrain',
     repo: 'johnhenry/constrain',
-    tag: 'v0.3.1',
+    tag: 'v0.3.2',
     strict: true,
     siteOwned: ['index', 'getting-started', 'geometry', 'examples', 'limitations'],
     pages: [
       { from: "docs/README.md", slug: "learn", title: "Learn Constrain", order: 1 },
       { from: "docs/migration/0.2.0.md", slug: "migrating-to-0-2-0", title: "Migrating from 0.1.0 to 0.2.0", order: 1.5 },
+      { from: "docs/migration/0.3.0.md", slug: "migrating-to-0-3-0", title: "Migrating from 0.2.x to 0.3.0", order: 1.6 },
       { from: "docs/shared-contract.md", slug: "shared-contract", title: "The shared geometry and result contract", order: 2 },
       { from: "docs/decision-guide.md", slug: "decision-guide", title: "When to use Constrain", order: 3 },
       { from: "docs/solvers.md", slug: "solvers", title: "Choosing a solver", order: 5 },
@@ -281,7 +282,7 @@ export const SYNCED = [
   {
     section: 'iteration',
     repo: 'johnhenry/math',
-    tag: '@johnhenry/iteration@0.3.0',
+    tag: '@johnhenry/iteration@0.4.0',
     // The landing page stays on the site.
     strict: true,
     siteOwned: ['index'],
@@ -298,7 +299,7 @@ export const SYNCED = [
   {
     section: 'combinatorics',
     repo: 'johnhenry/math',
-    tag: '@johnhenry/combinatorics@0.1.2',
+    tag: '@johnhenry/combinatorics@0.1.3',
     strict: true,
     siteOwned: ['index', 'recipes'],
     pages: [

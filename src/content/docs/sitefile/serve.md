@@ -104,9 +104,6 @@ A detached server keeps its options in a record under `$SITEFILE_HOME/servers/`,
 same way. `serve -d --watch` works too, for a directory (since 0.0.4) and for a Sitefile project (since 0.0.6); since
 0.0.9 it returns only once the first build has finished. Detached servers are not supported on Windows.
 
-In 0.0.10, `serve -d --name` on a taken name, `up` on a name it did not start, and `up --help` suggest
-`sitefile rm <name>`. There is no such command: use `sitefile server rm <name>` (corrected on main, in the next release).
-
 ## Buckets
 
 A bucket is the mutable counterpart of an image: a named tree of files in the store, where files are put and changed
@@ -218,22 +215,42 @@ const response = await handler(new Request('https://site.test/'));
 - A file's `digest` must be `sha256:<hex>` of its bytes and change with the content, or the answer is a `500`.
 - Proxy rules need a `proxy.fetch` you supply; without it every proxy rule is a `502`. A target must be `https:` and
   public by its literal host unless `proxy.allow` widens that.
-- `base` and `rewriteBase` throw when the handler is created if they cannot be normalized. In 0.0.10, pass `isolate`
-  as `'require-corp'` or `'credentialless'`: `isolate: true` answers every request with `500`. On main, in the next
-  release, `true` means `'require-corp'` and other wrong option values throw at creation.
+- `base` and `rewriteBase` throw when the handler is created if they cannot be normalized. `isolate`
+  takes `true` (the same as `'require-corp'`), `'require-corp'` or `'credentialless'`, and throws for anything else. In
+  0.0.10, `true` answered every request with `500`.
 
-## On main, in the next release
+## Attachments
 
-- **Attachments.** `serve --attach <module.wasm>[@sha256:<digest>]` runs an import-free WebAssembly module on every
-  request the site answers, before the rules and again on the final status and headers. It can pass, edit headers,
-  rewrite the path or respond itself, under the limits of a build plugin (64 MiB, 50 ms per call by default), and
-  every failure answers `500` rather than the file. A servers file takes `attach:` for a server.
-- **Attachments on detached servers.** `serve -d` takes `--attach`, `--attach-memory` and `--attach-timeout`.
-- **Attachments an image suggests.** An image can carry a module under `/_attach/` and name it with
-  `dev.sitefile.attach.<name>.file`, `.digest` and `.about` labels. `serve <image>` only prints a note about it; it
-  runs when you pass `--attach <name>`.
-- **Files under `/_attach/` are never served** (a `404`, as for `_redirects`). A site that publishes a directory of
-  that name has to rename it.
-- **Server identity.** A process that starts detached servers can give them a key; a request with an
-  `x-sitefile-challenge` header is then answered with an HMAC proof that the server on that connection is the one
-  meant.
+An attachment is an import-free WebAssembly module that `serve` runs on every request (since 0.0.11):
+
+```sh
+sitefile serve ./dist --attach './gate.wasm@sha256:<digest>:header=x-key;keys=k1,k2'
+```
+
+The text after the last option is the module's own configuration. This one is the example
+[access gate](https://github.com/johnhenry/sitefile/tree/main/examples/attachments) from the repository: a request
+without a valid `x-key` header gets a `403`.
+
+- **What it can do.** It runs before the rules and again on the final status and headers. It can pass, edit headers,
+  rewrite the path or respond itself. It has no files, network or clock.
+- **What it sees.** The method, path, query, headers and client address, and two values for each call:
+  `now` (the time in seconds) and `random` (32 hex digits). `authorization`, `cookie` and
+  `proxy-authorization` are removed unless you add the option `headers=sensitive`.
+- **Limits.** 64 MiB of memory and 50 ms for each call (`--attach-memory`, `--attach-timeout`), and four calls at once.
+- **Every failure answers `500`**, never the file: a trap, a timeout, a wrong result.
+- **Pin the file** with `@sha256:<digest>`. Without it, `serve` starts with a warning that names the digest.
+- **Detached servers** take the same options, and a servers file takes `attach:`. The record of the server keeps the
+  configuration, keys included, in a file only you can read. `servers --json` leaves it out.
+- **An image can suggest an attachment**: a module under `/_attach/`, named by the labels
+  `dev.sitefile.attach.<name>.file`, `.digest` and `.about`. `serve <image>` only prints a note about it. It runs when
+  you pass `--attach <name>`.
+- **Files under `/_attach/` are never served** (a `404`, as for `_redirects`).
+
+The repository's
+[docs/CLI.md](https://github.com/johnhenry/sitefile/blob/main/docs/CLI.md#attachments) has the module interface.
+
+## Server identity
+
+A process that starts detached servers can give them a key in `$SITEFILE_SERVER_KEY` (64 hex digits). A request with an
+`x-sitefile-challenge` header is then answered with an HMAC proof, so the process can check that the server on that
+connection is the one it started. Without a key the header is ignored (since 0.0.11).

@@ -71,7 +71,7 @@ limitations, the ones that follow from what CDNs and import maps are, come after
 - **`mport update` moves within the range and leaves the import map alone.** It never
   crosses a major (change the specifier and `build`), run `mport build` afterwards, and
   with a `files` map it re-walks and re-records every file hash, not only the selected
-  packages'. See [`mport outdated` and `mport update`](/mport/api/cli/#mport-outdated-and-mport-update).
+  packages'. A lockfile that 0.0.1 wrote with `build --html` needs that build once more first. See [`mport outdated` and `mport update`](/mport/api/cli/#mport-outdated-and-mport-update).
 - **A prefix specifier (`lit/`) can skip a provider.** Raw file CDNs skip it for
   packages with an `exports` map (subpaths such as `lit/decorators.js` would 404), and
   `jsDelivr({ esm: true })` always skips it. The route falls through to e.g. esm.sh, so

@@ -146,4 +146,4 @@ npx @johnhenry/mport update              # all of them
 npx @johnhenry/mport build               # then regenerate the import map
 ```
 
-`wanted` is the newest version the specifier's own range allows, `latest` the registry's `latest` tag; `update` moves to `wanted`, never past the range. It rewrites the lockfile only: run `build` for the import map. Details: [API › `mport outdated` and `mport update`](/mport/api/cli/#mport-outdated-and-mport-update).
+`wanted` is the newest version the specifier's own range allows, `latest` the registry's `latest` tag; `update` moves to `wanted`, never past the range. It rewrites the lockfile only: run `build` for the import map, with the same `--html` flags if you use them. Details: [API › `mport outdated` and `mport update`](/mport/api/cli/#mport-outdated-and-mport-update).

@@ -41,12 +41,14 @@ store.close();
 
 `new Objectify(options?)`. `options.dir` is the path to a `.objectify/` directory, which must exist. Without it, the nearest one above the current directory is used, then `~/.objectify/`.
 
+`options.allowUnsandboxedPython` (default `false`) allows Python classes to run. See [Calling class methods](#calling-class-methods).
+
 | Method | Returns | Description |
 |---|---|---|
-| `create(options?)` | `string` | Create an object; returns its short ID. Options: `description`, `class`, `expire` (`30s`, `15m`, `2h`, `7d`, `2w`) |
+| `create(options?)` | `string` | Create an object; returns its short ID. Throws if the class has no file or `expire` is malformed. Options: `description`, `class`, `expire` (`30s`, `15m`, `2h`, `7d`, `2w`) |
 | `use(idPrefix)` | `ObjectRef` | A handle to one object |
 | `inspect(idPrefix)` | `InspectResult` | Object metadata |
-| `list(options?)` | `InspectResult[]` | Newest first. Options: `class`, `expired`, `since`, `limit` (default 50), `offset` |
+| `list(options?)` | `InspectResult[]` | Newest first. Options: `class`, `expired` (`true` includes expired objects), `since` (an ISO date or a duration such as `1d`), `limit` (default 50), `offset` |
 | `destroy(idPrefix)` | `void` | Delete an object and its history |
 | `gc()` | `number` | Delete expired objects; returns how many |
 | `close()` | `void` | Close the database |
@@ -77,14 +79,33 @@ tasks.call('add', { title: 'write tests' });
 console.log(tasks.call('pending'));
 ```
 
-Python classes are never sandboxed. `call()` needs no opt-in for them, unlike the command, so only call classes you trust.
+Python classes are never sandboxed: they can use the files, the network and other processes. `call()` throws for them unless you allow it, so only do that for classes you trust:
 
-## Differences from the command in 0.0.2
+```ts
+const store = new Objectify({ allowUnsandboxedPython: true });
+```
 
-- Objects created through the adapter have no stored schema, so their writes are not validated.
-- `list()` can include expired objects. Check `expiresAt`, or run `gc()` first.
-- `list({ since })` takes an ISO date. A duration such as `1d` does not filter correctly.
-- A TypeScript method called on a new object receives `{}` from `this.get()`, not `null`.
+## Schema validation
+
+`create({ class })` reads the state type of the class and stores it as a JSON Schema with the object. Later writes that don't match throw `schema validation failed`. Without a schema, writes are not validated.
+
+- **TypeScript:** the `T` of `DoBase<T>` must be a named `interface` or `type`, and Deno must be installed. The first `create()` of a class downloads `ts-json-schema-generator` from npm.
+- **Python:** a schema is stored only with `allowUnsandboxedPython`. With it, `create()` already runs the Python file. A dataclass as the state type also needs Pydantic.
+
+## Upgrading from 0.0.2
+
+`^0.0.2` doesn't reach `0.1.0`, so change the range.
+
+- Python classes need `allowUnsandboxedPython: true`. Before, `call()` ran them without asking.
+- Writes to objects created with 0.1.0 are validated against the state type of their class. Objects that exist already are not affected.
+- `create({ class })` throws when there is no such class file.
+- **`"env": true` and `"read": true` in a `class.json` now take effect.** In 0.0.2 they granted nothing. Now they give the class every environment variable and every file you can read. Check your `class.json` files before you upgrade, and list only what the class needs.
+- `list()` leaves out expired objects. Pass `{ expired: true }` to include them.
+- A malformed `expire` or `since` throws.
+
+## Difference from the command
+
+A TypeScript method called on a new object receives `{}` from `this.get()`, not `null`.
 
 ## Opening a database
 

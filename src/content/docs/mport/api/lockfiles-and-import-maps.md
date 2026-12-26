@@ -24,6 +24,8 @@ With `build(…, { graph })` the lockfile also has a top-level `files` map, URL 
 for every file of every locked module's import graph (keys sorted); see
 [Whole-graph integrity](/mport/api/router/#whole-graph-integrity-graph). `build(…, { html })` adds the
 files of its [HTML module graphs](/mport/api/router/#html-module-graphs-html) to the same map. Without `graph` or `html` the key is absent.
+The CLI also writes `html`, the root URLs of those HTML graphs, so that `mport update` can walk them again;
+`router.build()` and `createLock()` neither write nor keep that key.
 `createLock()`'s `getFile(url)` and `setFile(url, integrity)` read and write it.
 
 Entry fields, in this order: `specifier`, `registry`, `name`, `range`, `version`, `path`,

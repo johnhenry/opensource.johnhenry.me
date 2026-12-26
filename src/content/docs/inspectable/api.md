@@ -58,10 +58,9 @@ Returns `{ columns, index, rows, total }` or `undefined`.
 - Cells are JSON primitives: `undefined` becomes `null`, a non-finite number its string (`"NaN"`), and any object the
   one-line `text` of its preview (`"{…}"`).
 - `total` is the full row count; `rows` stops at `maxRows`, `columns` at `maxColumns`.
-- Anything else (an empty array, a primitive, an array with a `null` or primitive row) returns `undefined`.
-
-Unlike `serialize()`, `toTable()` can throw on a value that misbehaves when read, or on a very large array. Wrap it in
-`try`/`catch` when the value isn't yours.
+- An own getter is not called: its cell reads `"(…)"`.
+- Anything else (an empty array, a primitive, an array with a `null` or primitive row) returns `undefined`, and so does
+  data that can't be read, such as a revoked Proxy.
 
 ```js
 import { toTable } from "@johnhenry/inspectable";
@@ -75,8 +74,7 @@ if (table) document.body.append(renderTable(table, { caption: "People" }));
 ### `promiseState(promise, { wait = 0 })`
 
 Races the promise against a `setTimeout(wait)`. It returns the settled `value` or `reason` itself, not a preview: if you
-are about to send it across a realm boundary, serialize it first. The timer is not cleared when the promise settles
-first, so with a long `wait` a Node process stays alive until it fires.
+are about to send it across a realm boundary, serialize it first. The timer is cleared when the promise settles.
 
 ```js
 import { promiseState, serialize } from "@johnhenry/inspectable";
