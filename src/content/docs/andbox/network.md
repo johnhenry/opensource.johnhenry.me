@@ -183,5 +183,17 @@ one:
 entries that could never match (above) now throw instead of silently denying. Nothing changes if you don't use
 `network`. See the [0.2.0 changelog](https://github.com/johnhenry/andbox/blob/main/CHANGELOG.md).
 
-**The standalone `createNetworkFetch()` is not changed:** with a missing or empty list it still allows every host
-([andbox#44](https://github.com/johnhenry/andbox/issues/44)). Only `network.allowedHosts` is strict.
+**The standalone `createNetworkFetch()` did not change in 0.2.0.** It has followed the same rule since 0.4.0; see below.
+
+## Upgrading to 0.4.0
+
+`createNetworkFetch()` no longer allows every host when its list is missing or empty
+([andbox#44](https://github.com/johnhenry/andbox/issues/44)). `createNetworkFetch()`, `createNetworkFetch(null, fetchFn)`
+and `createNetworkFetch([])` now throw a `TypeError`.
+
+- `createNetworkFetch(['api.example.com'], fetchFn)` if you know the hosts;
+- `createNetworkFetch('*', fetchFn)` to keep allowing every host.
+
+List entries follow the rules of `network.allowedHosts`: an entry with a port, scheme, path or wildcard used to match
+nothing, and now throws. `network.allowedHosts` itself is unchanged. See the
+[0.4.0 changelog](https://github.com/johnhenry/andbox/blob/main/CHANGELOG.md).
