@@ -169,6 +169,19 @@ test('#/spintax to #/hashish: a template in the link stays text after Send to Ha
   expect(await flag(page)).toBeUndefined();
 });
 
+test('#/domable to #/studio to #/packfile: text in the markup of a link stays text', async ({ page }) => {
+  const text = IMG.replace(/</g, '&lt;').replace('globalThis', 'parent.globalThis');
+  await open(page, 'domable', { pane: 'html', html: `<section><p>${text}</p><div><textarea>${text}</textarea><svg><style>/*${text}*/</style></svg><i>a &amp;lt; b</i></div></section>` });
+  await page.locator('button.handoff', { hasText: 'Scaffold as files' }).click();
+  await page.locator('button.handoff', { hasText: 'Pack this tree' }).click();
+  const body = page.frameLocator('.pv-iframe').locator('body');
+  await expect(body.locator('p')).toHaveText(/^<img src="x:"/);
+  await expect(body.locator('textarea')).toHaveValue(/^<img src="x:"/);
+  await expect(body.locator('i')).toHaveText('a &lt; b');
+  await expect(body.locator('img')).toHaveCount(0);
+  expect(await flag(page)).toBeUndefined();
+});
+
 /* ---- the Node companion ---- */
 
 /** A stand-in companion that says every demo is up, and records what the page asks of it. */
