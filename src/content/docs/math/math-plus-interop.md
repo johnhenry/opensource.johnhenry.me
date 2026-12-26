@@ -47,8 +47,10 @@ registerMathTools(server); // once per server
 Know before wiring it up:
 
 - **Nothing is configurable at runtime — there are no env vars.** Limits are compile-time constants: 1,000,000 elements, 16 pipeline steps (checked after every step), matrices up to 500 x 500 for `linalg_solve` and 100 x 100 for `linalg_ops`, and size limits on expressions.
-- The tools added in 0.3.0 also run in a worker thread with a 5 s / 256 MB limit under Node. Some of the original tools can still take minutes on a large enough expression.
-- **The CAS is an old release.** The published 0.3.0 depends on `@johnhenry/math` `^0.0.1`, which npm resolves to math 0.0.1, so results lack later fixes: `symbolic_simplify` returns `(x^2 - 1)/(x - 1)` where math 0.4.0 returns `x + 1`.
+- Every symbolic tool that transforms or solves an expression, and `linalg_ops`, runs in a worker thread with a limit of 5 s and 256 MB. Past that it returns an error, so one expensive expression does not block the server. At most four workers run at once; up to 64 more calls wait. Before 0.4.0, `symbolic_simplify`, `symbolic_differentiate`, `symbolic_integrate` and `symbolic_solve` had no limit.
+- **The CAS depends on your Node.js version.** The package accepts `@johnhenry/math` `^0.0.1 || ^0.5.0`. On Node.js 26 npm installs math 0.5, and on Node.js 24 math 0.0.1, which lacks later fixes: `symbolic_simplify` turns `(x^2 - 1)/(x - 1)` into `x + 1` only with the newer one.
+- `a sin(x)` is an error with math 0.5: write `a*sin(x)`. The old version read it as `asin(x)`.
+- **It does not bundle for a browser.** The entry imports Node modules ([math-plus#291](https://github.com/johnhenry/math-plus/issues/291)).
 - Every failure is an `isError` tool result, never a protocol exception.
 - It's embeddable: `buildServer()` + an in-memory transport gives you the full wire path in-process (the repo's `examples/09-mcp-tools.mjs` does this).
 - For a *stateful* agent-drivable surface — sessions, reactive cells — that's a different project: [`math-grapher`](/math/math-grapher/).

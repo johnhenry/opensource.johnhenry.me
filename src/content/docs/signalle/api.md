@@ -119,9 +119,39 @@ cleanup();
 ```
 
 The first run is synchronous. Re-runs are scheduled with `setTimeout(0)`,
-so several changes before the next run are reported once. The cleanup function
-does not cancel a re-run that is already scheduled; see
-[Limitations](/signalle/limitations/#effects).
+so several changes before the next run are reported once. After the cleanup
+function has been called, the effect does not run again, even if a re-run was
+already scheduled.
+
+#### Nested effects
+
+An effect created while another `createEffect` runs belongs to that one. It is
+stopped before the outer function runs again, and when the outer effect is
+stopped:
+
+```javascript
+const user = signal('ada');
+const theme = signal('dark');
+
+createEffect(() => {
+  const name = user.value;
+  createEffect(() => {
+    console.log(`${name} uses ${theme.value}`);
+  });
+});
+// Logs: "ada uses dark"
+
+user.value = 'grace'; // Logs: "grace uses dark". The effect for "ada" is stopped
+await new Promise((resolve) => setTimeout(resolve, 10));
+theme.value = 'light'; // Logs once: "grace uses light"
+```
+
+What counts is how the effect is created, not where its code is. If the outer
+effect dispatches an event, inserts an element or sets a signal, an effect
+created by that listener, `connectedCallback` or subscriber belongs to it too.
+To keep one alive, create it later with
+`queueMicrotask(() => createEffect(...))`, or use `effect(signal, fn)`, which
+belongs to nothing. `untrack()` does not change this.
 
 ### `batch(fn)`
 
@@ -176,10 +206,8 @@ extends it. Both classes are exported from `@johnhenry/signalle`.
 
 ## DOM integration
 
-`bind()` renders its new signal at once, and that signal starts as
-`undefined`. It therefore **replaces the element's existing content** (an
-input's value, a heading's text) with an empty string. Set the signal's value
-right after binding.
+`bind()` returns a new signal that starts as `undefined`. The element keeps its
+content until the signal is first set. The content is not read into the signal.
 
 ```javascript
 import { signal } from '@johnhenry/signalle';
@@ -214,11 +242,11 @@ returns a `Computed`.
 | `property` | `'textContent'` | The element property to write (and read, when two-way). |
 | `events` | `[]` | Events that copy the property back into the signal. Used only with `twoWay`. |
 | `twoWay` | `false` | Turn on the element-to-signal direction. |
-| `render` | `v => v?.toString() ?? ""` | Turns the value into what is written to the property. |
+| `render` | text, or the boolean itself | Turns the value into what is written to the property. |
 
-The default `render` makes a string. For a boolean property such as
-`checked`, pass `render: v => !!v`: the string `"false"` is truthy, so
-without it a `false` value checks the box.
+The default `render` makes a string, with `""` for `null` and `undefined`. A
+boolean property such as `checked` or `disabled` gets the value as it is, so
+`false` unchecks the box.
 
 ### Available bindings
 
@@ -314,8 +342,8 @@ const handler = (request) => toSSEResponse(feed, { event: 'update' });
 Options:
 
 - `transform` (function) — transform the value before sending (default:
-  `JSON.stringify`). Its result is written after a single `data: ` prefix, so
-  it must not contain newlines: a client drops every line after the first
+  `JSON.stringify`). A result with several lines is sent as one `data:` field
+  per line, which a client joins with newlines again
 - `event` (string) — SSE event name
 - `sendInitial` (boolean) — whether to send the signal's current value
   immediately (default: `true`)
