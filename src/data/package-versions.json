@@ -179,15 +179,15 @@
       "section": "andbox",
       "status": "ready",
       "summary": "Plain ESM, no dependencies, no Node built-ins.",
-      "npm": "0.3.6",
+      "npm": "0.4.0",
       "jsr": null,
       "importMap": {
         "imports": {
-          "@johnhenry/andbox": "https://cdn.jsdelivr.net/npm/@johnhenry/andbox@0.3.6/src/index.mjs"
+          "@johnhenry/andbox": "https://cdn.jsdelivr.net/npm/@johnhenry/andbox@0.4.0/src/index.mjs"
         }
       },
       "esmSh": {
-        ".": "https://esm.sh/@johnhenry/andbox@0.3.6"
+        ".": "https://esm.sh/@johnhenry/andbox@0.4.0"
       }
     },
     "@johnhenry/apple-foundation-models": {
@@ -1307,19 +1307,19 @@
       "section": "math",
       "status": "ready",
       "summary": "Plain ESM; math-plus-tensor-core and math-plus-scalar-types come in through the import map.",
-      "npm": "0.0.4",
-      "jsr": "0.0.4",
+      "npm": "0.0.6",
+      "jsr": "0.0.5",
       "importMap": {
         "imports": {
-          "@johnhenry/math": "https://cdn.jsdelivr.net/npm/@johnhenry/math@0.0.1/dist/index.js",
-          "@johnhenry/math-plus-fft": "https://cdn.jsdelivr.net/npm/@johnhenry/math-plus-fft@0.0.4/dist/index.js",
-          "@johnhenry/math-plus-scalar-types": "https://cdn.jsdelivr.net/npm/@johnhenry/math-plus-scalar-types@0.0.3/dist/index.js",
+          "@johnhenry/math": "https://cdn.jsdelivr.net/npm/@johnhenry/math@0.5.1/dist/index.js",
+          "@johnhenry/math-plus-fft": "https://cdn.jsdelivr.net/npm/@johnhenry/math-plus-fft@0.0.6/dist/index.js",
+          "@johnhenry/math-plus-scalar-types": "https://cdn.jsdelivr.net/npm/@johnhenry/math-plus-scalar-types@0.0.5/dist/index.js",
           "@johnhenry/math-plus-special": "https://cdn.jsdelivr.net/npm/@johnhenry/math-plus-special@0.1.1/dist/index.js",
-          "@johnhenry/math-plus-tensor-core": "https://cdn.jsdelivr.net/npm/@johnhenry/math-plus-tensor-core@0.2.1/dist/index.js"
+          "@johnhenry/math-plus-tensor-core": "https://cdn.jsdelivr.net/npm/@johnhenry/math-plus-tensor-core@0.2.2/dist/index.js"
         }
       },
       "esmSh": {
-        ".": "https://esm.sh/@johnhenry/math-plus-fft@0.0.4"
+        ".": "https://esm.sh/@johnhenry/math-plus-fft@0.0.6"
       }
     },
     "@johnhenry/math-plus-image": {
@@ -1342,28 +1342,28 @@
     "@johnhenry/math-plus-mcp": {
       "section": "math",
       "status": "node",
-      "summary": "An MCP server and the math-plus-mcp CLI. The 0.3.0 entry imports node:url, so it does not load in a browser.",
-      "npm": "0.3.0",
-      "jsr": "0.3.0"
+      "summary": "An MCP server and the math-plus-mcp CLI. The entry imports Node built-ins, so it does not load in a browser.",
+      "npm": "0.4.1",
+      "jsr": "0.4.0"
     },
     "@johnhenry/math-plus-signal": {
       "section": "math",
       "status": "ready",
       "summary": "Plain ESM; math-plus-fft, math-plus-tensor-core and math-plus-scalar-types come in through the import map.",
-      "npm": "0.3.0",
-      "jsr": "0.3.0",
+      "npm": "0.3.2",
+      "jsr": "0.3.1",
       "importMap": {
         "imports": {
-          "@johnhenry/math": "https://cdn.jsdelivr.net/npm/@johnhenry/math@0.0.1/dist/index.js",
-          "@johnhenry/math-plus-fft": "https://cdn.jsdelivr.net/npm/@johnhenry/math-plus-fft@0.0.4/dist/index.js",
-          "@johnhenry/math-plus-scalar-types": "https://cdn.jsdelivr.net/npm/@johnhenry/math-plus-scalar-types@0.0.3/dist/index.js",
-          "@johnhenry/math-plus-signal": "https://cdn.jsdelivr.net/npm/@johnhenry/math-plus-signal@0.3.0/dist/index.js",
+          "@johnhenry/math": "https://cdn.jsdelivr.net/npm/@johnhenry/math@0.5.1/dist/index.js",
+          "@johnhenry/math-plus-fft": "https://cdn.jsdelivr.net/npm/@johnhenry/math-plus-fft@0.0.6/dist/index.js",
+          "@johnhenry/math-plus-scalar-types": "https://cdn.jsdelivr.net/npm/@johnhenry/math-plus-scalar-types@0.0.5/dist/index.js",
+          "@johnhenry/math-plus-signal": "https://cdn.jsdelivr.net/npm/@johnhenry/math-plus-signal@0.3.2/dist/index.js",
           "@johnhenry/math-plus-special": "https://cdn.jsdelivr.net/npm/@johnhenry/math-plus-special@0.1.1/dist/index.js",
-          "@johnhenry/math-plus-tensor-core": "https://cdn.jsdelivr.net/npm/@johnhenry/math-plus-tensor-core@0.2.1/dist/index.js"
+          "@johnhenry/math-plus-tensor-core": "https://cdn.jsdelivr.net/npm/@johnhenry/math-plus-tensor-core@0.2.2/dist/index.js"
         }
       },
       "esmSh": {
-        ".": "https://esm.sh/@johnhenry/math-plus-signal@0.3.0"
+        ".": "https://esm.sh/@johnhenry/math-plus-signal@0.3.2"
       }
     },
     "@johnhenry/math-plus-telemetry": {
@@ -1385,34 +1385,34 @@
       "section": "math",
       "status": "ready",
       "summary": "Plain ESM; math-plus-tensor-core and math-plus-telemetry come in through the import map.",
-      "npm": "0.1.4",
-      "jsr": "0.1.4",
+      "npm": "0.1.5",
+      "jsr": "0.1.5",
       "importMap": {
         "imports": {
           "@johnhenry/math-plus-special": "https://cdn.jsdelivr.net/npm/@johnhenry/math-plus-special@0.1.1/dist/index.js",
           "@johnhenry/math-plus-telemetry": "https://cdn.jsdelivr.net/npm/@johnhenry/math-plus-telemetry@0.0.3/dist/index.js",
-          "@johnhenry/math-plus-tensor-autograd": "https://cdn.jsdelivr.net/npm/@johnhenry/math-plus-tensor-autograd@0.1.4/dist/index.js",
-          "@johnhenry/math-plus-tensor-core": "https://cdn.jsdelivr.net/npm/@johnhenry/math-plus-tensor-core@0.2.1/dist/index.js"
+          "@johnhenry/math-plus-tensor-autograd": "https://cdn.jsdelivr.net/npm/@johnhenry/math-plus-tensor-autograd@0.1.5/dist/index.js",
+          "@johnhenry/math-plus-tensor-core": "https://cdn.jsdelivr.net/npm/@johnhenry/math-plus-tensor-core@0.2.2/dist/index.js"
         }
       },
       "esmSh": {
-        ".": "https://esm.sh/@johnhenry/math-plus-tensor-autograd@0.1.4"
+        ".": "https://esm.sh/@johnhenry/math-plus-tensor-autograd@0.1.5"
       }
     },
     "@johnhenry/math-plus-tensor-core": {
       "section": "math",
       "status": "ready",
       "summary": "Plain ESM; @johnhenry/math-plus-special comes in through the import map.",
-      "npm": "0.2.1",
-      "jsr": "0.2.1",
+      "npm": "0.2.2",
+      "jsr": "0.2.2",
       "importMap": {
         "imports": {
           "@johnhenry/math-plus-special": "https://cdn.jsdelivr.net/npm/@johnhenry/math-plus-special@0.1.1/dist/index.js",
-          "@johnhenry/math-plus-tensor-core": "https://cdn.jsdelivr.net/npm/@johnhenry/math-plus-tensor-core@0.2.1/dist/index.js"
+          "@johnhenry/math-plus-tensor-core": "https://cdn.jsdelivr.net/npm/@johnhenry/math-plus-tensor-core@0.2.2/dist/index.js"
         }
       },
       "esmSh": {
-        ".": "https://esm.sh/@johnhenry/math-plus-tensor-core@0.2.1"
+        ".": "https://esm.sh/@johnhenry/math-plus-tensor-core@0.2.2"
       }
     },
     "@johnhenry/math-plus-tensor-webgpu": {
@@ -1482,15 +1482,15 @@
       "entries": [
         "."
       ],
-      "npm": "0.1.1",
+      "npm": "0.2.0",
       "jsr": null,
       "importMap": {
         "imports": {
-          "@johnhenry/math-sample": "https://cdn.jsdelivr.net/npm/@johnhenry/math-sample@0.1.1/dist/index.js"
+          "@johnhenry/math-sample": "https://cdn.jsdelivr.net/npm/@johnhenry/math-sample@0.2.0/dist/index.js"
         }
       },
       "esmSh": {
-        ".": "https://esm.sh/@johnhenry/math-sample@0.1.1"
+        ".": "https://esm.sh/@johnhenry/math-sample@0.2.0"
       }
     },
     "@johnhenry/mcp-contract": {
@@ -2127,15 +2127,15 @@
       "section": "signalle",
       "status": "ready",
       "summary": "Plain ESM, no dependencies.",
-      "npm": "0.1.6",
+      "npm": "0.3.0",
       "jsr": null,
       "importMap": {
         "imports": {
-          "@johnhenry/signalle": "https://cdn.jsdelivr.net/npm/@johnhenry/signalle@0.1.6/dist/index.mjs"
+          "@johnhenry/signalle": "https://cdn.jsdelivr.net/npm/@johnhenry/signalle@0.3.0/dist/index.mjs"
         }
       },
       "esmSh": {
-        ".": "https://esm.sh/@johnhenry/signalle@0.1.6"
+        ".": "https://esm.sh/@johnhenry/signalle@0.3.0"
       }
     },
     "@johnhenry/sitefile": {
@@ -2179,31 +2179,32 @@
       "section": "temporals",
       "status": "ready",
       "summary": "Plain ESM; temporal-polyfill (a peer) comes in through the import map.",
-      "npm": "0.3.0",
+      "npm": "0.4.2",
       "jsr": null,
       "importMap": {
         "imports": {
-          "@johnhenry/temporals": "https://cdn.jsdelivr.net/npm/@johnhenry/temporals@0.3.0/dist/index.js"
+          "@johnhenry/temporals": "https://cdn.jsdelivr.net/npm/@johnhenry/temporals@0.4.2/dist/index.js"
         }
       },
       "esmSh": {
-        ".": "https://esm.sh/@johnhenry/temporals@0.3.0"
+        ".": "https://esm.sh/@johnhenry/temporals@0.4.2"
       }
     },
     "@johnhenry/temporals-nl": {
       "section": "temporals",
       "status": "ready",
       "summary": "Plain ESM; @johnhenry/temporals comes in through the import map.",
-      "npm": "0.2.0",
+      "npm": "0.3.1",
       "jsr": null,
       "importMap": {
         "imports": {
-          "@johnhenry/temporals": "https://cdn.jsdelivr.net/npm/@johnhenry/temporals@0.2.0/dist/index.js",
-          "@johnhenry/temporals-nl": "https://cdn.jsdelivr.net/npm/@johnhenry/temporals-nl@0.2.0/index.mjs"
+          "@johnhenry/temporals": "https://cdn.jsdelivr.net/npm/@johnhenry/temporals@0.4.2/dist/index.js",
+          "@johnhenry/temporals-nl": "https://cdn.jsdelivr.net/npm/@johnhenry/temporals-nl@0.3.1/index.mjs",
+          "@johnhenry/temporals/business": "https://cdn.jsdelivr.net/npm/@johnhenry/temporals@0.4.2/dist/business.js"
         }
       },
       "esmSh": {
-        ".": "https://esm.sh/@johnhenry/temporals-nl@0.2.0"
+        ".": "https://esm.sh/@johnhenry/temporals-nl@0.3.1"
       }
     },
     "@johnhenry/tester": {
@@ -2259,21 +2260,21 @@
         "./explain",
         "./element"
       ],
-      "npm": "0.4.0",
+      "npm": "0.5.0",
       "jsr": null,
       "importMap": {
         "imports": {
-          "@johnhenry/window-algebra": "https://cdn.jsdelivr.net/npm/@johnhenry/window-algebra@0.4.0/src/index.mjs",
-          "@johnhenry/window-algebra/browser": "https://cdn.jsdelivr.net/npm/@johnhenry/window-algebra@0.4.0/src/browser/index.mjs",
-          "@johnhenry/window-algebra/element": "https://cdn.jsdelivr.net/npm/@johnhenry/window-algebra@0.4.0/src/bindings/element.mjs",
-          "@johnhenry/window-algebra/explain": "https://cdn.jsdelivr.net/npm/@johnhenry/window-algebra@0.4.0/src/explain.mjs"
+          "@johnhenry/window-algebra": "https://cdn.jsdelivr.net/npm/@johnhenry/window-algebra@0.5.0/src/index.mjs",
+          "@johnhenry/window-algebra/browser": "https://cdn.jsdelivr.net/npm/@johnhenry/window-algebra@0.5.0/src/browser/index.mjs",
+          "@johnhenry/window-algebra/element": "https://cdn.jsdelivr.net/npm/@johnhenry/window-algebra@0.5.0/src/bindings/element.mjs",
+          "@johnhenry/window-algebra/explain": "https://cdn.jsdelivr.net/npm/@johnhenry/window-algebra@0.5.0/src/explain.mjs"
         }
       },
       "esmSh": {
-        ".": "https://esm.sh/@johnhenry/window-algebra@0.4.0",
-        "./browser": "https://esm.sh/@johnhenry/window-algebra@0.4.0/browser",
-        "./explain": "https://esm.sh/@johnhenry/window-algebra@0.4.0/explain",
-        "./element": "https://esm.sh/@johnhenry/window-algebra@0.4.0/element"
+        ".": "https://esm.sh/@johnhenry/window-algebra@0.5.0",
+        "./browser": "https://esm.sh/@johnhenry/window-algebra@0.5.0/browser",
+        "./explain": "https://esm.sh/@johnhenry/window-algebra@0.5.0/explain",
+        "./element": "https://esm.sh/@johnhenry/window-algebra@0.5.0/element"
       }
     },
     "@johnhenry/wsh": {
@@ -2328,7 +2329,7 @@
       "jsdelivr": true,
       "esmsh": true
     },
-    "@johnhenry/aimatey-backend@0.13.0": {
+    "@johnhenry/aimatey-middleware-andbox@0.0.5 @johnhenry/andbox@0.4.0": {
       "date": "2026-12-26",
       "browsers": [
         "chromium"
@@ -2336,56 +2337,8 @@
       "jsdelivr": true,
       "esmsh": true
     },
-    "@johnhenry/aimatey-core@0.11.0": {
+    "@johnhenry/andbox@0.4.0": {
       "date": "2026-12-26",
-      "browsers": [
-        "chromium"
-      ],
-      "jsdelivr": true,
-      "esmsh": true
-    },
-    "@johnhenry/aimatey-frontend@0.7.1": {
-      "date": "2026-12-26",
-      "browsers": [
-        "chromium"
-      ],
-      "jsdelivr": true,
-      "esmsh": true
-    },
-    "@johnhenry/aimatey-mcp@0.4.2": {
-      "date": "2026-12-26",
-      "browsers": [
-        "chromium"
-      ],
-      "jsdelivr": true,
-      "esmsh": true
-    },
-    "@johnhenry/aimatey-middleware-andbox@0.0.6": {
-      "date": "2026-12-26",
-      "browsers": [
-        "chromium"
-      ],
-      "jsdelivr": true,
-      "esmsh": true
-    },
-    "@johnhenry/aimatey-middleware-andbox@0.0.6 @johnhenry/andbox@0.3.6": {
-      "date": "2026-12-26",
-      "browsers": [
-        "chromium"
-      ],
-      "jsdelivr": true,
-      "esmsh": true
-    },
-    "@johnhenry/aimatey-middleware@0.7.0": {
-      "date": "2026-12-26",
-      "browsers": [
-        "chromium"
-      ],
-      "jsdelivr": true,
-      "esmsh": true
-    },
-    "@johnhenry/andbox@0.3.6": {
-      "date": "2026-12-24",
       "browsers": [
         "chromium"
       ],
@@ -2755,8 +2708,8 @@
         "chromium esm.sh: https://esm.sh/@johnhenry/math-grapher@0.0.1: TypeError: t.custom is not a function"
       ]
     },
-    "@johnhenry/math-plus-fft@0.0.4": {
-      "date": "2026-12-24",
+    "@johnhenry/math-plus-fft@0.0.6": {
+      "date": "2026-12-26",
       "browsers": [
         "chromium"
       ],
@@ -2771,8 +2724,8 @@
       "jsdelivr": true,
       "esmsh": true
     },
-    "@johnhenry/math-plus-signal@0.3.0": {
-      "date": "2026-12-24",
+    "@johnhenry/math-plus-signal@0.3.2": {
+      "date": "2026-12-26",
       "browsers": [
         "chromium"
       ],
@@ -2787,16 +2740,16 @@
       "jsdelivr": true,
       "esmsh": true
     },
-    "@johnhenry/math-plus-tensor-autograd@0.1.4": {
-      "date": "2026-12-24",
+    "@johnhenry/math-plus-tensor-autograd@0.1.5": {
+      "date": "2026-12-26",
       "browsers": [
         "chromium"
       ],
       "jsdelivr": true,
       "esmsh": true
     },
-    "@johnhenry/math-plus-tensor-core@0.2.1": {
-      "date": "2026-12-24",
+    "@johnhenry/math-plus-tensor-core@0.2.2": {
+      "date": "2026-12-26",
       "browsers": [
         "chromium"
       ],
@@ -2827,8 +2780,8 @@
       "jsdelivr": true,
       "esmsh": true
     },
-    "@johnhenry/math-sample@0.1.1": {
-      "date": "2026-12-24",
+    "@johnhenry/math-sample@0.2.0": {
+      "date": "2026-12-26",
       "browsers": [
         "chromium"
       ],
@@ -3068,8 +3021,8 @@
       "jsdelivr": true,
       "esmsh": true
     },
-    "@johnhenry/signalle@0.1.6": {
-      "date": "2026-12-24",
+    "@johnhenry/signalle@0.3.0": {
+      "date": "2026-12-26",
       "browsers": [
         "chromium"
       ],
@@ -3092,16 +3045,16 @@
       "jsdelivr": true,
       "esmsh": true
     },
-    "@johnhenry/temporals-nl@0.2.0": {
-      "date": "2026-12-24",
+    "@johnhenry/temporals-nl@0.3.1": {
+      "date": "2026-12-26",
       "browsers": [
         "chromium"
       ],
       "jsdelivr": true,
       "esmsh": true
     },
-    "@johnhenry/temporals@0.3.0": {
-      "date": "2026-12-24",
+    "@johnhenry/temporals@0.4.2": {
+      "date": "2026-12-26",
       "browsers": [
         "chromium"
       ],
@@ -3124,8 +3077,8 @@
       "jsdelivr": true,
       "esmsh": true
     },
-    "@johnhenry/window-algebra@0.4.0": {
-      "date": "2026-12-24",
+    "@johnhenry/window-algebra@0.5.0": {
+      "date": "2026-12-26",
       "browsers": [
         "chromium"
       ],
@@ -3134,6 +3087,62 @@
     },
     "@johnhenry/wsh@0.68.0": {
       "date": "2026-12-24",
+      "browsers": [
+        "chromium"
+      ],
+      "jsdelivr": true,
+      "esmsh": true
+    },
+    "@johnhenry/aimatey-backend@0.13.0": {
+      "date": "2026-12-26",
+      "browsers": [
+        "chromium"
+      ],
+      "jsdelivr": true,
+      "esmsh": true
+    },
+    "@johnhenry/aimatey-core@0.11.0": {
+      "date": "2026-12-26",
+      "browsers": [
+        "chromium"
+      ],
+      "jsdelivr": true,
+      "esmsh": true
+    },
+    "@johnhenry/aimatey-frontend@0.7.1": {
+      "date": "2026-12-26",
+      "browsers": [
+        "chromium"
+      ],
+      "jsdelivr": true,
+      "esmsh": true
+    },
+    "@johnhenry/aimatey-mcp@0.4.2": {
+      "date": "2026-12-26",
+      "browsers": [
+        "chromium"
+      ],
+      "jsdelivr": true,
+      "esmsh": true
+    },
+    "@johnhenry/aimatey-middleware-andbox@0.0.6": {
+      "date": "2026-12-26",
+      "browsers": [
+        "chromium"
+      ],
+      "jsdelivr": true,
+      "esmsh": true
+    },
+    "@johnhenry/aimatey-middleware-andbox@0.0.6 @johnhenry/andbox@0.3.6": {
+      "date": "2026-12-26",
+      "browsers": [
+        "chromium"
+      ],
+      "jsdelivr": true,
+      "esmsh": true
+    },
+    "@johnhenry/aimatey-middleware@0.7.0": {
+      "date": "2026-12-26",
       "browsers": [
         "chromium"
       ],

@@ -33,7 +33,7 @@ export const SYNCED = [
   {
     section: 'window-algebra',
     repo: 'johnhenry/window-algebra',
-    tag: 'v0.4.0',
+    tag: 'v0.5.0',
     strict: true,
     siteOwned: [
       'index', 'getting-started', 'layout-algebra', 'state-commands-events', 'layouts-and-drag-and-drop', 'policy', 'compile-and-the-browser', 'examples', 'limitations', 'adding-a-layout', 'palette', 'theming', 'window-chrome', 'rtl', 'touch', 'sync', 'editing-and-explaining',
@@ -63,6 +63,7 @@ export const SYNCED = [
       { from: "docs/migration/0.3.0.md", slug: "migrating-to-0-3-0", title: "Migrating to 0.3.0", order: 1.6, description: "What is new in @johnhenry/window-algebra 0.3.0 (the extension-data slot, window/set-data, the joint policy proposal), STATE_VERSION 4 and older builds, and code that may notice." },
       { from: "docs/PRD.md", slug: "design", title: "Design document", order: 10, description: "The PRD: the problem, goals and non-goals, the architecture, the layout algebra, split sizing, multiple outputs, and open questions." },
       { from: "docs/migration/0.4.0.md", slug: "migrating-to-0-4-0", title: "Migrating to 0.4.0", order: 1.7 },
+      { from: "docs/migration/0.5.0.md", slug: "migrating-to-0-5-0", title: "Migrating to 0.5.0", order: 1.8, description: "The breaking change in @johnhenry/window-algebra 0.5.0: registries of commands, layouts, drops and modifiers are read by own key, so inherited entries no longer count." },
     ],
   },
   {
