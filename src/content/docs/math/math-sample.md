@@ -74,7 +74,7 @@ point.dots.x; // Float64Array [ 0 ], the point (0, 0) with point.dots.y
 
 - `sampleSpaceCurve` takes `adaptive: true` to add samples where the curve bends.
 - `sampleSurface` takes `gradient`, and `sampleParametricSurface` takes `normal`, for exact normals. Without them, normals are finite differences.
-- `sampleImplicitRobust` works from an expression, not from a JavaScript function. It needs `@johnhenry/math` 0.5 or later; npm also accepts older versions, with which it throws. A dot means "a zero could not be ruled out here"; raise `depth` to tell a zero from a near miss.
+- `sampleImplicitRobust` works from an expression, not from a JavaScript function. It needs `@johnhenry/math` 0.5 or later; npm also accepts older versions, with which it throws an error that names the version it needs. A dot means "a zero could not be ruled out here"; raise `depth` to tell a zero from a near miss.
 
 ## Limits
 

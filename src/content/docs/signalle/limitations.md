@@ -15,9 +15,8 @@ on one by default. Catch errors inside your own functions, or make the write in
 `await batch(...)`, which rejects with the error. See
 [Timing](/signalle/timing/#errors).
 
-This does not cover `createEffect`: its re-runs happen later, from a timer, so
-`batch` does not see the error. It is an uncaught exception, which also ends a
-Node process. Catch errors inside the function.
+The same holds for the re-runs of `createEffect`, but not for its first run, nor
+for an error after an `await` in its function.
 
 ## Effects
 

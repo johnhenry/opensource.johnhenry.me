@@ -67,15 +67,31 @@ several functions threw). After a plain write it is an unhandled rejection,
 which ends a Node process by default, so catch errors inside functions that can
 fail.
 
-This does not cover `createEffect`: its re-runs happen later, from a timer, so
-`batch` does not see the error. It is an uncaught exception, which also ends a
-Node process. Catch errors inside the function.
+This includes the re-runs of `createEffect`. After plain writes, each failed
+re-run gives one unhandled rejection, however many writes led to it.
+
+Three errors do not reach a batch:
+
+- An error in the **first run** of a `createEffect` is thrown by `createEffect`
+  itself.
+- An error **after an `await`** in an async `createEffect` function is always an
+  unhandled rejection.
+- An error that follows from a **write inside an effect** belongs to that write.
 
 ## `batch`
 
 Inside `batch(fn)`, writes are queued and flushed as one propagation wave when
 the outermost batch ends. A computed with several changed dependencies
 recomputes once.
+
+`await batch(...)` resolves when the subscribers and effects that the writes
+trigger have run. This includes the re-runs of `createEffect`, so an awaited
+batch that one reacts to costs a turn of the timer, a little over a millisecond:
+500 of them in a row take about 0.7 s. Put writes that belong together into one
+batch.
+
+With mocked timers, such a batch does not resolve until the clock moves. Move the
+clock before you await it.
 
 ```javascript
 import { signal, computed, effect, batch } from '@johnhenry/signalle';

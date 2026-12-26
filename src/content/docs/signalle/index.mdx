@@ -64,10 +64,18 @@ hold a todo app, DOM bindings and cross-context broadcast pages. Changes per
 release are in the
 [changelog](https://github.com/johnhenry/signalle/blob/main/CHANGELOG.md).
 
-## Upgrading from 0.1
+## Upgrading
 
-`^0.1.x` does not reach these versions, so change the range.
+A range such as `^0.3.0` or `^0.1.0` does not reach the next minor version, so
+change it.
 
+- **0.4.0**: an error in a re-run of `createEffect` rejects `await batch(...)`.
+  After a plain write it is an unhandled rejection, one for each failed re-run.
+  Before, it was an uncaught exception from a timer. If you log errors in one
+  place, listen for `unhandledRejection` in Node and `unhandledrejection` in a
+  browser. A `batch` that you neither await nor catch now gives one too.
+- **0.4.0**: `await batch(...)` waits for the re-runs of `createEffect`, which
+  costs a turn of the timer. See [Timing](/signalle/timing/#batch).
 - **0.3.0**: an effect created inside a `createEffect` is stopped when the outer
   one runs again. Create an effect that should go on outside of it. See
   [Nested effects](/signalle/api/#nested-effects).

@@ -171,6 +171,10 @@ await batch(async () => {
 // Only one update happens after all changes are applied
 ```
 
+`batch` returns a promise. It resolves when the effects that the writes trigger
+have run, and rejects when a compute function or an effect throws. Await it or
+catch the error. See [Timing](/signalle/timing/#batch).
+
 ### `untrack(fn)`
 
 Runs a function without tracking dependencies.

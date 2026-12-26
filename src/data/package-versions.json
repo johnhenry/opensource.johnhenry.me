@@ -1482,15 +1482,15 @@
       "entries": [
         "."
       ],
-      "npm": "0.2.0",
+      "npm": "0.2.1",
       "jsr": null,
       "importMap": {
         "imports": {
-          "@johnhenry/math-sample": "https://cdn.jsdelivr.net/npm/@johnhenry/math-sample@0.2.0/dist/index.js"
+          "@johnhenry/math-sample": "https://cdn.jsdelivr.net/npm/@johnhenry/math-sample@0.2.1/dist/index.js"
         }
       },
       "esmSh": {
-        ".": "https://esm.sh/@johnhenry/math-sample@0.2.0"
+        ".": "https://esm.sh/@johnhenry/math-sample@0.2.1"
       }
     },
     "@johnhenry/mcp-contract": {
@@ -2127,15 +2127,15 @@
       "section": "signalle",
       "status": "ready",
       "summary": "Plain ESM, no dependencies.",
-      "npm": "0.3.0",
+      "npm": "0.4.0",
       "jsr": null,
       "importMap": {
         "imports": {
-          "@johnhenry/signalle": "https://cdn.jsdelivr.net/npm/@johnhenry/signalle@0.3.0/dist/index.mjs"
+          "@johnhenry/signalle": "https://cdn.jsdelivr.net/npm/@johnhenry/signalle@0.4.0/dist/index.mjs"
         }
       },
       "esmSh": {
-        ".": "https://esm.sh/@johnhenry/signalle@0.3.0"
+        ".": "https://esm.sh/@johnhenry/signalle@0.4.0"
       }
     },
     "@johnhenry/sitefile": {
@@ -2828,7 +2828,7 @@
       "jsdelivr": true,
       "esmsh": true
     },
-    "@johnhenry/math-sample@0.2.0": {
+    "@johnhenry/math-sample@0.2.1": {
       "date": "2026-12-26",
       "browsers": [
         "chromium"
@@ -3069,7 +3069,7 @@
       "jsdelivr": true,
       "esmsh": true
     },
-    "@johnhenry/signalle@0.3.0": {
+    "@johnhenry/signalle@0.4.0": {
       "date": "2026-12-26",
       "browsers": [
         "chromium"
