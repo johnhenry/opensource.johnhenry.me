@@ -49,9 +49,7 @@ serve(() => new Response("secure"), {
 });
 ```
 
-`onListen`'s `path` starts with `https://`. `request.url` in the handler starts
-with `http://` in this release (see
-[Limitations](/leserve/api/#limitations)).
+`onListen`'s `path` and `request.url` in the handler start with `https://`.
 
 ## Streaming responses
 

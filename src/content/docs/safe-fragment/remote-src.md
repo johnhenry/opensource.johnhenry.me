@@ -18,6 +18,8 @@ registerSafeFragment({
     followRedirects: false, // default: redirects are refused (redirect: "error")
   },
   maxInputLength: 1_000_000, // default; applies to every source, not just src
+  maxMarkupCount: 6_500, // default; most "<" characters, and most elements the parser makes of them
+  maxAttributesPerTag: 250, // default; most attributes on one element
 });
 ```
 
@@ -31,8 +33,8 @@ registerSafeFragment({
 | `timeoutMs` | `8000` | Abort the fetch if it has not completed within this many milliseconds. |
 | `followRedirects` | `false` | Opt in to following redirects. |
 
-`maxInputLength` (default 1,000,000 UTF-16 code units) is separate and applies to every markup source; the fetch's own byte cap
-is smaller.
+`maxInputLength` (default 1,000,000 UTF-16 code units), `maxMarkupCount` and `maxAttributesPerTag` are separate and apply to
+every markup source; the fetch's own byte cap is smaller than `maxInputLength`.
 
 ## What the fetch does
 
@@ -58,7 +60,7 @@ open. Exceeding it rejects with `FETCH_TIMEOUT`. Network and abort failures, inc
 ## Size limits
 
 The size cap is enforced twice: against `Content-Length` up front, and **while streaming**, because a header can lie or be
-absent. Either way the result is `FETCH_SIZE_EXCEEDED`. The fetched text then still goes through the `maxInputLength` check and
+absent. Either way the result is `FETCH_SIZE_EXCEEDED`. The fetched text then still goes through those checks and
 the full sanitization pipeline like any other source.
 
 ## Superseded and aborted fetches

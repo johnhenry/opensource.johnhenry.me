@@ -59,9 +59,8 @@ depend on it; the others share a theme.
   uses `toWebRequest()` and `writeWebResponse()`, and leserve keeps the old
   `leserve/node-request` and `leserve/node-to-web` subpaths as re-exports of
   `toWebRequest()` and `toWebResponse()`.
-- **[servant](/servant/)**: depends on leserve, for `toWebRequest()` via
-  `leserve/node-request`. That dependency is the evidence the conversion was useful
-  apart from running a server.
+- **[servant](/servant/)**: uses `toWebRequest()`. That dependency is the evidence the
+  conversion was useful apart from running a server.
 - **[dialback](/dialback/)**: its `Server` had reimplemented both server-side
   conversions, and now depends on `@johnhenry/webwire`.
 - **[http-converter](/http-converter/)** and **[http-fields](/http-fields/)**: no
@@ -70,9 +69,8 @@ depend on it; the others share a theme.
   those objects to Node's sockets. http-fields parses the structured values inside
   headers.
 
-The current leserve and dialback releases declare webwire `^0.0.0`, which installs
-webwire **0.0.0**, not the release described here; the current servant release
-installs leserve 0.0.0, which does not use webwire. See
+leserve since 0.1.1, dialback since 0.2.0 and servant since 0.3.1 use webwire 0.1. Older
+releases of leserve and dialback install webwire **0.0.0**; see
 [Version history](/webwire/limitations/#version-history) for what that means.
 
 ## License

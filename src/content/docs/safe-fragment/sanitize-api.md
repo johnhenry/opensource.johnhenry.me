@@ -32,6 +32,8 @@ Options (`SanitizeToFragmentOptions`):
 | `profile` | **Required.** Name of a registered profile. There is no default. A missing or empty value throws `INVALID_PROFILE`; an unregistered one throws `UNKNOWN_PROFILE`. |
 | `document` | The document whose realm should be used (for example a pop-out's). Defaults to the ambient `document`; without any DOM it throws `UNSUPPORTED_ENVIRONMENT`. |
 | `maxInputLength` | Largest accepted input in UTF-16 code units (default 1,000,000). Longer input throws `SOURCE_TOO_LARGE`. |
+| `maxMarkupCount` | Most `<` characters accepted, and most elements the parser may make of them (default 6,500). An element with an end tag has two `<`, so the limit is about 3,250 ordinary elements. More throws `SOURCE_TOO_LARGE`; `Infinity` turns it off. `plain-text-v1` is not limited. |
+| `maxAttributesPerTag` | Most attributes accepted on one element (default 250). More throws `SOURCE_TOO_LARGE`; `Infinity` turns it off. `plain-text-v1` is not limited. |
 | `baseUrl` | Base URL that protocol-relative URLs inherit their scheme from. Defaults to `document.baseURI`. |
 | `idPolicy` | `"prefix"` (default) rewrites every id (and reference) to `user-content-<id>`. `"keep-in-shadow"` keeps ids as written and is safe **only** if you insert the returned fragment into a shadow root: in light DOM or the document a kept id can clobber `window` and `document` properties. Nothing here can check where you insert it, so that guarantee is yours. Any other value throws `INVALID_OPTION`. See [Ids inside a shadow root](/safe-fragment/profiles/#ids-inside-a-shadow-root). |
 | `resolveCid` | For profiles that allow `cid:` (`email-v1`): maps a content id to the URL to write instead. Type `CidResolver`; see [`email-v1`](/safe-fragment/profiles/#email-v1). |
@@ -79,7 +81,7 @@ One DOMPurify instance is created per window and reused, so a Trusted Types `dom
 import { registerSafeFragment } from "@johnhenry/safe-fragment";
 
 registerSafeFragment({
-  loadDOMPurify: () => import("https://cdn.jsdelivr.net/npm/dompurify@3.4.16/dist/purify.es.mjs").then((m) => m.default),
+  loadDOMPurify: () => import("https://cdn.jsdelivr.net/npm/dompurify@3.5.1/dist/purify.es.mjs").then((m) => m.default),
 });
 ```
 

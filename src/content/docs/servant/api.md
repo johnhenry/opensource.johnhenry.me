@@ -59,7 +59,9 @@ WebSocket upgrades do not go through this chain. See
 An error thrown by a middleware, route handler or `fetch` listener is
 dispatched as an `error` event. If it has a numeric `.status` from 400 to
 599, the response has that status and `error.message` as its body.
-Otherwise it is a `500` with the body `Internal Server Error`.
+Otherwise it is a `500` with the body `Internal Server Error`. A handler or
+listener that produces something other than a usable `Response` also gives a
+`500` and an `error` event.
 
 ```javascript
 route("POST", "/upload", () => {
@@ -77,7 +79,8 @@ cannot be removed.
 ## `start(options)`
 
 Starts an HTTP (or, with `options.https`, HTTPS) server. It returns a
-Promise that resolves to `{ index, port, hostname, url }`.
+Promise that resolves to `{ index, port, hostname, url }`, and rejects when the
+server cannot listen, for example because the port is taken.
 
 ```typescript
 type ServerOptions = {
@@ -102,14 +105,14 @@ console.log(server.url); // http://127.0.0.1:<port>/
 await stop(server);
 ```
 
-The default `"localhost"` can resolve to the IPv6 address `::1`. `url` then
-reads `http://::1:<port>/`, which is not a valid URL because the address is
-not bracketed. Pass `hostname: "127.0.0.1"` if you intend to use `url`.
+The default `"localhost"` can resolve to the IPv6 address `::1`. `url` is then
+`http://[::1]:<port>/`.
 
 ## `stop(server)`
 
 Stops a server. The argument is the object `start()` resolved to; its bare
-`index` is also accepted.
+`index` is also accepted. Open WebSockets are closed with code `1001`, and
+disconnected after one second if they have not closed by then.
 
 ## `servers`
 
@@ -186,6 +189,9 @@ addEventListener("websocket", (event) => {
   });
 });
 ```
+
+If a `websocket` listener throws, the socket is closed with code `1011` and you
+get an `error` event.
 
 `event.request` (the handshake converted via the same `toWebRequest()`
 every other event already uses) is what a `"websocket"` listener reads to

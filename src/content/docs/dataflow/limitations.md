@@ -37,8 +37,9 @@ them cheap (schedule rendering rather than doing it inline). One that throws is 
 browser, the console's uncaught-error path), like an `EventTarget` listener: the other listeners still run and scheduling
 carries on.
 
-Node has no `reportError`, so there the error is rethrown from a microtask. That is an uncaught exception, and it ends the
-process unless something handles `uncaughtException`. Catch errors inside your listeners.
+Node has no `reportError`, so there the error goes to `console.error`, and `uncaughtException` handlers don't see it. If a
+failing listener should end the process, catch the error in the listener and exit there. (Before `0.0.5` it was an
+uncaught exception.)
 
 ## Partial runs are planned by you
 

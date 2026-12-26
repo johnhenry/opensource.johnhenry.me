@@ -21,8 +21,10 @@ never does it. **Idempotent** for a tag name: if the tag is already defined it r
 | `fetch` | disabled | `Partial<FetchCapability>`: the [`src` remote-fetch capability](/safe-fragment/remote-src/). |
 | `loadDOMPurify` | none | A `DOMPurifyLoader` supplying the fallback engine's factory, for pages with no bundler or import map. Also becomes the app-wide loader. |
 | `maxInputLength` | `1000000` | Longest markup string accepted per render, in UTF-16 code units; longer sources reject with `SOURCE_TOO_LARGE`. |
+| `maxMarkupCount` | `6500` | Most `<` characters, and most elements the parser may make of them; more rejects with `SOURCE_TOO_LARGE`. `Infinity` turns it off. |
+| `maxAttributesPerTag` | `250` | Most attributes on one element; more rejects with `SOURCE_TOO_LARGE`. `Infinity` turns it off. |
 | `resolveCid` | none | A `CidResolver` for `cid:` URLs (`email-v1`). Without it they are removed. See [`email-v1`](/safe-fragment/profiles/#email-v1). |
-| `inertRealm` | `"auto"` | Where the engines parse; see [Where parsing happens](/safe-fragment/sanitize-api/#where-parsing-happens). |
+| `inertRealm` | `"auto"` | Where the engines parse; see [Where parsing happens](/safe-fragment/sanitize-api/#where-parsing-happens). In 0.1.0 this option has no effect here and `<safe-fragment>` always uses `"auto"` ([safe-fragment#27](https://github.com/johnhenry/safe-fragment/issues/27)); it works in `sanitizeToFragment()`. |
 | `document` | ambient | Explicit `Document` override, mainly for tests that build their own realm. |
 | `customElementRegistry` | ambient | Explicit `CustomElementRegistry` override. |
 | `htmlElementBase` | ambient | Explicit `HTMLElement` base class override. |

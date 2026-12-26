@@ -59,12 +59,16 @@ dependencies.
 
 The current release is <PkgVersion pkg="@johnhenry/html-modules" />.
 
+- **0.0.2** (2026-12-25) added `classes` to
+  [`registerTemplateProfile()`](/html-modules/api/sanitize/#registertemplateprofilesafefragment-options), without which
+  the published safe-fragment removes every class from a template, and stopped the dev server from serving dot files such
+  as `.env`. Upgrade if you run `html-module dev` with `--host`.
 - **0.0.1** (2026-10-14) removed the `engines` field from `package.json`, so installing it no longer warns or fails on
   Node versions below 26. The changelog names no other change.
 - **0.0.0** (2026-10-03) was the first release.
 
 The full list is in the [changelog](https://github.com/johnhenry/html-modules/blob/main/CHANGELOG.md), which also
-ships in the npm package. Before `1.0`, `^0.0.1` matches only `0.0.1`: pin the exact version.
+ships in the npm package. Before `1.0`, `^0.0.2` matches only `0.0.2`: pin the exact version.
 
 ## What's here
 

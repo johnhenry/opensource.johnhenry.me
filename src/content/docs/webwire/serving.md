@@ -182,6 +182,7 @@ await writeWebResponse(response, res, {
 
 An error thrown while setting the headers (an invalid header name, say) rejects the
 promise instead, and nothing has been sent yet, so you can still write a 500.
+`toNodeListener()` does that for you.
 
 ## Testing
 

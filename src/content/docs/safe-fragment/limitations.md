@@ -23,9 +23,11 @@ Issues are in [johnhenry/safe-fragment](https://github.com/johnhenry/safe-fragme
 - **`<use>` differs by engine**: the native engine removes it, DOMPurify keeps a same-fragment one.
 - **The native Sanitizer API spec is still moving**; only Chromium (and, per CI, Firefox) ship `setHTML`, and Safari takes the
   DOMPurify path ([safe-fragment#4](https://github.com/johnhenry/safe-fragment/issues/4)).
-- **DOMPurify's cost is quadratic in removed nodes**: `maxInputLength` bounds it, it does not remove it
-  ([safe-fragment#5](https://github.com/johnhenry/safe-fragment/issues/5)). Lower it if you render attacker-sized content in
-  Safari.
+- **Sanitizing a lot of markup blocks the page, and some markup costs more than linearly**, on both engines. `maxMarkupCount`
+  (default 6,500) and `maxAttributesPerTag` (default 250) reject such input with `SOURCE_TOO_LARGE` before an engine runs.
+  They limit the amount of markup and do not guarantee a time. An ordinary document of more than about 3,250 elements is
+  rejected too, until you raise the limit
+  ([Cost and denial of service](/safe-fragment/security/#cost-and-denial-of-service)).
 - **`article-v1`/`ui-v1` keep relative `img src`**, a credentialed same-origin GET the moment the content renders; opt in to
   `blockRelativeAutoLoadUrls` ([safe-fragment#6](https://github.com/johnhenry/safe-fragment/issues/6)).
 - **`ui-v1` and `component-template-v1` remove every `class`** until you derive a profile with `allowedClasses`. The classes you

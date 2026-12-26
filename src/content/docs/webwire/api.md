@@ -7,7 +7,7 @@ sidebar:
 
 Everything here is exported from the package root and from its own subpath: five
 conversion and listener functions, and the trailer pair. Types are in
-`index.d.ts`. This page describes 0.1.0; see
+`index.d.ts`. This page describes 0.1.1; see
 [Version history](/webwire/limitations/#version-history) for older releases.
 
 | Export | Subpath | Direction |
@@ -189,7 +189,8 @@ cannot have that status (the constructor throws outside 200 to 599), so pass a d
   stream errors, or the body was already read. Defaults to
   `console.error("Error streaming response body:", err)`. If nothing has been sent,
   the client gets a `500 Internal Server Error`; otherwise the connection is destroyed.
-  Either way the returned promise **still resolves**. A client disconnect is not an
+  Either way the returned promise **still resolves**. Trailers that fail are reported
+  the same way. A client disconnect is not an
   error: the body is cancelled and `onError` is not called.
 - `method`: the request method, used to skip the body for `HEAD`. Defaults to
   `res.req.method`, so you rarely pass it.
@@ -200,7 +201,8 @@ cannot have that status (the constructor throws outside 200 to 599), so pass a d
 
 **Errors.** `res.setHeader()` throws for an invalid header name or value (for example
 `ERR_INVALID_HTTP_TOKEN`), which rejects the promise. A failing body does not; use
-`onError`. `onError` does not cover the trailers promise (see below).
+`onError`. `toNodeListener()` catches the rejection, reports it to its own `onError` and
+sends a `500`.
 
 ## `toNodeRequestOptions(requestOrUrl, options?)`
 
@@ -268,9 +270,9 @@ module-level `WeakMap` keyed by that `Response` object. `getTrailers()` returns 
 is the consumer.
 
 Pass a `Promise` when the trailer is computed from the streamed body, such as a running
-checksum or `Server-Timing`. It is awaited only after the body has finished. A
-rejection is not routed to `onError`, so pass a promise that cannot reject, for
-example `computeTrailers().catch(() => ({}))`. Calling
+checksum or `Server-Timing`. It is awaited only after the body has finished. If it
+rejects, or Node refuses a trailer, `onError` gets the error and the connection is
+destroyed, or the client gets a `500` if nothing has been sent yet. Calling
 `setTrailers()` again on the same `Response` replaces the earlier value.
 
 Trailers only travel on chunked responses; see

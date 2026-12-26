@@ -27,9 +27,7 @@ Specifically:
   `event.request`.
 
 - **`request.url` is built from the client-supplied `Host` header,
-  unvalidated.** Both `controls.mjs`'s own routing (`new URL(req.url,
-  \`http://${req.headers.host}\`)`) and the shared `toWebRequest()` it
-  depends on (`@johnhenry/leserve/node-request`) construct the request's
+  unvalidated.** The shared `toWebRequest()` from [webwire](/webwire/) builds the request's
   URL/origin straight from `req.headers.host`, falling back to
   `"localhost"` only if the header is absent entirely — there is no
   allowlist or validation otherwise. A client can send any `Host` value it
@@ -92,4 +90,4 @@ minimal Node HTTP framework.
 If you'd rather build routing/middleware on top of a leaner core yourself,
 [leserve](/leserve/) is the plain `(Request) => Response` handler servant
 grew out of — the same Host-header caveat above applies there too, since
-servant's own `toWebRequest()` is leserve's.
+both use webwire's `toWebRequest()`.

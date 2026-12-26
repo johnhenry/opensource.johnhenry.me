@@ -62,9 +62,9 @@ Returns a graph object; mutating methods return it, so calls chain.
 
 ## Details per method
 
-**`set(id, options)`**. `id` must be a non-empty string and `sample` an array, and `queue` can't be combined with
-`resume` (each a `TypeError`). `queueLimit` must be a positive integer or `Infinity` (a `RangeError`). Pass `deps` as an
-array: it is not checked, and a string is read as one id per character. Duplicate ids are dropped, and an id in both
+**`set(id, options)`**. `id` must be a non-empty string, `deps` and `sample` arrays, and `queue` can't be combined with
+`resume` (each a `TypeError`). `queueLimit` must be a positive integer or `Infinity` (a `RangeError`). Before
+`0.0.5`, a string passed as `deps` was read as one id per character. Duplicate ids are dropped, and an id in both
 `deps` and `sample` triggers. Adding a node emits its `idle` state. Replacing an existing node's options does **not**
 rerun it, mark it stale, or wake anything: call `invalidate(id)` or `run(id)` afterwards. The one exception is switching
 `queue` off with triggers waiting, which queues one ordinary run. Every `set` rechecks cycles, so an edge that closes a
@@ -94,7 +94,7 @@ an unknown id. `dependents(id)` lists the nodes `id` triggers directly, not the 
 **`subscribe(fn)`**. `fn(id, state)` is called for every state change of every node. The returned function removes the
 listener (it returns `true` the first time, `false` after). Listeners run synchronously; an exception from one is
 reported through `reportError` and doesn't affect other listeners or scheduling (without `reportError`, as in Node, it
-is thrown from a microtask and is an uncaught exception). See
+goes to `console.error`). See
 [Limitations and traps](/dataflow/limitations/#listeners-run-inside-the-scheduler).
 
 **`idle()`**. Polls on `setTimeout(0)` turns until nothing is queued and no node is `running`. A live node that has

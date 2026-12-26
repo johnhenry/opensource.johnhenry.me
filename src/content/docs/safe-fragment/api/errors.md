@@ -39,7 +39,7 @@ A type guard, safe across realms: checks the shape (an object with `code`, `mess
 | `NO_SOURCE` | `reject` | No `.html`, `<template>`, `src` or `content`. |
 | `INVALID_SOURCE` | `reject`, throw | The source is not a string (never rendered as `[object Object]`). |
 | `INVALID_OPTION` | `reject`, throw | An option has a value outside its allowed set (for example `idPolicy: "none"`), or one that is only valid in another configuration (`id-policy="keep-in-shadow"` without `scope="shadow"`). |
-| `SOURCE_TOO_LARGE` | `reject`, throw | The source exceeds `maxInputLength`, which bounds the sanitizer's worst-case cost. |
+| `SOURCE_TOO_LARGE` | `reject`, throw | The source exceeds `maxInputLength`, `maxMarkupCount` or `maxAttributesPerTag`. For the last two, `details` is `{ markupCount, limit }`, `{ elementCount, limit }` or `{ attributeCount, limit }`. |
 
 ### Profiles
 

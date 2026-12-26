@@ -21,7 +21,8 @@ Either argument order works:
 - `cert` / `key` — SSL certificate/key for HTTPS (optional). Both are needed:
   with only one of them the server is plain HTTP, with no warning. See
   [HTTPS](/leserve/guides/#https).
-- `signal` — an `AbortSignal`; aborting it calls `server.close()`
+- `signal` — an `AbortSignal`; aborting it calls `server.close()`. With a signal
+  that is already aborted, the server does not start
 - `onListen({ path, port })` — called once the server is listening. `port`
   reflects the port the OS actually bound, which matters when you pass
   `port: 0`.
@@ -32,7 +33,8 @@ Either argument order works:
 
 `serve()` returns an object with two members and no `close()` method:
 
-- `finished` — a `Promise` that resolves once the server has closed.
+- `finished` — a `Promise` that resolves once the server has closed, and rejects
+  when it cannot listen.
 - `[Symbol.asyncDispose]()` — closes the server and waits for it, so `serve()`
   works with `await using`.
 
@@ -57,6 +59,8 @@ The handler receives a `Request` and an optional `context` object —
 A thrown error becomes a response: the error's `status` if it is an integer
 from 400 to 599 (with `error.message` as the body), otherwise a `500` with
 `Internal Server Error`. The error is logged with `console.error`.
+
+`request.signal` aborts when the client disconnects.
 
 `onListen` is currently the only lifecycle hook `serve()` exposes — there's
 no `onRequest`/`onResponse`. To intercept every request/response, wrap your
@@ -133,16 +137,19 @@ polyfills.
 - **The auth middleware only parses credentials.** Your `validate` function
   makes the decision. There is no rate limiting or lockout; compose your own.
 - **Bodies are not size-limited by default.** Pass `limit` to
-  [`json()` or `text()`](/leserve/middleware/#request-parsing).
+  [`json()`, `text()` or `buffer()`](/leserve/middleware/#request-parsing).
 - **TLS is yours.** `cert` and `key` are passed to Node's `https` server;
   leserve does not provision or rotate certificates.
 
 ## Limitations
 
 - No routing. Use [letterpress](/letterpress/) or your own dispatch.
-- A listen error, such as a port already in use, is thrown as an uncaught
-  exception: `serve()` has no `onError` and does not expose the Node server.
-- This release depends on `@johnhenry/webwire` `^0.0.0`, which installs
-  webwire 0.0.0 rather than a later release. With it, `request.url` starts
-  with `http://` even on an HTTPS server, and a `Response`'s `statusText` is
-  not sent.
+- `serve()` has no `onError` and does not expose the Node server. A listen error,
+  such as a port already in use, rejects `finished`. If you don't handle that, it
+  ends the process:
+
+  ```javascript
+  serve(handler, { port: 3000 }).finished.catch((error) => {
+    console.error(error.message);
+  });
+  ```

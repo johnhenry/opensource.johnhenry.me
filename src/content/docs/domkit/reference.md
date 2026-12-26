@@ -43,6 +43,15 @@ A persisted attribute or class switch (e.g. a theme toggle) driven by buttons. [
 | `previous()` | Move to the previous value (wrapping), without an event. |
 | `reset()` | Forget the stored value and go back to the default (the `value` attribute as first written, or the first value), without an event. |
 
+**Commands**
+
+| Command | Description |
+|---|---|
+| `--next` | Go to the next value (wrapping). Ignored while disabled, like the other commands. |
+| `--previous` | Go to the previous value (wrapping). |
+| `--set` | Choose the invoking button's `value`, if it is one of `values`. |
+| `--reset` | Forget the stored value and go back to the default. |
+
 **Events**
 
 | Event | Description |
@@ -109,14 +118,14 @@ A syntax-highlighted code field that works like a textarea. [Guide](/domkit/code
 | `language` | `language` | `string` | `js`, `css`, or `html` (plus aliases like `javascript`, `ts`, `json`, `xml`), as for code-color. Default: a `language-*` class on a `<code>` in the initial markup, else `html`. |
 | `placeholder` | `placeholder` | `string` | Text shown while the value is empty. |
 | `disabled` | `disabled` | `boolean` | Blocks interaction and form submission. Also inherited from a disabled fieldset. |
-| `readonly` |  | `boolean` | The value can be selected and copied but not edited. Tab then moves focus as usual. |
+| `readonly` | `readOnly` | `boolean` | The value can be selected and copied but not edited. Tab then moves focus as usual. |
 | `required` | `required` | `boolean` | The form is invalid while the value is empty. |
 | `tab-size` | `tabSize` | `number` | Spaces per indent level, for Tab/Shift+Tab, auto-indent, and how tab characters display. Default 2. |
 | `rows` | `rows` | `number` | Minimum height in lines, default 2 like a textarea (sets `--domkit-code-editor-rows`). The editor grows with its content; cap it with CSS `max-height`. |
 | `wrap` | `wrap` | `string` | Long lines wrap by default, like a textarea (`soft`, `hard`, empty or absent); `off` scrolls them horizontally. |
 | `name` | `name` | `string` | Name submitted with the form. |
-| `maxlength` |  | `number` | Maximum length; typing stops there, and a longer value the user typed is `tooLong`, like a textarea. |
-| `minlength` |  | `number` | Minimum length; a shorter, non-empty value the user typed is `tooShort`, like a textarea. |
+| `maxlength` | `maxLength` | `number` | Maximum length; typing stops there, and a longer value the user typed is `tooLong`, like a textarea. |
+| `minlength` | `minLength` | `number` | Minimum length; a shorter, non-empty value the user typed is `tooShort`, like a textarea. |
 | `spellcheck` |  | `string` | Off by default (code isn't prose); `spellcheck="true"` turns the browser's checking back on. |
 | `autocapitalize` |  | `string` | Off by default for code; any value is passed to the textarea. |
 | `autocorrect` |  | `string` | Off by default for code; any value is passed to the textarea. |
@@ -248,13 +257,22 @@ Self-drawing SVG strokes, CSP-safe and reduced-motion aware. [Guide](https://git
 | `pause()` | Pause where it is. |
 | `restart()` | Draw again from the start (and play, unless paused). |
 
+**Commands**
+
+| Command | Description |
+|---|---|
+| `--play` | Start or resume drawing. |
+| `--pause` | Pause where it is. |
+| `--toggle` | Play if paused, otherwise pause. |
+| `--restart` | Draw again from the start (and play, unless paused). |
+
 **Events**
 
 | Event | Description |
 |---|---|
 | `play` | It started or resumed. |
 | `pause` | It paused. |
-| `ended` | Every shape finished drawing (not for `iterations="infinite"`). Invoker commands: `--play`, `--pause`, `--toggle`, and `--restart` (`<button commandfor="logo" command="--restart">`). |
+| `ended` | Every shape finished drawing (not for `iterations="infinite"`). |
 
 ## `<drill-menu>`
 
@@ -283,6 +301,13 @@ A list that drills into sub-screens and back. [Guide](https://github.com/johnhen
 |---|---|
 | `push(key, options)` | Show the screen of the item with this key (its `data-key`, or its position). Items without a template are leaves and can't be pushed. |
 | `pop(options)` | Return to the list, restoring focus to the item that opened the screen. |
+
+**Commands**
+
+| Command | Description |
+|---|---|
+| `--back` | Return to the list, like `pop()`. Ignored while disabled. |
+| `--push` | Show the screen whose key is the invoking button's `value`. Ignored while disabled. |
 
 **Events**
 
@@ -317,12 +342,20 @@ A frame-paced ticking clock with play/pause. [Guide](https://github.com/johnhenr
 | `play()` | Start or resume ticking. |
 | `pause()` | Stop ticking (the count is kept). |
 
+**Commands**
+
+| Command | Description |
+|---|---|
+| `--play` | Start or resume ticking. |
+| `--pause` | Pause. |
+| `--toggle` | Play if paused, otherwise pause. |
+
 **Events**
 
 | Event | Description |
 |---|---|
 | `play` | The timer started (or resumed). |
-| `pause` | The timer paused. Invoker commands: `--play`, `--pause`, and `--toggle` (`<button commandfor="clock" command="--toggle">`). |
+| `pause` | The timer paused. |
 | `tick` | Once per period while playing. Read `ticks` for the count. |
 
 ## `<gamepad-input>`
@@ -335,8 +368,23 @@ Game controller buttons that send invoker commands. [Guide](https://github.com/j
 |---|---|---|---|
 | `commandfor` |  | `string` | The id of the element to send commands to. Without it, `--custom` commands bubble up from this element as `command` events, for an ancestor to handle. |
 | `index` |  | `number` | Which controller (0 is the first connected). Default: any. |
-| `up` |  | `string` | The command for the d-pad (or left stick) up. Likewise `down`, `left`, and `right`. |
-| `a` |  | `string` | The command for the bottom face button. Likewise `b` (right), `x` (left), `y` (top), `lb`, `rb`, `lt`, `rt`, `select`, `start`, `ls`, `rs`, and `home`. |
+| `up` |  | `string` | The command for the d-pad (or left stick) up. |
+| `down` |  | `string` | The command for the d-pad (or left stick) down. |
+| `left` |  | `string` | The command for the d-pad (or left stick) left. |
+| `right` |  | `string` | The command for the d-pad (or left stick) right. |
+| `a` |  | `string` | The command for the bottom face button. |
+| `b` |  | `string` | The command for the right face button. |
+| `x` |  | `string` | The command for the left face button. |
+| `y` |  | `string` | The command for the top face button. |
+| `lb` |  | `string` | The command for the left bumper. |
+| `rb` |  | `string` | The command for the right bumper. |
+| `lt` |  | `string` | The command for the left trigger. |
+| `rt` |  | `string` | The command for the right trigger. |
+| `select` |  | `string` | The command for the Select button. |
+| `start` |  | `string` | The command for the Start button. |
+| `ls` |  | `string` | The command for the left stick button (pressing the stick in). |
+| `rs` |  | `string` | The command for the right stick button (pressing the stick in). |
+| `home` |  | `string` | The command for the Home button. |
 | `disabled` | `disabled` | `boolean` | Button presses do nothing. |
 
 **Properties**
@@ -538,6 +586,7 @@ A fully stylable listbox that works like a native select. [Guide](https://github
 | `selectedOption` (read-only) | `Element \| null` | The first selected option, or null (like infinite-combo-box's). |
 | `selectedIndex` | `number` | Index of the first selected option, or -1. Setting it selects only that option. Script changes don't fire events. |
 | `value` | `string` | Value of the first selected option, or "". Setting it selects the first option with that value (or nothing, if none matches). |
+| `values` | `string[]` | Values of the selected options, in document order. Setting it selects the options whose value is listed and deselects the rest (without `multiple`, only the first match is selected). Values no option has are ignored. |
 | `length` (read-only) | `number` | Number of options. |
 | `type` (read-only) | `string` | "select-one" or "select-multiple", like a native select. |
 | `name` | `string` | Mirrors the `name` attribute. |
@@ -637,6 +686,14 @@ Accessible tabs and panels from plain children. [Guide](https://github.com/johnh
 |---|---|
 | `next()` | Select the next enabled tab (wrapping), without an event. |
 | `previous()` | Select the previous enabled tab (wrapping), without an event. |
+
+**Commands**
+
+| Command | Description |
+|---|---|
+| `--next` | Select the next tab. Ignored while disabled, like the other commands. |
+| `--previous` | Select the previous tab. |
+| `--select` | Select the tab whose index is the invoking button's `value`. |
 
 **Events**
 

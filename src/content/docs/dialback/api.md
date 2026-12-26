@@ -32,6 +32,9 @@ new Server(defaultHandler, options)
   - `allowUnauthenticatedAgents` (optional) — set to `true` to explicitly
     opt out of the `secret` requirement and accept any agent handshake
     with no verification. Default `false`.
+  - `handshakeTimeout` (optional) — with a `secret`, how many milliseconds a
+    connection may take to complete the agent handshake before the server
+    closes it. Default `10000`; `0` turns it off.
   - `log` (optional) — an integer log level (0–4). Default `0`.
 
 ### Methods
@@ -47,12 +50,15 @@ new Server(defaultHandler, options)
 - `getConnectionById(id)` / `getConnectionByIndex(index)` — return
   `undefined` if not found.
 - `fetch(request)` — handles an incoming HTTP request, returns a `Promise`
-  resolving to a `Response`.
+  resolving to a `Response`. When `request.signal` aborts, the promise rejects
+  with the signal's reason (or the response body fails, if it has started) and
+  the agent is told to stop.
 - `setStrategy(newStrategy)` — throws on an unrecognized value.
 - `listen(port)` — Node only. Starts an HTTP server and a WebSocket server on
   `port`: HTTP requests are handed to `fetch()` and WebSocket connections are
   registered with `addConnection()` (and removed with `removeConnection()`
-  when they close). Returns a `Promise` that resolves once the port is bound;
+  when they close). A client that disconnects cancels its request. Returns a
+  `Promise` that resolves once the port is bound, and rejects when it is taken;
   throws if the server is already listening. Node only: in a browser or
   worker bundle it rejects. The Node `req`/`res` to
   `Request`/`Response` conversion is [`@johnhenry/webwire`](/webwire/)'s
@@ -76,7 +82,9 @@ new Server(defaultHandler, options)
 The `secret` option is a single shared secret compared (in constant time)
 against whatever every agent sends in its handshake — there's no
 per-agent identity, rotation, or session/token model. That's an
-intentional simplification for now, not an oversight; if you need
+intentional simplification for now, not an oversight. With a `secret`, a
+connection is routed no requests, and its other messages are ignored, until its
+handshake has presented the secret. If you need
 per-agent credentials or anything more sophisticated, put this behind your
 own auth layer (a reverse proxy or VPN in front of the WebSocket port)
 rather than expecting dialback to provide it.
@@ -108,15 +116,14 @@ new Agent(address, options)
   whatever address shape a custom `transport` expects).
 - `options`:
   - `reconnect` (optional) — milliseconds to wait before reconnecting after
-    the connection closes. Read [Limitations](/dialback/limitations/#reconnecting-and-closing)
+    the connection closes. Read [Limitations](/dialback/limitations/#reconnecting)
     before relying on it.
   - `log` (optional) — integer log level (0–4).
   - `secret` (optional) — authentication string, matched against the
     server's own `secret`.
   - `onRequest` (optional) — `(request)`, run before the handler. Return a
     `Request` to replace the incoming one, or nothing to keep it. It may be
-    `async`. It must not throw: under Node the error is unhandled and ends
-    the process.
+    `async`. If it throws, that request gets a `500`.
   - `onResponse` (optional) — `(request, response)`, run after the handler.
     Return a `Response` to replace it, or nothing to keep it. It may be
     `async`.
@@ -144,11 +151,11 @@ const agent = new Agent("ws://localhost:8082", {
 ### Methods
 
 - `serve(handler)` — sets the request handler function. `handler` is called
-  with a `Request` and a context object, and must return a `Promise`
-  resolving to a `Response`. Declare it `async`: a handler that returns a
-  plain `Response` crashes the agent.
-- `close()` — closes the connection to the server and emits `close`. Returns a
-  `Promise`. `await using` calls it too (`Symbol.asyncDispose`).
+  with a `Request` and a context object, and returns a `Response` or a
+  `Promise` of one. `request.signal` aborts when the server cancels the request
+  or the connection closes.
+- `close()` — closes the connection to the server, stops reconnecting, and emits
+  `close`. Returns a `Promise`. `await using` calls it too (`Symbol.asyncDispose`).
 
 The context object passed to the handler is:
 
@@ -156,18 +163,18 @@ The context object passed to the handler is:
 - `proxy` — `{ agentId, requestId }`.
 - `state` — an empty `Map`, new for each request.
 
-Catch errors inside the handler and return your own error `Response`; see
-[Limitations](/dialback/limitations/#handler-errors).
+If the handler throws, the client gets `500 Internal Server Error` without the
+error's message, and the error is emitted as an `error` event.
 
 ### Events
 
 `Agent` is an event emitter with two events:
 
-- `error` — for example a custom `transport` that fails to connect. It does
-  not report a failed connection on the default WebSocket transport.
+- `error` — a connection that failed, a handler or `onRequest` that threw, or a
+  request or response body that failed part way.
 - `close` — emitted by `close()`.
 
-Attach an `error` listener: an `error` event with no listener throws.
+Without an `error` listener these errors are dropped, so attach one:
 
 ```javascript
 agent.on("error", (error) => console.error(error));
@@ -177,7 +184,9 @@ agent.on("error", (error) => console.error(error));
 
 - `connection` — a `Promise` resolving to the connection once the agent has
   sent its handshake. The server sends no reply, so it also resolves when the
-  secret is wrong; the server then closes the connection.
+  secret is wrong; the server then closes the connection. It rejects when the
+  first connection fails and `reconnect` is not set, and when you call `close()`
+  while the agent is connecting.
 - `serve` — a bound version of the `serve` method.
 
 ## Subpath exports
@@ -241,17 +250,10 @@ The `Agent` side is unchanged from Node.
 
 ## TypeScript
 
-The package ships declarations for `Server`, `Agent` and their options, and
-for the `browsermesh` and `handshake` subpaths. They lag the runtime in a few
-places:
-
-- `onRequest` and `onResponse` are missing from `AgentOptions`, and `on()` is
-  missing from `Agent`, so TypeScript rejects all three.
-- The handler's context is typed as `{ id }` only.
-- The declarations list `LOG_LEVELS` and several helpers as root exports. The
-  root exports only `Server` and `Agent`; import `LOG_LEVELS` from
-  `@johnhenry/dialback/server` or `@johnhenry/dialback/agent`.
-- They declare an `abort` option on `Agent`. The agent never calls it.
+The package ships declarations for `Server`, `Agent` and their options, and for
+every subpath. `Agent#connection` is typed `Promise<Connection> | null`, so strict
+code needs a null check before `.then()`. The declarations list an `abort` option
+on `Agent`, which is never called; use `request.signal` in the handler.
 
 ## Security
 

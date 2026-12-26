@@ -40,8 +40,7 @@ signatures.
   [Equality cut-off](/dataflow/states-and-guarantees/#equality-cut-off).
 - **Listeners run synchronously inside the scheduler.** Keep them cheap. One that throws is reported (through
   `reportError`, like an `EventTarget` listener) and affects neither the other listeners nor scheduling. Node has no
-  `reportError`, so there the error is rethrown from a microtask and, if nothing handles `uncaughtException`, ends the
-  process.
+  `reportError`, so there the error goes to `console.error`.
 
 More in [Limitations and traps](/dataflow/limitations/).
 
@@ -51,7 +50,8 @@ More in [Limitations and traps](/dataflow/limitations/).
 
 **Provenance:** a new package, never published under another name. Under npm's caret rules `^0.0.0` matches only
 `0.0.0` (and `^0.0.3` only `0.0.3`), so pin exactly until a deliberate `0.1.0`. Skip values need `0.0.1`, held runs
-and `UNCHANGED` need `0.0.2`, live nodes `0.0.3`, sampled inputs and queued nodes `0.0.4`.
+and `UNCHANGED` need `0.0.2`, live nodes `0.0.3`, sampled inputs and queued nodes `0.0.4`. Up to `0.0.4`, a
+listener that threw ended a Node process.
 
 ## Quick start
 

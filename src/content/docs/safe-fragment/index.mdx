@@ -46,6 +46,14 @@ This is **not** a generic `<inner-html>` wrapper. `<safe-fragment>` never assign
 Importing the package never touches `window`, `document`, `HTMLElement` or `customElements`, so it is safe to import from
 Node or SSR code; nothing is defined until you call `registerSafeFragment()`.
 
+## Upgrading to 0.1
+
+Everyone who renders untrusted input should upgrade: input made to be slow could block the page for seconds. Some input that
+0.0.1 accepted is now rejected with `SOURCE_TOO_LARGE`: more than 6,500 `<` characters (about 3,250 ordinary elements), or
+more than 250 attributes on one element. For large documents you trust, raise
+[`maxMarkupCount` and `maxAttributesPerTag`](/safe-fragment/sanitize-api/#sanitizetofragmenthtml-options). The pinned
+DOMPurify is now 3.5.1, so change the version in your import map too.
+
 ## Install
 
 <Install pkg="@johnhenry/safe-fragment" />
@@ -86,7 +94,7 @@ safe-fragment is one of a few browser-stack packages that each own one concern. 
   `scope="light"` the rendered wrapper is an ordinary child of the host, so it moves with the element into a pop-out document.
 - **[mport](/mport/)** is the CDN router that compiles to an import map. safe-fragment's DOMPurify fallback needs a `dompurify`
   import-map entry on pages with no bundler; on raw-file CDNs list it explicitly
-  (`mport build @johnhenry/safe-fragment@0 dompurify@3.4.16`) or let mport add it from this package's `dependencies` with
+  (`mport build @johnhenry/safe-fragment@0 dompurify@3.5.1`) or let mport add it from this package's `dependencies` with
   `--dependencies` (`build(specs, { dependencies: true })`); see
   [No bundler: the import map](/safe-fragment/getting-started/#no-bundler-the-import-map).
 - **[Untrusted Desk](/orrery/#/workbench)**: the Orrery planet that renders untrusted notes with `<safe-fragment>`, loads one module through the `sanitize` adapter, and proves it again in a strict-CSP, Trusted Types frame.

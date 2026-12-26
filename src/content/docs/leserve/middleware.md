@@ -27,15 +27,16 @@ await text(request);                    // read as text
 await text(request, { limit: 1024 });   // read as text, at most 1024 bytes
 await form(request);                    // parse FormData
 await buffer(request);                  // ArrayBuffer
+await buffer(request, { limit: 1024 }); // ArrayBuffer, at most 1024 bytes
 ```
 
-Only `json()` and `text()` take `limit` (bytes); `form()` and `buffer()` read
-the whole body, whatever its size. With a `limit`, the body is counted as it
+`json()`, `text()` and `buffer()` take `limit` (bytes); `form()` reads the whole
+body, whatever its size. With a `limit`, the body is counted as it
 streams in, and going over it throws an error with `status: 413`, which
-`serve()` turns into a `413` response. `limit: 0` means no limit.
+`serve()` turns into a `413` response. `limit: 0` allows only an empty body.
 
-Invalid JSON throws a `SyntaxError` with no `status`, so `serve()` answers
-`500`. Catch it to answer `400`:
+Invalid JSON throws a `SyntaxError` with `status: 400`, so `serve()` answers `400`
+with the parser's message. Catch it to send an answer of your own:
 
 ```js
 import { json, respond, error } from "@johnhenry/leserve/body";
@@ -98,8 +99,7 @@ apiKeyAuth(async (key, request) => {
 }, { header: "x-api-key" }); // default header
 ```
 
-The scheme name is matched exactly (`Bearer `, `Basic `), so a lower-case
-`authorization: bearer …` gets a `401`.
+The scheme name is matched in any case (`Bearer`, `bearer`).
 
 A malformed (non-base64) `Authorization: Basic` header, or one missing the
 `:` separator, correctly returns `401` rather than throwing a raw 500.
@@ -150,14 +150,14 @@ assert.strictEqual(body.name, "Ada");
 
 Methods: `app.get()`, `app.head()`, `app.post()`, `app.put()`, `app.patch()`,
 `app.delete()`. Objects and strings passed as a body are auto-serialized
-with the appropriate `content-type`. `FormData`, `ArrayBuffer` and
-`Uint8Array` are passed through. Other body types, such as `URLSearchParams`
-and `Blob`, are turned into JSON by these methods; send them by calling `app`
-itself, which takes a path and a `Request` init:
+with the appropriate `content-type`. `FormData`, `URLSearchParams`, `Blob`,
+`ArrayBuffer`, `Uint8Array` and streams are passed through:
 
 ```js
-await app("/login", { method: "POST", body: new URLSearchParams({ user: "ada" }) });
+await app.post("/login", new URLSearchParams({ user: "ada" }));
 ```
+
+You can also call `app` itself with a path and a `Request` init.
 
 `testHandler(handler, { base, context })` takes two options: `base` is the URL
 that paths are resolved against (default `http://localhost`), and `context` is

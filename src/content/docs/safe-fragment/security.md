@@ -51,8 +51,8 @@ That is a maintainer sign-off, not an independent third-party audit. New finding
 - **Works under Trusted Types** (`require-trusted-types-for 'script'`): one DOMPurify instance, hence one `dompurify` policy, per
   window, and no Trusted-Types-gated sink is ever called with a string, so sanitizing produces zero violations and CSP reports in
   every engine (the native report's trade-off is in [Trusted Types and CSP](/safe-fragment/trusted-types-and-csp/)).
-- **Bounded input:** `maxInputLength` (default 1,000,000 characters) rejects oversized sources with `SOURCE_TOO_LARGE` before
-  parsing.
+- **Bounded input:** `maxInputLength` (default 1,000,000 characters), `maxMarkupCount` (default 6,500 `<` characters or parsed
+  elements) and `maxAttributesPerTag` (default 250) reject oversized sources with `SOURCE_TOO_LARGE` before parsing.
 
 **What is still yours:**
 
@@ -68,9 +68,9 @@ That is a maintainer sign-off, not an independent third-party audit. New finding
 - **Same-origin GETs from relative `img src`** under `article-v1`/`ui-v1`
   ([safe-fragment#6](https://github.com/johnhenry/safe-fragment/issues/6)) and **host selectors matched by the classes you
   allow** in a derived profile.
-- **Cost under the size cap on the DOMPurify path**
-  ([safe-fragment#5](https://github.com/johnhenry/safe-fragment/issues/5)): lower `maxInputLength` if you render attacker-sized
-  content in Safari.
+- **Cost under the limits**
+  ([safe-fragment#5](https://github.com/johnhenry/safe-fragment/issues/5)): lower `maxMarkupCount`, `maxAttributesPerTag` and
+  `maxInputLength` to what your content needs if you render untrusted content, above all for Safari.
 - **Content-level risks this library cannot see:** a syntactically valid phishing link is not a code-execution bug. See
   [What this package does not protect against](#what-this-package-does-not-protect-against) below.
 - **The native Sanitizer spec is still moving**
@@ -94,7 +94,8 @@ The same pipeline backs `<safe-fragment>` and the public `sanitizeToFragment()` 
 3. **`before-render`.** A cancelable event fires once the source and profile have validated, before any fetch or parse. A
    listener can veto with `preventDefault()` (`RENDER_ABORTED`; existing content is left alone).
 4. **Fetch** (`src` only).
-5. **Size check.** At most `maxInputLength` UTF-16 code units, else `SOURCE_TOO_LARGE`.
+5. **Size check.** At most `maxInputLength` UTF-16 code units and, for `mode: "html"` profiles, at most `maxMarkupCount` `<`
+   characters or parsed elements and `maxAttributesPerTag` attributes on one element, else `SOURCE_TOO_LARGE`.
 6. **Sanitization.** `mode: "text"` profiles become a single `Text` node, with no HTML parser invoked. `mode: "html"` profiles use
    native `setHTML` when available, otherwise DOMPurify configured with an explicit allowlist derived from the profile (never its
    own defaults). Both engines parse inside an **inert document** (no browsing context, so nothing loads or runs; on Chromium it is
@@ -154,12 +155,24 @@ The same pipeline backs `<safe-fragment>` and the public `sanitizeToFragment()` 
 
 ## Cost and denial of service
 
-- `maxInputLength` rejects larger strings with `SOURCE_TOO_LARGE` before any parsing. This bounds, but does not eliminate, the
-  cost below. The `src` fetch has its own, smaller byte cap (default 250,000).
-- **The DOMPurify fallback is quadratic in the number of removed nodes**: it detaches nodes one at a time, and a payload of
-  100,000 removable elements was measured at 12 to 47 seconds on the main thread. Native `setHTML` does not have this profile.
-  Safari (no `setHTML`) always takes the DOMPurify path. If you render attacker-sized content there, set a lower
-  `maxInputLength`; [safe-fragment#5](https://github.com/johnhenry/safe-fragment/issues/5) tracks a real fix.
+All three limits reject with `SOURCE_TOO_LARGE` before either engine runs:
+
+- **`maxInputLength`** (default 1,000,000): the length. The `src` fetch has its own, smaller byte cap (default 250,000).
+- **`maxMarkupCount`** (default 6,500): the `<` characters, and also the elements the parser would create. Those can be many
+  more than the tags, because the parser reopens formatting elements (`<b>`, `<font>`) that were not closed. Elements nested
+  more than 100 deep count more than once: about 590 nested elements without end tags reach the default.
+- **`maxAttributesPerTag`** (default 250): the attributes of one element. The cost of a tag grows with the square of their
+  number.
+
+`mode: "text"` profiles parse nothing, so the last two don't apply to them.
+
+**The limits don't promise a time.** Each engine call blocks the main thread and can't be interrupted. Ordinary markup at the
+limit took 27 ms or less in the repository's benchmark (Chromium). The slowest accepted input that a search found took about
+2.2 s in Chromium, 2.5 s in Firefox and 1.5 s in WebKit.
+
+**Safari is slower**: it has no `setHTML` and always takes the DOMPurify path. If you render untrusted content there, set
+`maxMarkupCount` to 5,000 or lower. The measurements are in the repository's
+[security model](https://github.com/johnhenry/safe-fragment/blob/main/docs/security-model.md#cost-and-denial-of-service).
 
 ## What is logged, and what is not
 
