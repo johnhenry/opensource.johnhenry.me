@@ -39,9 +39,9 @@ servant needs Node.js 26 or later.
 
 ## Upgrading from 0.3.0
 
-- **Security: upgrade every server that others can reach.** Up to 0.3.0, anyone who could
-  connect could end the process with an invalid WebSocket message. A servant server accepts
-  WebSockets on every path, also if you don't use them.
+- **Security: upgrade every server that others can reach.** Several faults in 0.3.0 and
+  earlier could end the process; the
+  [changelog](https://github.com/johnhenry/servant/blob/main/CHANGELOG.md) lists them.
 - On an HTTPS server, `request.url` now starts with `https:`.
 - `start()` rejects when the server cannot listen, so handle that.
 
