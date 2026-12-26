@@ -2848,8 +2848,8 @@
       "jsdelivr": true,
       "esmsh": true
     },
-    "@johnhenry/math@0.4.0": {
-      "date": "2026-12-24",
+    "@johnhenry/math@0.6.0": {
+      "date": "2026-12-26",
       "browsers": [
         "chromium"
       ],
