@@ -73,6 +73,7 @@
 .pg-math .mo-kv { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; font-family: var(--f-mono); font-size: 12px; }
 .pg-math .mo-kv span:nth-child(odd) { color: var(--ink-3); white-space: nowrap; }
 .pg-math .mo-kv span:nth-child(even) { color: var(--ink); overflow-wrap: anywhere; }
+.pg-math .mo-kv .mo-shader { white-space: pre-wrap; }
 /* LaTeX source breaks mid-command when wrapped; scroll it as one line instead
    (issue #18, Math Observatory P3) */
 .pg-math .mo-kv .mo-latex { display: block; overflow-x: auto; white-space: pre; overflow-wrap: normal; }

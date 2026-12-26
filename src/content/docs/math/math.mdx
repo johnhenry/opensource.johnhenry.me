@@ -62,6 +62,10 @@ Symbolic.toWGSL('x^2 + sin(x)', { functionName: 'f' }).source;
 // fn f(x: f32) -> f32 {
 //   return ((x * x) + sin(x));
 // }
+
+const { helpers, expression } = Symbolic.toGLSL('(x + 1)^3');
+expression; // 'mx_powi((x + 1.0), 3)'
+helpers; // the source of mx_powi: put it before the code that uses the expression
 ```
 
 The shader compiler allows only the variables you list (default `x`) and refuses functions with no shader form, such as `erf`, with a `ShaderUnsupportedError`.
@@ -107,7 +111,8 @@ That means a computed interval is a genuine enclosure: the true real-valued resu
 
 ## Limitations
 
-- `Rational.fromNumber` approximates a float with a bounded denominator, and very small values come out as `0` (`Rational.fromNumber(1e-7)` is `0`). Build exact fractions from integers: `new Rational(1n, 10_000_000n)`.
+- `Rational.fromNumber` approximates a float with a bounded denominator, so `Math.PI` becomes a nearby fraction without an error. Build exact fractions from integers: `new Rational(355n, 113n)`.
+- `MatrixMath.solve` throws a `SingularMatrixError` for a singular matrix (since 0.5.0). `MatrixMath.leastSquares` still gives an answer.
 - `solveOdeClosedForm` covers a set of structural patterns. It throws `NotSeparableError` or `NoClosedFormError` otherwise, and can return an implicit relation (`explicit: false`) whose constants are not usable.
 - `Symbolic.limit` is numeric.
 - The enumeration functions (`product`, `permutations`, `combinations`, …) were removed in 0.4.0; use [`@johnhenry/combinatorics`](/combinatorics/). The counting functions stay on `Combinatorics`.

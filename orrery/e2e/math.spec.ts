@@ -40,6 +40,18 @@ test('statistics and graphs modes draw results', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test('shader code comes with the helper functions it calls', async ({ page }) => {
+  const errors = await open(page);
+  await page.getByRole('tab', { name: /Symbolic/ }).click();
+  const [glsl, wgsl] = [page.locator('.mo-shader').first(), page.locator('.mo-shader').last()];
+  await page.locator('[data-expr]').fill('(x + 1)^3');
+  await expect(glsl).toHaveText(/^float mx_powi\([\s\S]*\}\s+mx_powi\(\(x \+ 1\.0\), 3\)$/);
+  await expect(wgsl).toHaveText(/^fn mx_powi\([\s\S]*\}\s+mx_powi\(\(x \+ 1\.0\), 3\)$/);
+  await page.locator('[data-expr]').fill('x^2');
+  await expect(glsl).toHaveText('(x * x)');
+  expect(errors).toEqual([]);
+});
+
 test('send to Domable hands over the function and its derivative', async ({ page }) => {
   const errors = await open(page);
   await page.getByRole('tab', { name: /Symbolic/ }).click();
