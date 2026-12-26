@@ -104,6 +104,17 @@ test('#/domable: markup in the link is made safe before anything is built from i
   await expect(page.locator('[data-el="dom-stat"]')).toContainText('3 handler(s) removed');
 });
 
+test('#/domable: an animation in the markup cannot give a link another address', async ({ page }) => {
+  const shape = '<rect width="300" height="100" />';
+  await open(page, 'domable', { pane: 'html', html: `<svg width="300" height="100"><a><set attributeName="href" to="javascript:void(${SET})" />${shape}</a></svg><svg width="9" height="9"><rect><animate attributeName="width" to="9" dur="1s" /></rect></svg>` });
+  const stage = page.locator('.pg-domable [data-el="preview"] .stage');
+  await stage.locator('a rect').click();
+  await page.waitForTimeout(500);
+  expect(await flag(page), 'the click ran the animated address').toBeUndefined();
+  await expect(stage.locator('set[attributeName]')).toHaveCount(0);
+  await expect(stage.locator('animate[attributeName="width"]')).toHaveCount(1); // other animations stay
+});
+
 test('#/signals: a link cannot put markup where a number belongs', async ({ page }) => {
   await open(page, 'signals', { size: `"><img src="x:" onerror="${SET}">` });
   expect(await flag(page)).toBeUndefined();
