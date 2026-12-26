@@ -76,102 +76,103 @@
       "section": "aimatey",
       "status": "ready",
       "summary": "Plain ESM, every provider subpath loads in a browser. Calling a remote provider from a page is still subject to that provider's CORS policy and puts your API key in the page.",
-      "npm": "0.10.3",
+      "npm": "0.13.0",
       "jsr": null,
       "importMap": {
         "imports": {
-          "@johnhenry/aimatey-backend": "https://cdn.jsdelivr.net/npm/@johnhenry/aimatey-backend@0.10.3/dist/esm/index.js",
-          "@johnhenry/aimatey-errors": "https://cdn.jsdelivr.net/npm/@johnhenry/aimatey-errors@0.5.3/dist/esm/index.js",
-          "@johnhenry/aimatey-types": "https://cdn.jsdelivr.net/npm/@johnhenry/aimatey-types@0.11.0/dist/esm/index.js",
-          "@johnhenry/aimatey-utils": "https://cdn.jsdelivr.net/npm/@johnhenry/aimatey-utils@0.7.1/dist/esm/index.js"
+          "@johnhenry/aimatey-backend": "https://cdn.jsdelivr.net/npm/@johnhenry/aimatey-backend@0.13.0/dist/esm/index.js",
+          "@johnhenry/aimatey-errors": "https://cdn.jsdelivr.net/npm/@johnhenry/aimatey-errors@0.5.5/dist/esm/index.js",
+          "@johnhenry/aimatey-models": "https://cdn.jsdelivr.net/npm/@johnhenry/aimatey-models@0.5.0/dist/esm/index.js",
+          "@johnhenry/aimatey-types": "https://cdn.jsdelivr.net/npm/@johnhenry/aimatey-types@0.13.1/dist/esm/index.js",
+          "@johnhenry/aimatey-utils": "https://cdn.jsdelivr.net/npm/@johnhenry/aimatey-utils@0.9.0/dist/esm/index.js"
         }
       },
       "esmSh": {
-        ".": "https://esm.sh/@johnhenry/aimatey-backend@0.10.3"
+        ".": "https://esm.sh/@johnhenry/aimatey-backend@0.13.0"
       }
     },
     "@johnhenry/aimatey-core": {
       "section": "aimatey",
       "status": "ready",
       "summary": "Plain ESM (an ESM and a CJS build); its three @johnhenry/aimatey-* dependencies come in through the import map.",
-      "npm": "0.9.0",
+      "npm": "0.11.0",
       "jsr": null,
       "importMap": {
         "imports": {
-          "@johnhenry/aimatey-core": "https://cdn.jsdelivr.net/npm/@johnhenry/aimatey-core@0.9.0/dist/esm/index.js",
-          "@johnhenry/aimatey-errors": "https://cdn.jsdelivr.net/npm/@johnhenry/aimatey-errors@0.5.3/dist/esm/index.js",
-          "@johnhenry/aimatey-types": "https://cdn.jsdelivr.net/npm/@johnhenry/aimatey-types@0.11.0/dist/esm/index.js",
-          "@johnhenry/aimatey-utils": "https://cdn.jsdelivr.net/npm/@johnhenry/aimatey-utils@0.7.1/dist/esm/index.js"
+          "@johnhenry/aimatey-core": "https://cdn.jsdelivr.net/npm/@johnhenry/aimatey-core@0.11.0/dist/esm/index.js",
+          "@johnhenry/aimatey-errors": "https://cdn.jsdelivr.net/npm/@johnhenry/aimatey-errors@0.5.5/dist/esm/index.js",
+          "@johnhenry/aimatey-types": "https://cdn.jsdelivr.net/npm/@johnhenry/aimatey-types@0.13.1/dist/esm/index.js",
+          "@johnhenry/aimatey-utils": "https://cdn.jsdelivr.net/npm/@johnhenry/aimatey-utils@0.9.0/dist/esm/index.js"
         }
       },
       "esmSh": {
-        ".": "https://esm.sh/@johnhenry/aimatey-core@0.9.0"
+        ".": "https://esm.sh/@johnhenry/aimatey-core@0.11.0"
       }
     },
     "@johnhenry/aimatey-frontend": {
       "section": "aimatey",
       "status": "ready",
       "summary": "Plain ESM, every adapter subpath loads in a browser.",
-      "npm": "0.6.2",
+      "npm": "0.7.1",
       "jsr": null,
       "importMap": {
         "imports": {
-          "@johnhenry/aimatey-errors": "https://cdn.jsdelivr.net/npm/@johnhenry/aimatey-errors@0.5.3/dist/esm/index.js",
-          "@johnhenry/aimatey-frontend": "https://cdn.jsdelivr.net/npm/@johnhenry/aimatey-frontend@0.6.2/dist/esm/index.js",
-          "@johnhenry/aimatey-types": "https://cdn.jsdelivr.net/npm/@johnhenry/aimatey-types@0.11.0/dist/esm/index.js",
-          "@johnhenry/aimatey-utils": "https://cdn.jsdelivr.net/npm/@johnhenry/aimatey-utils@0.7.1/dist/esm/index.js"
+          "@johnhenry/aimatey-errors": "https://cdn.jsdelivr.net/npm/@johnhenry/aimatey-errors@0.5.5/dist/esm/index.js",
+          "@johnhenry/aimatey-frontend": "https://cdn.jsdelivr.net/npm/@johnhenry/aimatey-frontend@0.7.1/dist/esm/index.js",
+          "@johnhenry/aimatey-types": "https://cdn.jsdelivr.net/npm/@johnhenry/aimatey-types@0.13.1/dist/esm/index.js",
+          "@johnhenry/aimatey-utils": "https://cdn.jsdelivr.net/npm/@johnhenry/aimatey-utils@0.9.0/dist/esm/index.js"
         }
       },
       "esmSh": {
-        ".": "https://esm.sh/@johnhenry/aimatey-frontend@0.6.2"
+        ".": "https://esm.sh/@johnhenry/aimatey-frontend@0.7.1"
       }
     },
     "@johnhenry/aimatey-mcp": {
       "section": "aimatey",
       "status": "ready",
       "summary": "ESM and CJS builds; its one dependency, aimatey-types, is types only.",
-      "npm": "0.4.0",
+      "npm": "0.4.2",
       "jsr": null,
       "importMap": {
         "imports": {
-          "@johnhenry/aimatey-mcp": "https://cdn.jsdelivr.net/npm/@johnhenry/aimatey-mcp@0.4.0/dist/esm/index.js"
+          "@johnhenry/aimatey-mcp": "https://cdn.jsdelivr.net/npm/@johnhenry/aimatey-mcp@0.4.2/dist/esm/index.js"
         }
       },
       "esmSh": {
-        ".": "https://esm.sh/@johnhenry/aimatey-mcp@0.4.0"
+        ".": "https://esm.sh/@johnhenry/aimatey-mcp@0.4.2"
       }
     },
     "@johnhenry/aimatey-middleware": {
       "section": "aimatey",
       "status": "ready",
       "summary": "Plain ESM. ./opentelemetry imports the @opentelemetry/* peers lazily, so map them only if you use it.",
-      "npm": "0.4.0",
+      "npm": "0.7.0",
       "jsr": null,
       "importMap": {
         "imports": {
-          "@johnhenry/aimatey-errors": "https://cdn.jsdelivr.net/npm/@johnhenry/aimatey-errors@0.5.3/dist/esm/index.js",
-          "@johnhenry/aimatey-middleware": "https://cdn.jsdelivr.net/npm/@johnhenry/aimatey-middleware@0.4.0/dist/esm/index.js",
-          "@johnhenry/aimatey-types": "https://cdn.jsdelivr.net/npm/@johnhenry/aimatey-types@0.11.0/dist/esm/index.js",
-          "@johnhenry/aimatey-utils": "https://cdn.jsdelivr.net/npm/@johnhenry/aimatey-utils@0.7.1/dist/esm/index.js"
+          "@johnhenry/aimatey-errors": "https://cdn.jsdelivr.net/npm/@johnhenry/aimatey-errors@0.5.5/dist/esm/index.js",
+          "@johnhenry/aimatey-middleware": "https://cdn.jsdelivr.net/npm/@johnhenry/aimatey-middleware@0.7.0/dist/esm/index.js",
+          "@johnhenry/aimatey-types": "https://cdn.jsdelivr.net/npm/@johnhenry/aimatey-types@0.13.1/dist/esm/index.js",
+          "@johnhenry/aimatey-utils": "https://cdn.jsdelivr.net/npm/@johnhenry/aimatey-utils@0.9.0/dist/esm/index.js"
         }
       },
       "esmSh": {
-        ".": "https://esm.sh/@johnhenry/aimatey-middleware@0.4.0"
+        ".": "https://esm.sh/@johnhenry/aimatey-middleware@0.7.0"
       }
     },
     "@johnhenry/aimatey-middleware-andbox": {
       "section": "aimatey-middleware-andbox",
       "status": "ready",
       "summary": "Plain ESM, no Node built-ins. @johnhenry/andbox is a peer you add yourself.",
-      "npm": "0.0.5",
+      "npm": "0.0.6",
       "jsr": null,
       "importMap": {
         "imports": {
-          "@johnhenry/aimatey-middleware-andbox": "https://cdn.jsdelivr.net/npm/@johnhenry/aimatey-middleware-andbox@0.0.5/src/index.mjs"
+          "@johnhenry/aimatey-middleware-andbox": "https://cdn.jsdelivr.net/npm/@johnhenry/aimatey-middleware-andbox@0.0.6/src/index.mjs"
         }
       },
       "esmSh": {
-        ".": "https://esm.sh/@johnhenry/aimatey-middleware-andbox@0.0.5"
+        ".": "https://esm.sh/@johnhenry/aimatey-middleware-andbox@0.0.6"
       }
     },
     "@johnhenry/andbox": {
@@ -2328,56 +2329,8 @@
       "jsdelivr": true,
       "esmsh": true
     },
-    "@johnhenry/aimatey-backend@0.10.3": {
-      "date": "2026-12-24",
-      "browsers": [
-        "chromium"
-      ],
-      "jsdelivr": true,
-      "esmsh": true
-    },
-    "@johnhenry/aimatey-core@0.9.0": {
-      "date": "2026-12-24",
-      "browsers": [
-        "chromium"
-      ],
-      "jsdelivr": true,
-      "esmsh": true
-    },
-    "@johnhenry/aimatey-frontend@0.6.2": {
-      "date": "2026-12-24",
-      "browsers": [
-        "chromium"
-      ],
-      "jsdelivr": true,
-      "esmsh": true
-    },
-    "@johnhenry/aimatey-mcp@0.4.0": {
-      "date": "2026-12-24",
-      "browsers": [
-        "chromium"
-      ],
-      "jsdelivr": true,
-      "esmsh": true
-    },
-    "@johnhenry/aimatey-middleware-andbox@0.0.5": {
-      "date": "2026-12-24",
-      "browsers": [
-        "chromium"
-      ],
-      "jsdelivr": true,
-      "esmsh": true
-    },
     "@johnhenry/aimatey-middleware-andbox@0.0.5 @johnhenry/andbox@0.4.0": {
       "date": "2026-12-26",
-      "browsers": [
-        "chromium"
-      ],
-      "jsdelivr": true,
-      "esmsh": true
-    },
-    "@johnhenry/aimatey-middleware@0.4.0": {
-      "date": "2026-12-24",
       "browsers": [
         "chromium"
       ],
@@ -3134,6 +3087,62 @@
     },
     "@johnhenry/wsh@0.68.0": {
       "date": "2026-12-24",
+      "browsers": [
+        "chromium"
+      ],
+      "jsdelivr": true,
+      "esmsh": true
+    },
+    "@johnhenry/aimatey-backend@0.13.0": {
+      "date": "2026-12-26",
+      "browsers": [
+        "chromium"
+      ],
+      "jsdelivr": true,
+      "esmsh": true
+    },
+    "@johnhenry/aimatey-core@0.11.0": {
+      "date": "2026-12-26",
+      "browsers": [
+        "chromium"
+      ],
+      "jsdelivr": true,
+      "esmsh": true
+    },
+    "@johnhenry/aimatey-frontend@0.7.1": {
+      "date": "2026-12-26",
+      "browsers": [
+        "chromium"
+      ],
+      "jsdelivr": true,
+      "esmsh": true
+    },
+    "@johnhenry/aimatey-mcp@0.4.2": {
+      "date": "2026-12-26",
+      "browsers": [
+        "chromium"
+      ],
+      "jsdelivr": true,
+      "esmsh": true
+    },
+    "@johnhenry/aimatey-middleware-andbox@0.0.6": {
+      "date": "2026-12-26",
+      "browsers": [
+        "chromium"
+      ],
+      "jsdelivr": true,
+      "esmsh": true
+    },
+    "@johnhenry/aimatey-middleware-andbox@0.0.6 @johnhenry/andbox@0.3.6": {
+      "date": "2026-12-26",
+      "browsers": [
+        "chromium"
+      ],
+      "jsdelivr": true,
+      "esmsh": true
+    },
+    "@johnhenry/aimatey-middleware@0.7.0": {
+      "date": "2026-12-26",
       "browsers": [
         "chromium"
       ],

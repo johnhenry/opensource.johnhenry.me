@@ -224,8 +224,8 @@ for (const info of router.getBackendInfo()) {
 ```
 
 :::caution
-Fallback applies to `bridge.chat()` only. On the streaming path a failing
-backend yields a single `error` chunk - `Router.executeStream()` does not retry.
+A stream falls back only while nothing has arrived yet. After the first content, a
+failure ends the stream with an error.
 :::
 
 ### Results

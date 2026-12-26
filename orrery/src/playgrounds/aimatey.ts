@@ -381,7 +381,7 @@ interface MwDef { key: keyof State; name: string; desc: string }
 const MW_DEFS: MwDef[] = [
   { key: 'mwSystem', name: 'system-prompt (custom)', desc: 'prepends a system message — the one hand-written middleware here' },
   { key: 'mwLogging', name: 'logging', desc: 'createLoggingMiddleware — request/response/error log' },
-  { key: 'mwRetry', name: 'retry', desc: 'createRetryMiddleware — retries the whole chain on failure (non-streaming only)' },
+  { key: 'mwRetry', name: 'retry', desc: 'createRetryMiddleware — repeats a request whose error is marked retryable. Here the router falls back to another backend first, so it does not run' },
   { key: 'mwCaching', name: 'caching', desc: 'createCachingMiddleware — short-circuits on a repeat request (non-streaming only)' },
   { key: 'mwCost', name: 'cost-tracking', desc: 'createCostTrackingMiddleware — token counting / $ estimate' },
 ];
@@ -615,8 +615,6 @@ async function mountRoom(host: HTMLElement): Promise<() => void> {
       b.use(createRetryMiddleware({
         maxAttempts: 3, initialDelay: 250, backoffMultiplier: 2, maxDelay: 4000,
         onRetry: (err, attempt, ms) => {
-          // The middleware cannot re-run a stream: it waits, then the original error is delivered.
-          if (state.stream) { logEvent('retry', `"${errText(err)}" — a stream cannot be retried by this middleware`); return; }
           retriesThisTurn++;
           logEvent('retry', `retry ${attempt} after "${errText(err)}" — waiting ${Math.round(ms)}ms`);
         },
@@ -856,7 +854,7 @@ async function mountRoom(host: HTMLElement): Promise<() => void> {
       if (c.type === 'content_block_delta' && c.delta.type === 'text_delta') return c.delta.text;
       return '';
     }
-    // The Gemini, Ollama and Mistral frontends yield wire text: SSE `data:` lines or JSON lines.
+    // The Mistral frontend yields SSE text (`data:` lines); the Gemini and Ollama frontends yield objects.
     if (typeof chunk === 'string') {
       return chunk.split('\n')
         .map(line => line.replace(/^data: /, '').trim())
@@ -864,6 +862,7 @@ async function mountRoom(host: HTMLElement): Promise<() => void> {
         .map(line => wireText(JSON.parse(line)))
         .join('');
     }
+    if (state.format !== 'generic') return wireText(chunk);
     const c = chunk as IRStreamChunk;
     return c.type === 'content' ? c.delta : '';
   }

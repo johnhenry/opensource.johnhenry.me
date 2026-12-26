@@ -20,7 +20,7 @@ By the end of this tutorial, you'll have:
 
 ## Prerequisites
 
-- Node.js 18+ installed
+- Node.js 26+ installed
 - Basic TypeScript knowledge
 - An [Anthropic API key](https://console.anthropic.com/) (free tier available)
 
@@ -471,7 +471,7 @@ bridge
 
 Now you get:
 - ✅ Automatic logging
-- ✅ Retries on failure (non-streaming requests)
+- ✅ Retries on failure
 - ✅ Response caching (non-streaming requests)
 
 ## Step 8: Create a CLI Tool

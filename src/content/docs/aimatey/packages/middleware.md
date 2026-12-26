@@ -501,6 +501,15 @@ bridge.use(
 );
 ```
 
+- The provider is taken from the backend that answered. A key of `providers` such
+  as `groq` also applies to the backend name `groq-backend`.
+- A price in `providers` replaces the list price of all models of that provider.
+  A price in `models` goes first.
+- A model without any price is recorded as $0, with
+  `metadata.costSource: 'none'` and one warning.
+- An error that you throw in `onThresholdExceeded` rejects `chat()`, or ends the
+  stream, after the answer has arrived and was paid for.
+
 #### Get Current Cost
 
 The factory returns a plain `Middleware`, so there is no `getCurrentCost()` or

@@ -182,6 +182,9 @@ HTTP server integration for Express, Fastify, Hono, and Node.js http.
 - `HonoMiddleware` - Hono middleware
 - `NodeHTTPListener` - Node.js http integration
 
+Web pages of other origins are refused unless you list them; see
+[HTTP handlers](/aimatey/packages/http).
+
 [View Examples →](/aimatey/examples)
 
 ## Quick Links
