@@ -760,16 +760,16 @@
         "./node",
         "./service"
       ],
-      "npm": "0.20.0",
+      "npm": "0.24.0",
       "jsr": null,
       "mapLazyDeps": false,
       "importMap": {
         "imports": {
-          "@johnhenry/ecmanim/browser": "https://cdn.jsdelivr.net/npm/@johnhenry/ecmanim@0.20.0/dist/browser.js"
+          "@johnhenry/ecmanim/browser": "https://cdn.jsdelivr.net/npm/@johnhenry/ecmanim@0.24.0/dist/browser.js"
         }
       },
       "esmSh": {
-        "./browser": "https://esm.sh/@johnhenry/ecmanim@0.20.0/browser"
+        "./browser": "https://esm.sh/@johnhenry/ecmanim@0.24.0/browser"
       },
       "lazyOptional": [
         "@napi-rs/canvas",
@@ -2577,8 +2577,8 @@
       "jsdelivr": true,
       "esmsh": true
     },
-    "@johnhenry/ecmanim@0.20.0": {
-      "date": "2026-12-24",
+    "@johnhenry/ecmanim@0.24.0": {
+      "date": "2026-12-26",
       "browsers": [
         "chromium"
       ],

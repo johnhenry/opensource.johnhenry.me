@@ -37,7 +37,7 @@
     "@johnhenry/dialback": "^0.2.0",
     "@johnhenry/domable": "^0.0.2",
     "@johnhenry/domkit": "^0.1.2",
-    "@johnhenry/ecmanim": "^0.22.2",
+    "@johnhenry/ecmanim": "^0.24.0",
     "@johnhenry/fileable": "^0.2.1",
     "@johnhenry/hashish": "^0.0.0",
     "@johnhenry/hostable": "^0.4.0",
