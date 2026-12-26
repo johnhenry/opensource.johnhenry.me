@@ -26,14 +26,23 @@ npx @johnhenry/aimatey-cli --help
 Each command takes `--help`.
 
 ```bash
-# Generate a backend module, then serve it in OpenAI format.
-# The module imports @johnhenry/aimatey, so install that too.
-npm install @johnhenry/aimatey
+# Generate a backend module
 npx @johnhenry/aimatey-cli create-backend --provider groq --output ./groq-backend.mjs
+
+# Correct its import (see below), then serve it in OpenAI format
 npx @johnhenry/aimatey-cli proxy --backend ./groq-backend.mjs --port 3000
 
 # Convert a saved OpenAI request to IR
 npx @johnhenry/aimatey-cli convert-request --from openai --to ir --input request.json
+```
+
+In 0.3.0 the generated module imports from `@johnhenry/aimatey/adapters/backend`,
+which does not exist ([aimatey#428](https://github.com/johnhenry/aimatey/issues/428)).
+Change that import to the provider's own entry point, which is installed with the
+CLI:
+
+```js
+import { GroqBackendAdapter } from '@johnhenry/aimatey-backend/groq';
 ```
 
 ## Who can use the proxy
