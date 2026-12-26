@@ -35,7 +35,7 @@ export default config;
 ```
 
 ```bash
-npx mcp-gate ./gate.config.ts
+npx @johnhenry/mcp-gate ./gate.config.ts
 ```
 
 It accepts no flags, `--help` included. To use it from an MCP host, put it where the raw server was:
@@ -43,7 +43,7 @@ It accepts no flags, `--help` included. To use it from an MCP host, put it where
 ```json
 {
   "mcpServers": {
-    "governed": { "command": "npx", "args": ["mcp-gate", "./gate.config.ts"] }
+    "governed": { "command": "npx", "args": ["-y", "@johnhenry/mcp-gate", "./gate.config.ts"] }
   }
 }
 ```

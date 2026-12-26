@@ -74,9 +74,7 @@ from the custom elements platform, come after. What the library does and does no
   report what it strips by itself (`<script>`, `<iframe>`, handlers, `javascript:`), so on Chromium a `sanitize` event lists
   only what the profile removed. See [Security model](/html-modules/security/#sanitizing-templates-from-less-trusted-modules)
   and [what a template loses](/html-modules/api/sanitize/#what-a-template-loses).
-- **`npx html-module` outside a project that has the package installed** looks for an npm
-  package *named* `html-module`, which is not this one. Use
-  `npx -p @johnhenry/html-modules html-module …`.
+- **`npx` needs the package name**, not the name of the command: `npx @johnhenry/html-modules …`, not `npx html-module …`.
 
 ## Limitations
 

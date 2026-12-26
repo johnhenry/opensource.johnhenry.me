@@ -11,9 +11,9 @@ become that method's arguments.
 
 ## Running it
 
-In the current release, `isojj` started through `npx`, a global install, or
-`node_modules/.bin` exits 0 and does nothing, because those are symlinks. Run the
-script with `node`:
+Before 1.15.0, `isojj` started through `npx`, a global install, or
+`node_modules/.bin` exits 0 and does nothing, because those are symlinks. There,
+run the script with `node`:
 
 ```sh
 npm install @johnhenry/isomorphic-jj isomorphic-git
@@ -23,8 +23,12 @@ isojj version
 isojj help
 ```
 
-The package name is scoped, so a bare `npx isojj` without a local install does
-not find it.
+Since 1.15.0 it also runs through `npx`. Give both package names, because
+`isomorphic-git` is a peer dependency:
+
+```sh
+npx -p @johnhenry/isomorphic-jj -p isomorphic-git isojj help
+```
 
 ## A session
 

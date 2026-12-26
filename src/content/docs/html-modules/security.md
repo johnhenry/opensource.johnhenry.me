@@ -117,7 +117,7 @@ Pass that object to `createHTMLModules({ integrity, strict: true })`. From a she
 file, and the page fetches it:
 
 ```sh
-npx mport build --html https://cdn.example/ui/kit.html --manifest integrity.json
+npx @johnhenry/mport build --html https://cdn.example/ui/kit.html --manifest integrity.json
 ```
 
 `router.build(specifiers, { html: [url] })` does it as part of a build, putting the hashes in the import map's
