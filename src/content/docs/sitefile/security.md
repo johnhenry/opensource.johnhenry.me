@@ -38,7 +38,7 @@ and they run only when you name them on the command line.
   `INTEGRITY` on a JavaScript plugin pins every file in its folder. Import-free WebAssembly plugins run under a time
   and memory limit with no flag.
 - **Attachments are sandboxed and fail closed.** `serve --attach` runs import-free WebAssembly only, on requests without
-  their credentials, and any failure answers `500` ([Attachments](/sitefile/serve/#attachments)).
+  their `authorization`, `cookie` and `proxy-authorization` headers (unless you add `headers=sensitive`), and any failure answers `500` ([Attachments](/sitefile/serve/#attachments)).
 - **No silent overwrites.** Different content at an existing path fails without `--overwrite`; paths differing only in
   case always fail; every path is Unicode NFC.
 - **Exports are atomic**, and a non-empty destination outside the context is replaced only with `--force`.

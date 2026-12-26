@@ -32,7 +32,8 @@ Zero dependencies. ESM. The serializer touches no DOM, so it runs in Workers, if
   [`promiseState()`](/inspectable/api/#promisestatepromise--wait--0-) first, then serialize what it returns.
 - **`text` is a description, not a parser-grade representation.** Don't `eval` or re-parse it.
 - **Only own, enumerable properties appear.** Getters defined on a class prototype, and non-enumerable own properties,
-  are not in the preview; own accessors show as `getter` without being called.
+  are not in the preview; own accessors of objects, arrays and errors show as `getter` without being called. Built-in
+  types such as RegExp, URL, Map and Date [can call them](/inspectable/security/#what-is-still-yours).
 
 The [Security model](/inspectable/security/) has the full split between what inspectable guarantees and what is still
 yours.

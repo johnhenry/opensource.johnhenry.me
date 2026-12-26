@@ -68,7 +68,8 @@ as entries; the stack is in `source`.
 observe it. Use [`promiseState()`](/inspectable/api/#promisestatepromise--wait--0-) first.
 
 **Getters.** Own accessor properties of objects, arrays and errors appear as `{ type: "getter", text: "(…)" }`
-and are not invoked. An error with an own `name`, `message` or `stack` getter is previewed without its stack, because
+and are not invoked. `serialize()` can call an own getter on [built-in types](/inspectable/security/#what-is-still-yours)
+such as RegExp, URL, Map and Date. An error with an own `name`, `message` or `stack` getter is previewed without its stack, because
 building the stack could call them. Getters on a
 prototype (a class's `get` members) don't appear at all, because only own properties are listed.
 

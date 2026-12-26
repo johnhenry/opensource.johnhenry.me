@@ -90,7 +90,8 @@ changed output bytes (every zip export in 0.0.3, attestations in 0.0.6) and one 
 
 **Upgrading from 0.0.10:** files under `/_attach/` are no longer served (a `404`), so rename a published directory of
 that name. A WebAssembly plugin may have one memory and at most four tables. If you use a Rust binary, update it: up to
-0.0.10 it used wasmtime 29, which has published advisories, among them a sandbox escape on arm64 (RUSTSEC-2026-0096).
+0.0.10 it used wasmtime 29, which has published advisories, among them a sandbox escape on arm64 (RUSTSEC-2026-0096). The Docker frontend is the Rust build, so change a pinned
+`# syntax=ghcr.io/johnhenry/sitefile-frontend:0.0.10` to `0.0.11` too.
 
 ## Quick start
 

@@ -39,7 +39,7 @@ store.close();
 
 ## `Objectify`
 
-`new Objectify(options?)`. `options.dir` is the path to a `.objectify/` directory, which must exist. Without it, the nearest one above the current directory is used, then `~/.objectify/`. Pass an absolute path: with a relative one, calls to TypeScript classes fail ([issue 37](https://github.com/johnhenry/objectify/issues/37)).
+`new Objectify(options?)`. `options.dir` is the path to a `.objectify/` directory, which must exist. Without it, the nearest one above the current directory is used, then `~/.objectify/`.
 
 `options.allowUnsandboxedPython` (default `false`) allows Python classes to run. See [Calling class methods](#calling-class-methods).
 
@@ -89,8 +89,8 @@ const store = new Objectify({ allowUnsandboxedPython: true });
 
 `create({ class })` reads the state type of the class and stores it as a JSON Schema with the object. Later writes that don't match throw `schema validation failed`. Without a schema, writes are not validated.
 
-- **TypeScript:** the `T` of `DoBase<T>` must be a named `interface` or `type`, and Deno must be installed.
-- **Python:** a schema is stored only with `allowUnsandboxedPython`. A dataclass as the state type also needs Pydantic.
+- **TypeScript:** the `T` of `DoBase<T>` must be a named `interface` or `type`, and Deno must be installed. The first `create()` of a class downloads `ts-json-schema-generator` from npm.
+- **Python:** a schema is stored only with `allowUnsandboxedPython`. With it, `create()` already runs the Python file. A dataclass as the state type also needs Pydantic.
 
 ## Upgrading from 0.0.2
 
@@ -99,7 +99,9 @@ const store = new Objectify({ allowUnsandboxedPython: true });
 - Python classes need `allowUnsandboxedPython: true`. Before, `call()` ran them without asking.
 - Writes to objects created with 0.1.0 are validated against the state type of their class. Objects that exist already are not affected.
 - `create({ class })` throws when there is no such class file.
-- A TypeScript class that has an `env` key in its `class.json` now also gets the `net`, `read` and `write` permissions listed there.
+- **`"env": true` and `"read": true` in a `class.json` now take effect.** In 0.0.2 they granted nothing. Now they give the class every environment variable and every file you can read. Check your `class.json` files before you upgrade, and list only what the class needs.
+- `list()` leaves out expired objects. Pass `{ expired: true }` to include them.
+- A malformed `expire` or `since` throws.
 
 ## Difference from the command
 

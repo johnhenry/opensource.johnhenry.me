@@ -233,7 +233,8 @@ without a valid `x-key` header gets a `403`.
 
 - **What it can do.** It runs before the rules and again on the final status and headers. It can pass, edit headers,
   rewrite the path or respond itself. It has no files, network or clock.
-- **What it sees.** The method, path, query, headers and client address. `authorization`, `cookie` and
+- **What it sees.** The method, path, query, headers and client address, and two values for each call:
+  `now` (the time in seconds) and `random` (32 hex digits). `authorization`, `cookie` and
   `proxy-authorization` are removed unless you add the option `headers=sensitive`.
 - **Limits.** 64 MiB of memory and 50 ms for each call (`--attach-memory`, `--attach-timeout`), and four calls at once.
 - **Every failure answers `500`**, never the file: a trap, a timeout, a wrong result.

@@ -99,6 +99,17 @@ TypeScript declarations, a `custom-elements.json` manifest, and
 `vscode.html-custom-data.json` for editor completion in HTML. New to it?
 Start with [Getting started](/canvas-fx/getting-started/).
 
+### Upgrading from 0.1.0
+
+`^0.1.0` doesn't reach `0.2.x`, so change the range or the CDN URL. Two results differ:
+
+- An effect that names an already filled parameter again draws differently. In `crt(0.5, scanlines 0.2, 0.3, 0.4)`
+  the last value now reaches `glow`; before, it was lost.
+- With `html`, where the browser supports it, `toBlob()` and `toDataURL()` return the picture. Before, they returned
+  `null` and `"data:,"`.
+
+If you import `…/src/effects.mjs` from esm.sh, drop the `src/`.
+
 ## Effects
 
 | Effect | What it does |

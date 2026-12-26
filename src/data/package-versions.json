@@ -1856,7 +1856,7 @@
       "section": "objectify",
       "status": "node",
       "summary": "The TypeScript adapter: it stores objects with better-sqlite3 (a native addon). The objectify command is a separate package, @johnhenry/objectify-cli.",
-      "npm": "0.1.0",
+      "npm": "0.1.1",
       "jsr": null
     },
     "@johnhenry/objectify-cli": {

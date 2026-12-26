@@ -1,6 +1,6 @@
 ---
 title: "Security model"
-description: "What inspectable guarantees when previewing values from code you don't trust (text-only rendering, plain-data previews, own getters on plain objects not invoked, limits on output) and what is still yours (Proxy traps run, handles keep values alive)."
+description: "What inspectable guarantees when previewing values from code you don't trust (text-only rendering, plain-data previews, own getters on objects, arrays and errors not invoked, limits on output) and what is still yours (Proxy traps run, handles keep values alive)."
 sidebar:
   order: 4
 ---
@@ -15,9 +15,9 @@ inspectable sits on a boundary: it reads values produced by code you may not tru
   test).
 - **Previews are plain data.** The output contains only strings, finite numbers, booleans, arrays and plain objects, so
   it is safe to `structuredClone`, `JSON.stringify` and `postMessage`.
-- **Own getters are not invoked.** Accessor properties of objects, arrays and errors are reported as `getter` without
-  calling them (example 02), and `toTable()` doesn't call them either. Before 0.2.0 this held for plain objects and class
-  instances only.
+- **Own getters on plain objects, class instances, arrays and errors are not invoked.** Such an accessor property is
+  reported as `getter` without calling it (example 02), and `toTable()` doesn't call them either. Before 0.2.0 this held
+  for plain objects and class instances only. It does not hold for the built-in types below.
 - **A throwing value can't sink `serialize()`.** An exception while reading a value (a revoked Proxy, a throwing trap)
   becomes an `unreadable` node, and `toTable()` returns `undefined`.
 - **Each text in a preview is cut to a limit.** `maxString`, `maxSource` and `maxBytes` cover strings, names, keys, error
@@ -31,6 +31,10 @@ inspectable sits on a boundary: it reads values produced by code you may not tru
   someone defined one) runs when the class name is read, and `Function.prototype.toString` runs on functions. Serialize
   inside the realm that already runs the untrusted code (the Worker or iframe), never by pulling the value into your
   page first.
+- **Built-in types are read through their own properties.** If a value of one of these types carries an own getter with
+  the same name, `serialize()` calls it: `source` and `flags` on a RegExp, `href` on a URL, `size` on a Set or Map,
+  `length` and `byteLength` on a typed array, `byteLength` on an ArrayBuffer or DataView, and the methods of a Date
+  (`getTime`, `toISOString`).
 - **Output size is not capped as a whole.** `depth`, `maxEntries`, `maxString`, `maxSource` and `maxBytes` limit
   each level and each text, and the total grows with the number of values shown. Check the
   size yourself before storing or forwarding previews of untrusted values.
