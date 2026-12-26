@@ -1010,19 +1010,19 @@
       "section": "jth",
       "status": "node",
       "summary": "The jth CLI and compiler driver: esbuild, fs, child_process.",
-      "npm": "0.1.0",
+      "npm": "0.1.1",
       "jsr": null
     },
     "@johnhenry/jth-ai": {
       "section": "jth",
       "status": "ready",
-      "summary": "Plain ESM. jth-runtime imports Node's async_hooks, so the raw-CDN import map does not load in a browser; esm.sh's build does.",
+      "summary": "Plain ESM.",
       "npm": "0.0.1",
       "jsr": null,
       "importMap": {
         "imports": {
           "@johnhenry/jth-ai": "https://cdn.jsdelivr.net/npm/@johnhenry/jth-ai@0.0.1/dist/index.js",
-          "@johnhenry/jth-runtime": "https://cdn.jsdelivr.net/npm/@johnhenry/jth-runtime@0.1.1/dist/index.js",
+          "@johnhenry/jth-runtime": "https://cdn.jsdelivr.net/npm/@johnhenry/jth-runtime@0.1.2/dist/index.js",
           "@johnhenry/jth-types": "https://cdn.jsdelivr.net/npm/@johnhenry/jth-types@0.1.0/dist/index.js"
         }
       },
@@ -1033,13 +1033,13 @@
     "@johnhenry/jth-compiler": {
       "section": "jth",
       "status": "ready",
-      "summary": "Plain ESM. jth-runtime imports Node's async_hooks, so the raw-CDN import map does not load in a browser; esm.sh's build does.",
-      "npm": "0.1.1",
+      "summary": "Plain ESM.",
+      "npm": "0.2.0",
       "jsr": null,
       "importMap": {
         "imports": {
-          "@johnhenry/jth-compiler": "https://cdn.jsdelivr.net/npm/@johnhenry/jth-compiler@0.1.1/dist/index.js",
-          "@johnhenry/jth-runtime": "https://cdn.jsdelivr.net/npm/@johnhenry/jth-runtime@0.1.1/dist/index.js",
+          "@johnhenry/jth-compiler": "https://cdn.jsdelivr.net/npm/@johnhenry/jth-compiler@0.2.0/dist/index.js",
+          "@johnhenry/jth-runtime": "https://cdn.jsdelivr.net/npm/@johnhenry/jth-runtime@0.1.2/dist/index.js",
           "@johnhenry/jth-types": "https://cdn.jsdelivr.net/npm/@johnhenry/jth-types@0.1.0/dist/index.js",
           "@johnhenry/jth-types/ast": "https://cdn.jsdelivr.net/npm/@johnhenry/jth-types@0.1.0/dist/ast.js",
           "@johnhenry/jth-types/errors": "https://cdn.jsdelivr.net/npm/@johnhenry/jth-types@0.1.0/dist/errors.js",
@@ -1047,21 +1047,23 @@
         }
       },
       "esmSh": {
-        ".": "https://esm.sh/@johnhenry/jth-compiler@0.1.1"
+        ".": "https://esm.sh/@johnhenry/jth-compiler@0.2.0"
       }
     },
     "@johnhenry/jth-eval": {
       "section": "jth",
       "status": "ready",
-      "summary": "Plain ESM. jth-runtime imports Node's async_hooks, so the raw-CDN import map does not load in a browser; esm.sh's build does.",
-      "npm": "0.1.0",
+      "summary": "Plain ESM.",
+      "npm": "0.1.1",
       "jsr": null,
       "importMap": {
         "imports": {
-          "@johnhenry/jth-compiler": "https://cdn.jsdelivr.net/npm/@johnhenry/jth-compiler@0.1.1/dist/index.js",
-          "@johnhenry/jth-eval": "https://cdn.jsdelivr.net/npm/@johnhenry/jth-eval@0.1.0/dist/index.js",
-          "@johnhenry/jth-runtime": "https://cdn.jsdelivr.net/npm/@johnhenry/jth-runtime@0.1.1/dist/index.js",
-          "@johnhenry/jth-stdlib": "https://cdn.jsdelivr.net/npm/@johnhenry/jth-stdlib@0.1.1/dist/index.js",
+          "@johnhenry/iteration/transduce": "https://cdn.jsdelivr.net/npm/@johnhenry/iteration@0.3.0/dist/transduce.js",
+          "@johnhenry/iteration/transducers": "https://cdn.jsdelivr.net/npm/@johnhenry/iteration@0.3.0/dist/transducers.js",
+          "@johnhenry/jth-compiler": "https://cdn.jsdelivr.net/npm/@johnhenry/jth-compiler@0.2.0/dist/index.js",
+          "@johnhenry/jth-eval": "https://cdn.jsdelivr.net/npm/@johnhenry/jth-eval@0.1.1/dist/index.js",
+          "@johnhenry/jth-runtime": "https://cdn.jsdelivr.net/npm/@johnhenry/jth-runtime@0.1.2/dist/index.js",
+          "@johnhenry/jth-stdlib": "https://cdn.jsdelivr.net/npm/@johnhenry/jth-stdlib@0.2.0/dist/index.js",
           "@johnhenry/jth-types": "https://cdn.jsdelivr.net/npm/@johnhenry/jth-types@0.1.0/dist/index.js",
           "@johnhenry/jth-types/ast": "https://cdn.jsdelivr.net/npm/@johnhenry/jth-types@0.1.0/dist/ast.js",
           "@johnhenry/jth-types/errors": "https://cdn.jsdelivr.net/npm/@johnhenry/jth-types@0.1.0/dist/errors.js",
@@ -1069,64 +1071,66 @@
         }
       },
       "esmSh": {
-        ".": "https://esm.sh/@johnhenry/jth-eval@0.1.0"
+        ".": "https://esm.sh/@johnhenry/jth-eval@0.1.1"
       }
     },
     "@johnhenry/jth-html": {
       "section": "jth",
       "status": "ready",
-      "summary": "Plain ESM. jth-runtime imports Node's async_hooks, so the raw-CDN import map does not load in a browser; esm.sh's build does.",
-      "npm": "0.1.0",
+      "summary": "Plain ESM.",
+      "npm": "0.1.1",
       "jsr": null,
       "importMap": {
         "imports": {
-          "@johnhenry/jth-html": "https://cdn.jsdelivr.net/npm/@johnhenry/jth-html@0.1.0/dist/index.js",
-          "@johnhenry/jth-runtime": "https://cdn.jsdelivr.net/npm/@johnhenry/jth-runtime@0.1.1/dist/index.js",
+          "@johnhenry/jth-html": "https://cdn.jsdelivr.net/npm/@johnhenry/jth-html@0.1.1/dist/index.js",
+          "@johnhenry/jth-runtime": "https://cdn.jsdelivr.net/npm/@johnhenry/jth-runtime@0.1.2/dist/index.js",
           "@johnhenry/jth-types": "https://cdn.jsdelivr.net/npm/@johnhenry/jth-types@0.1.0/dist/index.js"
         }
       },
       "esmSh": {
-        ".": "https://esm.sh/@johnhenry/jth-html@0.1.0"
+        ".": "https://esm.sh/@johnhenry/jth-html@0.1.1"
       }
     },
     "@johnhenry/jth-repl": {
       "section": "jth",
       "status": "node",
       "summary": "A terminal REPL: it imports readline, fs and path.",
-      "npm": "0.1.0",
+      "npm": "0.1.1",
       "jsr": null
     },
     "@johnhenry/jth-runtime": {
       "section": "jth",
       "status": "ready",
-      "summary": "Plain ESM. It imports Node's async_hooks, so the raw-CDN import map does not load in a browser; esm.sh's build does.",
-      "npm": "0.1.1",
+      "summary": "Plain ESM.",
+      "npm": "0.1.2",
       "jsr": null,
       "importMap": {
         "imports": {
-          "@johnhenry/jth-runtime": "https://cdn.jsdelivr.net/npm/@johnhenry/jth-runtime@0.1.1/dist/index.js",
+          "@johnhenry/jth-runtime": "https://cdn.jsdelivr.net/npm/@johnhenry/jth-runtime@0.1.2/dist/index.js",
           "@johnhenry/jth-types": "https://cdn.jsdelivr.net/npm/@johnhenry/jth-types@0.1.0/dist/index.js"
         }
       },
       "esmSh": {
-        ".": "https://esm.sh/@johnhenry/jth-runtime@0.1.1"
+        ".": "https://esm.sh/@johnhenry/jth-runtime@0.1.2"
       }
     },
     "@johnhenry/jth-stdlib": {
       "section": "jth",
       "status": "ready",
-      "summary": "Plain ESM. jth-runtime imports Node's async_hooks, so the raw-CDN import map does not load in a browser; esm.sh's build does.",
-      "npm": "0.1.1",
+      "summary": "Plain ESM.",
+      "npm": "0.2.0",
       "jsr": null,
       "importMap": {
         "imports": {
-          "@johnhenry/jth-runtime": "https://cdn.jsdelivr.net/npm/@johnhenry/jth-runtime@0.1.1/dist/index.js",
-          "@johnhenry/jth-stdlib": "https://cdn.jsdelivr.net/npm/@johnhenry/jth-stdlib@0.1.1/dist/index.js",
+          "@johnhenry/iteration/transduce": "https://cdn.jsdelivr.net/npm/@johnhenry/iteration@0.3.0/dist/transduce.js",
+          "@johnhenry/iteration/transducers": "https://cdn.jsdelivr.net/npm/@johnhenry/iteration@0.3.0/dist/transducers.js",
+          "@johnhenry/jth-runtime": "https://cdn.jsdelivr.net/npm/@johnhenry/jth-runtime@0.1.2/dist/index.js",
+          "@johnhenry/jth-stdlib": "https://cdn.jsdelivr.net/npm/@johnhenry/jth-stdlib@0.2.0/dist/index.js",
           "@johnhenry/jth-types": "https://cdn.jsdelivr.net/npm/@johnhenry/jth-types@0.1.0/dist/index.js"
         }
       },
       "esmSh": {
-        ".": "https://esm.sh/@johnhenry/jth-stdlib@0.1.1"
+        ".": "https://esm.sh/@johnhenry/jth-stdlib@0.2.0"
       }
     },
     "@johnhenry/jth-types": {
@@ -2652,73 +2656,55 @@
       "esmsh": true
     },
     "@johnhenry/jth-ai@0.0.1": {
-      "date": "2026-12-24",
+      "date": "2026-12-26",
       "browsers": [
         "chromium"
       ],
-      "jsdelivr": false,
-      "esmsh": true,
-      "errors": [
-        "chromium import map: @johnhenry/jth-ai: TypeError: Failed to resolve module specifier \"async_hooks\". Relative references must start with either \"/\", \"./\", or \"../\"."
-      ]
+      "jsdelivr": true,
+      "esmsh": true
     },
-    "@johnhenry/jth-compiler@0.1.1": {
-      "date": "2026-12-24",
+    "@johnhenry/jth-compiler@0.2.0": {
+      "date": "2026-12-26",
       "browsers": [
         "chromium"
       ],
-      "jsdelivr": false,
-      "esmsh": true,
-      "errors": [
-        "chromium import map: @johnhenry/jth-compiler: TypeError: Failed to resolve module specifier \"async_hooks\". Relative references must start with either \"/\", \"./\", or \"../\"."
-      ]
+      "jsdelivr": true,
+      "esmsh": true
     },
-    "@johnhenry/jth-eval@0.1.0": {
-      "date": "2026-12-24",
+    "@johnhenry/jth-eval@0.1.1": {
+      "date": "2026-12-26",
       "browsers": [
         "chromium"
       ],
-      "jsdelivr": false,
-      "esmsh": true,
-      "errors": [
-        "chromium import map: @johnhenry/jth-compiler: TypeError: Failed to resolve module specifier \"async_hooks\". Relative references must start with either \"/\", \"./\", or \"../\"."
-      ]
+      "jsdelivr": true,
+      "esmsh": true
     },
-    "@johnhenry/jth-html@0.1.0": {
-      "date": "2026-12-24",
+    "@johnhenry/jth-html@0.1.1": {
+      "date": "2026-12-26",
       "browsers": [
         "chromium"
       ],
-      "jsdelivr": false,
-      "esmsh": true,
-      "errors": [
-        "chromium import map: @johnhenry/jth-html: TypeError: Failed to resolve module specifier \"async_hooks\". Relative references must start with either \"/\", \"./\", or \"../\"."
-      ]
+      "jsdelivr": true,
+      "esmsh": true
     },
-    "@johnhenry/jth-runtime@0.1.1": {
-      "date": "2026-12-24",
+    "@johnhenry/jth-runtime@0.1.2": {
+      "date": "2026-12-26",
       "browsers": [
         "chromium"
       ],
-      "jsdelivr": false,
-      "esmsh": true,
-      "errors": [
-        "chromium import map: @johnhenry/jth-runtime: TypeError: Failed to resolve module specifier \"async_hooks\". Relative references must start with either \"/\", \"./\", or \"../\"."
-      ]
+      "jsdelivr": true,
+      "esmsh": true
     },
-    "@johnhenry/jth-stdlib@0.1.1": {
-      "date": "2026-12-24",
+    "@johnhenry/jth-stdlib@0.2.0": {
+      "date": "2026-12-26",
       "browsers": [
         "chromium"
       ],
-      "jsdelivr": false,
-      "esmsh": true,
-      "errors": [
-        "chromium import map: @johnhenry/jth-runtime: TypeError: Failed to resolve module specifier \"async_hooks\". Relative references must start with either \"/\", \"./\", or \"../\"."
-      ]
+      "jsdelivr": true,
+      "esmsh": true
     },
     "@johnhenry/jth-types@0.1.0": {
-      "date": "2026-12-24",
+      "date": "2026-12-26",
       "browsers": [
         "chromium"
       ],

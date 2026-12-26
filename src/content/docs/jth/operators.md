@@ -5,15 +5,18 @@ sidebar:
   order: 2
 ---
 
-The complete operator vocabulary of `@johnhenry/jth-stdlib` (150 names,
+The complete operator vocabulary of `@johnhenry/jth-stdlib` (178 names,
 aliases included), as registered by the compiler's default preamble. `jth help
 <op>` prints one operator's description and `jth help --ops` lists them all.
-Three reading notes first:
+Four reading notes first:
 
 - **Arguments pop in push order.** `10 3 -` is `10 - 3`. Examples below show
   the stack as you'd write it.
 - **Variadic operators consume the entire stack** — they are flagged in their
   descriptions. Don't leave stray values behind when you use one.
+- **Arguments in parentheses** configure an operator: `keepN(2)`,
+  `replace("-" "+")`. Without them, or with a wrong number of them, it throws
+  with `code: "CONFIG_ARGS"`.
 - Names with a `/` are aliases: both spellings resolve to the same operator.
 
 ## Arithmetic
@@ -59,6 +62,12 @@ All of these consume the whole stack.
 | `clear` | Clear the stack | `1 2 3 clear` => `[]` |
 | `...` / `spread` | Spread (array to stack) | `[1 2 3] ...` => `1 2 3` on stack |
 | `keepN(N)` | Keep only the bottom N items | `1 2 3 4 keepN(2)` => `[1, 2]` |
+| `keepHalf` | Keep the bottom half; an odd middle item is kept | `1 2 3 4 keepHalf` => `[1, 2]` |
+| `dropHalf` | Drop the top half; an odd middle item is dropped | `1 2 3 4 dropHalf` => `[1, 2]` |
+| `cycle(N)` | Move the top item to the bottom, N times | `1 2 3 cycle(1)` => `[3, 1, 2]` |
+| `recycle(N)` | Move the bottom item to the top, N times | `1 2 3 recycle(1)` => `[2, 3, 1]` |
+| `hold(V)` | Push a value, usually a block or an operator, without running it | `1 2 hold(9)` => `[1, 2, 9]` |
+| `seed(V ...)` | Push the values if the stack is empty, otherwise do nothing | `1 2 seed(7 8)` => `[1, 2]` |
 | `retrieve(I)` | Replace the stack with the item I below the top (0 = top) | `1 2 3 retrieve(1)` => `[2]` |
 | `dig(N)` | Pull the item N below the top up to the top | `1 2 3 dig(2)` => `[2, 3, 1]` |
 | `bury(N)` | Move the top item N positions down | `1 2 3 bury(2)` => `[3, 1, 2]` |
@@ -144,6 +153,11 @@ condition. See the [tutorial](/jth/tutorial/#control-flow).
 | `startsWith` / `starts?` | Starts with prefix? | `"hello" "hel" starts?` => `true` |
 | `endsWith` / `ends?` | Ends with suffix? | `"hello" "llo" ends?` => `true` |
 | `indexOf` / `index-of` | Index of substring | `"hello" "ell" indexOf` => `1` |
+| `split(S)` | Split into an array | `"a,b" split(",")` => `["a","b"]` |
+| `join(S)` | Join an array into a string | `["a" "b"] join("-")` => `"a-b"` |
+| `replace(S R)` | Replace the first occurrence of `S` | `"a-b" replace("-" "+")` => `"a+b"` |
+| `slice(A B)` | Part of a string or array, up to and without `B` (optional) | `[1 2 3 4] slice(1 3)` => `[2,3]` |
+| `substring(A B)` | Part of a string, up to and without `B` (optional) | `"hello" substring(1 3)` => `"el"` |
 
 ## Type checking
 
@@ -183,6 +197,14 @@ condition. See the [tutorial](/jth/tutorial/#control-flow).
 | `entries` | Get entries | `{ "a" 1 } entries` => `[["a",1]]` |
 | `merge` | Merge objects | `obj1 obj2 merge` |
 | `record` | Build object from stack pairs (variadic) | `1 "a" record` => `{a: 1}` |
+| `get(K)` | Replace an object or array with one of its properties | `{ "a" 1 } get("a")` => `1` |
+| `set(K V)` | Set a property in place | `{ "a" 1 } set("b" 2)` => `{a: 1, b: 2}` |
+| `hasKey(K)` / `has-key(K)` | Has the property, own or inherited? | `{ "a" 1 } hasKey("a")` => `true` |
+| `drill(K ...)` | Follow a path of properties | `{ "a" { "b" 5 } } drill("a" "b")` => `5` |
+| `drillSet(K ... V)` | Set the property at the end of a path in place | `{ "a" { "b" 5 } } drillSet("a" "b" 6)` => `{a: {b: 6}}` |
+
+`get`, `set`, `drill` and `drillSet` are not available in the
+[`"restricted"` sandbox](/jth/embedding/#sandboxing).
 
 ## Serialization
 
@@ -230,7 +252,13 @@ the unambiguous `into-`/`from-` pairs in new code.
 |----------|-------------|---------|
 | `iter` | Create iterator | `[1 2 3] iter` |
 | `next` | Get next value | `iterator next` |
-| `..` | Exhaust to array. Registered, but cannot be written in source: the lexer reads `..` as two `.` operators | |
+| `..` | Exhaust to array | `[1 2] iter ..` => `[1,2]` |
+| `take(N)` | Limit to the first N values, as a new iterator | `[1 2 3] iter take(2) ..` => `[1,2]` |
+| `drain(N)` | Pull up to N values, leaving them below the iterator | `iterator drain(2)` |
+| `lazy-map` | Apply a block to each value when it is pulled | `[1 2 3] #[ 2 * ] lazy-map ..` => `[2,4,6]` |
+| `lazy-filter` | Keep values for which a block is truthy, tested when pulled | `[1 2 3 4] #[ 2 % 0 = ] lazy-filter ..` => `[2,4]` |
+
+The blocks of `lazy-map` and `lazy-filter` must be synchronous.
 
 ## Sequences
 
@@ -248,6 +276,10 @@ All statistics operators are variadic — they consume the entire stack.
 | `median` | Median value | `1 2 3 median` => `2` |
 | `mode` | Most frequent | `1 1 2 mode` => `1` |
 | `modes` | All modes | `1 1 2 2 modes` => `[1, 2]` |
+| `variance` | Population variance | `1 2 3 4 variance` => `1.25` |
+| `stddev` | Population standard deviation | `1 2 3 4 stddev` => `1.118…` |
+| `sample-variance` | Sample variance (divides by N - 1) | `1 2 3 4 sample-variance` => `1.666…` |
+| `sample-stddev` | Sample standard deviation | `1 2 3 4 sample-stddev` => `1.290…` |
 
 ## Hyperoperations
 

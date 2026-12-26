@@ -14,6 +14,8 @@ export const HELD_BACK = {
   '@johnhenry/browsermesh-pod': 'breaking; orrery/src/bus.ts uses the pod for every cross-tab handoff',
   '@johnhenry/browsermesh-primitives': 'moves with browsermesh-pod',
   '@johnhenry/dialback': 'waits for the release after 0.1.0',
+  '@johnhenry/jth-compiler': 'moves with jth-stdlib',
+  '@johnhenry/jth-stdlib': 'the jth planet loads pinned 0.1.x CDN copies and describes their limits; the async_hooks shim in vite.config.ts goes with the bump',
   '@johnhenry/math-plus-mcp': '0.3.0 has no browser entry: its server imports node:url and a Node-only MCP SDK module, so the build fails',
 };
 

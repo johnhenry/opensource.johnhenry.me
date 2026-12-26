@@ -45,7 +45,7 @@ const { value, stack, output } = await run("1 2 + peek;", { captureLog: true });
 |---|---|---|
 | `registry` | the global registry | Object with `resolve(name)` and `set(name, fn)` |
 | `stack` | a new `Stack` | Stack to run against |
-| `timeoutMs` | `0` (off) | Reject after this long; synchronous code is not interrupted |
+| `timeoutMs` | `0` (off) | Reject after this long; checked between items and loop iterations, so one long call is not interrupted |
 | `captureLog` | `false` | Collect `peek` output in `output` |
 | `forbidInlineJS` | `false` | As above |
 
@@ -102,8 +102,9 @@ and `captureOutput(sink, fn)` sends everything emitted inside `fn` to `sink`.
 An operator of your own that should show up in `result.output` must use one of
 these instead of `console.log`.
 
-The package imports Node's `async_hooks`, so loading it in a browser needs a
-bundler shim or a CDN that supplies one.
+The package loads in a browser without a bundler or shim. There, `emit` and
+`captureOutput` cover only the synchronous part of a run: in an operator, print
+with `emitTo(stack, ...)`.
 
 ## jth-eval
 
