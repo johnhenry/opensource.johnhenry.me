@@ -79,6 +79,15 @@ test('rrule: only a rule that the library finds no date for is refused', () => {
   assert.deepEqual(refused, ['1/2', '1/3', '1/4', '1/5', '2/3', '2/4', '2/5']);
 });
 
+test('the sliders of the intervals show the day that is drawn', () => {
+  for (const [key, side] of [['aFrom', 'a'], ['bFrom', 'b']]) {
+    for (let v = FIELDS.intervals[key].min; v <= FIELDS.intervals[key].max; v++) {
+      const drawn = compute.intervals({ ...defaults('intervals'), [key]: v })[side].start;
+      assert.equal(FIELDS.intervals[key].text(v), drawn.toLocaleString('en-US', { month: 'short', day: 'numeric' }));
+    }
+  }
+});
+
 test('the buttons cover all thirteen relations', () => {
   const found = relationSettings();
   assert.equal(found.length, 13);
@@ -107,6 +116,15 @@ test('settings survive a round trip through an address, and foreign parameters s
       write(query, name, defaults(name));
       assert.equal(String(query), 'x=1');
     }
+  }
+});
+
+test('the same settings give the same link, whatever was changed first', () => {
+  const steps = [['rrule', { days: ['FR'] }], ['rrule', { days: ['FR'], pick: '-1' }], ['rrule', { days: ['TU'], pick: '-1' }], ['backoff', { base: 2 }], ['rrule', { days: ['FR'], pick: '-1' }]];
+  for (const order of [steps, [steps[3], steps[4]], [steps[4], steps[3]]]) {
+    const query = new URLSearchParams('z=1&backoff.x=2&a=3');
+    for (const [name, change] of order) write(query, name, { ...defaults(name), ...change });
+    assert.equal(String(query), 'z=1&backoff.x=2&a=3&rrule.days=FR&rrule.pick=-1&backoff.base=2');
   }
 });
 

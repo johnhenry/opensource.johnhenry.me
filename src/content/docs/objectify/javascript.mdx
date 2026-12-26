@@ -92,6 +92,12 @@ const store = new Objectify({ allowUnsandboxedPython: true });
 - **TypeScript:** the `T` of `DoBase<T>` must be a named `interface` or `type`, and Deno must be installed. The first `create()` of a class downloads `ts-json-schema-generator` from npm.
 - **Python:** a schema is stored only with `allowUnsandboxedPython`. With it, `create()` already runs the Python file. A dataclass as the state type also needs Pydantic.
 
+## Upgrading to 0.1.3
+
+**One string in a `class.json` is one path.** Until 0.1.2, `"read": ["/a,/b"]` allowed the two paths `/a` and `/b`. Now it is one path with a comma in its name. Write `"read": ["/a", "/b"]` for two, and the same for `write`.
+
+Deno 1.x and Deno 2.9.6 to 2.9.10 can't take a path with a comma ([denoland/deno#37114](https://github.com/denoland/deno/issues/37114)). With these, objectify leaves the path out of the permissions and warns.
+
 ## Upgrading from 0.0.2
 
 `^0.0.2` doesn't reach `0.1.0`, so change the range.

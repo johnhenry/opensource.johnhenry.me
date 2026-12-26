@@ -234,7 +234,11 @@ export function initChrome(opts: {
   const paletteBackdrop = document.body.querySelector<HTMLElement>('.c-palette-backdrop');
   if (paletteBackdrop) {
     const syncScrollLock = () => {
-      document.documentElement.classList.toggle('palette-open', paletteBackdrop.classList.contains('open'));
+      const open = paletteBackdrop.classList.contains('open');
+      document.documentElement.classList.toggle('palette-open', open);
+      // palette.js focuses its field 10 ms after it opens, or later on a busy machine. Keys typed until then, Escape too, were
+      // lost: it listens for them on the field. This runs in the task that opened it.
+      if (open) paletteBackdrop.querySelector('input')?.focus();
     };
     new MutationObserver(syncScrollLock).observe(paletteBackdrop, { attributes: true, attributeFilter: ['class'] });
   }
