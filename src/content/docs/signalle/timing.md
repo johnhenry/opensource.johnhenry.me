@@ -67,6 +67,10 @@ several functions threw). After a plain write it is an unhandled rejection,
 which ends a Node process by default, so catch errors inside functions that can
 fail.
 
+This does not cover `createEffect`: its re-runs happen later, from a timer, so
+`batch` does not see the error. It is an uncaught exception, which also ends a
+Node process. Catch errors inside the function.
+
 ## `batch`
 
 Inside `batch(fn)`, writes are queued and flushed as one propagation wave when

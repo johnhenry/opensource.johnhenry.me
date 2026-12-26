@@ -90,8 +90,14 @@ write path is verified against actual pyarrow, not just self-round-trip.
   lossy `Date` parsers); dictionary columns write as plain STRING and read
   back `utf8`.
 - A `filter` is checked against the file. An unknown column, struct field or
-  operator throws, as do filters on DECIMAL and MAP columns; read those and use
-  the Frame's own `filter`. A `Date` works for date and timestamp columns only.
+  operator throws, as do filters on DECIMAL and MAP columns. Read those columns
+  first. Then use the Frame's own `filter` for a decimal, and filter the rows
+  of `toRows()` for a map: the Frame's `filter` matches nothing there, without
+  an error.
+- Since 0.3.0, a condition without an operator throws, such as
+  `{ value: {} }`: leave the column out instead. A `Date` works for date and
+  timestamp columns only. For a number column of epoch milliseconds, pass
+  `date.getTime()`.
 - Filters are hyparquet's Mongo-style shapes (`{ value: { $gt: 5 } }`) —
   **not** the same vocabulary as the Python side's pyarrow tuples; the two
   pushdown APIs are different by design (see
