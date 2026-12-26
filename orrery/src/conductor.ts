@@ -18,7 +18,7 @@
  *
  *  1. `JthContext.defineOp(name, arity, fn)` wraps `fn` as
  *     `op(arity)((...args) => [fn(...args)])` — see
- *     node_modules/@johnhenry/jth-eval/dist/chunk-M6BT5V2L.js. `op()` itself
+ *     node_modules/@johnhenry/jth-eval/dist. `op()` itself
  *     DOES await a thenable return correctly, but only when `fn`'s return
  *     value IS the thenable; wrapping it in an array first (`[fn(...args)]`)
  *     produces a plain array synchronously, so `op()`'s `results.then`
@@ -34,19 +34,14 @@
  *     `Hashish` class — which is only async because of its pluggable
  *     `StorageAdapter` (Map/Redis/…), not because MinHash itself needs to
  *     be. Real hashish code, real MinHash, zero `await`.
- *  2. jth-eval's sandbox blocks inline JS (`((...))`) at compile time in
- *     every sandbox mode, per its own README — verified true. Its README
- *     text this room's spec quoted also claims `::name` (a `::`-prefixed
- *     top-level value definition) is rejected the same way; empirically it
- *     is NOT — `evalJth('::x 5;', { sandbox: true })` resolves fine in
- *     every mode. The "sandbox self-test" panel below runs both probes
- *     live against whatever mode is selected, rather than asserting either
- *     claim — see its results for the real, current answer.
+ *  2. jth-eval's sandbox blocks inline JS (`((...))`) and value definitions
+ *     (`5 ::x;`) in every sandbox mode except `false`. The "sandbox self-test"
+ *     panel below runs both probes live against whatever mode is selected.
  *
- * "Run in a Worker for hard timeouts": `JthContext`'s own `timeout` is a
- * `Promise.race` (its README says so), so a runaway stdlib loop (`times`)
- * on the persistent context freezes the tab exactly like jth.ts's own
- * "legacy" main-thread toggle demonstrates. The persistent REPL above keeps
+ * "Run in a Worker for hard timeouts": `JthContext`'s own `timeout` is
+ * cooperative (its README says so): a runaway stdlib loop (`times`) on the
+ * persistent context ends at the timeout, but freezes the tab until then, as
+ * jth.ts's own "legacy" main-thread toggle demonstrates. The persistent REPL above keeps
  * that soft timeout (it has to — `goto` needs this tab's real `location`,
  * which a Worker doesn't have). A second, separate lane below runs a
  * ONE-SHOT, stateless line in a real `@johnhenry/andbox` Worker — jth-eval
@@ -184,7 +179,7 @@ export function mountConductor(): void {
             <select data-el="cd-sandbox">
               <option value="false">false — full stdlib, inline JS allowed</option>
               <option value="true">true — bare (values/operators only)</option>
-              <option value="restricted">restricted — stdlib minus peek/peek-all</option>
+              <option value="restricted">restricted — stdlib minus peek, peek-all, get, set, drill, drillSet</option>
             </select>
             <button class="btn" type="button" data-el="cd-reset">reset context</button>
           </div>
@@ -316,23 +311,15 @@ export function mountConductor(): void {
     selftestEl.innerHTML = '<span class="stat">probing…</span>';
     const [a, b] = await Promise.all([
       probe('inline JS ((...))', '((s)=>s.push(1));'),
-      probe('::name (value definition)', '::probeval 5;'),
+      probe('::name (value definition)', '5 ::probeval;'),
     ]);
     selftestEl.innerHTML = `${a}${b}<span class="stat">against sandbox: ${sandboxSel.value}</span>`;
   }
   void runSelfTest();
 
   /* ---- hard-timeout Worker lane ----------------------------------------- */
-  const JTH_EVAL_VERSION = '0.0.0';
-  const SPINTAX_VERSION = '0.0.1';
-  const TEMPORALS_VERSION = '0.0.1';
-  const TEMPORAL_POLYFILL_VERSION = '0.3.2';
-  const WORKER_IMPORT_MAP = {
-    '@johnhenry/jth-eval': `https://esm.sh/@johnhenry/jth-eval@${JTH_EVAL_VERSION}`,
-    '@johnhenry/spintax': `https://esm.sh/@johnhenry/spintax@${SPINTAX_VERSION}`,
-    '@johnhenry/temporals': `https://esm.sh/@johnhenry/temporals@${TEMPORALS_VERSION}`,
-    'temporal-polyfill': `https://esm.sh/temporal-polyfill@${TEMPORAL_POLYFILL_VERSION}`,
-  };
+  const WORKER_PACKAGES: CdnPackage[] = ['@johnhenry/jth-eval', '@johnhenry/spintax', '@johnhenry/temporals', 'temporal-polyfill'];
+  const WORKER_IMPORT_MAP = Object.fromEntries(WORKER_PACKAGES.map((name) => [name, `https://esm.sh/${name}@${__CDN_VERSIONS__[name]}`]));
   /** Runs standalone inside the andbox Worker: a fresh, stateless JthContext with spin/recur (no goto/dedupe — no DOM/location out there) plus the full jth stdlib (jth-eval's own import side effect). */
   const WORKER_PROGRAM = `
     const { JthContext } = await sandboxImport('@johnhenry/jth-eval');

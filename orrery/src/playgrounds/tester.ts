@@ -710,21 +710,14 @@ async function* suiteAimatey(): AsyncGenerator<Assertion> {
   }
 }
 
-// leserve ships zero .d.ts files anywhere in the published package (its
-// types are JSDoc-only) -- every subpath below is real, working ESM, just
-// untyped, so each dynamic import needs its own suppression. Exercises the
-// three dependency-free, browser-safe entry points the roadmap calls out
+// Exercises the three dependency-free, browser-safe entry points the roadmap calls out
 // (/compose, /auth, /body) composed into one real handler, then dispatched
 // through /test-harness's testHandler() without starting a server.
 async function* suiteLeserve(): AsyncGenerator<Assertion> {
   try {
-    // @ts-expect-error leserve ships no declaration file for "./compose"
     const { compose } = await import('@johnhenry/leserve/compose');
-    // @ts-expect-error leserve ships no declaration file for "./auth"
     const { bearerAuth } = await import('@johnhenry/leserve/auth');
-    // @ts-expect-error leserve ships no declaration file for "./body"
     const { respond } = await import('@johnhenry/leserve/body');
-    // @ts-expect-error leserve ships no declaration file for "./test-harness"
     const { testHandler } = await import('@johnhenry/leserve/test-harness');
     const requireAuth = bearerAuth(async (token: string) => token === 'tester-secret');
     const handler = compose(requireAuth, async () => respond({ ok: true }));
@@ -796,12 +789,8 @@ function makeInMemorySocketPair(): [FakeStreamSocket, FakeStreamSocket] {
   return [socketA, socketB];
 }
 
-// dialback's "./browsermesh" subpath (transports/browsermesh.mjs) carries
-// no "types" entry in its exports map (verified) -- only "." is typed.
-// `createBrowsermeshTransport`/`acceptBrowsermeshConnections` are its real,
-// publicly exported functions (the identity-handshake internals in
-// handshake.mjs are not exported and not reachable through the package's
-// own exports map). Both are duck-typed against a netway `VirtualNetwork`/
+// `createBrowsermeshTransport`/`acceptBrowsermeshConnections` are the public
+// functions of dialback's "./browsermesh" subpath. Both are duck-typed against a netway `VirtualNetwork`/
 // `Listener` shape, so the in-memory socket pair above stands in for
 // browsermesh-netway without needing it installed, while the Ed25519
 // challenge/response handshake itself runs for real.
@@ -814,7 +803,6 @@ async function* suiteDialback(): AsyncGenerator<Assertion> {
       yield pass('WebCrypto Ed25519 is unavailable in this browser; the identity handshake (skipped: no Ed25519 support)');
       return;
     }
-    // @ts-expect-error dialback's "./browsermesh" export condition carries no "types" entry
     const { createBrowsermeshTransport, acceptBrowsermeshConnections } = await import('@johnhenry/dialback/browsermesh');
 
     const [listenerSocket, agentSocket] = makeInMemorySocketPair();
@@ -823,7 +811,7 @@ async function* suiteDialback(): AsyncGenerator<Assertion> {
 
     let acceptCalls = 0;
     const fakeListener = { accept: async () => (acceptCalls++ === 0 ? listenerSocket : null) };
-    const fakeServer = { addConnection: async () => {} };
+    const fakeServer = { addConnection: async <C,>(connection: C) => connection };
     let onAccepted!: (v: { podId: string }) => void;
     const accepted = new Promise<{ podId: string }>((resolve) => { onAccepted = resolve; });
     const acceptLoop = acceptBrowsermeshConnections(fakeListener, fakeServer, listenerIdentity, {

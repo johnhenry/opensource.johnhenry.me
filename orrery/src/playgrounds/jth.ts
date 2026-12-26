@@ -1,7 +1,7 @@
 import type { Playground } from '../registry';
 import { transform, lex, parse, run } from '@johnhenry/jth-compiler';
 import { Stack, processN, registry } from '@johnhenry/jth-runtime';
-// Importing the standard library registers ~140 operators (+, dup, map, if, times…)
+// Importing the standard library registers its 170 or so operators (+, dup, map, if, times…)
 // into the global jth-runtime registry. Compiled programs resolve against it.
 import '@johnhenry/jth-stdlib';
 import { createSandbox as mkSandbox } from '@johnhenry/andbox';
@@ -18,36 +18,33 @@ import { readState, writeState, copyLink, linkCode } from '../state';
 import './jth.css';
 
 /* -------------------------------------------------------------- sandbox run */
-// The "Run" pipeline used to execute compiled jth with `run()` from
-// @johnhenry/jth-compiler directly on the main thread. That's fine for most
-// programs, but jth's `times`/`while`/etc. loop synchronously in plain JS
-// (see jth-stdlib's `timesOp`) with no `await` between iterations, so
-// something like `1000000000 times` never yields — a `timeoutMs` race against
-// it can't preempt it (the setTimeout callback can't run until the loop
-// finishes), and the tab freezes solid. Moving execution into an
-// @johnhenry/andbox Worker fixes this for real: `evaluate()`'s timeout (or a
-// Kill click) calls `worker.terminate()`, the one thing that *can* stop a
-// runaway synchronous loop, and the main thread — this UI, its rAF-free but
-// still-live listeners — never blocks.
-// Pinned to the installed @johnhenry/jth-runtime / jth-stdlib version. The
-// sandbox worker can't resolve bare specifiers like "@johnhenry/jth-runtime"
-// on its own (Workers don't get the page's import map, and andbox's own
-// importMap option is only consulted for sandboxImport()'s *own* argument,
-// not for import statements nested inside a dynamically-imported module) —
-// so the compiled program below is rewritten to pull the runtime from its
-// real, published CDN mirror instead. Same version, same package, just
-// reached by an absolute URL the Worker's native `import()` can actually
-// resolve without help.
-const JTH_RUNTIME_VERSION = '0.1.1';
-const JTH_HTML_VERSION = '0.1.0';
+// Compiled programs run in an @johnhenry/andbox Worker, not with `run()` from
+// @johnhenry/jth-compiler on the main thread. Since jth-runtime 0.1.2 a run's
+// timeout is checked between items and between the iterations of `times`,
+// `while` and `until`, so `1000000000 times` does stop. But the loop does not
+// yield: on the main thread the tab is frozen until the timeout, no Kill click
+// arrives, and one long call (inline JS, say) is not interrupted at all. In a
+// Worker, `evaluate()`'s timeout or a Kill click calls `worker.terminate()`,
+// which stops anything, and the page never blocks.
+//
+// The Worker can't resolve bare specifiers like "@johnhenry/jth-runtime" on
+// its own (Workers don't get the page's import map, and andbox's own importMap
+// option is only consulted for sandboxImport()'s *own* argument, not for import
+// statements nested inside a dynamically-imported module), so the packages come
+// from esm.sh at the versions installed here. `deps` matters: without it esm.sh
+// gives jth-stdlib the newest jth-runtime its range allows, which registers its
+// operators in a second registry as soon as a newer runtime is published, and
+// every program then fails with "Unknown operator".
+const cdn = (name: CdnPackage, deps?: CdnPackage) =>
+  `https://esm.sh/${name}@${__CDN_VERSIONS__[name]}${deps ? `?deps=${deps}@${__CDN_VERSIONS__[deps]}` : ''}`;
 const RUNTIME_IMPORT_MAP = {
-  '@johnhenry/jth-runtime': `https://esm.sh/@johnhenry/jth-runtime@${JTH_RUNTIME_VERSION}`,
-  '@johnhenry/jth-stdlib': `https://esm.sh/@johnhenry/jth-stdlib@${JTH_RUNTIME_VERSION}`,
+  '@johnhenry/jth-runtime': cdn('@johnhenry/jth-runtime'),
+  '@johnhenry/jth-stdlib': cdn('@johnhenry/jth-stdlib', '@johnhenry/jth-runtime'),
   // The HTML DSL tab below reuses this same worker/sandbox -- registerHTML()'s
   // ops (h-tag, h-render, …) are opt-in per @johnhenry/jth-html's own README
   // ("the compiler preamble only auto-loads jth-stdlib"), so it's only
   // sandboxImport()'d when that tab actually runs a program, not eagerly.
-  '@johnhenry/jth-html': `https://esm.sh/@johnhenry/jth-html@${JTH_HTML_VERSION}`,
+  '@johnhenry/jth-html': cdn('@johnhenry/jth-html', '@johnhenry/jth-runtime'),
 };
 
 /**
@@ -152,11 +149,10 @@ const PRESETS: Preset[] = [
   {
     id: 'runaway',
     label: 'runaway loop',
-    note: '<code>times</code> loops in plain synchronous JS (see jth-stdlib\'s <code>timesOp</code>): no <code>await</code> ever runs between iterations, so a timeout race on the main thread can never preempt it. Sandboxed, the timeout (or Kill) <code>terminate()</code>s the worker instead — hard, immediate, and the tab never stops responding. Flip “run on main thread (legacy)” on to watch it actually freeze.',
+    note: '<code>times</code> loops in plain synchronous JS and never yields. Sandboxed, the timeout (or Kill) <code>terminate()</code>s the worker, and the tab never stops responding. Flip “run on main thread (legacy)” on to see the difference: jth checks its own timeout between iterations, so the run does end, but the tab is frozen until then and Kill can\'t help.',
     src: `// 1,000,000,000 increments with no yield point in between.
 // In the andbox worker: killed by the timeout slider below (or Kill).
-// On the main thread (legacy toggle): this really does freeze the tab —
-// that's the bug this planet's andbox integration fixes.
+// On the main thread (legacy toggle): the tab is frozen until the timeout.
 0 #[ ++ ] 1000000000 times;
 peek;`,
   },
@@ -208,7 +204,7 @@ clear;
 /* ------------------------------------------------------------- op docs ---
  * These descriptions were hand-written for this room against jth 0.0.0,
  * whose registry.getMeta() returned {} for every stdlib operator. The planet
- * now runs 0.1.x, where `registry.info(name)` carries a description per
+ * now runs 0.2.0, where `registry.info(name)` carries a description per
  * operator; this table has not been replaced with it yet.
  */
 const OP_CATEGORIES: Array<{ name: string; ops: Array<[string, string]> }> = [
@@ -378,7 +374,7 @@ const OP_CATEGORIES: Array<{ name: string; ops: Array<[string, string]> }> = [
   { name: 'Iterator', ops: [
     ['next', "iterator → the iterator's next value (advances it)"],
     ['iter', 'array → a JS iterator over it, for use with next/..'],
-    ['..', 'iterator → array of what is left; registered, but the lexer reads .. as two . operators, so it cannot be written'],
+    ['..', 'iterator → array of what is left, as in [1 2 3] iter ..;'],
   ] },
   { name: 'Sequences', ops: [
     ['fibonacci', 'a b → b a a+b — one Fibonacci step'],
@@ -545,7 +541,10 @@ async function trace(ast: { body: Node[] }): Promise<{ frames: Frame[]; truncate
         const fn = registry.resolve(n.name);
         if (!n.args?.length) return fn;
         const args = n.args as Node[];
-        return (s: Stack) => { for (const a of args) s.push(build(a, depth)); return fn(s); };
+        return (s: Stack) => {
+          for (const a of args) s.push(a.type === 'BlockLiteral' ? makeBlock(a.body as Node[], depth + 1) : build(a, depth));
+          return (fn as (s: Stack, argc: number) => unknown)(s, args.length);
+        };
       }
       case 'BlockLiteral': {
         const block = makeBlock(n.body as Node[], depth + 1);
@@ -655,7 +654,7 @@ const playground: Playground = {
         <button class="btn copy-link" data-a="copylink" title="Copy a link to this program">copy link</button>
       </div>
       <div class="runbar">
-        <label class="legacy"><input type="checkbox" class="legacy-input"> run on main thread <span class="hint">(legacy — can freeze the tab)</span></label>
+        <label class="legacy"><input type="checkbox" class="legacy-input"> run on main thread <span class="hint">(legacy — freezes the tab until a run ends)</span></label>
         <label class="timeout-field">sandbox timeout
           <input type="range" class="timeout-input" min="200" max="8000" step="100" value="3000">
           <b data-s="timeoutms">3000</b>ms
@@ -667,7 +666,7 @@ const playground: Playground = {
           <select class="sandbox-mode">
             <option value="none">off — full stdlib access</option>
             <option value="bare">bare — only injected values/operators</option>
-            <option value="restricted">restricted — stdlib minus peek/peek-all</option>
+            <option value="restricted">restricted — stdlib minus peek, peek-all, get, set, drill, drillSet</option>
             <option value="custom">custom allowlist…</option>
           </select>
         </label>
@@ -741,9 +740,9 @@ const playground: Playground = {
         <summary>What's happening</summary>
         <ol>
           <li><b>Lex → parse → generate.</b> Every keystroke (debounced) runs <code>transform(source, { preamble: true })</code> from <code>@johnhenry/jth-compiler</code>. The middle column is its real output: each statement becomes one <code>processN(stack, [...])</code> call, operators are looked up with <code>registry.resolve()</code>, blocks become arrow functions.</li>
-          <li><b>Run.</b> By default the compiler's no-preamble output (<code>transform(source, { preamble: false })</code>) runs inside an <code>@johnhenry/andbox</code> sandbox — a real Worker, not the main thread. It <code>sandboxImport()</code>s <code>@johnhenry/jth-runtime</code> / <code>@johnhenry/jth-stdlib</code> from their CDN mirror (a Worker can't resolve bare package specifiers on its own), and <code>evaluate()</code>'s timeout — or the Kill button — <code>worker.terminate()</code>s it, which is the only thing that can stop a synchronous loop like <code>times</code> mid-flight. Toggle "run on main thread (legacy)" to go back to the old <code>run(source, { captureLog: true })</code> path and watch why that matters: it has a <code>timeoutMs</code> too, but a timer can't preempt code that never yields, so a runaway loop there freezes the whole tab.</li>
+          <li><b>Run.</b> By default the compiler's no-preamble output (<code>transform(source, { preamble: false })</code>) runs inside an <code>@johnhenry/andbox</code> sandbox — a real Worker, not the main thread. It <code>sandboxImport()</code>s <code>@johnhenry/jth-runtime</code> / <code>@johnhenry/jth-stdlib</code> from their CDN mirror (a Worker can't resolve bare package specifiers on its own), and <code>evaluate()</code>'s timeout — or the Kill button — <code>worker.terminate()</code>s it, whatever it is doing. Toggle "run on main thread (legacy)" to use <code>run(source, { captureLog: true, timeoutMs })</code> instead and see why that matters: jth checks <code>timeoutMs</code> between items and loop iterations, so a runaway <code>times</code> ends, but the whole tab is frozen until it does, and a single long call is not interrupted.</li>
           <li><b>Step.</b> The stack machine walks the parser's AST and pushes each item through the runtime's own <code>processN</code> with the real registry operators, snapshotting the stack after every token. Blocks and user words are traced too, so you can watch <code>times</code>, <code>if</code> and <code>map</code> call back into them. Dashed boxes are an inner stack that <code>map</code>/<code>filter</code>/<code>reduce</code> create for each element. The stepper always runs on the main thread and is capped at 2,500 frames, so it stays safe even for the runaway preset.</li>
-          <li><b>Sandbox policy.</b> <code>@johnhenry/jth-eval</code>'s <code>buildAllowlist(sandbox)</code> turns a <code>SandboxOption</code> (<code>true</code> / <code>"restricted"</code> / a name array) into the same allowlist its own <code>evalJth()</code> enforces — computed here on the main thread, since it's a pure <code>Set</code> computation over <code>registry.names()</code>, not an execution. Every operator call in the program is checked against it before anything runs, except calls to the program's own <code>:name</code> words; inline JS and <code>::name</code> are rejected too. A violation is reported as <code>OP_NOT_ALLOWED</code> and the program never reaches the Worker. This is stricter than <code>evalJth()</code> in one way: <code>evalJth()</code> rejects a blocked operator only when execution reaches it. What we deliberately <em>don't</em> do is call <code>evalJth()</code> itself here: its <code>timeout</code> option is a <code>Promise.race</code>, not a real preemption (its own README says so), so a permitted-but-runaway program would freeze the tab exactly like the "legacy" toggle above. Once a program clears the policy check, it still runs the normal way — inside the andbox Worker — so <code>worker.terminate()</code> stays the one thing that can actually stop it.</li>
+          <li><b>Sandbox policy.</b> <code>@johnhenry/jth-eval</code>'s <code>buildAllowlist(sandbox)</code> turns a <code>SandboxOption</code> (<code>true</code> / <code>"restricted"</code> / a name array) into the same allowlist its own <code>evalJth()</code> enforces — computed here on the main thread, since it's a pure <code>Set</code> computation over <code>registry.names()</code>, not an execution. Every operator call in the program is checked against it before anything runs, except calls to the program's own <code>:name</code> words; inline JS and <code>::name</code> are rejected too. A violation is reported as <code>OP_NOT_ALLOWED</code> and the program never reaches the Worker. This is stricter than <code>evalJth()</code> in one way: <code>evalJth()</code> rejects a blocked operator only when execution reaches it. What we deliberately <em>don't</em> do is call <code>evalJth()</code> itself here: it runs in this page, and its <code>timeout</code> is cooperative (its own README says so), so a permitted-but-runaway program would freeze the tab until the timeout, like the "legacy" toggle above. Once a program clears the policy check, it still runs the normal way — inside the andbox Worker — so <code>worker.terminate()</code> can stop it at any moment.</li>
         </ol>
       </details>`;
     host.appendChild(root);

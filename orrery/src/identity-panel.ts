@@ -128,7 +128,7 @@ async function dialbackHandshake(secret: string, expected: string): Promise<{ ok
     pair.serverSide.addEventListener('close', () => server.removeConnection(pair.serverSide));
     const transport = async () => pair.agentSide;
     const agent = new DialbackAgent('memory://identity-panel', { transport, secret });
-    void agent.connection.then(() => {
+    void agent.connection!.then(() => {
       // Give the Server's async receive loop a tick to consume the handshake message.
       setTimeout(() => {
         const registered = !!agentId && !!server.getConnectionById(agentId);
