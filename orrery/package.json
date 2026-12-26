@@ -57,7 +57,7 @@
     "@johnhenry/laya-router": "^0.1.4",
     "@johnhenry/leserve": "^0.1.0",
     "@johnhenry/letterpress": "^0.2.2",
-    "@johnhenry/math": "^0.4.0",
+    "@johnhenry/math": "^0.6.0",
     "@johnhenry/math-grapher": "^0.0.1",
     "@johnhenry/math-plus-fft": "^0.0.4",
     "@johnhenry/math-plus-image": "^0.0.4",

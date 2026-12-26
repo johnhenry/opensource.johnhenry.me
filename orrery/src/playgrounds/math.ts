@@ -1005,7 +1005,7 @@ Symbolic.toWGSL(ast, { variables: ['x', 'a'] });</pre>
       try { intStr = Symbolic.toString(Symbolic.integrate(ast, 'x')) + ' + C'; } catch (e) { intStr = `— (${e instanceof Error ? e.constructor.name : 'error'}: no elementary antiderivative found)`; }
       let latex = '';
       try { latex = Symbolic.toLatex(ast); } catch { latex = '—'; }
-      const shader = (to: typeof Symbolic.toGLSL) => { try { return to.call(Symbolic, ast, { variables: ['x', 'a'] }).expression; } catch (e) { return `— ${errText(e)}`; } };
+      const shader = (to: typeof Symbolic.toGLSL) => { try { const { helpers, expression } = to.call(Symbolic, ast, { variables: ['x', 'a'] }); return helpers ? `${helpers}\n\n${expression}` : expression; } catch (e) { return `— ${errText(e)}`; } };
       comp = { src, ast, f: Symbolic.compile(ast), df: Symbolic.compile(d), dStr: Symbolic.toString(d), intStr, latex, glsl: shader(Symbolic.toGLSL), wgsl: shader(Symbolic.toWGSL) };
       exprIn.classList.remove('bad');
       errEl.hidden = true;
@@ -1064,8 +1064,8 @@ Symbolic.toWGSL(ast, { variables: ['x', 'a'] });</pre>
       ${num.limits.map(([k, v]) => `<span>${k}</span><span>${esc(v)}</span>`).join('')}
       <span title="dy/dx = f(x)·y with y(0) = 1">y′=f·y</span><span>${esc(num.odeStr)}</span>
       <span>LaTeX</span><span class="mo-latex">${esc(comp.latex)}</span>
-      <span>GLSL</span><span>${esc(comp.glsl)}</span>
-      <span>WGSL</span><span>${esc(comp.wgsl)}</span>`;
+      <span>GLSL</span><span class="mo-shader">${esc(comp.glsl)}</span>
+      <span>WGSL</span><span class="mo-shader">${esc(comp.wgsl)}</span>`;
     $(el, '[data-av]').textContent = (+aIn.value).toFixed(2);
     $(el, '[data-ov]').textContent = orderIn.value;
   }
