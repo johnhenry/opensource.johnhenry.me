@@ -92,9 +92,10 @@ returned synchronously - there is nothing to `await` before iterating.
 
 **Returns:** `IRChatStream` (`AsyncGenerator<IRStreamChunk>`)
 
-:::caution[Streaming does not fall back]
-If the selected backend fails mid-stream, `executeStream()` yields a single
-`error` chunk and ends. The fallback chain applies to `execute()` only.
+:::note[Fallback in streams]
+If the selected backend fails before the first content, the fallback chain
+applies as in `execute()`. A stream that fails after that yields an `error` chunk
+and ends.
 :::
 
 ---
@@ -626,8 +627,8 @@ interface BackendStats {
   readonly p50LatencyMs: number;
   readonly p95LatencyMs: number;
   readonly p99LatencyMs: number;
-  readonly totalCost?: number;
-  readonly averageCost?: number;
+  readonly totalCost?: number;    // undefined while no cost is known
+  readonly averageCost?: number;  // over the requests with a known cost
 }
 ```
 
@@ -760,6 +761,11 @@ const router = new Router({
 Selects the backend with the lowest observed average cost. Requires
 `trackCost: true` and backends that implement `estimateCost()`; without it the
 strategy selects nothing and the router falls through to `defaultBackend`.
+
+A backend without requests is tried first, so that it gets an average. A backend
+that has answered but whose costs are unknown comes after those with a known
+cost. Set the price of a model that has none with `overrideModelPricing()`
+from `@johnhenry/aimatey-utils`.
 
 ```typescript
 const router = new Router({ routingStrategy: 'cost-optimized', trackCost: true });

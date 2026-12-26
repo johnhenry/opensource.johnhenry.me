@@ -19,7 +19,7 @@ Backend adapters translate aimatey's Intermediate Representation (IR) into provi
 
 **Supported Providers (30):**
 - OpenAI (GPT-6 Astra, GPT-5.6 family)
-- Anthropic (Claude Fable 5.1, Opus 5, Haiku 4.5)
+- Anthropic (Claude Fable 5.2, Opus 5.6, Sonnet 5.6, Haiku 5.5)
 - Google (Gemini)
 - Groq (Llama 3, Mixtral)
 - DeepSeek (V3, Chat)
@@ -94,8 +94,7 @@ are not in that list go in `custom` or `headers`.
 
 Pricing changes often enough that a static table here goes stale fast (this
 page's previous one did) — check [OpenAI's own pricing page](https://openai.com/api/pricing/)
-for current per-model rates, or call `backend.estimateCost(request)`, which
-prices against the same model registry the adapter itself uses.
+for current per-model rates, or call [`backend.estimateCost(request)`](#cost-estimates).
 
 ## Anthropic Backend
 
@@ -119,14 +118,19 @@ const backend = new AnthropicBackendAdapter({
 
 ### Available Models
 
-`DEFAULT_ANTHROPIC_MODELS` ships this catalog (`@johnhenry/aimatey-backend`'s `shared.ts`, refreshed 2026-09-11); `claude-haiku-4-5-20251001` is the adapter's own fallback default when no model is specified:
+`listModels()` asks Anthropic's models API. If that fails, it returns the built-in
+list, `DEFAULT_ANTHROPIC_MODELS`:
 
-- **Claude Fable 5.1**: `claude-fable-5-1` (Anthropic's most capable widely-released model)
-- **Claude Fable 5**: `claude-fable-5` (predecessor to Fable 5.1, still served)
-- **Claude Opus 5**: `claude-opus-5` (general-purpose flagship-tier default)
-- **Claude Opus 4.8**: `claude-opus-4-8` (most capable Opus 4.x tier)
-- **Claude Sonnet 5**: `claude-sonnet-5` (default Anthropic model, 1M-token context window)
-- **Claude Haiku 4.5**: `claude-haiku-4-5-20251001` (fastest and most affordable current-generation model)
+- **Claude Fable**: `claude-fable-5-2`, `claude-fable-5-1`, `claude-fable-5`
+- **Claude Opus**: `claude-opus-5-6`, `claude-opus-5-5`, `claude-opus-5`, `claude-opus-4-8`, `claude-opus-4-5-20251101`
+- **Claude Sonnet**: `claude-sonnet-5-6`, `claude-sonnet-5-5`, `claude-sonnet-5`
+- **Claude Haiku**: `claude-haiku-5-5`, `claude-haiku-4-5-20251001`
+
+`claude-haiku-4-5-20251001` is used when neither the request nor `defaultModel`
+names a model.
+
+The newer Claude models reject `temperature`, `top_p` and `top_k`. The adapter
+leaves them out for those models and adds a warning to the response.
 
 ### Features
 
@@ -134,11 +138,11 @@ const backend = new AnthropicBackendAdapter({
 - ✅ Streaming
 - ✅ Tool use
 - ✅ Vision
-- ✅ 200K context window
+- ✅ 1M-token context window (Haiku 4.5 and Opus 4.5: 200K)
 - ✅ System prompts
 
 Check [Anthropic's own pricing page](https://www.anthropic.com/pricing) for
-current per-model rates, or call `backend.estimateCost(request)`.
+current per-model rates, or call [`backend.estimateCost(request)`](#cost-estimates).
 
 ## Google Gemini Backend
 
@@ -164,6 +168,9 @@ const backend = new GeminiBackendAdapter({
 The adapter's built-in model list is `gemini-3.6-flash` (the default),
 `gemini-3.5-flash-lite`, `gemini-3.5-flash`, `gemini-2.5-flash`,
 `gemini-2.5-pro` and `gemini-3.1-pro`.
+
+The API key goes in the `x-goog-api-key` header, not in the URL. If `baseURL` is
+your own proxy, it has to forward that header.
 
 ### Features
 
@@ -192,9 +199,8 @@ const backend = new GroqBackendAdapter({
 
 ### Available Models
 
-- **Llama 3**: `llama3-70b-8192`, `llama3-8b-8192`
-- **Mixtral**: `mixtral-8x7b-32768`
-- **Gemma**: `gemma-7b-it`
+`llama-3.1-8b-instant` is the default. Set another with `defaultModel`; see
+[Groq's model list](https://console.groq.com/docs/models).
 
 ### Features
 
@@ -227,8 +233,7 @@ const backend = new DeepSeekBackendAdapter({
 
 ### Available Models
 
-- **DeepSeek V3**: `deepseek-chat` (Latest)
-- **DeepSeek Coder**: `deepseek-coder` (Code specialist)
+`deepseek-v4-flash` is the default. Set another with `defaultModel`.
 
 ### Features
 
@@ -236,15 +241,6 @@ const backend = new DeepSeekBackendAdapter({
 - ✅ Streaming
 - ✅ Competitive quality
 - ✅ **Very low cost**
-
-### Pricing (per 1M tokens)
-
-| Model | Input | Output |
-|-------|-------|--------|
-| DeepSeek Chat | $0.14 | $0.28 |
-| DeepSeek Coder | $0.14 | $0.28 |
-
-**Up to 95% cheaper than GPT-4!**
 
 ## Ollama Backend
 
@@ -351,6 +347,34 @@ const backend = new TogetherAIBackendAdapter({
 
 **Models:** Wide selection of open-source models
 
+## Cost Estimates
+
+`backend.estimateCost(request)` gives US dollars for the input and the expected
+output, or `null` when the price of the model is not known. Ollama gives 0.
+`overrideModelPricing()` from `@johnhenry/aimatey-utils` sets the price of a
+model.
+
+## When a Stream Fails
+
+A stream ends with one `done` chunk or one `error` chunk. `chunk.error.code` says
+what happened:
+
+| Code | Meaning |
+|------|---------|
+| `STREAM_INTERRUPTED` | The stream ended before the answer was complete. Can be retried |
+| `PROVIDER_ERROR` | The provider sent an error. `details` has `statusCode` and `retryable` when they are known |
+| `STREAM_PARSE_ERROR` | The provider sent something that is not valid |
+
+An answer that hit the token limit or a content filter is a `done` chunk with the
+finish reason `length` or `content_filter`. If the connection breaks after a
+complete answer, `done` has the field `interrupted`. A tool call whose arguments
+are not a JSON object is an error, so a tool never runs with input that the model
+did not send.
+
+These codes come from the backend. What you get from `bridge.chatStream()` is in
+the format of your frontend; see
+[Limitations](/aimatey/guides/limitations#stream-errors-depend-on-the-frontend-format).
+
 ## Provider Comparison
 
 ### By Use Case
@@ -380,7 +404,7 @@ const backend = new TogetherAIBackendAdapter({
 | Provider | Streaming | Tools | Vision | Context | Speed |
 |----------|-----------|-------|--------|---------|-------|
 | OpenAI | ✅ | ✅ | ✅ | 128K | Fast |
-| Anthropic | ✅ | ✅ | ✅ | 200K | Fast |
+| Anthropic | ✅ | ✅ | ✅ | 1M | Fast |
 | Gemini | ✅ | ✅ | ✅ | 2M | Fast |
 | Groq | ✅ | ⚠️ | ❌ | 32K | **Very Fast** |
 | DeepSeek | ✅ | ✅ | ❌ | 64K | Medium |

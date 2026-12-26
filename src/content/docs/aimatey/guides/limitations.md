@@ -5,15 +5,24 @@ sidebar:
   order: 33
 ---
 
-These apply to the current releases (`aimatey-core` 0.9 and
-`aimatey-middleware` 0.4).
+These apply to the current releases (`aimatey-core` 0.11 and
+`aimatey-middleware` 0.7).
 
-## Retry does not cover streams
+## Retry and fallback stop at the first content
 
-`createRetryMiddleware` retries `bridge.chat()`. For `bridge.chatStream()` a
-retryable failure calls `onRetry` and waits, but the backend is not called again
-and the stream ends with the original error. A `Router` fallback chain is a
-separate mechanism.
+`createRetryMiddleware` and the fallback chain of a `Router` cover
+`bridge.chatStream()` only until the first part of the answer has arrived. A
+stream that fails later ends with the error, because a second try would repeat
+text that you already have.
+
+By default the middleware retries only errors marked `isRetryable`. A plain
+`Error` thrown by your own backend adapter is not retried: throw an
+`AdapterError` with `isRetryable: true`, or pass `shouldRetry`.
+
+With a `Router`, its fallback chain runs first, and the middleware sees only
+the router's final error. That error is retryable only for `bridge.chat()` with
+two or more backends in the chain. A stream, or a router with a single backend,
+is not retried unless your `shouldRetry` allows it.
 
 ## Stream errors depend on the frontend format
 
@@ -26,14 +35,13 @@ using `try`/`catch`.
 - A request with no `principal` is not cached unless you set `scopeKey`,
   `keyGenerator` or `unidentified: 'share'`.
 - Streams are not cached unless you set `cacheStreaming: true`.
-- With a `Router` backend, `cacheStreaming: true` also stores a stream that
-  ended in an error, and later identical requests replay it. Leave it off there.
+- An answer that failed is not stored.
 - `ttl` is in milliseconds.
 
-## Conversation history is shared
+## Conversation history is shared by default
 
-One conversation-history middleware instance holds one history. See the caution
-under [Conversation History Middleware](/aimatey/api/middleware#conversation-history-middleware).
+One conversation-history middleware instance holds one history, unless you set
+`getSessionKey`. See [Conversation History Middleware](/aimatey/api/middleware#conversation-history-middleware).
 
 ## Middleware is fixed after the first request
 

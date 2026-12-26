@@ -24,7 +24,7 @@ A complete chat API with:
 
 - Completed [Tutorial 03: Multi-Provider Routing](/aimatey/tutorials/beginner/multi-provider)
 - Basic understanding of HTTP and REST APIs
-- Node.js 18+ installed
+- Node.js 26+ installed
 
 ## What We're Building
 
@@ -45,9 +45,9 @@ curl http://localhost:3000/v1/chat/completions \
 mkdir ai-matey-api
 cd ai-matey-api
 npm init -y
-npm install express cors dotenv
+npm install express dotenv
 npm install @johnhenry/aimatey-core @johnhenry/aimatey-frontend @johnhenry/aimatey-backend @johnhenry/aimatey-middleware
-npm install -D @types/express @types/cors
+npm install -D @types/express
 ```
 
 ## Step 2: Create Basic Server
@@ -57,16 +57,15 @@ Create `server.js`:
 ```typescript
 import 'dotenv/config';
 import express from 'express';
-import cors from 'cors';
 import { Bridge } from '@johnhenry/aimatey-core';
 import { OpenAIFrontendAdapter } from '@johnhenry/aimatey-frontend/openai';
 import { AnthropicBackendAdapter } from '@johnhenry/aimatey-backend/anthropic';
 
 const app = express();
 const PORT = process.env.PORT || 3000;
+const HOST = process.env.HOST || 'localhost'; // only this computer
 
 // Middleware
-app.use(cors());
 app.use(express.json());
 
 // Create bridge
@@ -99,7 +98,7 @@ app.post('/v1/chat/completions', async (req, res) => {
 });
 
 // Start server
-app.listen(PORT, () => {
+app.listen(PORT, HOST, () => {
   console.log(`🚀 Server running on http://localhost:${PORT}`);
   console.log(`📝 API: http://localhost:${PORT}/v1/chat/completions`);
 });
@@ -125,7 +124,6 @@ Update `package.json`:
   },
   "dependencies": {
     "express": "^4.18.0",
-    "cors": "^2.8.5",
     "dotenv": "^16.0.0",
     "@johnhenry/aimatey-core": "latest",
     "@johnhenry/aimatey-frontend": "latest",
@@ -155,6 +153,17 @@ curl -X POST http://localhost:3000/v1/chat/completions \
   }'
 ```
 
+:::caution[Who can use your server]
+The server has no login. Everyone who can reach it uses your API key, so it
+listens on `localhost` only. Set `HOST=0.0.0.0` when it runs in a container or
+behind a proxy that checks who is calling.
+
+It sends no CORS headers, so a browser does not let pages of other websites use
+it. Do not add `app.use(cors())`: without a list, that lets every website that
+one of your users visits send requests with your key. See
+[Allow your web page](#allow-your-web-page).
+:::
+
 ## Step 4: Add Streaming Support
 
 Streaming allows clients to receive responses in real-time:
@@ -162,13 +171,11 @@ Streaming allows clients to receive responses in real-time:
 ```typescript
 import 'dotenv/config';
 import express from 'express';
-import cors from 'cors';
 import { Bridge } from '@johnhenry/aimatey-core';
 import { OpenAIFrontendAdapter } from '@johnhenry/aimatey-frontend/openai';
 import { AnthropicBackendAdapter } from '@johnhenry/aimatey-backend/anthropic';
 
 const app = express();
-app.use(cors());
 app.use(express.json());
 
 const bridge = new Bridge(
@@ -220,7 +227,7 @@ app.post('/v1/chat/completions', async (req, res) => {
   }
 });
 
-app.listen(3000, () => {
+app.listen(3000, 'localhost', () => {
   console.log('🚀 Server running on http://localhost:3000');
 });
 ```
@@ -479,7 +486,6 @@ Here's the full production-ready server:
 // server.js
 import 'dotenv/config';
 import express from 'express';
-import cors from 'cors';
 import rateLimit from 'express-rate-limit';
 import { Bridge, Router } from '@johnhenry/aimatey-core';
 import { OpenAIFrontendAdapter } from '@johnhenry/aimatey-frontend/openai';
@@ -493,9 +499,9 @@ import {
 
 const app = express();
 const PORT = process.env.PORT || 3000;
+const HOST = process.env.HOST || 'localhost'; // only this computer
 
 // Express middleware
-app.use(cors());
 app.use(express.json({ limit: '1mb' }));
 
 // Rate limiting
@@ -583,7 +589,7 @@ app.use((err, req, res, next) => {
 });
 
 // Start server
-app.listen(PORT, () => {
+app.listen(PORT, HOST, () => {
   console.log(`🚀 Server running on http://localhost:${PORT}`);
   console.log(`📝 Chat API: POST http://localhost:${PORT}/v1/chat/completions`);
   console.log(`❤️  Health: GET http://localhost:${PORT}/health`);
@@ -675,9 +681,43 @@ async function chatStream(message) {
 await chatStream('Count to 10');
 ```
 
+## Allow Your Web Page
+
+A page on the same scheme, host and port as the API needs nothing. A page on
+another domain, subdomain or port, such as a dev server on `localhost:5173`, has
+to be listed. Install `cors` and name the origins:
+
+```bash
+npm install cors
+```
+
+```typescript
+import cors from 'cors';
+
+// Before express.json() and the routes
+app.use(cors({ origin: ['https://app.example.com', 'http://localhost:5173'] }));
+```
+
+## Without Your Own Route
+
+[`@johnhenry/aimatey-http`](/aimatey/packages/http) has the route ready made,
+with streaming, errors in the format of the provider, and a check of the origin:
+
+```typescript
+import { ExpressMiddleware } from '@johnhenry/aimatey-http';
+
+app.use('/v1/chat/completions', ExpressMiddleware(bridge, {
+  cors: { origin: ['http://localhost:5173'] }
+}));
+```
+
+For a server that is only for your own computer, also set `allowedHosts: []`. It
+stops websites that point a host name of their own at your computer.
+
 ## Next Steps
 
-Congratulations! You've built a production-ready chat API.
+Congratulations! You've built a chat API. Before you put it on the internet, add a
+check of who is calling.
 
 **Explore more:**
 - [HTTP Server Examples](https://github.com/johnhenry/aimatey/tree/main/packages/aimatey-docs/examples/05-http-servers)
@@ -688,18 +728,19 @@ Congratulations! You've built a production-ready chat API.
 ### Docker
 
 ```dockerfile
-FROM node:18-alpine
+FROM node:26-alpine
 WORKDIR /app
 COPY package*.json ./
 RUN npm ci --only=production
 COPY . .
+ENV HOST=0.0.0.0
 EXPOSE 3000
 CMD ["node", "server.js"]
 ```
 
 ```bash
 docker build -t ai-matey-api .
-docker run -p 3000:3000 -e ANTHROPIC_API_KEY=your_key ai-matey-api
+docker run -p 127.0.0.1:3000:3000 -e ANTHROPIC_API_KEY=your_key ai-matey-api
 ```
 
 ### Vercel

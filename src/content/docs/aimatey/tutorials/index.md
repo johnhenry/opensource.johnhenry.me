@@ -78,7 +78,7 @@ graph TD
 
 Before starting these tutorials, you should have:
 
-- **Node.js 18+** installed
+- **Node.js 26+** installed
 - **npm or yarn** package manager
 - Basic **TypeScript/JavaScript** knowledge
 - At least one **AI provider API key** (OpenAI, Anthropic, etc.)

@@ -1,0 +1,98 @@
+---
+title: "@johnhenry/aimatey-http"
+description: "Serve a Bridge over HTTP with Node.js, Express, Fastify, Hono, Koa or Deno, and choose which web pages may use it."
+sidebar:
+  order: 47
+---
+
+A handler takes a `Bridge` and answers requests in the format of its frontend,
+with and without streaming.
+
+```bash
+npm install @johnhenry/aimatey-http
+```
+
+```typescript
+import { createServer } from 'node:http';
+import { NodeHTTPListener } from '@johnhenry/aimatey-http';
+
+createServer(NodeHTTPListener(bridge)).listen(3000, 'localhost');
+```
+
+| Framework | Handler |
+|-----------|---------|
+| Node.js `http` | `NodeHTTPListener(bridge, options?)` |
+| Express | `ExpressMiddleware(bridge, options?)` |
+| Fastify | `FastifyHandler(bridge, options?)` |
+| Hono | `HonoMiddleware(bridge, options?)` |
+| Koa | `KoaMiddleware(bridge, options?)` |
+| Deno | `DenoHandler(bridge, options?)` |
+
+The handlers have no login. Everyone who can reach the server uses your API key,
+so check who is calling before the handler.
+
+## Allow web pages
+
+A request from a page of another origin gets a 403 before the backend runs.
+Another domain, subdomain or port is another origin. List the pages that may use
+the server:
+
+```typescript
+NodeHTTPListener(bridge, {
+  cors: { origin: ['https://app.example.com', 'http://localhost:5173'] }
+});
+```
+
+| `cors` | Effect |
+|--------|--------|
+| not set, or `false` | No page of another origin |
+| `{ origin: [...] }` | The pages in the list, with credentials |
+| `{ origin: (origin) => boolean }` | The pages for which the function returns `true`. An async function allows none |
+| `true`, or `{ origin: '*' }` | Every website, without credentials. Anyone whose page one of your users visits can use your key |
+
+Requests that do not come from a web page, such as those of SDKs, curl and other
+servers, need nothing. Neither do pages of the server itself, if a reverse proxy
+in front of it keeps the `Host` header.
+
+A CORS middleware of your own that runs before the handler decides instead. Give
+it a list too: `app.use(cors())` allows every website.
+
+## A server for your own computer
+
+A website can point a name of its own at your computer, and then counts as a page
+of the server. `allowedHosts` stops that:
+
+```typescript
+NodeHTTPListener(bridge, { allowedHosts: [] }); // only localhost and IP addresses
+```
+
+Add the names under which you reach the server, without scheme and port.
+
+## WebSocket and Next.js
+
+These handlers refuse pages of other origins too. List them in `allowedOrigins`:
+
+```typescript
+import { attachWebSocketServer } from '@johnhenry/aimatey-http/websocket';
+import { createChatHandler } from '@johnhenry/aimatey-react-nextjs/server';
+
+attachWebSocketServer(server, bridge, { allowedOrigins: ['https://app.example.com'] });
+createChatHandler({ bridge, allowedOrigins: ['https://app.example.com'] });
+```
+
+- In Deno and Bun, pass the request as the second argument of the WebSocket
+  handler, or call `isWebSocketRequestAllowed(request, allowedOrigins, allowedHosts)`
+  before the upgrade. Without the request, the handler accepts every page.
+- The Next.js handler sends no CORS headers. A page of another origin that reads
+  the answers also needs them, for example from `next.config.js`.
+
+## Upgrading
+
+Before `aimatey-http` 0.5.0 and `aimatey-http-core` 0.7.0, every website could use
+a server that the browser of its visitor can reach, also one on `localhost`.
+Upgrade, then list the origins of your own pages. The 403 answer and the log of
+the server name the origin and the option to set. If your app has
+`app.use(cors())` before the handler, it stays open until you give that a list.
+
+The [release notes](https://github.com/johnhenry/aimatey/releases/tag/%40johnhenry%2Faimatey-http%400.5.0)
+have the full migration table and the security advisories.
