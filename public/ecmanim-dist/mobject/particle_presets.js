@@ -21,6 +21,7 @@ export class ParticlePreset extends Group {
     _seed;
     _intensity;
     _autoAdvance;
+    _clock = null;
     _layerCount = 0;
     constructor(name, styles, config) {
         super();
@@ -52,7 +53,8 @@ export class ParticlePreset extends Group {
             this._installClock();
     }
     _installClock() {
-        this.addUpdater((_m, dt) => { this.setTime(this.time + dt); });
+        this._clock = (_m, dt) => { this.setTime(this.time + dt); };
+        this.addUpdater(this._clock);
     }
     /** Jump every layer to preset time `t` (seconds). Closed-form: any order. */
     setTime(t) {
@@ -62,12 +64,14 @@ export class ParticlePreset extends Group {
                 m.setTime(t);
         return this;
     }
-    copy() {
-        const c = super.copy();
+    copy(options) {
+        const c = super.copy(options);
         for (const m of c.submobjects)
             if (m._isParticles)
                 m._presetOwner = c;
-        // Mobject.copy() drops updaters; re-arm the clock on the copy.
+        // Mobject.copy() drops updaters (or, with `keepUpdaters`, carries the
+        // original's clock, which advances the original); give the copy its own.
+        c.updaters = c.updaters.filter((fn) => fn !== this._clock);
         if (this._autoAdvance)
             c._installClock();
         return c;

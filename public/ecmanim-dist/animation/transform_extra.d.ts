@@ -1,4 +1,4 @@
-import { Transform, FadeToColor } from "./Animation.ts";
+import { Animation, Transform, FadeToColor } from "./Animation.ts";
 import type { AnimationConfig } from "./Animation.ts";
 import { AnimationGroup } from "./composition.ts";
 import type { Mobject } from "../mobject/Mobject.ts";
@@ -42,7 +42,9 @@ export declare class ApplyComplexFunction extends Transform {
     } | number[], mobject: Mobject, config?: AnimationConfig);
 }
 export declare class ScaleInPlace extends Transform {
-    constructor(mobject: Mobject, scaleFactor: number, config?: AnimationConfig);
+    constructor(mobject: Mobject, scaleFactor: number | (AnimationConfig & {
+        scaleFactor: number;
+    }), config?: AnimationConfig);
 }
 export declare class FadeTransform extends Transform {
     toFadeOut: any;
@@ -79,5 +81,34 @@ export declare class Swap extends CyclicReplace {
     constructor(a: Mobject, b: Mobject, config?: AnimationConfig & {
         pathArc?: number;
     });
+}
+/**
+ * CE's `TransformAnimations(start_anim, end_anim)`: play two animations at the
+ * same time and turn the picture of the first into that of the second. Both
+ * run for the whole time (the longer of the two run times, or `runTime`);
+ * `rateFunc` is how the picture moves over, by default in the middle fifth.
+ *
+ * The first animation's mobject shows all of this and stays in the scene; the
+ * second animation runs on a copy, so its own mobject is not touched.
+ *
+ * ```ts
+ * await scene.play(new TransformAnimations(new Rotate(square, Math.PI), circle.animate.shift([0, 1, 0])));
+ * ```
+ */
+export declare class TransformAnimations extends Animation {
+    /** The two animations as they run: copies, on copies of their mobjects. */
+    startAnim: any;
+    endAnim: any;
+    private _introduce;
+    private _remove;
+    private _grown;
+    constructor(startAnim: any, endAnim: any, config?: AnimationConfig);
+    setup(): void;
+    interpolate(alpha: number): void;
+    interpolateMobject(share: number): void;
+    finish(): this;
+    getMobjectsToIntroduce(): Mobject[];
+    getMobjectsToRemove(): Mobject[];
+    _hashExtra(): string;
 }
 //# sourceMappingURL=transform_extra.d.ts.map

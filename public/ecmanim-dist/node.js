@@ -9,19 +9,29 @@ var __rewriteRelativeImportExtension = (this && this.__rewriteRelativeImportExte
     return path;
 };
 /// <reference types="node" />
-import { spawn } from "node:child_process";
-import { mkdirSync, writeFileSync, readFileSync, renameSync, existsSync, rmSync, readdirSync } from "node:fs";
-import { dirname, resolve, join, basename } from "node:path";
+import { mkdirSync, writeFileSync, renameSync, existsSync, rmSync, readdirSync } from "node:fs";
+import { dirname, resolve, join } from "node:path";
 import { Camera, CanvasRenderer } from "./renderer/CanvasRenderer.js";
-import { autoRegisterFonts, loadVectorFont, loadVectorFontSync, resolveFontPath } from "./renderer/fonts-node.js";
+import { autoRegisterFonts, loadVectorFont, loadVectorFontSync, fontOptionCacheSalt, registeredFontsCacheSalt, resolveFontPath } from "./renderer/fonts-node.js";
 import { registerNodeFontAutoLoader } from "./mobject/vectorized_text.js";
 import { computeRenderConfigHash, computeParamsHash } from "./scene/Scene.js";
 import { makeScene, runConstruct } from "./scene/orchestrate.js";
-import { QUALITIES } from "./index.js";
-import { resolveOutputFormat, isJsEncoderFormat } from "./core/render_format.js";
-import { config as manimConfig, QUALITY_PRESETS } from "./_config.js";
-import { createFfmpegEncoder, runFfmpeg, concatPartials, remuxCopy, tempPathFor } from "./renderer/ffmpeg.js";
+import { adoptSceneCamera, fillFromConfig, resolveRenderSettings } from "./core/render_settings.js";
+import { frameEncoding, resolveOutputFormat, isJsEncoderFormat } from "./core/render_format.js";
+import { config as manimConfig } from "./_config.js";
+import { createFfmpegEncoder, joinPartials, tempPathFor } from "./renderer/ffmpeg.js";
+import { stayAwake } from "./renderer/stay_awake.js";
+import { addSoundAndSections } from "./renderer/finish_video.js";
 import { createRgbaFrameHandler, createPartialEncoder } from "./renderer/raw_frames.js";
+import { packageVersion, prunePartialCache, resolveMaxFilesCached, partialNames } from "./renderer/partial_cache.js";
+import "./scene/known_classes.js";
+import { backgroundAlpha } from "./core/background.js";
+import { resolveEncoderSettings, encoderCacheSalt } from "./core/encoder_settings.js";
+import { contactSheets, contactSheetLayout, storyboardCaption, loadContactSheetCanvas } from "./measure/contact_sheet.js";
+import { problemsAtFrame, storyboardFrames } from "./measure/motion.js";
+import { compareProblems, comparedProblemsAtFrame, storyboardPairs } from "./measure/before_after.js";
+import { isThreeDCamera, visibleFrame } from "./measure/spaces.js";
+import { codeFromFile, codeFromUrl } from "./mobject/text/code_file.js";
 // Once ecmanim/node has been imported, Text/VText/VectorDecimalNumber lazily
 // auto-resolve a default system font the first time none is registered yet
 // (issue #16) -- so a caller who measures/constructs Text ahead of a
@@ -37,8 +47,13 @@ export * from "./index.js";
 // Text/VText already auto-load a default font lazily on first use (above),
 // so this is no longer required just to avoid the raster/estimate fallback.
 export { loadVectorFont, loadVectorFontSync, resolveFontPath };
-export { MathTexDvisvgm, mathTexDvisvgm, mathTexDvisvgmOrFallback, texToSVGViaDvisvgm, detectDvisvgmToolchain } from "./mobject/mathtex_dvisvgm.js";
-export { config, resolveConfig, loadConfigFile, QUALITY_PRESETS } from "./_config.js";
+// registerFont / registerFontSync (#137): these Node versions replace the
+// vector-only ones from the root barrel. They also accept a file path and
+// register the family with the canvas, so raster text uses the same font.
+export { registerFont, registerFontSync } from "./renderer/fonts-node.js";
+export { MathTexDvisvgm, mathTexDvisvgm, mathTexDvisvgmOrFallback, mathTex, texToSVGViaDvisvgm, detectDvisvgmToolchain } from "./mobject/mathtex_dvisvgm.js";
+export { config, resolveConfig, loadConfigFile, withConfig, QUALITY_PRESETS } from "./_config.js";
+export { prunePartialCache } from "./renderer/partial_cache.js";
 // Parallel segment rendering (worker_threads over the partial-movie cache).
 export { renderParallel, renderSegmentRange } from "./node-parallel.js";
 export { discoverSegments, partitionSegments } from "./scene/render_frame.js";
@@ -46,6 +61,8 @@ export { discoverSegments, partitionSegments } from "./scene/render_frame.js";
 // CDP-accessible Chrome; see docs/renderers.md).
 export { renderGL } from "./node-gl.js";
 export { probeCDP, connectCDP } from "./renderer/cdp.js";
+// Inspection storyboards (#173): contact sheets of frames, drawn with @napi-rs/canvas.
+export { contactSheets, contactSheetLayout, storyboardCaption } from "./measure/contact_sheet.js";
 // VideoMobject (Node): ffmpeg-backed frame extraction + decode cache.
 export { loadVideo } from "./video-node.js";
 export { loadMedia, hashFile } from "./media-node.js";
@@ -55,6 +72,7 @@ export { applyWatermark } from "./core/watermark.js";
 // Voiceover / TTS-synced narration (Phase 3).
 export { voiceover, parseBookmarks, VoiceoverTracker } from "./voiceover/voiceover.js";
 export { registerTTSProvider, getTTSProvider, listTTSProviders, resolveTTSProvider, audioDurationSeconds, silentProvider, systemProvider, openaiProvider, elevenLabsProvider, } from "./voiceover/providers.js";
+export { readTimingSidecar, writeTimingSidecar, timingSidecarPath, wordsFromCharacterTimings } from "./voiceover/providers.js";
 // @napi-rs/canvas is dynamically imported and may lack precise types here; treat
 // its surface as `any`.
 async function loadCanvas() {
@@ -91,7 +109,7 @@ function drawSnapshot(renderer, snap) {
  * default; pass `keep` to bound memory on long scenes.
  */
 export async function createFrameSeeker(sceneOrConstruct, options = {}) {
-    const prep = await prepareRender(sceneOrConstruct, { ...options, verbose: false });
+    const prep = await prepareRender(sceneOrConstruct, { ...options, verbose: false }, true);
     const { recordScene } = await import("./scene/seek.js");
     const recording = await recordScene(sceneOrConstruct, {
         keep: options.keep ?? "all",
@@ -138,7 +156,7 @@ export async function renderFrameAt(sceneOrConstruct, t, options = {}) {
     let prep = null;
     const seekOptions = {
         sceneFactory: async () => {
-            prep = await prepareRender(sceneOrConstruct, { ...options, verbose: false });
+            prep = await prepareRender(sceneOrConstruct, { ...options, verbose: false }, true);
             // construct() receives the schema-resolved params, as in render().
             seekOptions.params = prep.resolvedParams;
             return prep.scene;
@@ -156,12 +174,202 @@ export async function renderFrameAt(sceneOrConstruct, t, options = {}) {
     }
     return { buffer, frame: snap.frame, time: snap.time, output, pixelWidth: p.pixelWidth, pixelHeight: p.pixelHeight, fps: p.fps };
 }
+/**
+ * Draw a storyboard for an inspection report (#173): the frame at the end of
+ * every play() and wait() (or at the report's explicit times), tiled six to a
+ * sheet, each captioned `#idx t=1.50 file:line`. `report` comes from
+ * `inspectMotion()` of the same scene (`@johnhenry/ecmanim/measure`); the
+ * scene is run once more, at the report's fps, and only the wanted frames are
+ * drawn. A problem the report saw at a frame is boxed in red with its number,
+ * its place in `report.problems` from 1; take the report with
+ * `allOccurrences: true` to have it boxed on every frame that shows it.
+ * Returns PNG bytes; writes nothing.
+ *
+ * ```ts
+ * const report = await inspectMotion(MyScene, { sampling: { mode: "segments" }, allOccurrences: true });
+ * const { sheets } = await renderStoryboard(MyScene, report);
+ * sheets.forEach((s, i) => writeFileSync(`storyboard-${i + 1}.png`, s.png));
+ * ```
+ */
+export async function renderStoryboard(sceneOrConstruct, report, options = {}) {
+    const { sheet = {}, dropIdentical, window, marks = true, ...renderOptions } = options;
+    // Fail on a bad layout or a missing canvas before the scene is run.
+    contactSheetLayout(0, sheet);
+    const canvasModule = sheet.canvasModule ?? await loadContactSheetCanvas();
+    const { explicit, frames } = storyboardFrames(report, window);
+    const seeker = await storyboardSeeker(sceneOrConstruct, report.fps, frames, renderOptions, sheet);
+    const drop = dropIdentical ?? !explicit;
+    const entries = [];
+    const shown = [];
+    const shownEntries = [];
+    let previous = null;
+    let previousProblems = new Set();
+    for (const f of frames) {
+        const problems = problemsAtFrame({ problems: report.problems ?? [] }, f.frame);
+        const entry = { ...f, caption: storyboardCaption(f), sheet: null, tile: null, problems };
+        entries.push(entry);
+        if (f.frame >= seeker.frameCount) {
+            entry.dropped = "no-such-frame";
+            continue;
+        }
+        const data = await seeker.renderFrameRGBA(f.frame);
+        // An equal picture that shows a problem the last one did not is kept: dropping it would hide the problem.
+        const nothingNew = !marks || problems.every((p) => previousProblems.has(p.number));
+        if (drop && previous && nothingNew && sameBytes(previous, data)) {
+            entry.dropped = "identical";
+            continue;
+        }
+        previous = data;
+        previousProblems = new Set(problems.map((p) => p.number));
+        const boxes = marks ? problemBoxes(problems, seeker.recording.snapshot(f.frame)?.camera, seeker.pixelWidth, seeker.pixelHeight) : [];
+        shown.push({ data, width: seeker.pixelWidth, height: seeker.pixelHeight, caption: entry.caption, ...(boxes.length ? { boxes } : {}) });
+        shownEntries.push(entry);
+    }
+    const sheets = await contactSheets(shown, { ...sheet, canvasModule });
+    sheets.forEach((s, i) => { for (const tile of s.tiles) {
+        shownEntries[tile.frame].sheet = i;
+        shownEntries[tile.frame].tile = tile;
+    } });
+    return { sheets, frames: entries, fps: seeker.fps, pixelWidth: seeker.pixelWidth, pixelHeight: seeker.pixelHeight };
+}
+/** Run a scene once, keeping only the frames a storyboard shows, at the tile's size unless a size was asked for. */
+function storyboardSeeker(scene, fps, frames, renderOptions, sheet) {
+    const sized = renderOptions.pixelWidth != null || renderOptions.pixelHeight != null || renderOptions.resolution != null || renderOptions.quality != null;
+    return createFrameSeeker(scene, {
+        ...renderOptions,
+        ...(sized ? {} : { pixelWidth: sheet.tileWidth ?? 960, pixelHeight: sheet.tileHeight ?? 540 }),
+        fps,
+        keep: frames.map((f) => f.frame),
+    });
+}
+/**
+ * Draw two versions of a scene side by side (#173): for every moment of the
+ * storyboard, the frame before a change on the left and the one after it on the
+ * right, three pairs to a sheet. Each side is a scene and its `inspectMotion()`
+ * report, both sampled alike. A problem has one number on both sides, and
+ * `problems` says whether it is unresolved, resolved, new or unknown (see
+ * `compareProblems`). Takes `renderStoryboard`'s options; `sheet.columns` must
+ * be even. Returns PNG bytes; writes nothing.
+ *
+ * ```ts
+ * const opts = { sampling: { mode: "segments" }, allOccurrences: true };
+ * const { sheets, problems } = await renderStoryboardComparison(
+ *   { scene: Draft, report: await inspectMotion(Draft, opts) },
+ *   { scene: Fixed, report: await inspectMotion(Fixed, opts) },
+ * );
+ * ```
+ */
+export async function renderStoryboardComparison(before, after, options = {}) {
+    const { sheet: given = {}, dropIdentical, window, marks = true, ...renderOptions } = options;
+    const sheet = { columns: 2, rows: 3, ...given };
+    contactSheetLayout(0, sheet);
+    if (sheet.columns % 2)
+        throw new RangeError(`renderStoryboardComparison: sheet.columns must be even, to keep each pair in one row (got ${sheet.columns})`);
+    const canvasModule = sheet.canvasModule ?? await loadContactSheetCanvas();
+    const { explicit, pairs } = storyboardPairs(before.report, after.report, window);
+    const problems = compareProblems(before.report, after.report);
+    const sides = ["before", "after"];
+    const seekers = {};
+    for (const side of sides) {
+        const subject = side === "before" ? before : after;
+        seekers[side] = await storyboardSeeker(subject.scene, subject.report.fps, pairs.flatMap((p) => p[side] ?? []), renderOptions, sheet);
+    }
+    const drop = dropIdentical ?? !explicit;
+    const entries = [];
+    const shown = [];
+    const shownPairs = [];
+    const same = (a, b) => (a && b ? a.width === b.width && sameBytes(a.data, b.data) : a === b);
+    let previous = null;
+    for (const pair of pairs) {
+        const pictures = [];
+        const parts = [];
+        const tiles = [];
+        for (const side of sides) {
+            const f = pair[side], seeker = seekers[side];
+            if (!f || f.frame >= seeker.frameCount) {
+                const named = (f ?? pair[side === "before" ? "after" : "before"]);
+                pictures.push(null);
+                parts.push(null);
+                tiles.push({ data: new Uint8ClampedArray(4), width: 1, height: 1, caption: `${side} ${explicit ? `t=${named.time.toFixed(2)}` : `#${named.index}`}: no such frame` });
+                continue;
+            }
+            const picture = { data: await seeker.renderFrameRGBA(f.frame), width: seeker.pixelWidth, height: seeker.pixelHeight };
+            const camera = seeker.recording.snapshot(f.frame)?.camera ?? null;
+            const seen = comparedProblemsAtFrame(problems, side, f.frame);
+            const boxes = marks ? problemBoxes(seen, camera, picture.width, picture.height) : [];
+            const caption = `${side} ${storyboardCaption(f)}`;
+            pictures.push(picture);
+            parts.push({ ...f, caption, tile: null, problems: seen, camera: camera && cameraView(camera) });
+            tiles.push({ ...picture, caption, ...(boxes.length ? { boxes } : {}) });
+        }
+        const [b, a] = parts;
+        const entry = {
+            before: b, after: a, sheet: null,
+            samePicture: b && a ? same(pictures[0], pictures[1]) : null,
+            sameCamera: b?.camera && a?.camera ? sameView(b.camera, a.camera) : null,
+            timeShift: b && a ? a.time - b.time : null,
+        };
+        entries.push(entry);
+        const seen = new Set(parts.flatMap((p, i) => (p?.problems ?? []).map((q) => `${sides[i]} ${q.number}`)));
+        const nothingNew = !marks || [...seen].every((k) => previous?.seen.has(k));
+        if (drop && previous && nothingNew && pictures.every((p, i) => same(p, previous.pictures[i]))) {
+            entry.dropped = "identical";
+            continue;
+        }
+        previous = { pictures, seen };
+        shown.push(...tiles);
+        shownPairs.push(entry);
+    }
+    const sheets = await contactSheets(shown, { ...sheet, canvasModule });
+    sheets.forEach((s, i) => {
+        for (const tile of s.tiles) {
+            const entry = shownPairs[tile.frame >> 1], part = entry[sides[tile.frame % 2]];
+            entry.sheet = i;
+            if (part)
+                part.tile = tile;
+        }
+    });
+    return { sheets, pairs: entries, problems };
+}
+function cameraView(camera) {
+    const angles = isThreeDCamera(camera) ? { phi: camera.phi ?? 0, theta: camera.theta ?? 0, gamma: camera.gamma ?? 0 } : {};
+    // Camera effects (a shake, a kick) move the picture as a pan or roll of the camera would.
+    const [dx, dy] = camera.effectOffset ?? [0, 0];
+    const center = [camera.frameCenter[0] + dx, camera.frameCenter[1] + dy, camera.frameCenter[2] ?? 0];
+    return { center, ...visibleFrame(camera), rotation: (camera.rotation ?? 0) + (camera.effectRoll ?? 0), ...angles };
+}
+function sameView(a, b) {
+    const flat = (v) => [...v.center, v.width, v.height, v.rotation, v.phi ?? 0, v.theta ?? 0, v.gamma ?? 0];
+    const x = flat(a), y = flat(b);
+    return x.length === y.length && ("phi" in a) === ("phi" in b) && x.every((v, i) => Math.abs(v - y[i]) < 1e-6);
+}
+// Camera space is centred on the visible frame, y up, in the scene units the camera shows: map it onto the picture.
+function problemBoxes(problems, camera, pixelWidth, pixelHeight) {
+    if (!camera)
+        return [];
+    const view = visibleFrame(camera);
+    const sx = pixelWidth / view.width, sy = pixelHeight / view.height;
+    return problems.flatMap((p) => p.bounds.map((r) => ({
+        x: pixelWidth / 2 + r.x * sx, y: pixelHeight / 2 - (r.y + r.height) * sy,
+        width: r.width * sx, height: r.height * sy, label: String(p.number),
+    })));
+}
+function sameBytes(a, b) {
+    if (a.length !== b.length)
+        return false;
+    for (let i = 0; i < a.length; i++)
+        if (a[i] !== b[i])
+            return false;
+    return true;
+}
 // Render a single still frame (by frame index or time in seconds) to a PNG.
 //   await renderStill(MyScene, { output: "poster.png", time: 1.5 })
+// `time` is the time in the video, at the frame rate a render with these options
+// has. At or past the end it is the scene as construct() leaves it.
 export async function renderStill(sceneOrConstruct, options = {}) {
-    const fps = options.fps ?? (options.quality ? QUALITIES[options.quality]?.fps : undefined) ?? QUALITIES.medium.fps;
-    const frame = options.frame ?? Math.round((options.time ?? 0) * fps);
-    return render(sceneOrConstruct, { ...options, output: options.output ?? "still.png", stillFrame: frame });
+    // The frame rate can come from the scene or the config file, so only the render knows which frame `time` is.
+    const at = options.frame != null ? { stillFrame: options.frame } : { stillTime: options.time ?? options.stillTime ?? 0 };
+    return render(sceneOrConstruct, { ...options, output: options.output ?? "still.png", ...at });
 }
 // Render a Scene subclass (or a construct function) to a video file.
 //   await render(MyScene, { output: "out.mp4", quality: "medium" })
@@ -169,52 +377,13 @@ export async function renderStill(sceneOrConstruct, options = {}) {
 // Shared setup for render() and the frame seeker: resolve params, size, fps,
 // fonts and camera exactly as render() always has, then build the canvas,
 // renderer and Scene. Returns the resolved values; writes nothing to disk.
-async function prepareRender(sceneOrConstruct, options = {}) {
+async function prepareRender(sceneOrConstruct, given = {}, picture) {
+    const options = fillFromConfig(given, picture);
     const verbose = options.verbose ?? true;
-    // F8: resolve schema-validated params + calculateMetadata (Remotion-style). A
-    // scene may expose a static `schema` (validates options.params) and/or a
-    // static/instance `calculateMetadata` computing fps/width/height. Its result
-    // is a fallback layer below explicit options.
-    let sceneMeta = {};
-    let resolvedParams;
-    try {
-        const { resolveSceneMetadata } = await import("./scene/scene_params.js");
-        const resolved = await resolveSceneMetadata(sceneOrConstruct, options.params);
-        sceneMeta = resolved.metadata ?? {};
-        if (options.params !== undefined)
-            resolvedParams = resolved.params;
-    }
-    catch (e) {
-        if (options.params !== undefined)
-            throw e; // opted in -> surface schema errors
-    }
-    // Resolve dimensions / fps: resolution > pixel* > quality preset. We use the
-    // layered config so a loaded manim.config file's defaults participate, but
-    // explicit options always win.
-    const quality = options.quality ?? "medium";
-    const q = QUALITIES[quality] ?? QUALITIES.medium;
-    let pixelWidth = options.pixelWidth ?? sceneMeta.width ?? manimConfig.pixelWidth ?? q.pixelWidth;
-    let pixelHeight = options.pixelHeight ?? sceneMeta.height ?? manimConfig.pixelHeight ?? q.pixelHeight;
-    if (options.quality && QUALITY_PRESETS[options.quality]) {
-        pixelWidth = options.pixelWidth ?? QUALITY_PRESETS[options.quality].pixelWidth;
-        pixelHeight = options.pixelHeight ?? QUALITY_PRESETS[options.quality].pixelHeight;
-    }
-    if (options.resolution) {
-        [pixelWidth, pixelHeight] = options.resolution;
-    }
-    // Phase 1: style/aspect presets. Aspect ratio overrides dimensions; the style
-    // preset supplies a background/font look. Explicit options still win.
-    const { resolveStyle, resolveAspectRatio } = await import("./core/presets.js");
-    const stylePreset = resolveStyle(options.style);
-    if (options.aspectRatio) {
-        const ar = resolveAspectRatio(options.aspectRatio, options.pixelHeight ?? undefined);
-        if (ar) {
-            pixelWidth = options.pixelWidth ?? ar.pixelWidth;
-            pixelHeight = options.pixelHeight ?? ar.pixelHeight;
-        }
-    }
-    const fps = options.fps ?? (options.quality && QUALITY_PRESETS[options.quality]?.fps) ?? sceneMeta.fps ?? manimConfig.fps ?? q.fps;
-    const background = options.background ?? stylePreset?.background ?? manimConfig.background ?? "#000000";
+    // Refuse a bad encoderPreset / crf / threads before anything is built.
+    const encoderSettings = resolveEncoderSettings(options);
+    // Shared with node-parallel.ts.
+    const { resolvedParams, pixelWidth, pixelHeight, fps, background, vectorFont } = await resolveRenderSettings(sceneOrConstruct, options);
     const transparent = options.transparent ?? false;
     const saveLastFrame = options.saveLastFrame ?? false;
     const disableCaching = options.disableCaching ?? manimConfig.disable_caching ?? false;
@@ -226,6 +395,7 @@ async function prepareRender(sceneOrConstruct, options = {}) {
     // (shared with node-parallel.ts -- see core/render_format.ts)
     const { format, output } = resolveOutputFormat({
         format: options.format, output: options.output, transparent, encoder: options.encoder,
+        picture: saveLastFrame || options.stillFrame != null || options.stillTime != null,
     });
     const { createCanvas, GlobalFonts } = await loadCanvas();
     autoRegisterFonts(GlobalFonts);
@@ -233,7 +403,7 @@ async function prepareRender(sceneOrConstruct, options = {}) {
     // gate. This unifies font/MathJax warm-up with any user delayRender() calls so
     // render() only proceeds once every registered asset has resolved.
     const { delayRenderUntil, waitForRender } = await import("./core/async_gate.js");
-    delayRenderUntil(loadVectorFont(options.vectorFont ?? stylePreset?.font ?? "sans-serif").catch(() => null), "font"); // for VText
+    delayRenderUntil(loadVectorFont(vectorFont ?? "sans-serif").catch(() => null), "font"); // for VText
     // Warm MathJax so MathTex(...) construction is synchronous inside construct().
     delayRenderUntil(import("./mobject/mathtex.js").then((m) => m.initMathTex()).catch(() => null), "mathjax");
     await waitForRender();
@@ -262,22 +432,17 @@ async function prepareRender(sceneOrConstruct, options = {}) {
     // segment from a run with different config.
     // Params-salted: two personalized renders sharing an output directory must
     // never collide on cached partials (see computeParamsHash's doc comment).
+    const encoding = frameEncoding(format, backgroundAlpha(camera.background) < 1);
     const cacheConfigHash = computeRenderConfigHash({ pixelWidth, pixelHeight, background, fps, transparent, camera }) +
-        (resolvedParams !== undefined ? `-p${computeParamsHash(resolvedParams)}` : "");
+        (resolvedParams !== undefined ? `-p${computeParamsHash(resolvedParams)}` : "") +
+        // Empty for the default preset / CRF, so existing caches still hit; a
+        // draft partial never lands in a full-quality render.
+        encoderCacheSalt(format, encoderSettings) + encoding.salt +
+        // Empty unless registerFont() was used (#137).
+        registeredFontsCacheSalt() + fontOptionCacheSalt(options.fonts);
     const scene = makeScene(sceneOrConstruct, { fps, camera, ...(resolvedParams !== undefined ? { params: resolvedParams } : {}) });
-    // A Scene subclass may UPGRADE its camera in its constructor (ThreeDScene
-    // swaps in a ThreeDCamera) — the renderer was bound to the camera built
-    // above, so without re-binding, 3D scenes silently rendered with no
-    // projection (found by the 3b1b sphere-unwrap recreation). Re-point the
-    // renderer and carry the resolution/background onto the upgraded camera.
-    if (scene.camera && scene.camera !== camera) {
-        scene.camera.pixelWidth = pixelWidth;
-        scene.camera.pixelHeight = pixelHeight;
-        if (!scene.camera.background)
-            scene.camera.background = background;
-        renderer.camera = scene.camera;
-    }
-    return { verbose, resolvedParams, pixelWidth, pixelHeight, fps, background, transparent, saveLastFrame, disableCaching, saveSections, fromNum, uptoNum, format, output, createCanvas, canvas, ctx, camera, renderer, cacheConfigHash, scene };
+    adoptSceneCamera(scene, camera, { pixelWidth, pixelHeight, background }, renderer);
+    return { verbose, resolvedParams, pixelWidth, pixelHeight, fps, background, transparent, saveLastFrame, disableCaching, saveSections, fromNum, uptoNum, format, output, createCanvas, canvas, ctx, camera, renderer, cacheConfigHash, encoderSettings, encoding, scene };
 }
 /**
  * Render a scene to a file. With `options.timeline` set, also records the
@@ -295,7 +460,8 @@ async function prepareRender(sceneOrConstruct, options = {}) {
  * await render(MyScene, { output: "out.mp4", timeline: true });
  * // -> out.mp4 + out.timeline.json
  */
-export async function render(sceneOrConstruct, options = {}) {
+export async function render(sceneOrConstruct, given = {}) {
+    const options = fillFromConfig(given);
     if (!options.timeline)
         return renderInner(sceneOrConstruct, options);
     const { TimelineRecorder } = await import("./timeline/recorder.js");
@@ -354,7 +520,7 @@ export async function renderTimeline(sceneOrConstruct, options = {}) {
     scene.onSegment = () => ({ skip: true });
     const recorder = new TimelineRecorder(scene);
     try {
-        await runConstruct(sceneOrConstruct, scene, prep.resolvedParams);
+        await stayAwake(scene, () => runConstruct(sceneOrConstruct, scene, prep.resolvedParams));
     }
     finally {
         recorder.detach();
@@ -362,21 +528,22 @@ export async function renderTimeline(sceneOrConstruct, options = {}) {
     const timeline = await writeTimelineDoc(recorder, { width: prep.pixelWidth, height: prep.pixelHeight }, prep.output, { ...options, timeline: options.timeline || true });
     return { timeline, frames: scene.frameCount, fps: prep.fps, pixelWidth: prep.pixelWidth, pixelHeight: prep.pixelHeight };
 }
-let _pkgVersion;
-function packageVersion() {
-    if (_pkgVersion !== undefined)
-        return _pkgVersion || undefined;
-    try {
-        const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
-        _pkgVersion = typeof pkg.version === "string" ? pkg.version : "";
-    }
-    catch {
-        _pkgVersion = "";
-    }
-    return _pkgVersion || undefined;
-}
 async function renderInner(sceneOrConstruct, options = {}, onPrepared) {
-    const { verbose, resolvedParams, pixelWidth, pixelHeight, fps, background, transparent, saveLastFrame, disableCaching, saveSections, fromNum, uptoNum, format, output, createCanvas, canvas, ctx, camera, renderer, cacheConfigHash, scene } = await prepareRender(sceneOrConstruct, options);
+    // max_files_cached (#146): validated up front so a bad value fails before rendering.
+    const maxFilesCached = resolveMaxFilesCached(options.maxFilesCached !== undefined ? options.maxFilesCached : manimConfig.max_files_cached);
+    const prep = await prepareRender(sceneOrConstruct, options);
+    // render() always writes this scene's frames to a file, so a clock rewind
+    // (scene.restoreState(), #159) is refused for its whole run.
+    prep.scene.writingFrames = true;
+    try {
+        return await renderPrepared(sceneOrConstruct, options, prep, maxFilesCached, onPrepared);
+    }
+    finally {
+        prep.scene.writingFrames = false;
+    }
+}
+async function renderPrepared(sceneOrConstruct, options, prep, maxFilesCached, onPrepared) {
+    const { verbose, resolvedParams, pixelWidth, pixelHeight, fps, background, transparent, saveLastFrame, disableCaching, saveSections, fromNum, uptoNum, format, output, createCanvas, canvas, ctx, camera, renderer, cacheConfigHash, encoderSettings, encoding, scene } = prep;
     onPrepared?.(scene, { pixelWidth, pixelHeight, fps, output });
     const outPath = resolve(output);
     mkdirSync(dirname(outPath), { recursive: true });
@@ -391,8 +558,11 @@ async function renderInner(sceneOrConstruct, options = {}, onPrepared) {
         };
     }
     // --- renderStill: capture exactly one frame (by index) as PNG and return. ---
-    if (options.stillFrame != null) {
-        const target = Math.max(0, Math.floor(options.stillFrame));
+    const still = options.stillFrame ?? (options.stillTime != null ? Math.round(options.stillTime * fps) : null);
+    if (still != null) {
+        if (typeof still !== "number" || Number.isNaN(still))
+            throw new TypeError(`The ${options.stillFrame != null ? "frame" : "time"} of a still must be a number, got ${options.stillFrame ?? options.stillTime}`);
+        const target = Math.max(0, Math.floor(still));
         const pngPath = outPath.replace(/\.[^.]+$/, "") + ".png";
         let captured = null;
         scene.frameHandler = async (mobjects, frame) => {
@@ -401,7 +571,7 @@ async function renderInner(sceneOrConstruct, options = {}, onPrepared) {
                 captured = canvas.toBuffer("image/png");
             }
         };
-        await runConstruct(sceneOrConstruct, scene, resolvedParams);
+        await stayAwake(scene, () => runConstruct(sceneOrConstruct, scene, resolvedParams));
         if (captured == null) {
             renderer.renderScene(scene.mobjects);
             captured = canvas.toBuffer("image/png");
@@ -421,7 +591,7 @@ async function renderInner(sceneOrConstruct, options = {}, onPrepared) {
             const svgPath = outPath.replace(/\.[^.]+$/, "") + ".svg";
             let last = "";
             scene.frameHandler = async (mobjects) => { last = svg.renderToString(mobjects); };
-            await runConstruct(sceneOrConstruct, scene, resolvedParams);
+            await stayAwake(scene, () => runConstruct(sceneOrConstruct, scene, resolvedParams));
             if (!last)
                 last = svg.renderToString(scene.mobjects);
             writeFileSync(svgPath, last);
@@ -436,7 +606,7 @@ async function renderInner(sceneOrConstruct, options = {}, onPrepared) {
             emitted++;
             writeFileSync(`${frameDir}/frame_${String(frameIndex++).padStart(6, "0")}.svg`, svg.renderToString(mobjects));
         };
-        await runConstruct(sceneOrConstruct, scene, resolvedParams);
+        await stayAwake(scene, () => runConstruct(sceneOrConstruct, scene, resolvedParams));
         if (verbose)
             console.log(`✓ Wrote ${emitted} SVG frames -> ${frameDir}`);
         return { output: frameDir, frames: emitted, fps, pixelWidth, pixelHeight, sounds: scene.sounds?.length ?? 0, sections: scene.sections };
@@ -450,7 +620,7 @@ async function renderInner(sceneOrConstruct, options = {}, onPrepared) {
             renderer.renderScene(mobjects);
             lastBuf = canvas.toBuffer("image/png");
         };
-        await runConstruct(sceneOrConstruct, scene, resolvedParams);
+        await stayAwake(scene, () => runConstruct(sceneOrConstruct, scene, resolvedParams));
         if (!lastBuf) {
             renderer.renderScene(scene.mobjects);
             lastBuf = canvas.toBuffer("image/png");
@@ -471,7 +641,7 @@ async function renderInner(sceneOrConstruct, options = {}, onPrepared) {
             emitted++;
             writeFileSync(`${frameDir}/frame_${String(frameIndex++).padStart(6, "0")}.png`, canvas.toBuffer("image/png"));
         };
-        await runConstruct(sceneOrConstruct, scene, resolvedParams);
+        await stayAwake(scene, () => runConstruct(sceneOrConstruct, scene, resolvedParams));
         if (emitted === 0)
             await scene.emitFrame();
         if (verbose)
@@ -494,7 +664,7 @@ async function renderInner(sceneOrConstruct, options = {}, onPrepared) {
             jsEmitted++;
             enc.addFrame(ctx.getImageData(0, 0, pixelWidth, pixelHeight).data);
         };
-        await runConstruct(sceneOrConstruct, scene, resolvedParams);
+        await stayAwake(scene, () => runConstruct(sceneOrConstruct, scene, resolvedParams));
         if (jsEmitted === 0)
             await scene.emitFrame();
         // Atomic write, same pattern as the ffmpeg single-stream path.
@@ -522,23 +692,27 @@ async function renderInner(sceneOrConstruct, options = {}, onPrepared) {
     const useCache = !disableCaching && (fromNum == null && uptoNum == null);
     if (useCache) {
         mkdirSync(cacheDir, { recursive: true });
-        const partialExt = format === "webm" ? "webm" : format === "mov" ? "mov" : "mp4";
-        // Stream emitted frames by segment id. `-1` is the pre-first-play bucket
-        // (initial frames). Each play()/wait bumps activeSeg to rec.index; a segment
-        // whose partial already exists on disk is skipped.
-        const segments = createPartialEncoder({ fps, pixelWidth, pixelHeight, format, transparent, verbose });
-        let hasInit = false;
-        const segHashes = new Map(); // segId -> content hash
+        // Stream emitted frames by segment id. Each play()/wait bumps activeSeg to
+        // rec.index; a segment whose partial already exists on disk is skipped.
+        // Frames drawn outside a segment (moveCamera(), scene.emitFrame()) have no
+        // key: they go to a file of their own after segment activeSeg (-1: before
+        // the first one), written anew by every render.
+        const segments = createPartialEncoder({ fps, pixelWidth, pixelHeight, format: encoding.partialFormat, transparent, verbose, encoderSettings });
+        const segPaths = new Map(); // segId -> partial file
+        const loose = new Set();
         let activeSeg = -1;
         // Salt every partial's cache key with cacheConfigHash (see above) so a
         // render-config change can never reuse a segment produced under a
         // different config, even when the animation content hash is identical.
-        const keyed = (h) => `${h}-${cacheConfigHash}`;
+        const names = partialNames(cacheDir, cacheConfigHash, encoding.partialExt, outPath);
         scene.onSegment = (rec) => {
             activeSeg = rec.index;
-            segHashes.set(rec.index, rec.hash);
+            const partialPath = names.segment(rec);
+            segPaths.set(rec.index, partialPath);
             options.onProgress?.({ segmentsDone: rec.index, segmentsTotal: -1 });
-            const partialPath = join(cacheDir, `${keyed(rec.hash)}.${partialExt}`);
+            // A segment that is rendered every time: drop the partial an earlier render left under its key.
+            if (rec.uncached)
+                rmSync(partialPath, { force: true });
             const reuse = existsSync(partialPath);
             if (reuse)
                 reusedPartials++;
@@ -546,16 +720,20 @@ async function renderInner(sceneOrConstruct, options = {}, onPrepared) {
         };
         scene.frameHandler = createRgbaFrameHandler(renderer, ctx, pixelWidth, pixelHeight, async (frame) => {
             emitted++;
-            if (activeSeg < 0)
-                hasInit = true;
-            const hash = activeSeg < 0 ? "init" : (segHashes.get(activeSeg) ?? `seg${activeSeg}`);
-            await segments.write(activeSeg, join(cacheDir, `${keyed(hash)}.${partialExt}`), frame);
-        });
+            if (scene._inSegment)
+                return segments.write(activeSeg, segPaths.get(activeSeg), frame);
+            const path = names.loose(activeSeg);
+            if (!loose.has(activeSeg)) {
+                loose.add(activeSeg);
+                rmSync(path, { force: true });
+            }
+            await segments.write(`after${activeSeg}`, path, frame);
+        }, undefined, encoding.flatten);
         try {
-            await runConstruct(sceneOrConstruct, scene, resolvedParams);
+            await stayAwake(scene, () => runConstruct(sceneOrConstruct, scene, resolvedParams));
             // A fully reused scene already has its frames on disk. Only a scene
             // without any segments or explicit frames needs the still fallback.
-            if (emitted === 0 && scene.playRecords.length === 0)
+            if (emitted === 0 && scene.frameCount === 0)
                 await scene.emitFrame();
             await segments.finish();
         }
@@ -564,46 +742,32 @@ async function renderInner(sceneOrConstruct, options = {}, onPrepared) {
             throw err;
         }
         reusedPartials += segments.reused;
-        // Build the concat order: the init bucket first, then one partial per
-        // play()/wait record (in play order). Reused segments contribute their
-        // existing on-disk partial.
-        const concatList = [];
-        if (hasInit) {
-            const p = join(cacheDir, `${keyed("init")}.${partialExt}`);
-            if (existsSync(p))
-                concatList.push(p);
+        // Build the concat order: one partial per play()/wait record (in play
+        // order), each followed by the frames drawn after it. Reused segments
+        // contribute their existing on-disk partial.
+        const concatList = names.inOrder(scene.playRecords, (i) => loose.has(i));
+        if (concatList.length)
+            await joinPartials(concatList, outPath, { partialFormat: encoding.partialFormat, fps, verbose });
+        // max_files_cached (#146): off unless set. Never removes this render's own partials.
+        if (maxFilesCached !== null) {
+            const pruned = prunePartialCache(cacheDir, maxFilesCached, concatList);
+            if (verbose && pruned.removed.length)
+                console.log(`Pruned ${pruned.removed.length} cached partial(s) (max_files_cached = ${maxFilesCached})`);
         }
-        for (const rec of scene.playRecords) {
-            const p = join(cacheDir, `${keyed(rec.hash)}.${partialExt}`);
-            if (existsSync(p))
-                concatList.push(p);
-        }
-        if (concatList.length === 1) {
-            await remuxCopy(concatList[0], outPath, verbose);
-        }
-        else if (concatList.length > 1) {
-            await concatPartials(concatList, outPath, verbose);
-        }
-        if (scene.sounds && scene.sounds.length) {
-            await muxAudio(outPath, scene.sounds, format, verbose);
-        }
-        if (saveSections)
-            await writeSections(scene, outPath, format, verbose);
+        await addSoundAndSections(scene, outPath, { format, saveSections, watermark: options.watermark, flattened: encoding.flatten, verbose });
         if (verbose) {
             console.log(`✓ Rendered ${emitted} frames @ ${fps}fps -> ${outPath} (${reusedPartials} partial(s) reused)`);
         }
-        if (options.watermark)
-            await (await import("./core/watermark.js")).applyWatermark(outPath, options.watermark);
         return { output: outPath, frames: emitted, fps, pixelWidth, pixelHeight, sounds: scene.sounds?.length ?? 0, sections: scene.sections, reusedPartials, cached: true };
     }
     // --- Single-stream path (caching disabled or range filtering active). ---
-    const encoder = createFfmpegEncoder({ fps, pixelWidth, pixelHeight, outPath, format, transparent, verbose, inputFormat: "rgba" });
+    const encoder = createFfmpegEncoder({ fps, pixelWidth, pixelHeight, outPath, format, transparent, verbose, inputFormat: "rgba", encoderSettings });
     scene.frameHandler = createRgbaFrameHandler(renderer, ctx, pixelWidth, pixelHeight, async (frame) => {
         emitted++;
         await encoder.write(frame);
-    });
+    }, undefined, encoding.flatten);
     try {
-        await runConstruct(sceneOrConstruct, scene, resolvedParams);
+        await stayAwake(scene, () => runConstruct(sceneOrConstruct, scene, resolvedParams));
         if (emitted === 0)
             await scene.emitFrame();
         await encoder.finish();
@@ -612,16 +776,10 @@ async function renderInner(sceneOrConstruct, options = {}, onPrepared) {
         await encoder.abort();
         throw err;
     }
-    if (scene.sounds && scene.sounds.length) {
-        await muxAudio(outPath, scene.sounds, format, verbose);
-    }
-    if (saveSections)
-        await writeSections(scene, outPath, format, verbose);
+    await addSoundAndSections(scene, outPath, { format, saveSections, watermark: options.watermark, flattened: encoding.flatten, verbose });
     if (verbose) {
         console.log(`✓ Rendered ${emitted} frames @ ${fps}fps -> ${outPath}`);
     }
-    if (options.watermark)
-        await (await import("./core/watermark.js")).applyWatermark(outPath, options.watermark);
     return { output: outPath, frames: emitted, fps, pixelWidth, pixelHeight, sounds: scene.sounds?.length ?? 0, sections: scene.sections };
 }
 /** Delete the partial-movie-file cache directory next to an output path. */
@@ -638,74 +796,6 @@ export function flushCache(outputOrDir) {
     const partial = existsSync(join(p, "partial")) ? join(p, "partial") : join(dirname(p), "partial");
     if (existsSync(partial))
         rmSync(partial, { recursive: true, force: true });
-}
-// Write each section to media/sections/<name>.<ext> and a <Scene>.json index in
-// manim's sections format: [{ name, type, video, id, ... }].
-async function writeSections(scene, outPath, format, verbose) {
-    scene.finalizeSections();
-    if (!scene.sections || scene.sections.length === 0)
-        return;
-    const ext = format === "webm" ? "webm" : format === "mov" ? "mov" : "mp4";
-    const sectionsDir = join(dirname(outPath), "sections");
-    mkdirSync(sectionsDir, { recursive: true });
-    const sceneName = basename(outPath).replace(/\.[^.]+$/, "");
-    const fps = scene.fps;
-    const index = [];
-    for (const sec of scene.sections) {
-        const videoName = `${sceneName}_${String(sec.id).padStart(4, "0")}.${ext}`;
-        const videoPath = join(sectionsDir, videoName);
-        const start = sec.startFrame / fps;
-        const dur = Math.max(0, (sec.endFrame - sec.startFrame) / fps);
-        // Extract the section's time range from the full output (re-encode to be safe).
-        const args = ["-y", "-ss", String(start), "-i", outPath, "-t", String(dur || 1 / fps), videoPath];
-        await runFfmpeg(args, verbose, false);
-        index.push({
-            name: sec.name,
-            type: sec.type,
-            video: videoName,
-            codec_name: format === "webm" ? "vp9" : format === "mov" ? "prores" : "h264",
-            width: scene.camera?.pixelWidth ?? 0,
-            height: scene.camera?.pixelHeight ?? 0,
-            avg_frame_rate: `${fps}/1`,
-            duration: dur,
-            nb_frames: sec.endFrame - sec.startFrame,
-            id: sec.id,
-        });
-    }
-    writeFileSync(join(sectionsDir, `${sceneName}.json`), JSON.stringify(index, null, 2));
-    if (verbose)
-        console.log(`✓ Wrote ${index.length} section(s) -> ${sectionsDir}`);
-}
-// Overlay scheduled audio clips onto a rendered video with ffmpeg (delay each to
-// its start time, apply gain, mix, and remux keeping the video stream as-is).
-async function muxAudio(videoPath, sounds, format, verbose) {
-    const inputs = ["-i", videoPath];
-    const filters = [];
-    const labels = [];
-    sounds.forEach((s, i) => {
-        inputs.push("-i", resolve(s.file));
-        const d = Math.max(0, Math.round((s.time ?? 0) * 1000));
-        filters.push(`[${i + 1}:a]adelay=${d}|${d},volume=${s.gain ?? 1}[a${i}]`);
-        labels.push(`[a${i}]`);
-    });
-    const filterComplex = sounds.length === 1
-        ? filters[0]
-        : `${filters.join(";")};${labels.join("")}amix=inputs=${sounds.length}:normalize=0[aout]`;
-    const audioLabel = sounds.length === 1 ? "[a0]" : "[aout]";
-    const audioCodec = format === "webm" ? "libopus" : "aac";
-    const tmp = videoPath.replace(/(\.[^.]+)$/, ".withaudio$1");
-    const args = [
-        "-y", ...inputs,
-        "-filter_complex", filterComplex,
-        "-map", "0:v", "-map", audioLabel,
-        "-c:v", "copy", "-c:a", audioCodec, tmp,
-    ];
-    await new Promise((res, rej) => {
-        const ff = spawn("ffmpeg", args, { stdio: ["ignore", "inherit", verbose ? "inherit" : "ignore"] });
-        ff.on("close", (code) => (code === 0 ? res() : rej(new Error("ffmpeg audio mux exited " + code))));
-        ff.on("error", rej);
-    });
-    renameSync(tmp, videoPath);
 }
 // Load a bitmap for ImageMobject (Node: via @napi-rs/canvas).
 export async function loadImage(src) {
@@ -737,6 +827,19 @@ export async function loadSVG(path, config = {}) {
     const { readFileSync } = await import("node:fs");
     const { SVGMobject } = await import("./mobject/svg_mobject.js");
     return new SVGMobject(readFileSync(resolve(path), "utf8"), config);
+}
+/**
+ * Read a source file into a `Code` (manim's `Code(code_file=...)`). The
+ * language comes from the file's extension unless `config.language` names one.
+ * An `http:` or `https:` URL is fetched; an error response throws.
+ */
+export async function loadCode(path, config = {}) {
+    if (/^https?:\/\//i.test(String(path)))
+        return codeFromUrl(path, config);
+    const { readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    const file = /^file:/i.test(String(path)) ? fileURLToPath(path) : resolve(String(path));
+    return codeFromFile(readFileSync(file, "utf8"), file, config);
 }
 // Node-only plugin loader (the analog of manim.cfg's `[CLI] plugins`). Accepts a
 // config object `{ plugins: [...] }` or a path to a manim.config.{js,json} that

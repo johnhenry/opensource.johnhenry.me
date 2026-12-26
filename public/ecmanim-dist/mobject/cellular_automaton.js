@@ -217,8 +217,8 @@ export class CellularAutomaton extends VGroup {
     // the grid array -- repoint them at the copy's own cloned submobjects/grid
     // so mutating a copy (e.g. calling .step()) can't retroactively affect the
     // original, mirroring ParticleSystem.copy()'s fix for its bursts array.
-    copy() {
-        const c = super.copy();
+    copy(options) {
+        const c = super.copy(options);
         c.grid = this.grid.map((row) => row.slice());
         const aliveIdx = this.submobjects.indexOf(this._aliveMesh);
         c._aliveMesh = c.submobjects[aliveIdx];

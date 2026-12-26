@@ -1,0 +1,123 @@
+// Pruning of the partial-movie cache (#146): `<output dir>/partial` holds one
+// file per play()/wait segment and grows without limit. `max_files_cached`
+// (off by default) caps it, least recently used first.
+//
+// "Used" is the file's mtime: a render that has a limit set refreshes the
+// mtime of every partial it concatenates, then prunes. The files of the
+// current concat list are never deleted, so a scene with more segments than
+// the limit still renders and keeps all of its own partials.
+/// <reference types="node" />
+import { existsSync, readFileSync, readdirSync, statSync, unlinkSync, utimesSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { fnv1a } from "../scene/fingerprint.js";
+const PARTIAL_RE = /\.(mp4|webm|mov)$/i;
+// Files being written use `<stem>.tmp-<suffix>.<ext>` (ffmpeg.ts tempPathFor).
+const TEMP_RE = /\.tmp-[^.]*\.[^.]+$/;
+/**
+ * Resolve a `max_files_cached` value: `undefined`, `null`, `-1` (Manim CE's
+ * spelling) and `Infinity` mean no limit and return `null`; a non-negative
+ * integer is the limit. Anything else throws.
+ */
+export function resolveMaxFilesCached(value) {
+    if (value === undefined || value === null || value === -1 || value === Infinity)
+        return null;
+    const n = typeof value === "string" && value.trim() !== "" ? Number(value) : value;
+    if (n === -1)
+        return null;
+    if (typeof n !== "number" || !Number.isInteger(n) || n < 0) {
+        throw new Error(`max_files_cached must be a non-negative integer, or -1 for no limit (got ${String(value)})`);
+    }
+    return n;
+}
+/**
+ * Mark `keep` as used now, then delete the least recently used partial files
+ * in `cacheDir` until at most `maxFiles` remain. Files in `keep` (the current
+ * render's concat list) are never deleted, even when there are more of them
+ * than `maxFiles`. Files being written and anything that is not a partial
+ * movie are left alone. A missing directory is not an error.
+ */
+export function prunePartialCache(cacheDir, maxFiles, keep = []) {
+    if (!Number.isInteger(maxFiles) || maxFiles < 0)
+        throw new Error(`prunePartialCache: maxFiles must be a non-negative integer (got ${String(maxFiles)})`);
+    const kept = new Set();
+    const now = new Date();
+    for (const p of keep) {
+        const abs = resolve(p);
+        kept.add(abs);
+        try {
+            utimesSync(abs, now, now);
+        }
+        catch { /* gone or not ours: nothing to refresh */ }
+    }
+    if (!existsSync(cacheDir))
+        return { total: 0, removed: [] };
+    const files = [];
+    for (const name of readdirSync(cacheDir)) {
+        if (!PARTIAL_RE.test(name) || TEMP_RE.test(name))
+            continue;
+        const path = resolve(join(cacheDir, name));
+        try {
+            const st = statSync(path);
+            if (st.isFile())
+                files.push({ path, mtime: st.mtimeMs });
+        }
+        catch { /* removed meanwhile */ }
+    }
+    const total = files.length;
+    // Oldest first; the name breaks ties so the order is stable.
+    files.sort((a, b) => a.mtime - b.mtime || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+    const removed = [];
+    let remaining = total;
+    for (const f of files) {
+        if (remaining <= maxFiles)
+            break;
+        if (kept.has(f.path))
+            continue;
+        try {
+            unlinkSync(f.path);
+            removed.push(f.path);
+            remaining--;
+        }
+        catch { /* another process removed it */ }
+    }
+    return { total, removed };
+}
+let version;
+/** The version of ecmanim, or undefined when its package.json is not beside it (in a script made by a bundler). */
+export function packageVersion() {
+    if (version === undefined) {
+        version = "";
+        try {
+            const pkg = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8"));
+            // Next to a bundle there can be the package.json of another project.
+            if (pkg.name === "@johnhenry/ecmanim" && typeof pkg.version === "string")
+                version = pkg.version;
+        }
+        catch { /* not there */ }
+    }
+    return version || undefined;
+}
+/**
+ * Where a render keeps its partial files. A cached segment is named by its key,
+ * shared by every output in the directory. A segment that is drawn every time,
+ * and the frames drawn outside any segment, are named by the output as well.
+ * With `everySegment` no two segments of a render share a file, whatever their keys.
+ */
+export function partialNames(cacheDir, config, ext, outPath, everySegment = false) {
+    // A release can draw the same scene in another way.
+    const configHash = `${config}-v${fnv1a(packageVersion() ?? "unknown")}`;
+    const own = fnv1a(resolve(outPath));
+    const segment = (rec) => join(cacheDir, `${everySegment ? `${rec.index}-` : ""}${rec.hash}-${configHash}${rec.uncached ? `-${own}` : ""}.${ext}`);
+    /** The frames drawn after segment `index` and before the next one (-1: before the first). */
+    const loose = (index) => join(cacheDir, `after${index}-${configHash}-${own}.${ext}`);
+    return {
+        segment,
+        loose,
+        /** The files that make up the output, in order; `hasLoose` leaves out ones of an earlier render. */
+        inOrder(records, hasLoose = () => true) {
+            return [...(hasLoose(-1) ? [loose(-1)] : []), ...records.flatMap((r) => [segment(r), ...(hasLoose(r.index) ? [loose(r.index)] : [])])]
+                .filter((file) => existsSync(file));
+        },
+    };
+}
+//# sourceMappingURL=partial_cache.js.map

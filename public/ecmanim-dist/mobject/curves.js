@@ -5,7 +5,7 @@
 // comes from addCubicBezier / addQuadraticBezierCurveTo / svg_path /
 // catmullRomHandles.
 import { VMobject } from "./VMobject.js";
-import { parsePathToSubpaths, subpathsToVMobject } from "./svg_path.js";
+import { parsePath, subpathsToVMobject } from "./svg_path.js";
 import * as V from "../core/math/vector.js";
 /** A single cubic bezier segment (MC's `<CubicBezier p0..p3/>`). */
 export class CubicBezier extends VMobject {
@@ -75,8 +75,9 @@ export class Path extends VMobject {
         const { data, scale = 1, flipY = true, ...style } = config;
         super({ fillOpacity: 0, ...style });
         this.data = data;
-        const subpaths = parsePathToSubpaths(data);
+        const { subpaths, closed } = parsePath(data);
         subpathsToVMobject(this, subpaths, { scale, flipY });
+        this._closed = closed;
     }
 }
 /** A multi-point polyline (MC's `<Line points/>` — theirs is a polyline,

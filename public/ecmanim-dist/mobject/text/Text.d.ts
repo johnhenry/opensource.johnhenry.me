@@ -3,6 +3,7 @@ import type { MobjectConfig } from "../Mobject.ts";
 import { VGroup } from "../VMobject.ts";
 import { Color } from "../../core/color.ts";
 import type { ColorLike } from "../../core/types.ts";
+import type { CopyOptions } from "../Mobject.ts";
 /** Configuration accepted by the raster Text mobject. */
 export interface TextConfig extends MobjectConfig {
     fontSize?: number;
@@ -92,11 +93,12 @@ export declare class RasterText extends Mobject {
     setOpacity(o: number): this;
     currentFontHeight(): number;
     interpolate(start: any, target: any, alpha: number): this;
-    copy(): this;
+    copy(options?: CopyOptions): this;
 }
 export declare class Text extends VGroup {
     text: string;
-    fontSize: number;
+    /** Backing value of {@link Text.fontSize}. */
+    private _fontSizeValue;
     fontFamily: string;
     weight: string;
     slant: string;
@@ -141,6 +143,18 @@ export declare class Text extends VGroup {
     numLines?: number;
     private _rasterFontSize?;
     private _rasterFont?;
+    /**
+     * Size of one line, in scene units (the `fontSize` option; default 0.7,
+     * which is `fontSizePt(48)`). Assigning a new size scales the built text
+     * about its centre by `new / old`, so `text.fontSize = fontSizePt(96)`
+     * doubles a default-size text. The value is the size last given (by the
+     * constructor or an assignment): `scale()` does not change it. A size that
+     * is not a positive finite number throws a `RangeError`.
+     */
+    get fontSize(): number;
+    set fontSize(size: number);
+    /** The string this text was built from (manim's `text` / `get_text()`). */
+    getText(): string;
     constructor(text?: string, config?: TextConfig);
     /** Move the layout record onto the geometry as constructed (see `_layoutRecord`). */
     private _finalizeLayoutRecord;
@@ -175,13 +189,22 @@ export declare class Text extends VGroup {
      */
     lines(): VGroup[];
     setColorByT2c(t2c?: Record<string, ColorLike>): this;
+    /**
+     * Colour every occurrence of `substr` after construction (ManimGL's
+     * `set_color_by_text`): the post-construction form of the `t2c` option.
+     * A substring that does not occur changes nothing. Vector text only: a
+     * `Text` built without a font has no glyphs to colour.
+     */
+    setColorByText(substr: string, color: ColorLike): this;
+    /** `setColorByText` for each entry of a `{ substring: colour }` map, in order (ManimGL's `set_color_by_text_to_color_map`). */
+    setColorByTextToColorMap(map: Record<string, ColorLike>): this;
     setColorByT2g(t2g?: Record<string, ColorLike[]>): this;
     private _applyT2w;
     private _applyT2s;
     setColorByGradientText(colors: ColorLike[]): this;
     private _gradientAcross;
     setColor(color: ColorLike): this;
-    copy(): this;
+    copy(options?: CopyOptions): this;
 }
 export declare class MarkupText extends Text {
     constructor(markup?: string, config?: TextConfig);

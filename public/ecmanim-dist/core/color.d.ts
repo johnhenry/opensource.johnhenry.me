@@ -21,12 +21,50 @@ export declare class Color {
     toHsv(): [number, number, number];
     /** Build a Color from HSV, each channel in [0, 1]. */
     static fromHsv(h: number, s: number, v: number, a?: number): Color;
+    /** Convert to HSL, each channel in [0, 1] (manim's `ManimColor.to_hsl`). */
+    toHsl(): [number, number, number];
+    /** Build a Color from HSL, each channel in [0, 1] (manim's `ManimColor.from_hsl`). The hue wraps. */
+    static fromHsl(h: number, s: number, l: number, a?: number): Color;
+    /** The RGB complement (manim's `ManimColor.invert`). Alpha is kept unless `withAlpha` is true, which inverts it too. */
+    invert(withAlpha?: boolean): Color;
+    /** The colour as a 24-bit integer 0xRRGGBB, alpha dropped (manim's `ManimColor.to_integer`). */
+    toInteger(): number;
+    /**
+     * A colour that reads on top of this one (manim's `ManimColor.contrasting`):
+     * `light` when this colour's luminance (0.2126 r + 0.7152 g + 0.0722 b) is
+     * below `threshold`, else `dark`. Defaults: threshold 0.5, white, black.
+     */
+    contrasting(threshold?: number, light?: ColorLike | Color, dark?: ColorLike | Color): Color;
     static lerp(c1: ColorLike | Color, c2: ColorLike | Color, t: number): Color;
     toRGBAString(alphaOverride?: number | null): string;
-    toHex(): string;
+    /** `#rrggbb`, or `#rrggbbaa` when `withAlpha` is true (manim's `ManimColor.to_hex`). */
+    toHex(withAlpha?: boolean): string;
+    /** `[r, g, b]`, each channel in [0, 1] (manim's `ManimColor.to_rgb`). */
+    toRgb(): [number, number, number];
+    /** `[r, g, b, a]`, each channel in [0, 1] (manim's `ManimColor.to_rgba`). */
+    toRgba(): [number, number, number, number];
+    /** `[r, g, b]` as integers from 0 to 255, rounded as in `toHex()` (manim's `ManimColor.to_int_rgb` rounds down). */
+    toIntRgb(): [number, number, number];
+    /** `[r, g, b, a]` as integers from 0 to 255, alpha too (manim's `ManimColor.to_int_rgba`). */
+    toIntRgba(): [number, number, number, number];
+    /** A colour from channels in [0, 1] (manim's `ManimColor.from_rgb` with floats). */
+    static fromRgb([r, g, b]: readonly [number, number, number], a?: number): Color;
+    /** A colour from channels in [0, 1], alpha last (manim's `ManimColor.from_rgba` with floats). */
+    static fromRgba([r, g, b, a]: readonly [number, number, number, number]): Color;
+    /** A colour from integers from 0 to 255; `a` is in [0, 1] (manim's `ManimColor.from_rgb` with ints). */
+    static fromIntRgb([r, g, b]: readonly [number, number, number], a?: number): Color;
+    /** A colour from integers from 0 to 255, alpha too (manim's `ManimColor.from_rgba` with ints). */
+    static fromIntRgba([r, g, b, a]: readonly [number, number, number, number]): Color;
 }
 /** Interpolate between two colors in RGB space. Alias for Color.lerp. */
 export declare function interpolateColor(c1: ColorLike | Color, c2: ColorLike | Color, alpha: number): Color;
+/**
+ * Interpolate between two colors in HSL space (ManimGL's
+ * `interpolate_color_by_hsl`): each of hue, saturation and lightness moves
+ * linearly, so the hue does not take the shorter way round the wheel. Alpha
+ * is interpolated linearly too.
+ */
+export declare function interpolateColorByHsl(c1: ColorLike | Color, c2: ColorLike | Color, alpha: number): Color;
 /** Produce `length` colors evenly interpolated across the given color stops. */
 export declare function colorGradient(colors: (ColorLike | Color)[], length: number): Color[];
 /** Invert a color's RGB channels (alpha preserved). */
@@ -82,4 +120,23 @@ export declare const GREEN_E = "#699C52";
 export declare const RED_C = "#FC6255";
 export declare const RED_E = "#CF5044";
 export declare const YELLOW_C = "#FFFF00";
+/**
+ * Manim CE's `RandomColorGenerator(seed, sample_colors)`: `next()` picks a
+ * colour from a fixed list. With a `seed` the sequence is the same on every
+ * run (use it in scenes, which must render the same each time); without one
+ * it uses `Math.random()`. `sampleColors` defaults to the named palette of
+ * this module. The picks are not CE's for the same seed: CE uses Python's
+ * `random`, and its default list is longer.
+ */
+export declare class RandomColorGenerator {
+    /** The colours `next()` picks from. */
+    readonly colors: Color[];
+    private _random;
+    constructor(options?: {
+        seed?: number | null;
+        sampleColors?: ColorLike[] | null;
+    });
+    /** The next colour: a new `Color` each call, so changing it does not change the list. */
+    next(): Color;
+}
 //# sourceMappingURL=color.d.ts.map

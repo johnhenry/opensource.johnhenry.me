@@ -30,7 +30,14 @@ export class ValueTracker extends Mobject {
         return this;
     }
 }
-export class DecimalNumber extends RasterText {
+/**
+ * A live number drawn as canvas text: one mobject, with no outline per digit,
+ * so it is the cheap choice for scenes with many changing numbers.
+ * {@link VectorDecimalNumber} draws glyph outlines instead. `DecimalNumber` is
+ * this class today; use this name to ask for canvas text whatever
+ * `DecimalNumber` is.
+ */
+export class RasterDecimalNumber extends RasterText {
     numDecimalPlaces;
     unit;
     includeSign;
@@ -71,6 +78,10 @@ export class DecimalNumber extends RasterText {
     getValue() {
         return this.value;
     }
+    /** The number as displayed, sign, commas and unit included (ManimGL's `get_tex()`). */
+    getTex() {
+        return this._format(this.value);
+    }
     incrementValue(delta = 1) {
         return this.setValue(this.value + delta);
     }
@@ -82,6 +93,18 @@ export class DecimalNumber extends RasterText {
         this._buildBox();
         this.moveTo(anchor, this.edgeToFix);
         return this;
+    }
+}
+/** A live number (see {@link RasterDecimalNumber}, which it is built on). */
+export class DecimalNumber extends RasterDecimalNumber {
+}
+/** {@link RasterDecimalNumber} without decimals: values are rounded. */
+export class RasterInteger extends RasterDecimalNumber {
+    constructor(value = 0, config = {}) {
+        super(Math.round(value), { ...config, numDecimalPlaces: 0 });
+    }
+    setValue(value) {
+        return super.setValue(Math.round(value));
     }
 }
 export class Integer extends DecimalNumber {

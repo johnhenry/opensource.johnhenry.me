@@ -1,9 +1,11 @@
 // Movement animations mirroring ManimCommunity manim/animation/movement.py.
 // These animations move every point of the target mobject as a function of the
 // animation's alpha, working from the ORIGINAL points captured at begin().
-import { Animation } from "./Animation.js";
+import { numberOptions } from "../core/number_arg.js";
+import { Animation, endAlpha } from "./Animation.js";
 import * as V from "../core/math/vector.js";
 import { linear } from "./rate_functions.js";
+import { forEachCopied } from "./copied_points.js";
 /**
  * Homotopy: continuously deform a mobject by applying `homotopyFn` at time=alpha
  * to every point. The original points are snapshotted at begin() so the mapping
@@ -24,9 +26,7 @@ export class Homotopy extends Animation {
     // post-process after the points are set.
     applyToMember(_m, _index) { }
     interpolateMobject(alpha) {
-        const fam = this.mobject.getFamily();
-        fam.forEach((m, i) => {
-            const start = this.startPoints[i];
+        forEachCopied(this.mobject, this.startPoints, (m, start, i) => {
             for (let j = 0; j < m.points.length; j++) {
                 const p = start[j];
                 const out = this.homotopyFn(p[0], p[1], p[2] ?? 0, alpha);
@@ -36,7 +36,7 @@ export class Homotopy extends Animation {
         });
     }
     finish() {
-        this.interpolateMobject(1);
+        this.interpolateMobject(endAlpha(this));
         this.finished = true;
         return this;
     }
@@ -80,6 +80,7 @@ export class PhaseFlow extends Animation {
             rateFunc: config.rateFunc ?? linear,
             ...config,
         });
+        numberOptions(this.constructor.name, config, "virtualTime");
         this.velocityFn = velocityFn;
         this.virtualTime = config.virtualTime ?? 1;
         this.lastAlpha = null;

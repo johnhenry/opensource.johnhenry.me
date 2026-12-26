@@ -58,7 +58,7 @@ export type ReflowStrategy =
     kind: "reject";
 };
 export interface ReflowOptions {
-    /** Upper bound on measurements. Default 60. */
+    /** Upper bound on tries, each one a measurement. Default 60. Breaking CJK text measures its parts once more. */
     maxIterations?: number;
 }
 export interface ReflowMeasure {

@@ -2,6 +2,7 @@ import { Mobject } from "./Mobject.ts";
 import type { MobjectConfig } from "./Mobject.ts";
 import { Color } from "../core/color.ts";
 import type { ColorLike } from "../core/types.ts";
+import type { CopyOptions } from "./Mobject.ts";
 export type Range = number | [number, number];
 /** Sprite used to draw each particle. */
 export type ParticleMaterial = "circle" | "square" | "soft" | "star";
@@ -119,6 +120,6 @@ export declare class ParticleSystem extends Mobject {
      * results. This is exactly what the renderer draws.
      */
     sampleParticles(t?: number): ParticleState[];
-    copy(): this;
+    copy(options?: CopyOptions): this;
 }
 //# sourceMappingURL=particles.d.ts.map

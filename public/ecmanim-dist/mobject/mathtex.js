@@ -12,6 +12,7 @@
 //   - Tex                 : text mode (upright prose wrapped in \text{...}).
 import { VMobject, VGroup } from "./VMobject.js";
 import { TransformMatchingTex } from "../animation/transform_matching.js";
+import { sceneOf } from "../animation/composition.js";
 import { Color, WHITE } from "../core/color.js";
 import { parsePathToSubpaths } from "./svg_path.js";
 import { normalizeUnicodeScripts, hasUnicodeScripts } from "../core/unicode_scripts.js";
@@ -146,6 +147,8 @@ export async function texToSVG(tex, config = {}) {
     if (_mj) {
         const { adaptor, doc } = _mj;
         const container = doc.convert(wrapped, { display: true });
+        if (STATEFUL_TEX.test(wrapped))
+            clearMemo();
         const svgNode = findSvg(adaptor, container);
         if (!svgNode)
             throw new Error("MathJax produced no <svg> for: " + tex);
@@ -154,6 +157,8 @@ export async function texToSVG(tex, config = {}) {
     // Browser CDN path: window.MathJax.tex2svg returns an mjx-container element.
     if (_cdnMathJax) {
         const container = _cdnMathJax.tex2svg(wrapped, { display: true });
+        if (STATEFUL_TEX.test(wrapped))
+            clearMemo();
         const svgEl = container?.querySelector?.("svg") ?? container;
         if (!svgEl)
             throw new Error("CDN MathJax produced no <svg> for: " + tex);
@@ -402,28 +407,220 @@ function recordsToGlyphs(records, config) {
 export function glyphsFromDomSvg(svgElement, config = {}) {
     return recordsToGlyphs(collectGlyphs(domAdaptor, svgElement), config);
 }
-function texToGlyphList(texString, config) {
-    const wrapped = wrapEnvironment(texString, config.texEnvironment);
+// One conversion: TeX in, glyph records out, on whichever MathJax is loaded.
+function convertToRecords(wrapped, texString) {
     if (_mj) {
         const { adaptor, doc } = _mj;
         const container = doc.convert(String(wrapped), { display: true });
         const svgNode = findSvg(adaptor, container);
         if (!svgNode)
             throw new Error("MathJax produced no <svg> for: " + texString);
-        return recordsToGlyphs(collectGlyphs(adaptor, svgNode), config);
+        return collectGlyphs(adaptor, svgNode);
     }
-    if (_cdnMathJax) {
-        // CDN MathJax's tex2svg() returns a real <mjx-container> HTMLElement (not
-        // a lite-adaptor virtual node) -- find its <svg> with a plain DOM query
-        // rather than the adaptor-based findSvg(), then hand it to the same
-        // glyph builder every other path uses via the domAdaptor shim.
-        const container = _cdnMathJax.tex2svg(String(wrapped), { display: true });
-        const svgEl = container?.querySelector?.("svg") ?? null;
-        if (!svgEl)
-            throw new Error("MathJax produced no <svg> for: " + texString);
-        return glyphsFromDomSvg(svgEl, config);
+    // CDN MathJax's tex2svg() returns a real <mjx-container> HTMLElement (not
+    // a lite-adaptor virtual node) -- find its <svg> with a plain DOM query
+    // rather than the adaptor-based findSvg(), then walk it with the same
+    // collector every other path uses, via the domAdaptor shim.
+    const container = _cdnMathJax.tex2svg(String(wrapped), { display: true });
+    const svgEl = container?.querySelector?.("svg") ?? null;
+    if (!svgEl)
+        throw new Error("MathJax produced no <svg> for: " + texString);
+    return collectGlyphs(domAdaptor, svgEl);
+}
+// --- TeX state that outlives one conversion ------------------------------------
+// Every conversion runs on one MathJax document, and a definition made in one
+// string (\def, \newcommand, \let, \DeclareMathOperator, \newenvironment, ...)
+// stays defined for every later string (test/issue-153-tex-template.test.ts
+// pins that). MathJax keeps them in three maps on the TeX input jax.
+const DEFINITION_MAPS = ["new-Command", "new-Delimiter", "new-Environment"];
+let _definitionMaps;
+// Bumped whenever one of those maps is written to.
+let _definitionsVersion = 0;
+// The three maps, or null when this MathJax build does not expose them.
+function definitionMaps() {
+    if (_definitionMaps !== undefined)
+        return _definitionMaps;
+    _definitionMaps = null;
+    try {
+        const jax = _mj ? _mj.doc.inputJax?.[0] : _cdnMathJax?.startup?.document?.inputJax?.[0];
+        const handlers = jax?.parseOptions?.handlers;
+        const maps = DEFINITION_MAPS.map((name) => handlers.retrieve(name)?.map);
+        if (maps.every((m) => m && typeof m.set === "function" && typeof m.clear === "function" && typeof m.entries === "function")) {
+            for (const m of maps) {
+                for (const method of ["set", "delete", "clear"]) {
+                    const original = m[method];
+                    m[method] = function (...args) {
+                        _definitionsVersion++;
+                        return original.apply(this, args);
+                    };
+                }
+            }
+            _definitionMaps = maps;
+        }
     }
-    throw new Error("MathTex requires MathJax; call `await initMathTex()` once before constructing.");
+    catch {
+        _definitionMaps = null;
+    }
+    return _definitionMaps;
+}
+// A string that can change what a LATER string renders as (a definition, a
+// package load, a colour or tag-form definition), or whose own output depends
+// on the conversions before it (equation numbers, labels and references).
+// Deliberately broad: a false match only costs a memo entry.
+const STATEFUL_TEX = new RegExp("\\\\(?:[egx]?def|let|global|require|label|tag|eqref|ref|notag|nonumber|mathtoolsset|Newextarrow" +
+    "|(?:re)?new[a-zA-Z]+|provide[a-zA-Z]+|[Dd]eclare[a-zA-Z]+|define[a-zA-Z]+|use[a-zA-Z]+|set(?!minus(?![a-zA-Z]))[a-zA-Z]+)(?![a-zA-Z])" +
+    "|\\\\begin\\s*\\{(?:equation|align|gather|multline|eqnarray|alignat|flalign|xalignat|xxalignat|numcases|subnumcases|empheq)\\}");
+// --- memo of glyph records (#171) -------------------------------------------------
+// One MathTex converts its string once in full and once per part, and scenes
+// repeat strings, so the records of a conversion are kept by the string that
+// produced them. A hit still builds fresh VMobjects (recordsToGlyphs), so
+// nothing is shared between mobjects. A stateful string (above) is never
+// stored and empties the memo, as does any write to the definition maps.
+const MEMO_MAX_ENTRIES = 512;
+const _memo = new Map();
+let _memoEnabled = true;
+// The definitions the memo's entries were made under.
+let _memoVersion = 0;
+const _memoStats = { hits: 0, misses: 0, bypassed: 0, clears: 0 };
+function clearMemo() {
+    if (_memo.size === 0)
+        return;
+    _memo.clear();
+    _memoStats.clears++;
+}
+function memoStore(key, records) {
+    if (_memo.size >= MEMO_MAX_ENTRIES)
+        clearMemo();
+    _memo.set(key, records);
+}
+// MathJax numbers the glyph ids of each conversion (MJX-<n>-...), which shows
+// in texToSVG()'s output. A memo hit skips conversions, so it advances the
+// counter by as many, and the ids stay what they would have been.
+function skipConversionIds(count) {
+    const cache = _mj ? _mj.doc.outputJax?.fontCache : _cdnMathJax?.startup?.output?.fontCache;
+    if (cache && typeof cache.nextID === "number")
+        cache.nextID += count;
+}
+/** @internal Turn the glyph-record memo on or off (tests); turning it off empties it. */
+export function _setMathTexMemo(enabled) {
+    _memoEnabled = enabled;
+    if (!enabled)
+        _memo.clear();
+}
+/** @internal Size, bound and counters of the glyph-record memo (tests). */
+export function _mathTexMemoInfo() {
+    return { enabled: _memoEnabled, size: _memo.size, max: MEMO_MAX_ENTRIES, ..._memoStats };
+}
+const _warned = new Set();
+function warnOnce(message) {
+    if (_warned.has(message))
+        return;
+    _warned.add(message);
+    console.warn(message);
+}
+// Typeset a template's definitions so the expression that follows can use them.
+function typesetDefinitions(definitions, template) {
+    for (const name of template.getPackagesUnknownToMathJax()) {
+        warnOnce(`TexTemplate: MathJax has no "${name}" package; commands from it will not be known to MathTex.`);
+    }
+    let error = null;
+    if (_mj) {
+        const html = _mj.adaptor.outerHTML(_mj.doc.convert(definitions, { display: true }));
+        error = /data-mjx-error="([^"]*)"/.exec(html)?.[1] ?? null;
+    }
+    else {
+        const container = _cdnMathJax.tex2svg(definitions, { display: true });
+        error = container?.querySelector?.("[data-mjx-error]")?.getAttribute?.("data-mjx-error") ?? null;
+    }
+    if (error)
+        warnOnce(`TexTemplate: MathJax could not read the preamble's definitions (${error}).`);
+}
+function texToRecords(wrapped, texString, template) {
+    if (!_mj && !_cdnMathJax) {
+        throw new Error("MathTex requires MathJax; call `await initMathTex()` once before constructing.");
+    }
+    const maps = definitionMaps();
+    // A conversion outside this function (texToSVG, or a caller using the
+    // document initMathTex() returns) may have defined something since.
+    if (_memoVersion !== _definitionsVersion) {
+        clearMemo();
+        _memoVersion = _definitionsVersion;
+    }
+    const stateful = STATEFUL_TEX.test(wrapped);
+    const definitions = template ? template.getMathJaxDefinitions() : "";
+    if (!definitions) {
+        if (!_memoEnabled || stateful) {
+            if (_memoEnabled)
+                _memoStats.bypassed++;
+            try {
+                return convertToRecords(wrapped, texString);
+            }
+            finally {
+                if (stateful)
+                    clearMemo();
+            }
+        }
+        const hit = _memo.get(wrapped);
+        if (hit) {
+            _memoStats.hits++;
+            skipConversionIds(1);
+            return hit;
+        }
+        _memoStats.misses++;
+        const before = _definitionsVersion;
+        const records = convertToRecords(wrapped, texString);
+        // Something was defined by a route the pattern above does not know.
+        if (_definitionsVersion !== before)
+            clearMemo();
+        else
+            memoStore(wrapped, records);
+        return records;
+    }
+    // With a template: define, convert, then put the definition maps back as
+    // they were, so the template's macros do not reach any other mobject.
+    const key = "\u0001" + definitions + "\u0001" + wrapped;
+    const cacheable = _memoEnabled && maps !== null && !stateful;
+    if (cacheable) {
+        const hit = _memo.get(key);
+        if (hit) {
+            _memoStats.hits++;
+            skipConversionIds(2);
+            return hit;
+        }
+        _memoStats.misses++;
+    }
+    else if (_memoEnabled) {
+        _memoStats.bypassed++;
+    }
+    const saved = maps ? maps.map((m) => [...m.entries()]) : null;
+    const versionBefore = _definitionsVersion;
+    try {
+        typesetDefinitions(definitions, template);
+        const records = convertToRecords(wrapped, texString);
+        if (cacheable)
+            memoStore(key, records);
+        return records;
+    }
+    finally {
+        if (maps && saved) {
+            maps.forEach((m, i) => {
+                m.clear();
+                for (const [k, v] of saved[i])
+                    m.set(k, v);
+            });
+            _definitionsVersion = versionBefore;
+            if (stateful)
+                clearMemo();
+        }
+        else {
+            warnOnce("TexTemplate: this MathJax build does not expose its macro tables, so the template's definitions stay defined for later MathTex mobjects.");
+            clearMemo();
+        }
+    }
+}
+function texToGlyphList(texString, config) {
+    const wrapped = wrapEnvironment(texString, config.texEnvironment);
+    return recordsToGlyphs(texToRecords(String(wrapped), texString, config.texTemplate), config);
 }
 // --- legacy public helper: build a scaled/centered VGroup from a tex string --
 // Retained for backwards compatibility (index.ts re-exports it). Delegates to
@@ -508,6 +705,38 @@ export class MathTex extends VGroup {
     /** Each entry is a VGroup of the glyphs belonging to one addressable part. */
     parts;
     _partTex;
+    /** Backing value of {@link MathTex.fontSize}. */
+    _fontSizeValue;
+    /**
+     * The size the formula was built at, in scene units: the `fontSize` option
+     * (default 0.7), which is the height the whole formula is scaled to, not a
+     * per-glyph size. Assigning a new size scales the formula about its centre
+     * by `new / old` (as Manim CE's `font_size` setter rescales). The value is
+     * the size last given: `scale()` does not change it. A size that is not a
+     * positive finite number throws a `RangeError`.
+     */
+    get fontSize() {
+        return this._fontSizeValue;
+    }
+    set fontSize(size) {
+        if (!(typeof size === "number" && Number.isFinite(size) && size > 0)) {
+            throw new RangeError(`MathTex.fontSize must be a positive finite number, got ${size}`);
+        }
+        const old = this._fontSizeValue;
+        if (size === old)
+            return;
+        if (Number.isFinite(old) && old > 0)
+            this.scale(size / old);
+        this._fontSizeValue = size;
+    }
+    /** The TeX source: the strings the formula was built from, joined by its separator (ManimGL's `get_tex()`). Same as the `tex` field. */
+    getTex() {
+        return this.tex;
+    }
+    /** Manim CE's name for {@link MathTex.getTex} (`get_tex_string()`). */
+    getTexString() {
+        return this.tex;
+    }
     // Backwards compatible: `new MathTex("x^2", { fontSize })` still works.
     // New:                  `new MathTex("x^2", "+", "1", { texToColorMap })`.
     constructor(...args) {
@@ -520,6 +749,8 @@ export class MathTex extends VGroup {
             ...(config.isolate ?? []),
         ];
         this.texToColorMap = config.texToColorMap ?? {};
+        if (config.texTemplate)
+            this.texTemplate = config.texTemplate;
         this.texStrings = texStrings.length ? texStrings : [""];
         // Full combined tex string (what actually gets rendered).
         this.tex = this.texStrings.join(this.argSeparator);
@@ -589,6 +820,7 @@ export class MathTex extends VGroup {
         const fontSize = config.fontSize ?? 0.7;
         if (this.getHeight() > 1e-9)
             this.setHeight(fontSize);
+        this._fontSizeValue = fontSize;
         if (config.point)
             this.moveTo(config.point);
         else
@@ -617,19 +849,30 @@ export class MathTex extends VGroup {
         return out;
     }
     // --- part API (mirrors manim) ---------------------------------------------
+    // A selector is a substring, a RegExp tested against each part's TeX source,
+    // or an array of either (a part matches when any of them does), as in
+    // ManimGL's string_mobject selectors. A plain string behaves as before.
+    _partMatches(i, selector) {
+        if (Array.isArray(selector))
+            return selector.some((s) => this._partMatches(i, s));
+        if (selector instanceof RegExp) {
+            selector.lastIndex = 0; // a /g or /y regex would otherwise remember the previous part
+            return selector.test(this._partTex[i]);
+        }
+        return this._partTex[i].includes(String(selector));
+    }
     getPartsByTex(tex) {
-        const needle = String(tex);
         const out = [];
         for (let i = 0; i < this.parts.length; i++) {
-            if (this._partTex[i].includes(needle))
+            if (this._partMatches(i, tex))
                 out.push(this.parts[i]);
         }
         return out;
     }
     getPartByTex(tex, config = {}) {
-        const needle = config.substringToIsolate ?? String(tex);
+        const needle = config.substringToIsolate ?? tex;
         for (let i = 0; i < this.parts.length; i++) {
-            if (this._partTex[i].includes(needle))
+            if (this._partMatches(i, needle))
                 return this.parts[i];
         }
         return null;
@@ -735,6 +978,12 @@ export class Tex extends MathTex {
         return toTextMode(tex);
     }
 }
+/**
+ * ManimGL's name for the text-mode class. In ManimGL `Tex` is math mode and
+ * `TexText` is text mode; here (as in Manim CE) `MathTex` is math mode and
+ * `Tex` is text mode, so a GL scene's `TexText(...)` is this library's `Tex`.
+ */
+export const TexText = Tex;
 // Wrap a command-free prose run in \text{...}, hoisting TeX control
 // sequences (\LaTeX, \alpha, ...) OUT of the wrapper -- base MathJax does
 // not expand macros inside \text{} (that needs the textmacros extension),
@@ -873,7 +1122,10 @@ export function matchTex(old, newTexString, config = {}) {
     // glyphs piled up -- the cleanup gotcha diffTo()'s doc comment warns
     // about, now handled inside the wrapper.
     const introduced = animation.getMobjectsToIntroduce();
-    animation.getMobjectsToRemove = () => [...introduced, old];
+    // hashExtra: both are in the cache key already, as fields of the animation.
+    // In a scene the matching transform swaps them by itself, also as part of a group.
+    const remove = animation.getMobjectsToRemove;
+    animation.getMobjectsToRemove = Object.assign(() => (sceneOf(animation) ? remove.call(animation) : [...introduced, old]), { hashExtra: () => "swap" });
     animation.introduced = target;
     return { animation, target };
 }

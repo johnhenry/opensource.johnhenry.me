@@ -1,5 +1,6 @@
 import { Mobject } from "./Mobject.ts";
 import type { MobjectConfig } from "./Mobject.ts";
+import type { CopyOptions } from "./Mobject.ts";
 /** Configuration accepted by ImageMobject. */
 export interface ImageMobjectConfig extends MobjectConfig {
     imageWidth?: number;
@@ -17,6 +18,6 @@ export declare class ImageMobject extends Mobject {
     pixelated: boolean;
     constructor(image: any, config?: ImageMobjectConfig);
     setImage(image: any): this;
-    copy(): this;
+    copy(options?: CopyOptions): this;
 }
 //# sourceMappingURL=image_mobject.d.ts.map

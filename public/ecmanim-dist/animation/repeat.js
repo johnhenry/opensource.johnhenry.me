@@ -5,11 +5,14 @@
 // Repeat only relies on the public Animation contract (begin/interpolate/
 // finish/getMobjectsToIntroduce/getMobjectsToRemove), so it wraps a leaf
 // Animation, an AnimationGroup, or a built Timeline identically.
+import { numberOptions } from "../core/number_arg.js";
 import { Animation } from "./Animation.js";
-// NOTE: a Repeat's own `rateFunc`/easing config is NOT used to drive playback
+import { activeSwap } from "./hand_over.js";
+// NOTE: a `rateFunc` in the constructor's config is NOT used to drive playback
 // -- interpolate() dispatches directly to the wrapped animation's own timing
 // per cycle, to avoid double-easing confusion (the wrapped animation already
-// has its own rateFunc).
+// has its own rateFunc). One set later, by setRateFunc(), scene.play() or a
+// Timeline's defaults, eases all cycles as a whole, as in an AnimationGroup (#325).
 export class Repeat extends Animation {
     animation;
     count;
@@ -21,6 +24,7 @@ export class Repeat extends Animation {
             throw new RangeError(`Repeat requires a finite count >= 1 (got ${config.count}); infinite/looping ` +
                 `playback belongs in a Studio live-preview loop, not the renderable-clip contract.`);
         }
+        numberOptions("Repeat", config, "repeatDelay");
         const cycleRunTime = animation.runTime;
         const repeatDelay = config.repeatDelay ?? 0;
         const totalRunTime = config.count * cycleRunTime + (config.count - 1) * repeatDelay;
@@ -42,6 +46,21 @@ export class Repeat extends Animation {
             t = end + repeatDelay;
         }
     }
+    /** @internal */
+    _enterScene(scene, again = false) { this.animation._enterScene?.(scene, again); }
+    /** @internal What ends when this ends (hand_over.ts): nothing when it is played backwards at the end. */
+    get _inner() { return this._endsAtStart() ? undefined : this.animation; }
+    /** @internal Played backwards at the end, a matching transform leaves its source. */
+    get _swap() {
+        const swap = activeSwap(this.animation);
+        return swap?.own ? { source: swap.source, target: swap.source, own: true } : undefined;
+    }
+    _endsAtStart() { return !!this.cycles?.at(-1)?.reversed; }
+    /** @internal */
+    _rewind() { if (this.animation._rewind)
+        this.animation._rewind();
+    else
+        this.animation.interpolate(0); }
     begin() {
         this.started = true;
         this.animation.begin();
@@ -63,7 +82,9 @@ export class Repeat extends Animation {
         return win;
     }
     interpolate(alpha) {
-        const t = Math.max(0, Math.min(1, alpha));
+        let t = Math.max(0, Math.min(1, alpha));
+        if (this.easesWhole)
+            t = Math.max(0, Math.min(1, this.rateFunc(t)));
         const win = this.windowAt(t);
         const span = win.end - win.start || 1e-9;
         let local = Math.max(0, Math.min(1, (t - win.start) / span));
@@ -87,6 +108,10 @@ export class Repeat extends Animation {
     }
     getMobjectsToIntroduce() {
         return this.animation.getMobjectsToIntroduce();
+    }
+    setRateFunc(rateFunc) {
+        this.easesWhole = true;
+        return super.setRateFunc(rateFunc);
     }
     getMobjectsToRemove() {
         return this.animation.getMobjectsToRemove();

@@ -26,6 +26,13 @@ export declare class DoubleArrow extends Line {
     tipStart: VMobject;
     tipEnd: VMobject;
     constructor(start?: number[], end?: number[], config?: DoubleArrowConfig);
+    /**
+     * CE `put_start_and_end_on`: the line runs exactly from `start` to `end`, and
+     * both tips move with it at their own size, their points on the two ends.
+     * `buff` is not applied again.
+     */
+    putStartAndEndOn(start: number[], end: number[]): this;
+    private _moveTip;
     private _buildTipAt;
 }
 //# sourceMappingURL=vectors.d.ts.map

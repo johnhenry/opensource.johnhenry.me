@@ -3,6 +3,7 @@
 // MovingCamera in manim/camera/moving_camera.py). Because the renderer's Camera
 // exposes `frame` + preRender(), animating this frame (scale/moveTo) pans and
 // zooms the view: `scene.play(scene.camera.frame.animate.scale(0.5).moveTo(p))`.
+import { numberOptions } from "../core/number_arg.js";
 import { Scene } from "./Scene.js";
 import { Rectangle } from "../mobject/geometry.js";
 import * as V from "../core/math/vector.js";
@@ -69,6 +70,7 @@ export class CameraFrameTween extends Animation {
     path;
     _zoom;
     constructor(frame, target, config = {}) {
+        numberOptions("CameraFrameTween", target, "width", "height", "roll");
         const { path, ...animConfig } = config;
         super(frame, animConfig);
         this.target = target;
@@ -79,7 +81,8 @@ export class CameraFrameTween extends Animation {
         if (this.path === "zoom") {
             const f = this.from;
             const t = { ...f, ...this.target };
-            this._zoom = vanWijkZoom([f.center[0], f.center[1], f.width], [t.center[0], t.center[1], t.width]);
+            // hashExtra: `from` and `target` are in the cache key already.
+            this._zoom = Object.assign(vanWijkZoom([f.center[0], f.center[1], f.width], [t.center[0], t.center[1], t.width]), { hashExtra: () => "zoom" });
         }
         return super.begin();
     }
@@ -199,7 +202,7 @@ export class MovingCameraScene extends Scene {
         if (config.runTime != null)
             anim.runTime = config.runTime;
         if (config.rateFunc != null)
-            anim.rateFunc = config.rateFunc;
+            anim.setRateFunc(config.rateFunc);
         await this.play(anim);
         return this;
     }
@@ -215,7 +218,7 @@ export class MovingCameraScene extends Scene {
         if (config.runTime != null)
             anim.runTime = config.runTime;
         if (config.rateFunc != null)
-            anim.rateFunc = config.rateFunc;
+            anim.setRateFunc(config.rateFunc);
         await this.play(anim);
         return this;
     }
@@ -235,7 +238,7 @@ export class MovingCameraScene extends Scene {
         if (config.runTime != null)
             anim.runTime = config.runTime;
         if (config.rateFunc != null)
-            anim.rateFunc = config.rateFunc;
+            anim.setRateFunc(config.rateFunc);
         await this.play(anim);
         return this;
     }
@@ -299,7 +302,7 @@ export class MovingCameraScene extends Scene {
             rect.moveTo([v[0], v[1], cur.center[2] ?? 0]);
             m.points = rect.points;
         };
-        updater.hashExtra = () => `follow:${t0}:${duration}:${track.valueAt(duration).join(",")}`;
+        updater.hashExtra = () => `follow:${this.time - t0}:${duration}:${JSON.stringify(track.keyframes)}`;
         frame.addUpdater(updater);
         this._followUpdaters.push(updater);
         return this;
@@ -353,7 +356,7 @@ export class MovingCameraScene extends Scene {
         if (config.runTime != null)
             anim.runTime = config.runTime;
         if (config.rateFunc != null)
-            anim.rateFunc = config.rateFunc;
+            anim.setRateFunc(config.rateFunc);
         await this.play(anim);
         return this;
     }

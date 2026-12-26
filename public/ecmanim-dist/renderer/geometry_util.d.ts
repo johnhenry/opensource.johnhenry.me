@@ -14,6 +14,8 @@ interface CollectedBuffers {
     meshes: any[];
 }
 export declare function flattenMobject(mob: any): number[][][];
-export declare function collectBuffers(mobjects: any[]): CollectedBuffers;
+export declare function collectBuffers(mobjects: any[], skip?: {
+    has(m: any): boolean;
+}): CollectedBuffers;
 export {};
 //# sourceMappingURL=geometry_util.d.ts.map

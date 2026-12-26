@@ -9,6 +9,8 @@
 // writes a STATE object, and segments are piecewise (target, duration, ease)
 // entries resolved lazily at begin() so chains observe the live state when
 // they actually start (matching MC semantics, and composing with play()).
+import { numberOptions } from "../core/number_arg.js";
+import { Fingerprinter, functionFingerprint } from "../scene/fingerprint.js";
 import { Animation } from "./Animation.js";
 import { smooth, linear } from "./rate_functions.js";
 import { springRate } from "./spring.js";
@@ -92,8 +94,10 @@ function mobjectAdapter(mob) {
         end: (v) => (mob.strokeEnd = v),
         start: (v) => (mob.strokeStart = v),
     };
+    // For the cache key: both only touch `mob`, and the values they work with are in the chain's segments.
+    const hashExtra = () => "mobject";
     return {
-        read: (props) => {
+        read: Object.assign((props) => {
             const s = {};
             for (const p of props) {
                 const r = readers[p];
@@ -102,11 +106,11 @@ function mobjectAdapter(mob) {
                 s[p] = r();
             }
             return s;
-        },
-        apply: (state) => {
+        }, { hashExtra }),
+        apply: Object.assign((state) => {
             for (const [p, v] of Object.entries(state))
                 writers[p]?.(v);
-        },
+        }, { hashExtra }),
     };
 }
 // A signal (or any getter/setter function pair) as a single-prop adapter.
@@ -115,6 +119,17 @@ function signalAdapter(signal) {
         read: () => ({ value: signal.peek ? signal.peek() : signal() }),
         apply: (state) => signal(state.value),
     };
+}
+// Keeps Animation happy where there is no mobject to animate.
+function noMobject() {
+    const hashExtra = () => "";
+    const none = {
+        copy: Object.assign(() => none, { hashExtra }),
+        getFamily: Object.assign(() => [], { hashExtra }),
+        submobjects: [],
+        update: Object.assign(() => { }, { hashExtra }),
+    };
+    return none;
 }
 export class TweenChain extends Animation {
     adapter;
@@ -131,6 +146,7 @@ export class TweenChain extends Animation {
      *  (non-object) target is sugar for `{ value }` — the signal-adapter prop
      *  — so `tweenSignal(sig, 1, 2).to(0, 2)` works like MC's signal chains. */
     to(target, duration, ease = smooth) {
+        numberOptions("TweenChain.to()", { duration }, "duration");
         const t = (target !== null && typeof target === "object")
             ? target
             : { value: target };
@@ -142,12 +158,14 @@ export class TweenChain extends Animation {
     }
     /** Hold the current state for `duration` seconds. */
     wait(duration) {
+        numberOptions("TweenChain.wait()", { duration }, "duration");
         this.segments.push({ target: null, duration, ease: linear });
         this.runTime = this.totalDuration();
         return this;
     }
     /** Tween back to the state captured at the START of the chain. */
     back(duration, ease = smooth) {
+        numberOptions("TweenChain.back()", { duration }, "duration");
         this.segments.push({ target: "BACK", duration, ease });
         this.runTime = this.totalDuration();
         return this;
@@ -221,27 +239,20 @@ export function tweenTo(mob, target, duration, ease = smooth) {
  * follow automatically.
  */
 export function tweenSignal(signal, value, duration, ease = smooth) {
-    // A signal has no mobject; a bare placeholder keeps Animation happy.
-    const placeholder = { copy: () => placeholder, getFamily: () => [], submobjects: [], update: () => { } };
-    return new TweenChain(placeholder, signalAdapter(signal)).to({ value }, duration, ease);
+    return new TweenChain(noMobject(), signalAdapter(signal)).to({ value }, duration, ease);
 }
 /**
  * Imperative time tween (MC's `tween(duration, cb)`): calls `cb(easedT)`
  * every frame for `duration` seconds.
  */
 export function tween(duration, cb, ease = linear) {
-    const placeholder = { copy: () => placeholder, getFamily: () => [], submobjects: [], update: () => { } };
     const anim = new (class extends Animation {
         interpolateMobject(alpha) {
             cb(alpha);
         }
-        /** Closure-driven: the callback SOURCE is the only stable content
-         *  identity the partial-movie cache can use (deterministic across
-         *  re-runs, distinguishes different callbacks of equal duration). */
-        _hashExtra() {
-            return String(cb);
-        }
-    })(placeholder, { runTime: duration, rateFunc: ease });
+        // Not cached, unless `cb` has a `hashExtra`: what it does cannot be read.
+        _hashExtra(print = new Fingerprinter()) { return `${cb}:${print.value(cb)}`; }
+    })(noMobject(), { runTime: duration, rateFunc: ease });
     return anim;
 }
 // ---------------------------------------------------------------------------
@@ -259,16 +270,18 @@ export const StrikeSpring = { mass: 0.03, stiffness: 10, damping: 0.5 };
  * (accepted for signature parity; the spring rate runs to settle).
  */
 export function springTween(preset, from, to, settleToleranceOrCb, maybeCb, config = {}) {
+    numberOptions("springTween", preset, "mass", "damping", "stiffness");
+    numberOptions("springTween", { from, to, runTime: config.runTime }, "from", "to", "runTime");
     const cb = typeof settleToleranceOrCb === "function" ? settleToleranceOrCb : maybeCb;
     const fps = 60;
     const settleFrames = Math.round((config.runTime ?? 2) * fps);
     const rate = springRate(preset, fps, settleFrames);
-    const placeholder = { copy: () => placeholder, getFamily: () => [], submobjects: [], update: () => { } };
     return new (class extends Animation {
         interpolateMobject(alpha) {
             cb(map(from, to, rate(alpha)));
         }
-    })(placeholder, { runTime: config.runTime ?? 2, rateFunc: linear, ...config });
+        _hashExtra(print = new Fingerprinter()) { return `${from}:${to}:${functionFingerprint(rate)}:${print.value(cb)}`; }
+    })(noMobject(), { runTime: config.runTime ?? 2, rateFunc: linear, ...config });
 }
 /** Deterministic RNG with MC's method surface (`nextInt` upper-exclusive). */
 export function useRandom(seed = 0) {

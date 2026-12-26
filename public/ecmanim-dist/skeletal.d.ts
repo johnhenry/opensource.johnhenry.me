@@ -14,4 +14,6 @@ export { loadStickNodes, parseStickNodes, StickNodesParseError } from "./loaders
 export type { StickNodesConfig, StickNodesResult, StickNodesMeta, StickNodesFigure, StickNode, StickNodeType, StickNodeConnector, StickNodesPolyfill, StickNodesColor, } from "./loaders/sticknodes_loader.ts";
 export { ConstraintSet, MAX_WEIGHTED_ANCHORS } from "./mobject/skeleton_constraints.ts";
 export type { RigConstraint, BoundConstraint, ConnectorConstraint, WeightedJointConstraint, WeightedAnchor, AngleLockConstraint, StretchConstraint, ConstraintSetOptions, ConstraintApplyResult, } from "./mobject/skeleton_constraints.ts";
+export { rigToJSON, rigFromJSON, RIG_JSON_VERSION } from "./mobject/skeleton_json.ts";
+export type { RigJSON, RigStyleJSON, RigConstraintJSON, RigToJSONOptions } from "./mobject/skeleton_json.ts";
 //# sourceMappingURL=skeletal.d.ts.map

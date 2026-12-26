@@ -1,4 +1,5 @@
 import { Group, Mobject } from "./Mobject.ts";
+import type { CopyOptions } from "./Mobject.ts";
 export type ClipMode = "loop" | "once-hold" | "once-hide" | "single-frame";
 /** A builder is called with the clip's local time and the clip itself. */
 export type ClipBuilder = (t: number, clip: Clip) => void;
@@ -25,6 +26,7 @@ export declare class Clip extends Group {
     private _builders;
     /** Content stashed while a once-hide clip is hidden (renders nothing). */
     private _stash;
+    private _driver;
     constructor(content: ClipContent | ClipContent[], config?: ClipConfig);
     /** The driver updater advances the clock and re-evaluates; hashExtra salts wait() fingerprints. */
     private _armDriver;
@@ -47,6 +49,6 @@ export declare class Clip extends Group {
      */
     update(dt: number): this;
     /** Deep copy with an independent clock; `Mobject.copy()` alone drops the driver updater. */
-    copy(): this;
+    copy(options?: CopyOptions): this;
 }
 //# sourceMappingURL=clip.d.ts.map

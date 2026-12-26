@@ -12,6 +12,13 @@ export interface MermaidRenderConfig {
      *  forced OFF: the headless pipeline measures/loads svg-text labels only. */
     mermaidConfig?: Record<string, unknown>;
 }
+/**
+ * @internal mermaid 13 rewrote its SVG output (ids in `data-id`, colours as CSS
+ * variables), which this loader does not read yet: node and edge ids are
+ * missing and colours are wrong (#194). Say so once. Returns whether `svg` is
+ * from such a version; mermaid 11 and 12 output carries no version mark.
+ */
+export declare function _warnIfNewMermaid(svg: string): boolean;
 /** Render mermaid source to a raw SVG string, fully headless (no browser).
  *  Requires the optional 'mermaid' and 'jsdom' packages. */
 export declare function renderMermaidSvg(source: string, config?: MermaidRenderConfig): Promise<string>;

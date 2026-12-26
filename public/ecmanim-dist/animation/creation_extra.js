@@ -9,10 +9,12 @@
 //   - introducer=true for animations that add a mobject to the scene, and
 //     remover=true for ones that remove it.
 //   - `any` is used freely for heterogeneous mobjects (glyphs, VGroups, ...).
-import { Animation, Create } from "./Animation.js";
+import { numberOptions } from "../core/number_arg.js";
+import { Animation, Create, endAlpha } from "./Animation.js";
 import { smooth, doubleSmooth, linear } from "./rate_functions.js";
 import * as V from "../core/math/vector.js";
 import { Rectangle } from "../mobject/geometry.js";
+import { atLeast, forEachCopied } from "./copied_points.js";
 // Family snapshot helpers (mirrors extra.ts).
 function familyPoints(mobject) {
     return mobject.getFamily().map((m) => m.points.map((p) => [...p]));
@@ -33,6 +35,7 @@ export class DrawBorderThenFill extends Animation {
             ...config,
             introducer: true,
         });
+        numberOptions(this.constructor.name, config, "strokeWidth");
         this.strokeWidth = config.strokeWidth;
         this.strokeColor = config.strokeColor;
     }
@@ -77,6 +80,8 @@ export class DrawBorderThenFill extends Animation {
         fam.forEach((m, i) => this.drawMember(m, i, alpha));
     }
     finish() {
+        if (endAlpha(this) !== 1)
+            return Animation.prototype.finish.call(this); // CE: interpolate(1)
         const fam = this.mobject.getFamily();
         fam.forEach((m, i) => {
             if (m._isText) {
@@ -109,6 +114,8 @@ export class Unwrite extends Create {
         this.introducer = false;
     }
     finish() {
+        if (endAlpha(this) !== 0)
+            return Animation.prototype.finish.call(this); // CE: interpolate(1)
         this.mobject.getFamily().forEach((m) => {
             if (m._isText) {
                 m.revealFraction = 0;
@@ -164,6 +171,8 @@ export class ShowIncreasingSubsets extends Animation {
         this.updateSubmobjectList(index);
     }
     finish() {
+        if (endAlpha(this) !== 1)
+            return Animation.prototype.finish.call(this); // CE: interpolate(1)
         this.updateSubmobjectList(this.allSubmobs.length);
         this.finished = true;
         return this;
@@ -221,6 +230,7 @@ export class AddTextLetterByLetter extends ShowIncreasingSubsets {
     text;
     isRaster;
     constructor(text, config = {}) {
+        numberOptions(new.target.name, config, "timePerChar");
         const glyphs = textGlyphs(text);
         const nChars = glyphs ? glyphs.length : text._plainText?.length ?? 1;
         const timePerChar = config.timePerChar ?? 0.1;
@@ -247,6 +257,8 @@ export class AddTextLetterByLetter extends ShowIncreasingSubsets {
         return alpha;
     }
     finish() {
+        if (endAlpha(this) !== 1)
+            return Animation.prototype.finish.call(this); // CE: interpolate(1)
         if (this.isRaster) {
             this.text.revealFraction = 1;
             this.finished = true;
@@ -266,6 +278,8 @@ export class RemoveTextLetterByLetter extends AddTextLetterByLetter {
         this.introducer = false;
     }
     finish() {
+        if (endAlpha(this) !== 0)
+            return Animation.prototype.finish.call(this); // CE: interpolate(1)
         if (this.isRaster) {
             this.text.revealFraction = 0;
             this.finished = true;
@@ -287,6 +301,7 @@ export class AddTextWordByWord extends Animation {
     isRaster;
     startOpacities;
     constructor(text, config = {}) {
+        numberOptions(new.target.name, config, "timePerChar");
         const glyphs = textGlyphs(text);
         const plain = text._plainText ?? text.text ?? "";
         const timePerChar = config.timePerChar ?? 0.1;
@@ -342,6 +357,8 @@ export class AddTextWordByWord extends Animation {
         this.show(count);
     }
     finish() {
+        if (endAlpha(this) !== 1)
+            return Animation.prototype.finish.call(this); // CE: interpolate(1)
         if (this.isRaster) {
             this.text.revealFraction = 1;
             this.finished = true;
@@ -396,7 +413,8 @@ export class TypeWithCursor extends AddTextLetterByLetter {
     }
     finish() {
         super.finish();
-        this.placeCursor(this.allSubmobs.length);
+        if (endAlpha(this) === 1)
+            this.placeCursor(this.allSubmobs.length);
         if (this.cursor.setOpacity)
             this.cursor.setOpacity(1);
         return this;
@@ -422,7 +440,9 @@ export class UntypeWithCursor extends TypeWithCursor {
     }
     finish() {
         // Erase everything; reverse-rate leaves index at 0.
-        if (this.isRaster) {
+        if (endAlpha(this) !== 0)
+            Animation.prototype.finish.call(this);
+        else if (this.isRaster) {
             this.text.revealFraction = 0;
         }
         else
@@ -453,6 +473,7 @@ export class SpiralIn extends Animation {
             ...config,
             introducer: true,
         });
+        numberOptions(this.constructor.name, config, "scaleFactor", "fadeInFraction");
         this.spiralScale = config.scaleFactor ?? 0.1;
         this.fadeInFraction = config.fadeInFraction ?? 0.3;
     }
@@ -473,7 +494,9 @@ export class SpiralIn extends Animation {
         const local = Math.max(0, Math.min(1, alpha * spread - i * ((spread - 1) / spread)));
         const s = this.spiralScale + (1 - this.spiralScale) * local; // scaleFactor -> 1
         const angle = (1 - local) * V.TAU; // one full turn, unwinding to 0
-        const final = this.finalPoints[i];
+        const final = atLeast(this.finalPoints[i], m.points.length);
+        if (!final)
+            return;
         for (let j = 0; j < m.points.length; j++) {
             const rel = V.sub(final[j], this.center);
             const scaled = V.scale(rel, s);
@@ -491,10 +514,12 @@ export class SpiralIn extends Animation {
         fam.forEach((m, i) => this.spiralMember(m, i, count, alpha));
     }
     finish() {
+        if (endAlpha(this) !== 1)
+            return Animation.prototype.finish.call(this); // CE: interpolate(1)
         // Force final positions and full opacity regardless of stagger windows.
-        const fam = this.mobject.getFamily();
-        fam.forEach((m, i) => {
-            m.points = this.finalPoints[i].map((p) => [...p]);
+        forEachCopied(this.mobject, this.finalPoints, (m, final, i) => {
+            if (m.points.length)
+                m.points = final.map((p) => [...p]); // a Transform into a group empties it
             const t = this.targetOpacities[i];
             m.fillOpacity = t.fill;
             m.strokeOpacity = t.stroke;

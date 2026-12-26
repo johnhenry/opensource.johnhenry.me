@@ -108,11 +108,10 @@ export const SYNCED = [
   {
     section: 'ecmanim',
     repo: 'johnhenry/ecmanim',
-    tag: '@johnhenry/ecmanim@0.20.0',
+    tag: '@johnhenry/ecmanim@0.24.0',
     // The landing page carries the live demo and logo patches; it stays here.
     strict: true,
-    // 0.20.0 was released before the primer was written. Its programs were run against the published 0.20.0.
-    files: [{ from: 'llms.txt', to: 'llms.txt', ref: '9955d7549057a445bc0081f9dde2d4721afaf8eb' }],
+    files: [{ from: 'llms.txt', to: 'llms.txt' }],
     siteOwned: ['index'],
     pages: [
       { from: "docs/README.md", slug: "guides/index", title: "Documentation index", order: 1 },
@@ -122,11 +121,15 @@ export const SYNCED = [
       { from: "docs/camera-motion.md", slug: "guides/camera-motion", title: "Camera motion: shake, handheld, impact, zoom pulse, follow", order: 40 },
       { from: "docs/captions-audio.md", slug: "guides/captions-audio", title: "Captions & audio-reactive", order: 50 },
       { from: "docs/cli.md", slug: "guides/cli", title: "CLI reference", order: 60 },
+      { from: "docs/colors-and-constants.md", slug: "guides/colors-and-constants", title: "Colours and constants", order: 65 },
       { from: "docs/encoders.md", slug: "guides/encoders", title: "JS encoders: APNG, frame-ZIP, ffmpeg-free GIF", order: 70 },
       { from: "docs/external-tools.md", slug: "guides/external-tools", title: "External tools & optional capabilities", order: 80 },
       { from: "docs/flex-group.md", slug: "guides/flex-group", title: "FlexGroup — opt-in Yoga-backed Flexbox layout", order: 90 },
       { from: "docs/geometry-figures.md", slug: "guides/geometry-figures", title: "Geometry figures (GeometryFigure)", order: 100 },
+      { from: "docs/icons.md", slug: "guides/icons", title: "Explainer icons", order: 102 },
+      { from: "docs/images-and-svg.md", slug: "guides/images-and-svg", title: "Loading images and SVG files", order: 104 },
       { from: "docs/interchange.md", slug: "guides/interchange", title: "Interchange & fidelity (OTIO · Lottie · watermark · real-TeX)", order: 110 },
+      { from: "docs/manim-helpers.md", slug: "guides/manim-helpers", title: "Manim helper methods", order: 112 },
       { from: "docs/mcp.md", slug: "guides/mcp", title: "MCP server: ecmanim for agents over stdio", order: 115 },
       { from: "docs/measurement.md", slug: "guides/measurement", title: "Measurement, bounds, spaces, safe areas and frame inspection", order: 120 },
       { from: "docs/measurement-comparison.md", slug: "guides/measurement-comparison", title: "Native versus constrained placement", order: 130 },
@@ -137,6 +140,7 @@ export const SYNCED = [
       { from: "docs/plugins.md", slug: "guides/plugins", title: "Plugins", order: 180 },
       { from: "docs/primitives.md", slug: "guides/primitives", title: "Primitives (expressions · timeline · vector numbers · presets · stills)", order: 190 },
       { from: "docs/renderers.md", slug: "guides/renderers", title: "Renderers", order: 200 },
+      { from: "docs/service.md", slug: "guides/service", title: "Render service API (@johnhenry/ecmanim/service)", order: 205 },
       { from: "docs/skeletal.md", slug: "guides/skeletal", title: "Skeletal animation (@johnhenry/ecmanim/skeletal)", order: 210 },
       { from: "docs/studio-overlays.md", slug: "guides/studio-overlays", title: "Studio overlays: onion skin and motion paths (@johnhenry/ecmanim/studio)", order: 220 },
       { from: "docs/subtitles.md", slug: "guides/subtitles", title: "ASS/SSA subtitles", order: 230 },

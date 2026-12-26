@@ -39,6 +39,8 @@ export declare class LottieMobject extends Group {
     /** Pixel→world map (scale + y-flip + centering), fixed at construction. */
     private _worldMat;
     private _clock;
+    private _layers;
+    private _repeated;
     private _currentFrame;
     constructor(anim: LottieAnimation, config?: LottieConfig);
     /** Pose the whole animation at frame `f` — a pure function of the JSON.

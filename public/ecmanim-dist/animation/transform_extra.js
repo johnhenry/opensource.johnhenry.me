@@ -5,8 +5,11 @@
 //
 // Kept additive: this module imports from Animation.ts / composition.ts and
 // does not modify them.
-import { Transform, FadeToColor } from "./Animation.js";
+import { isNamed, numberArg, numberOptions } from "../core/number_arg.js";
+import { alignFamilies, blendRest } from "./align_families.js";
+import { Animation, Transform, FadeToColor } from "./Animation.js";
 import { AnimationGroup } from "./composition.js";
+import { smooth, squishRateFunc } from "./rate_functions.js";
 import { setRetargetAfterHold } from "./retarget.js";
 import * as V from "../core/math/vector.js";
 // Re-export FadeToColor so callers importing "extra" transforms find it here too.
@@ -24,7 +27,7 @@ export class TransformFromCopy extends Transform {
         // its hold so the copy starts where the original is when the play starts.
         setRetargetAfterHold(this, () => {
             this.mobject = mobject.copy();
-        });
+        }, { key: [mobject] });
     }
 }
 // Transform along a clockwise arc (pathArc = -PI).
@@ -70,7 +73,7 @@ export class ApplyFunction extends Transform {
             const t = mobject.copy();
             t.applyFunction(fn);
             this.target = t;
-        });
+        }, { key: [fn] });
     }
 }
 // Apply a pointwise function to every point (manim's ApplyPointwiseFunction).
@@ -84,7 +87,7 @@ export class ApplyPointwiseFunction extends Transform {
             const t = mobject.copy();
             t.applyFunction(fn);
             this.target = t;
-        });
+        }, { key: [fn] });
     }
 }
 // Move `mobject` so its center follows `fn` (manim's
@@ -100,7 +103,7 @@ export class ApplyPointwiseFunctionToCenter extends Transform {
             const t = mobject.copy();
             t.moveTo(fn(mobject.getCenter()));
             this.target = t;
-        });
+        }, { key: [fn] });
     }
 }
 // Transform `mobject` into a copy with `matrix` applied (about aboutPoint).
@@ -114,7 +117,7 @@ export class ApplyMatrix extends Transform {
             const t = mobject.copy();
             t.applyMatrix(matrix, { aboutPoint: config.aboutPoint ?? V.ORIGIN });
             this.target = t;
-        });
+        }, { key: [matrix, config.aboutPoint] });
     }
 }
 // Transform `mobject` into a copy with the complex function `fn` applied.
@@ -127,7 +130,7 @@ export class ApplyComplexFunction extends Transform {
             const t = mobject.copy();
             t.applyComplexFunction(fn);
             this.target = t;
-        });
+        }, { key: [fn] });
     }
 }
 // --- scale-in-place --------------------------------------------------------
@@ -135,6 +138,11 @@ export class ApplyComplexFunction extends Transform {
 // ScaleInPlace). ShrinkToCenter already lives in extra.ts — do not redefine.
 export class ScaleInPlace extends Transform {
     constructor(mobject, scaleFactor, config = {}) {
+        if (isNamed(scaleFactor) && scaleFactor.scaleFactor !== undefined) {
+            config = { ...config, ...scaleFactor };
+            scaleFactor = scaleFactor.scaleFactor;
+        }
+        numberArg(scaleFactor, "ScaleInPlace: the scale factor");
         const target = mobject.copy();
         target.scale(scaleFactor, { aboutPoint: mobject.getCenter() });
         super(mobject, target, config);
@@ -142,7 +150,7 @@ export class ScaleInPlace extends Transform {
             const t = mobject.copy();
             t.scale(scaleFactor, { aboutPoint: mobject.getCenter() });
             this.target = t;
-        });
+        }, { key: [scaleFactor] });
     }
 }
 // --- fade transform --------------------------------------------------------
@@ -165,6 +173,7 @@ export class FadeTransform extends Transform {
         this.toFadeOut = mobject;
         this.toFadeIn = target;
         this.stretch = config.stretch ?? true;
+        numberOptions(this.constructor.name, config, "dimToMatch");
         this.dimToMatch = config.dimToMatch ?? 1;
         this.introducer = true;
         this.remover = true;
@@ -236,21 +245,121 @@ export class CyclicReplace extends AnimationGroup {
         }
         const mobjects = args.flat().filter(Boolean);
         const pathArc = config.pathArc ?? Math.PI / 2;
-        const centers = mobjects.map((m) => m.getCenter());
-        const anims = [];
-        for (let i = 0; i < mobjects.length; i++) {
-            const next = centers[(i + 1) % mobjects.length];
-            const target = mobjects[i].copy();
-            target.moveTo(next);
-            anims.push(new Transform(mobjects[i], target, { pathArc, ...config }));
-        }
+        const targets = () => {
+            const centers = mobjects.map((m) => m.getCenter());
+            return mobjects.map((m, i) => m.copy().moveTo(centers[(i + 1) % mobjects.length]));
+        };
+        const anims = targets().map((t, i) => new Transform(mobjects[i], t, { pathArc, ...config }));
         super(anims, config);
+        setRetargetAfterHold(this, () => { targets().forEach((t, i) => { anims[i].target = t; }); });
     }
 }
 // Swap two mobjects' positions (CyclicReplace of exactly two).
 export class Swap extends CyclicReplace {
     constructor(a, b, config = {}) {
         super(a, b, config);
+    }
+}
+/**
+ * CE's `TransformAnimations(start_anim, end_anim)`: play two animations at the
+ * same time and turn the picture of the first into that of the second. Both
+ * run for the whole time (the longer of the two run times, or `runTime`);
+ * `rateFunc` is how the picture moves over, by default in the middle fifth.
+ *
+ * The first animation's mobject shows all of this and stays in the scene; the
+ * second animation runs on a copy, so its own mobject is not touched.
+ *
+ * ```ts
+ * await scene.play(new TransformAnimations(new Rotate(square, Math.PI), circle.animate.shift([0, 1, 0])));
+ * ```
+ */
+export class TransformAnimations extends Animation {
+    /** The two animations as they run: copies, on copies of their mobjects. */
+    startAnim;
+    endAnim;
+    _introduce;
+    _remove;
+    _grown = false;
+    constructor(startAnim, endAnim, config = {}) {
+        const [start, end] = [startAnim, endAnim].map((a) => (a && a._isAnimateBuilder ? a.build() : a));
+        for (const a of [start, end]) {
+            if (!(a instanceof Animation) || !a.mobject?.getFamily) {
+                throw new TypeError("TransformAnimations takes two animations of one mobject each, not groups of animations.");
+            }
+        }
+        super(start.mobject, {
+            ...config,
+            runTime: config.runTime ?? Math.max(start.runTime, end.runTime),
+            rateFunc: config.rateFunc ?? squishRateFunc(smooth),
+        });
+        this.startAnim = start;
+        this.endAnim = end;
+        this._introduce = start.getMobjectsToIntroduce().includes(start.mobject);
+        this._remove = end.remover;
+    }
+    setup() {
+        this._grown = false;
+        this.startAnim = this.startAnim.copy().setRunTime(this.runTime);
+        this.endAnim = this.endAnim.copy().setRunTime(this.runTime);
+        this.startAnim.begin();
+        this.endAnim.begin();
+    }
+    interpolate(alpha) {
+        const t = Math.max(0, Math.min(1, alpha));
+        this.startAnim.interpolate(t);
+        this.endAnim.interpolate(t);
+        super.interpolate(t);
+    }
+    interpolateMobject(share) {
+        // Each animation may have changed its own mobject's points in any way, so
+        // the two pictures are matched up again for every frame.
+        const from = this.startAnim.mobject.copy(), to = this.endAnim.mobject.copy();
+        // The mobject itself gets the members it lacks once.
+        const aligned = from.alignPointsWith && to.alignPointsWith && alignFamilies(this._grown ? from.copy() : this.mobject, from, to);
+        if (aligned)
+            this._grown = true;
+        const live = this.mobject.getFamily(), starts = from.getFamily(), ends = to.getFamily();
+        const n = Math.min(live.length, starts.length);
+        for (let i = 0; i < n; i++) {
+            const a = starts[i], b = ends[i];
+            if (b && a.alignPointsWith && b.alignPointsWith)
+                a._alignBoth(b);
+            live[i].points = a.points.map((p) => [...p]);
+            if (a.subpathStarts)
+                live[i].subpathStarts = [...a.subpathStarts];
+            for (const key of ["strokeStart", "strokeEnd"]) {
+                if (a[key] !== undefined || b?.[key] !== undefined) {
+                    const fallback = key === "strokeEnd" ? 1 : 0;
+                    const x = a[key] ?? fallback, y = b?.[key] ?? fallback;
+                    live[i][key] = x + (y - x) * share;
+                }
+            }
+        }
+        this.mobject.interpolate(from, to, share);
+        if (aligned)
+            blendRest(this.mobject, from, to, share);
+    }
+    finish() {
+        this.startAnim.finish();
+        this.endAnim.finish();
+        return super.finish();
+    }
+    getMobjectsToIntroduce() {
+        return this._introduce || this.introducer ? [this.mobject] : [];
+    }
+    getMobjectsToRemove() {
+        return this._remove || this.remover ? [this.mobject] : [];
+    }
+    // The scene's cache key only sees the first mobject as it starts.
+    _hashExtra() {
+        const drawn = [this.startAnim, this.endAnim].map((a) => [
+            a.constructor.name, typeof a._hashExtra === "function" ? a._hashExtra() : "",
+            [a.mobject, a.targetCopy].map((m) => (m?.getFamily?.() ?? []).map((f) => [f.fillColor?.toHex?.(), f.points])),
+        ]);
+        let hash = 0x811c9dc5;
+        for (const c of JSON.stringify(drawn))
+            hash = Math.imul(hash ^ c.charCodeAt(0), 0x01000193) >>> 0;
+        return hash.toString(16);
     }
 }
 //# sourceMappingURL=transform_extra.js.map

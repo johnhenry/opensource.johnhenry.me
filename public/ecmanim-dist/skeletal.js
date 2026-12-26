@@ -9,4 +9,5 @@ export { breakdown, blendToNeighbor, relax, push, applyPoseOp, insertBreakdown }
 export { Clip } from "./mobject/clip.js";
 export { loadStickNodes, parseStickNodes, StickNodesParseError } from "./loaders/sticknodes_loader.js";
 export { ConstraintSet, MAX_WEIGHTED_ANCHORS } from "./mobject/skeleton_constraints.js";
+export { rigToJSON, rigFromJSON, RIG_JSON_VERSION } from "./mobject/skeleton_json.js";
 //# sourceMappingURL=skeletal.js.map

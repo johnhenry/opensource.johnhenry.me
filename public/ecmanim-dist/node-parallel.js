@@ -32,7 +32,7 @@ var __rewriteRelativeImportExtension = (this && this.__rewriteRelativeImportExte
     return path;
 };
 /// <reference types="node" />
-import { mkdirSync, existsSync } from "node:fs";
+import { mkdirSync, mkdtempSync, existsSync, rmSync } from "node:fs";
 import { dirname, resolve, join } from "node:path";
 import { pathToFileURL, fileURLToPath } from "node:url";
 import os from "node:os";
@@ -40,44 +40,48 @@ import { Worker, isMainThread, parentPort, workerData } from "node:worker_thread
 import { Camera, CanvasRenderer } from "./renderer/CanvasRenderer.js";
 import { Scene, computeRenderConfigHash, computeParamsHash, runAndDispose } from "./scene/Scene.js";
 import { inSceneRun } from "./core/noise.js";
-import { QUALITIES } from "./index.js";
-import { QUALITY_PRESETS, config as manimConfig } from "./_config.js";
-import { discoverSegments, partitionSegments } from "./scene/render_frame.js";
+import { config as manimConfig } from "./_config.js";
+import { muteWarnOnce } from "./core/warn_once.js";
+import { sceneExport } from "./scene/orchestrate.js";
+import { discoverScene, partitionSegments } from "./scene/render_frame.js";
 // Shared ffmpeg helpers — the single source of truth for both the sequential
 // (node.ts) and parallel cache paths, keeping partial files byte-compatible.
-import { normalizeFormat, partialExtension, isJsEncoderFormat } from "./core/render_format.js";
-import { concatPartials, remuxCopy } from "./renderer/ffmpeg.js";
+import { frameEncoding, isJsEncoderFormat, resolveOutputFormat } from "./core/render_format.js";
+import { adoptSceneCamera, fillFromConfig, resolveRenderSettings } from "./core/render_settings.js";
+import { snapshotCamera } from "./scene/seek.js";
+import { joinPartials, removeTempFilesOf } from "./renderer/ffmpeg.js";
+import { hasTempFilesIn, isTemporary } from "./renderer/leftovers.js";
+import { stayAwake } from "./renderer/stay_awake.js";
+import { addSoundAndSections } from "./renderer/finish_video.js";
+import { fontOptionCacheSalt, registeredFontEntries, registeredFontsCacheSalt, restoreRegisteredFonts } from "./renderer/fonts-node.js";
+import { prunePartialCache, resolveMaxFilesCached, partialNames } from "./renderer/partial_cache.js";
+import "./scene/known_classes.js";
 import { createRgbaFrameHandler, createPartialEncoder } from "./renderer/raw_frames.js";
-// Resolve schema-validated params (undefined when the caller didn't opt in).
-// Deterministic: workers and the concat step must derive the SAME resolved
-// params (and thus the same cache salt) independently.
-async function resolveParams(target, params) {
-    if (params === undefined)
-        return undefined;
-    const { resolveSceneMetadata } = await import("./scene/scene_params.js");
-    const resolved = await resolveSceneMetadata(target, params);
-    return resolved.params;
+import { backgroundAlpha } from "./core/background.js";
+import { resolveEncoderSettings, encoderCacheSalt } from "./core/encoder_settings.js";
+// The options with the size, frame rate, background and font that render() would
+// use, and the resolved params (undefined when the caller didn't opt in).
+// Deterministic: workers and the concat step must derive the SAME params (and
+// thus the same cache salt) independently.
+async function resolveOptions(target, options) {
+    const { resolvedParams, pixelWidth, pixelHeight, fps, background, vectorFont } = await resolveRenderSettings(target, options);
+    return {
+        options: { ...fillFromConfig(options), pixelWidth, pixelHeight, fps, background, vectorFont, quality: undefined, resolution: undefined, style: undefined, aspectRatio: undefined },
+        params: resolvedParams,
+    };
 }
-function resolveRender(options) {
-    const quality = options.quality ?? "medium";
-    const q = QUALITIES[quality] ?? QUALITIES.medium;
-    let pixelWidth = options.pixelWidth ?? manimConfig.pixelWidth ?? q.pixelWidth;
-    let pixelHeight = options.pixelHeight ?? manimConfig.pixelHeight ?? q.pixelHeight;
-    if (options.quality && QUALITY_PRESETS[options.quality]) {
-        pixelWidth = options.pixelWidth ?? QUALITY_PRESETS[options.quality].pixelWidth;
-        pixelHeight = options.pixelHeight ?? QUALITY_PRESETS[options.quality].pixelHeight;
-    }
-    if (options.resolution)
-        [pixelWidth, pixelHeight] = options.resolution;
-    const fps = options.fps
-        ?? (options.quality ? QUALITY_PRESETS[options.quality]?.fps : undefined)
-        ?? manimConfig.fps ?? q.fps;
-    const background = options.background ?? manimConfig.background ?? "#000000";
-    const format = normalizeFormat(options.format);
-    const partialExt = partialExtension(format);
-    const outPath = resolve(options.outPath ?? options.output ?? (format === "apng" || format === "zip" ? `output.${format}` : "output.mp4"));
-    const cacheDir = join(dirname(outPath), "partial");
-    return { fps, pixelWidth, pixelHeight, background, format, partialExt, outPath, cacheDir };
+function resolveRender(options, partialDir) {
+    // Set by resolveOptions().
+    const { pixelWidth, pixelHeight, fps, background } = options;
+    const transparent = options.transparent ?? false;
+    const { format, output } = resolveOutputFormat({
+        format: options.format, output: options.outPath ?? options.output, transparent, encoder: options.encoder,
+    });
+    const outPath = resolve(output);
+    const cacheDir = partialDir ?? join(dirname(outPath), "partial");
+    const encoderSettings = resolveEncoderSettings(options);
+    const encoderSalt = encoderCacheSalt(format, encoderSettings);
+    return { fps, pixelWidth, pixelHeight, background, format, transparent, outPath, cacheDir, encoderSettings, encoderSalt };
 }
 // ---------------------------------------------------------------------------
 // Scene module loading — dynamic import by path + export name. A module may
@@ -86,7 +90,7 @@ function resolveRender(options) {
 async function loadSceneTarget(sceneModulePath, sceneExportName) {
     const url = pathToFileURL(resolve(sceneModulePath)).href;
     const mod = await import(__rewriteRelativeImportExtension(url));
-    const exp = mod[sceneExportName] ?? (sceneExportName === "default" ? mod.default : undefined);
+    const exp = sceneExport(mod, sceneExportName);
     if (exp == null) {
         throw new Error(`Scene export "${sceneExportName}" not found in ${sceneModulePath}`);
     }
@@ -155,8 +159,19 @@ function buildScene(target, opts) {
 // PUBLIC: renderSegmentRange — render exactly the assigned segments to their
 // partial files. Used by workers (and directly callable / testable).
 // ---------------------------------------------------------------------------
-export async function renderSegmentRange(sceneModulePath, sceneExportName, assignedIndices, options) {
-    const r = resolveRender(options);
+export async function renderSegmentRange(sceneModulePath, sceneExportName, assignedIndices, options, 
+/** Registered-font cache salt of the main thread; default: this thread's own. */
+fontSalt, 
+/** An existing directory for this render alone, used instead of the cache (`disableCaching`). */
+partialDir, 
+/** The longest time, in seconds, that the main thread's run of the scene went without a frame. */
+waited = 0) {
+    const target = await loadSceneTarget(sceneModulePath, sceneExportName);
+    const resolved = await resolveOptions(target, options);
+    const params = resolved.params;
+    options = resolved.options;
+    const r = resolveRender(options, partialDir);
+    const disableCaching = options.disableCaching ?? manimConfig.disable_caching ?? false;
     const verbose = options.verbose ?? false;
     const assigned = new Set(assignedIndices);
     const canvasMod = await loadCanvasMod();
@@ -177,51 +192,61 @@ export async function renderSegmentRange(sceneModulePath, sceneExportName, assig
     const renderer = new CanvasRenderer(ctx, camera, { createCanvas: (w, h) => createCanvas(w, h) });
     // See Scene.ts's computeRenderConfigHash() doc comment. Must use the exact
     // same salt as node.ts's sequential path (and this file's own renderParallel()
-    // concat step below) so partials stay byte-compatible/shareable between them
-    // -- this file has no `transparent` option (not supported here), so it's
-    // always false, matching node.ts's default when unset.
-    const target = await loadSceneTarget(sceneModulePath, sceneExportName);
-    const params = await resolveParams(target, options.params);
+    // concat step below) so partials stay byte-compatible/shareable between them.
+    const encoding = frameEncoding(r.format, backgroundAlpha(camera.background) < 1);
     const cacheConfigHash = computeRenderConfigHash({
-        pixelWidth: r.pixelWidth, pixelHeight: r.pixelHeight, background: r.background, fps: r.fps, camera,
-    }) + (params !== undefined ? `-p${computeParamsHash(params)}` : "");
-    const keyed = (h) => `${h}-${cacheConfigHash}`;
-    mkdirSync(r.cacheDir, { recursive: true });
+        pixelWidth: r.pixelWidth, pixelHeight: r.pixelHeight, background: r.background, fps: r.fps, transparent: r.transparent, camera,
+    }) + (params !== undefined ? `-p${computeParamsHash(params)}` : "") + r.encoderSalt + encoding.salt + (fontSalt ?? registeredFontsCacheSalt()) + fontOptionCacheSalt(options.fonts);
+    const names = partialNames(r.cacheDir, cacheConfigHash, encoding.partialExt, r.outPath, partialDir !== undefined);
+    if (partialDir === undefined)
+        mkdirSync(r.cacheDir, { recursive: true });
     const { scene, run } = buildScene(target, { fps: r.fps, camera, ...(params !== undefined ? { params } : {}) });
+    adoptSceneCamera(scene, camera, r, renderer);
     // Stream assigned segments directly to ffmpeg. Segments NOT assigned to
     // this worker are skipped (frames not emitted) but time still advances — so the
     // scene state entering each assigned segment is identical to a full render.
-    const segments = createPartialEncoder({ fps: r.fps, pixelWidth: r.pixelWidth, pixelHeight: r.pixelHeight, format: r.format, verbose });
-    const segHashes = new Map();
-    let activeSeg = -2; // -2 = no active assigned segment; -1 = init bucket
+    const segments = createPartialEncoder({ fps: r.fps, pixelWidth: r.pixelWidth, pixelHeight: r.pixelHeight, format: encoding.partialFormat, transparent: r.transparent, verbose, encoderSettings: r.encoderSettings, endWithWorker: !isMainThread });
+    let segPath = "";
+    let activeSeg = -1; // the last segment that started; -1 = none yet
+    let drawing = false; // whether this worker renders it
+    // Frames drawn outside a segment (moveCamera()) belong to the worker of the
+    // segment before them; those before the first one to the worker of segment 0.
+    const ours = () => scene._inSegment ? drawing : assigned.has(Math.max(0, activeSeg));
     let reused = 0;
     scene.onSegment = (rec) => {
-        segHashes.set(rec.index, rec.hash);
-        if (!assigned.has(rec.index)) {
-            activeSeg = -2;
+        activeSeg = rec.index;
+        drawing = false;
+        if (!assigned.has(rec.index))
             return { skip: true }; // not ours: advance time, no frames
-        }
         // Ours: check the cache. If the partial already exists, skip re-encoding.
-        const partialPath = join(r.cacheDir, `${keyed(rec.hash)}.${r.partialExt}`);
-        if (existsSync(partialPath)) {
+        segPath = names.segment(rec);
+        // A segment that is rendered every time: drop the partial an earlier render left under its key.
+        if (rec.uncached || disableCaching)
+            rmSync(segPath, { force: true });
+        if (existsSync(segPath)) {
             reused++;
-            activeSeg = -2;
             return { skip: true };
         }
-        activeSeg = rec.index;
+        drawing = true;
         return undefined; // emit frames for this segment
     };
+    scene.writingFrames = true; // frames go to partial files: no scene.restoreState() here (#159)
     scene.frameHandler = createRgbaFrameHandler(renderer, ctx, r.pixelWidth, r.pixelHeight, async (frame) => {
-        const hash = segHashes.get(activeSeg) ?? `seg${activeSeg}`;
-        await segments.write(activeSeg, join(r.cacheDir, `${keyed(hash)}.${r.partialExt}`), frame);
-    }, () => activeSeg >= 0);
+        if (scene._inSegment)
+            await segments.write(activeSeg, segPath, frame);
+        else
+            await segments.write(`after${activeSeg}`, names.loose(activeSeg), frame);
+    }, ours, encoding.flatten);
     try {
-        await run();
+        await stayAwake(scene, run, isMainThread ? undefined : waited);
         await segments.finish();
     }
     catch (err) {
         await segments.abort();
         throw err;
+    }
+    finally {
+        scene.writingFrames = false;
     }
     return { encoded: segments.encoded, reused: reused + segments.reused };
 }
@@ -229,63 +254,110 @@ export async function renderSegmentRange(sceneModulePath, sceneExportName, assig
 // PUBLIC: renderParallel — orchestrate discovery, sharding, workers, concat.
 // ---------------------------------------------------------------------------
 export async function renderParallel(sceneModulePath, sceneExportName, options = {}) {
+    if (!(options.disableCaching ?? manimConfig.disable_caching))
+        return renderSegments(sceneModulePath, sceneExportName, options);
+    // The workers hand their segments over as files, so without the cache they
+    // need another place for them (#329).
+    const partialDir = mkdtempSync(join(os.tmpdir(), "ecmanim-partial-"));
+    isTemporary(partialDir);
+    try {
+        return await renderSegments(sceneModulePath, sceneExportName, { ...options, disableCaching: true }, partialDir);
+    }
+    finally {
+        // Retried: the ffmpeg of a stopped worker can still be closing its file.
+        rmSync(partialDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+    }
+}
+/**
+ * End a worker. It is asked first, because only its own exit handler can stop its
+ * ffmpeg and remove the unfinished file; one that is too busy to answer is terminated.
+ */
+async function stopWorker(worker) {
+    if (worker.threadId === -1)
+        return; // has ended
+    const ended = new Promise((done) => worker.once("exit", () => done()));
+    worker.postMessage("stop");
+    const timer = setTimeout(() => void worker.terminate(), 2000);
+    await ended;
+    clearTimeout(timer);
+}
+/** The entries of `config` that can be sent to a worker. */
+function cloneable(config) {
+    return Object.fromEntries(Object.entries(config).filter(([, value]) => {
+        try {
+            structuredClone(value);
+            return true;
+        }
+        catch {
+            return false;
+        }
+    }));
+}
+async function renderSegments(sceneModulePath, sceneExportName, given, partialDir) {
+    const target = await loadSceneTarget(sceneModulePath, sceneExportName);
+    const { options, params } = await resolveOptions(target, given);
     const verbose = options.verbose ?? false;
-    const r = resolveRender(options);
+    const r = resolveRender(options, partialDir);
+    const maxFilesCached = resolveMaxFilesCached(options.maxFilesCached !== undefined ? options.maxFilesCached : manimConfig.max_files_cached);
     const workers = Math.max(1, Math.floor(options.workers ?? Math.max(1, os.cpus().length - 2)));
     // See Scene.ts's computeRenderConfigHash() doc comment and renderSegmentRange()'s
     // matching computation above -- must reconstruct the camera the same way each
     // worker does, so this main-thread concat step's keys agree with what the
     // workers actually wrote to disk.
     const concatCamera = options.camera instanceof Camera
-        ? options.camera
+        ? snapshotCamera(options.camera) // the scene moves it, and it is rendered afterwards
         : new Camera({ pixelWidth: r.pixelWidth, pixelHeight: r.pixelHeight, background: r.background, ...options.camera });
     // 1. Discover the segment manifest cheaply (no PNG encoding). Params must
     //    participate in discovery too — they can change the segment structure.
-    const target = await loadSceneTarget(sceneModulePath, sceneExportName);
-    const params = await resolveParams(target, options.params);
+    //    construct() runs here first, so fonts and MathJax must be ready as in a worker.
+    await warmupBackend(await loadCanvasMod(), options.vectorFont, options.fonts);
+    // Taken once and handed to the workers: a registerFont() inside construct()
+    // must not give the workers other file names than the concat step looks for.
+    const fontSalt = registeredFontsCacheSalt();
+    const encoding = frameEncoding(r.format, backgroundAlpha(concatCamera.background) < 1);
     const cacheConfigHash = computeRenderConfigHash({
-        pixelWidth: r.pixelWidth, pixelHeight: r.pixelHeight, background: r.background, fps: r.fps, camera: concatCamera,
-    }) + (params !== undefined ? `-p${computeParamsHash(params)}` : "");
-    const keyed = (h) => `${h}-${cacheConfigHash}`;
-    const manifest = await discoverSegments(() => target, undefined, { fps: r.fps, camera: options.camera, ...(params !== undefined ? { params } : {}) });
+        pixelWidth: r.pixelWidth, pixelHeight: r.pixelHeight, background: r.background, fps: r.fps, transparent: r.transparent, camera: concatCamera,
+    }) + (params !== undefined ? `-p${computeParamsHash(params)}` : "") + r.encoderSalt + encoding.salt + fontSalt + fontOptionCacheSalt(options.fonts);
+    const names = partialNames(r.cacheDir, cacheConfigHash, encoding.partialExt, r.outPath, partialDir !== undefined);
+    let waited = 0;
+    const { scene, segments: manifest } = await discoverScene(() => target, 
+    // With the workers' camera: it is part of every segment's key.
+    { fps: r.fps, camera: concatCamera, prepare: (s) => adoptSceneCamera(s, concatCamera, r), around: async (s, run) => { waited = await stayAwake(s, run); }, ...(params !== undefined ? { params } : {}) });
     const segmentCount = manifest.length;
     // Fallback to sequential node.ts render() when parallelism wouldn't pay off:
-    // too few segments, or a single worker. Also covers segmentCount === 0.
+    // too few segments, or a single worker. Also covers segmentCount === 0, and
+    // segments that are all too short to draw a frame.
     const jsEncoded = isJsEncoderFormat(r.format, options.encoder);
-    if (workers <= 1 || segmentCount < 2 * workers || jsEncoded) {
+    // What only a render in one piece can do. A live Camera cannot be sent to a worker.
+    const onePiece = jsEncoded || r.format === "png-sequence" || r.format === "svg" || options.saveLastFrame
+        || options.stillFrame != null || options.stillTime != null
+        || options.fromAnimationNumber != null || options.uptoAnimationNumber != null
+        || options.camera instanceof Camera;
+    if (workers <= 1 || onePiece || segmentCount < 2 * workers || manifest.every((s) => s.endFrame === s.startFrame)) {
         if (verbose) {
             console.log(`[parallel] ${segmentCount} segment(s), ${workers} worker(s) — falling back to sequential render()`);
         }
         const { render } = await import("./node.js");
-        const res = await render(target, {
-            output: r.outPath,
-            quality: options.quality,
-            format: options.format,
-            ...(options.encoder !== undefined ? { encoder: options.encoder } : {}),
-            fps: options.fps,
-            pixelWidth: options.pixelWidth,
-            pixelHeight: options.pixelHeight,
-            resolution: options.resolution,
-            background: options.background,
-            camera: options.camera,
-            verbose: options.verbose,
-            vectorFont: options.vectorFont,
-            fonts: options.fonts,
-            params: options.params,
-            onProgress: options.onProgress,
-            ...(options.timeline ? { timeline: options.timeline } : {}),
-        });
+        // Every option as it was given, so that none is lost here.
+        const { outPath: _outPath, workers: _workers, ...rest } = given;
+        const res = await render(target, { ...rest, output: given.outPath ?? given.output ?? "output.mp4" });
         return {
             outPath: res.output ?? r.outPath,
             segments: segmentCount,
             workers: 1,
             reused: res.reusedPartials ?? 0,
+            sounds: res.sounds ?? 0,
             ...(res.timeline ? { timeline: res.timeline } : {}),
         };
     }
     // 2. Partition segment indices across workers, balanced by frame span.
     const buckets = partitionSegments(manifest, workers);
     mkdirSync(r.cacheDir, { recursive: true });
+    hasTempFilesIn(r.cacheDir);
+    mkdirSync(dirname(r.outPath), { recursive: true });
+    // Frames drawn outside a segment are never reused, so none may be left over.
+    for (let i = -1; i < segmentCount; i++)
+        rmSync(names.loose(i), { force: true });
     // 3. Spawn one worker per non-empty bucket; each renders its assigned segments.
     const thisFileUrl = new URL(import.meta.url);
     const workerOpts = {
@@ -300,18 +372,19 @@ export async function renderParallel(sceneModulePath, sceneExportName, options =
         pixelHeight: r.pixelHeight,
         format: r.format,
         background: r.background,
-        // A live Camera instance can't cross the worker boundary; drop it and let
-        // the worker build a fresh Camera from dims/background (parity with node.ts).
-        camera: options.camera instanceof Camera ? undefined : options.camera,
-        // The timeline is recorded here in the main thread, not by the workers.
+        // Done here in the main thread, not by the workers.
         timeline: undefined,
+        watermark: undefined,
+        saveSections: undefined,
     };
+    const registeredFonts = registeredFontEntries();
     const jobs = buckets
         .map((indices, i) => ({ indices, i }))
         .filter((j) => j.indices.length > 0);
     let totalReused = 0;
     let segmentsDone = 0;
     options.onProgress?.({ segmentsDone: 0, segmentsTotal: segmentCount });
+    const started = new Map(); // by threadId, which a worker that has ended no longer has
     const results = await Promise.all(jobs.map(({ indices }) => new Promise((res, rej) => {
         const w = new Worker(thisFileUrl, {
             workerData: {
@@ -320,8 +393,16 @@ export async function renderParallel(sceneModulePath, sceneExportName, options =
                 sceneExportName,
                 assignedIndices: indices,
                 options: workerOpts,
+                // Families registered with registerFont() in this thread (#137).
+                registeredFonts,
+                fontSalt,
+                partialDir,
+                waited,
+                // A worker has its own `config`; the scene must read the same values in every thread.
+                config: cloneable(manimConfig),
             },
         });
+        started.set(w.threadId, w);
         w.once("message", (m) => {
             if (m && m.ok) {
                 segmentsDone += indices.length;
@@ -332,31 +413,33 @@ export async function renderParallel(sceneModulePath, sceneExportName, options =
                 rej(new Error(m?.error ?? "worker failed"));
         });
         w.once("error", rej);
-        w.once("exit", (code) => { if (code !== 0)
-            rej(new Error(`worker exited ${code}`)); });
-    })));
+        // Its message comes before this event, so after a result this does nothing.
+        // Code 0 too: process.exit(0) in the scene, or an await that never resolves.
+        w.once("exit", (code) => rej(new Error(`a worker ended before its segments were done (exit code ${code})`)));
+    }))).catch(async (err) => {
+        // Nobody needs the other workers now, and renderParallel() may remove their directory next.
+        await Promise.all([...started.values()].map(stopWorker));
+        for (const thread of started.keys())
+            removeTempFilesOf(thread, r.cacheDir);
+        throw err;
+    });
     for (const res of results)
         totalReused += res.reused;
-    // 4. Concat partials in play order (init bucket, if any, would be segment -1;
-    //    with a segment-per-play manifest there is no separate init bucket, so the
-    //    concat list is simply the manifest's partials in order).
-    const concatList = [];
-    const initPartial = join(r.cacheDir, `${keyed("init")}.${r.partialExt}`);
-    if (existsSync(initPartial))
-        concatList.push(initPartial);
-    for (const rec of manifest) {
-        const p = join(r.cacheDir, `${keyed(rec.hash)}.${r.partialExt}`);
-        if (existsSync(p))
-            concatList.push(p);
-    }
+    // 4. Concat the manifest's partials in play order, each followed by the
+    //    frames drawn after it.
+    const concatList = names.inOrder(manifest);
     if (concatList.length === 0) {
         throw new Error("renderParallel: no partial files were produced");
     }
-    else if (concatList.length === 1) {
-        await remuxCopy(concatList[0], r.outPath, verbose);
-    }
-    else {
-        await concatPartials(concatList, r.outPath, verbose);
+    await joinPartials(concatList, r.outPath, { partialFormat: encoding.partialFormat, fps: r.fps, verbose });
+    await addSoundAndSections(scene, r.outPath, { format: r.format, saveSections: options.saveSections ?? manimConfig.save_sections ?? false, watermark: options.watermark, flattened: encoding.flatten, verbose });
+    // max_files_cached (#146): off unless set. Runs here only, after every worker
+    // has finished and the output is written, so no worker's partial is removed
+    // before it is concatenated; this render's own partials are always kept.
+    if (maxFilesCached !== null && partialDir === undefined) {
+        const pruned = prunePartialCache(r.cacheDir, maxFilesCached, concatList);
+        if (verbose && pruned.removed.length)
+            console.log(`[parallel] pruned ${pruned.removed.length} cached partial(s) (max_files_cached = ${maxFilesCached})`);
     }
     if (verbose) {
         console.log(`✓ [parallel] ${segmentCount} segment(s), ${jobs.length} worker(s) -> ${r.outPath} (${totalReused} reused)`);
@@ -366,24 +449,9 @@ export async function renderParallel(sceneModulePath, sceneExportName, options =
     let timeline;
     if (options.timeline) {
         const { renderTimeline } = await import("./node.js");
-        timeline = (await renderTimeline(target, {
-            output: r.outPath,
-            quality: options.quality,
-            format: options.format,
-            fps: options.fps,
-            pixelWidth: options.pixelWidth,
-            pixelHeight: options.pixelHeight,
-            resolution: options.resolution,
-            background: options.background,
-            camera: options.camera,
-            vectorFont: options.vectorFont,
-            fonts: options.fonts,
-            params: options.params,
-            timeline: options.timeline,
-            verbose,
-        })).timeline;
+        timeline = (await renderTimeline(target, { ...given, output: given.outPath ?? given.output ?? "output.mp4", verbose })).timeline;
     }
-    return { outPath: r.outPath, segments: segmentCount, workers: jobs.length, reused: totalReused, ...(timeline ? { timeline } : {}) };
+    return { outPath: r.outPath, segments: segmentCount, workers: jobs.length, reused: totalReused, sounds: scene.sounds?.length ?? 0, ...(timeline ? { timeline } : {}) };
 }
 // ---------------------------------------------------------------------------
 // Worker entry: when this module is loaded as a worker (workerData carries the
@@ -392,7 +460,15 @@ export async function renderParallel(sceneModulePath, sceneExportName, options =
 // ---------------------------------------------------------------------------
 if (!isMainThread && workerData && workerData.__manimParallel) {
     const wd = workerData;
-    renderSegmentRange(wd.sceneModulePath, wd.sceneExportName, wd.assignedIndices, wd.options)
+    // The main thread ran the scene to find its segments, so it has warned.
+    muteWarnOnce();
+    // Re-create the main thread's registerFont() families before the scene is built (#137).
+    restoreRegisteredFonts(wd.registeredFonts);
+    Object.assign(manimConfig, wd.config);
+    // stopWorker(). The listener must not keep this worker alive.
+    parentPort.on("message", () => process.exit(0));
+    parentPort.unref();
+    renderSegmentRange(wd.sceneModulePath, wd.sceneExportName, wd.assignedIndices, wd.options, wd.fontSalt, wd.partialDir, wd.waited)
         .then((r) => parentPort.postMessage({ ok: true, ...r }))
         .catch((e) => parentPort.postMessage({ ok: false, error: e?.stack ?? String(e) }));
 }

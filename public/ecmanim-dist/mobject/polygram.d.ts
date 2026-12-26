@@ -17,8 +17,13 @@ export declare class Polygram extends VMobject {
      * Round the corners of every loop with the given radius, replacing sharp
      * corners with short arcs (approximated by straight bevels — sufficient for
      * bounds/geometry parity without a true arc join).
+     *
+     * An array of radii, one per corner, draws true arcs: see
+     * {@link VMobject.roundCorners}, which also gives the order.
      */
-    roundCorners(radius?: number): this;
+    roundCorners(given?: number | number[] | {
+        radius: number | number[];
+    }): this;
 }
 export interface RegularPolygramConfig extends VMobjectConfig {
     density?: number;
@@ -50,13 +55,17 @@ export declare class Star extends Polygram {
 export interface RoundedRectangleConfig extends VMobjectConfig {
     width?: number;
     height?: number;
-    cornerRadius?: number;
+    /** One radius for every corner, or an array: upper left, lower left, lower right, upper right (repeated as needed). */
+    cornerRadius?: number | number[];
 }
 /** A rectangle with rounded corners (approximated with beveled corners). */
 export declare class RoundedRectangle extends Polygram {
     width: number;
     height: number;
+    /** The radius given; the largest one when `cornerRadius` was an array (see `cornerRadii`). */
     cornerRadius: number;
+    /** The per-corner radii, when `cornerRadius` was given as an array. */
+    cornerRadii?: number[];
     constructor(config?: RoundedRectangleConfig);
 }
 /**

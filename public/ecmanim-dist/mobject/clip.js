@@ -17,6 +17,7 @@
 //   single-frame local = startOffset, always (a pinned still frame)
 // Without `duration` there is nothing to wrap/clamp against: local = raw
 // (clamped at 0 for once-*), and once-hide never hides.
+import { Fingerprinter, foreignOwner } from "../scene/fingerprint.js";
 import { Group } from "./Mobject.js";
 const MODES = ["loop", "once-hold", "once-hide", "single-frame"];
 const hasSetTime = (m) => typeof m?.setTime === "function";
@@ -30,6 +31,7 @@ export class Clip extends Group {
     _builders = [];
     /** Content stashed while a once-hide clip is hidden (renders nothing). */
     _stash = null;
+    _driver = null;
     constructor(content, config = {}) {
         super();
         const { mode = "loop", duration, speed = 1, startOffset = 0, isolate = false } = config;
@@ -58,7 +60,17 @@ export class Clip extends Group {
     }
     /** The driver updater advances the clock and re-evaluates; hashExtra salts wait() fingerprints. */
     _armDriver() {
-        this.addUpdater((_m, dt) => { this.clock += dt; this._evaluate(); }, { hashExtra: () => `clip:${this.mode}:${this.duration ?? ""}:${this.speed}:${this.startOffset}:${this.clock.toFixed(6)}:${this._stash ? "h" : "v"}` });
+        const driver = (_m, dt) => { this.clock += dt; this._evaluate(); };
+        this._driver = driver;
+        this.addUpdater(driver, {
+            hashExtra: (print = new Fingerprinter()) => {
+                const content = [...this.submobjects, ...(this._stash ?? [])];
+                for (const m of content)
+                    if (foreignOwner(m, "setTime"))
+                        print.cannotRead(`${m.constructor.name}.setTime() in a Clip`);
+                return `clip:${this.mode}:${this.duration ?? ""}:${this.speed}:${this.startOffset}:${this.clock.toFixed(6)}:${this._stash ? `h${this._stash.map((m) => print.mobject(m))}` : "v"}:${print.value(this._builders, "content")}`;
+            },
+        });
     }
     _raw(t) { return t * this.speed + this.startOffset; }
     /** Pure: content time for clip time `t`. */
@@ -128,12 +140,13 @@ export class Clip extends Group {
         return this;
     }
     /** Deep copy with an independent clock; `Mobject.copy()` alone drops the driver updater. */
-    copy() {
-        const c = super.copy();
+    copy(options) {
+        const c = super.copy(options);
         if (this._stash)
             c._stash = this._stash.map((m) => m.copy());
         c._builders = [...this._builders];
-        c.updaters = [];
+        // The copy gets its own driver; with `keepUpdaters` the caller's updaters stay.
+        c.updaters = c.updaters.filter((fn) => fn !== this._driver);
         c._armDriver();
         return c;
     }

@@ -35,6 +35,7 @@ export declare class ArrowSquareTip extends ArrowTip {
     constructor(config?: ArrowTipConfig);
     getTipPoint(): number[];
     getBase(): number[];
+    private _edgeMiddle;
 }
 export declare class ArrowSquareFilledTip extends ArrowSquareTip {
     constructor(config?: ArrowTipConfig);

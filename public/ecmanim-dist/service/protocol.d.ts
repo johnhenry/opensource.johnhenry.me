@@ -72,6 +72,6 @@ export declare function validateJobSpec(raw: any): {
     spec?: JobSpec;
     errors: string[];
 };
-/** File extension the job's artifact will have. */
+/** File extension the job's artifact will have. A transparent mp4 is a .mov, as render() writes it. */
 export declare function artifactExtension(spec: JobSpec): string;
 //# sourceMappingURL=protocol.d.ts.map

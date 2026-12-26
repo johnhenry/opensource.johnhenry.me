@@ -1,6 +1,7 @@
 import { Group } from "./Mobject.ts";
 import { ParticleSystem } from "./particles.ts";
 import type { ParticleSystemConfig } from "./particles.ts";
+import type { CopyOptions } from "./Mobject.ts";
 export interface ParticlePresetConfig {
     /** Look variant; see each preset's static `STYLES`. */
     style?: string;
@@ -23,6 +24,7 @@ export declare abstract class ParticlePreset extends Group {
     protected readonly _seed: number;
     protected readonly _intensity: number;
     protected readonly _autoAdvance: boolean;
+    private _clock;
     private _layerCount;
     constructor(name: string, styles: readonly string[], config: ParticlePresetConfig);
     /** Add one ParticleSystem layer (never self-advancing; the preset owns the clock). */
@@ -34,7 +36,7 @@ export declare abstract class ParticlePreset extends Group {
     private _installClock;
     /** Jump every layer to preset time `t` (seconds). Closed-form: any order. */
     setTime(t: number): this;
-    copy(): this;
+    copy(options?: CopyOptions): this;
 }
 export interface AuraConfig extends ParticlePresetConfig {
     style?: "flame" | "frost" | "arcane" | "radiant";
