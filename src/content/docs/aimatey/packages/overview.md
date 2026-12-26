@@ -289,6 +289,17 @@ Core React hooks.
 - `useCompletion()` - Text completion
 - `useObject()` - Structured output
 
+The hooks read the streams of all chat frontends. A failed answer, or one that is cut in
+the middle of an event, calls `onError` and sets `error`; `onFinish` is called only for an
+answer that ended. The text up to the failure stays. If the body ends between two events,
+the hooks cannot tell and take it as the end.
+
+`useChat({ direct: { backend } })` calls a backend without a server. With
+`autoExecuteTools` it runs tools for up to 10 rounds; `maxToolRounds` changes that.
+
+Before `aimatey-react-core` 0.1.15, a failed answer called `onFinish`, only the streams of the
+OpenAI and Mistral frontends were read, and `direct` needed `maxToolRounds`.
+
 **Use when:** Building React chat applications.
 
 ---

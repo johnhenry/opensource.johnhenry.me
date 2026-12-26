@@ -41,6 +41,9 @@ The Mistral frontend yields text, so its error is an event too:
 `data: {"object":"error","message":…}`, and no `data: [DONE]` follows. Before
 `aimatey-frontend` 0.7.2, the stream just stopped.
 
+The format of the Chrome AI frontend has no place for an error, so its stream throws an
+`AdapterError`. Before `aimatey-frontend` 0.7.3, it just stopped.
+
 ## Caching
 
 - A request with no `principal` is not cached unless you set `scopeKey`,
