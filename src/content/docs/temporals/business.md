@@ -169,6 +169,16 @@ participant's wall-clock start), `earliestLocalHour`, `latestLocalHour`.
 slots.sort((a, b) => a.latestLocalHour - b.latestLocalHour); // "not too late for anyone"
 ```
 
+<details open>
+<summary>Animation: the same two people before and after a clock change</summary>
+
+<picture>
+<source media="(prefers-reduced-motion: reduce)" srcset="/temporals/meeting-slots-still.png" width="800" height="900" />
+<img src="/temporals/meeting-slots.gif" width="800" height="450" loading="lazy" alt="New York and London both work from 09:00 to 17:00. New York is busy at 10:00, London at 15:00, each for half an hour. On Friday 6 March 2026 the two meetings are at the same moment, and both are free from 09:00 in New York, 14:00 in London, for 60 minutes and from 10:30, 15:30 in London, for 90 minutes. On Monday 9 March New York is on daylight saving time and London is not: both are free from 09:00, 13:00 in London, for 60 minutes, from 10:30, 14:30 in London, for 30 minutes and from 11:30, 15:30 in London, for 90 minutes." />
+</picture>
+
+</details>
+
 The deliberate limit: **`meetingSlots` finds availability, not the optimal
 time.** Scoring by preference, fairness, or fragmentation is a solver concern
 the library hands to you — with the inputs pre-computed.

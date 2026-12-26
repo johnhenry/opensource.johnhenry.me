@@ -89,7 +89,10 @@ are explicit knobs, with the same names in both engines:
 <details open>
 <summary>Animation: the two days with an offset change in New York in 2026</summary>
 
+<picture>
+<source media="(prefers-reduced-motion: reduce)" srcset="/temporals/dst-still.png" width="800" height="900" />
 <img src="/temporals/dst.gif" width="800" height="450" loading="lazy" alt="On 8 March 2026 the clock goes from 01:00 to 03:00: a daily 02:30 job runs at 03:30 with dstGap fire and does not run with dstGap skip. On 1 November 2026 01:00 comes twice: a daily 01:30 job runs once, at offset -04:00 with dstOverlap first and at -05:00 with dstOverlap second." />
+</picture>
 
 </details>
 
@@ -118,6 +121,16 @@ cron expression for Feb 29 skips ahead to the next leap year rather than
 firing on the 28th). Month/year stepping is calendar-aware — it steps
 correctly through a Hebrew 13-month leap year. And impossible rules **throw**
 instead of silently producing an empty sequence.
+
+<details open>
+<summary>Animation: monthly steps from 31 January, and 29 February every year</summary>
+
+<picture>
+<source media="(prefers-reduced-motion: reduce)" srcset="/temporals/month-end-still.png" width="800" height="900" />
+<img src="/temporals/month-end.gif" width="800" height="450" loading="lazy" alt="From 31 January 2026, range with a step of one month gives 28 February, 31 March, 30 April and 31 May, because each step counts from the start. Adding a month to the last result gives 28 February, 28 March, 28 April and 28 May. From 29 February 2024, range with a step of one year gives 28 February in 2025, 2026 and 2027 and 29 February in 2028; recur with freq yearly gives only 29 February 2024 and 2028." />
+</picture>
+
+</details>
 
 ## `count` counts what's actually returned
 
