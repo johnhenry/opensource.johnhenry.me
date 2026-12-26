@@ -32,7 +32,7 @@ import type { BackendAdapter, AdapterMetadata, IRChatRequest, IRChatResponse, To
  * `@johnhenry/math-plus-mcp`'s `buildServer()` paired with the client over
  * `InMemoryTransport.createLinkedPair()` (the same SDK transport class a real
  * stdio/HTTP client uses, just without the process boundary), lazy-loaded on
- * first selection since it pulls in tensor-core + adapter-math. Every call —
+ * first selection since it pulls in math + tensor-core. Every call —
  * fake or real — runs through the same gate interceptor chain.
  * ──────────────────────────────────────────────────────────────────────────── */
 
@@ -40,6 +40,7 @@ type Transport = ReturnType<ConnectionConfig['transport']>;
 type Json = Record<string, any>;
 type ServerKind = 'demo' | 'math';
 type MathModule = typeof import('@johnhenry/math-plus-mcp');
+class MathLoadError extends Error {}
 interface Msg { jsonrpc: '2.0'; id?: number | string; method?: string; params?: any; result?: any; error?: { code: number; message: string } }
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -374,6 +375,7 @@ const playground: Playground = {
     let mathMod: MathModule | undefined;
     let sessionDisposers: (() => void)[] = [];
     let switching = false;
+    let wantedKind: ServerKind = 'demo'; // the tab clicked last; a click during a start is served when that start is done
 
     /* ── event timeline store ── */
     let events: Ev[] = [];
@@ -909,7 +911,7 @@ const playground: Playground = {
     function renderMathLiveBody() {
       $('.mq-live-sub').textContent = 'stateless — no resources, no subscriptions';
       $('.mq-live-body').innerHTML = `
-    <p class="muted small">math-plus-mcp's tools take structured JSON in, JSON out — no expression is ever <code>eval</code>'d. Pick a preset, then run it below with <code>callTool()</code>. In a browser the tools run on this page's own thread, without the time limit they have in Node, so a very large expression can freeze the tab.</p>
+    <p class="muted small">math-plus-mcp's tools take structured JSON in, JSON out — no expression is ever <code>eval</code>'d. Pick a preset, then run it below with <code>callTool()</code>. In a browser the tools run on this page's own thread, without the time limit they have in Node, so a very large expression can freeze the tab. If it does, close the tab: a reload may not finish.</p>
     <div class="mq-preset-btns">${MATH_PRESETS.map(([lbl, tool]) => `<button class="mini" data-tool="${esc(tool)}">${esc(lbl)}</button>`).join('')}</div>`;
     }
     // Delegated once: .mq-live-body outlives every session, so adding this per render would stack listeners.
@@ -928,106 +930,126 @@ const playground: Playground = {
       fakeServer = undefined;
       if (client) { try { await client.close(); } catch {} }
     }
-    async function bootSession(newKind: ServerKind, initial?: { tool?: string; policy?: string; args?: string }) {
+    type Initial = { tool?: string; policy?: string; args?: string };
+    const showTab = () => root.querySelectorAll<HTMLElement>('.mq-tab').forEach((b) => b.classList.toggle('on', b.dataset.kind === wantedKind));
+    /** Boot `newKind`, then whatever tab was clicked meanwhile, until the running session is the wanted one. */
+    async function switchTo(newKind: ServerKind, initial?: Initial) {
+      wantedKind = newKind;
+      showTab();
       if (switching) return;
       switching = true;
+      let loadError = '';
       try {
-        await teardownSession();
-        if (dead) return;
-        kind = newKind;
-        SERVER = newKind;
-        root.querySelectorAll<HTMLElement>('.mq-tab').forEach((b) => b.classList.toggle('on', b.dataset.kind === kind));
-        root.querySelectorAll<HTMLElement>('.mq-demo-only').forEach((el) => { el.hidden = kind !== 'demo'; });
-
-        // reset per-session UI/state
-        events = []; evN = 0; pendingReq = new Map(); stats = { msgs: 0 };
-        rows = new Map(); selectedKey = '';
-        refetchers = new Map(); manualWatches = new Map(); argsCache = new Map();
-        approvals = []; approvalSeq = 0;
-        tl.innerHTML = ''; tbody.innerHTML = '';
-        currentTool = ''; args = {};
-
-        presetSel.innerHTML = `<option value="">presets…</option>` + Object.keys(presetsFor(kind)).map((k) => `<option>${esc(k)}</option>`).join('');
-        populateAgentAsks();
-        agentOut.className = 'code mq-agent-out';
-        agentOut.textContent = 'Pick an ask above and send it — the "model" forces one real tool call, which runs through client.callTool() exactly like the panel above.';
-        agentTrace.innerHTML = '';
-
-        out.className = 'code mq-out busy';
-        if (kind === 'demo') {
-          fakeServer = new FakeServer(onWire);
-          fakeServer.onChange = scheduleRender;
-          client = new MCPClient({
-            servers: { demo: { transport: fakeServer.transport, maxRetries: 2 } },
-            interceptors: [gateInterceptor],
-            devtools: { emit: (e: any) => devtoolsEmit(e) },
-            onCall: (a) => pushEv({ lane: 'local', kind: 'audit', label: `audit ${a.kind} ${a.target}: ${a.outcome}${a.error ? ' (' + a.error.slice(0, 60) + ')' : ''}`, ms: a.ms }),
-          });
-        } else {
-          out.textContent = 'loading @johnhenry/math-plus-mcp… (dynamic import — pulls in tensor-core + adapter-math, so it only loads now, on request)';
+        for (let ready = false; !dead && !(ready && kind === wantedKind); ) {
           try {
-            mathMod ??= await import('@johnhenry/math-plus-mcp');
+            ready = await bootSession(wantedKind, wantedKind === newKind ? initial : undefined);
           } catch (e) {
-            // Release the guard first, or the fallback boot returns at once and the room stays torn down.
-            switching = false;
-            await bootSession('demo');
-            out.className = 'code mq-out err';
-            out.textContent = `failed to load @johnhenry/math-plus-mcp: ${(e as Error).message}`;
-            return;
+            if (!(e instanceof MathLoadError)) throw e;
+            ready = false;
+            // Only when math is still wanted; a click on "demo" meanwhile makes the failure irrelevant.
+            if (wantedKind === 'math') { loadError = e.message; wantedKind = 'demo'; showTab(); }
           }
-          if (dead) return;
-          const mod = mathMod;
-          client = new MCPClient({
-            servers: { math: { transport: () => {
-              const [clientT, serverT] = InMemoryTransport.createLinkedPair();
-              const srv = mod.buildServer();
-              void srv.connect(serverT as any).catch((e) => console.error('math-plus-mcp server connect failed', e));
-              return tapClientTransport(clientT, onWire);
-            }, maxRetries: 2 } },
-            interceptors: [gateInterceptor],
-            devtools: { emit: (e: any) => devtoolsEmit(e) },
-            onCall: (a) => pushEv({ lane: 'local', kind: 'audit', label: `audit ${a.kind} ${a.target}: ${a.outcome}${a.error ? ' (' + a.error.slice(0, 60) + ')' : ''}`, ms: a.ms }),
-          });
         }
-        cache = client.cache;
-        sessionDisposers.push(() => { void client.close(); });
-        sessionDisposers.push(cache.subscribeAll(scheduleRender));
-        sessionDisposers.push(client.subscribeServerState(scheduleRender));
-
-        try {
-          await client.connect();
-        } catch (e) {
+        if (loadError && kind === 'demo' && !dead) {
           out.className = 'code mq-out err';
-          out.textContent = `connect failed: ${(e as Error).message}`;
+          out.textContent = loadError;
         }
-        if (dead) return;
-
-        policyTa.value = initial?.policy ?? defaultPolicyFor(kind);
-        onPolicy();
-        renderToolOptions();
-        let initialArgs: Json | undefined;
-        try { initialArgs = initial?.args ? JSON.parse(initial.args) : undefined; } catch {}
-        const wantTool = initial?.tool && client.listTools(SERVER).some((t) => t.name === initial.tool) ? initial.tool : defaultToolFor(kind);
-        selectTool(wantTool, true, initialArgs && { ...defaultsFor(wantTool), ...initialArgs });
-        sessionDisposers.push(client.subscribeCapabilities((_s, k) => {
-          if (k !== 'tools') return;
-          renderToolOptions();
-          selectTool(currentTool, false);
-        }));
-
-        if (kind === 'demo') {
-          renderDemoLiveBody();
-          for (const [t, a] of [['add', { a: 2, b: 40 }], ['slow_search', { query: 'reactive cache', delayMs: 2400 }], ['get_weather', { city: 'Oslo', units: 'F' }]] as const) { rememberArgs(t, a); qTool(t, a).catch(() => {}); }
-          readRes('config://server').catch(() => {});
-        } else {
-          renderMathLiveBody();
-          for (const [t, a] of [['symbolic_solve', MATH_EXAMPLES.symbolic_solve], ['stats_summary', MATH_EXAMPLES.stats_summary]] as const) { rememberArgs(t, a); qTool(t, a).catch(() => {}); }
-        }
-        renderApprovals();
-        scheduleRender();
       } finally {
         switching = false;
       }
+    }
+    /** Start one session. False: given up halfway, because another tab was clicked or the room was left. */
+    async function bootSession(newKind: ServerKind, initial?: Initial): Promise<boolean> {
+      await teardownSession();
+      if (dead) return false;
+      kind = newKind;
+      SERVER = newKind;
+      root.querySelectorAll<HTMLElement>('.mq-demo-only').forEach((el) => { el.hidden = kind !== 'demo'; });
+
+      // reset per-session UI/state
+      events = []; evN = 0; pendingReq = new Map(); stats = { msgs: 0 };
+      rows = new Map(); selectedKey = '';
+      refetchers = new Map(); manualWatches = new Map(); argsCache = new Map();
+      approvals = []; approvalSeq = 0;
+      tl.innerHTML = ''; tbody.innerHTML = '';
+      currentTool = ''; args = {};
+
+      presetSel.innerHTML = `<option value="">presets…</option>` + Object.keys(presetsFor(kind)).map((k) => `<option>${esc(k)}</option>`).join('');
+      populateAgentAsks();
+      agentOut.className = 'code mq-agent-out';
+      agentOut.textContent = 'Pick an ask above and send it — the "model" forces one real tool call, which runs through client.callTool() exactly like the panel above.';
+      agentTrace.innerHTML = '';
+
+      out.className = 'code mq-out busy';
+      if (kind === 'demo') {
+        fakeServer = new FakeServer(onWire);
+        fakeServer.onChange = scheduleRender;
+        client = new MCPClient({
+          servers: { demo: { transport: fakeServer.transport, maxRetries: 2 } },
+          interceptors: [gateInterceptor],
+          devtools: { emit: (e: any) => devtoolsEmit(e) },
+          onCall: (a) => pushEv({ lane: 'local', kind: 'audit', label: `audit ${a.kind} ${a.target}: ${a.outcome}${a.error ? ' (' + a.error.slice(0, 60) + ')' : ''}`, ms: a.ms }),
+        });
+      } else {
+        out.textContent = 'loading @johnhenry/math-plus-mcp… (dynamic import — pulls in math + tensor-core, so it only loads now, on request)';
+        try {
+          mathMod ??= await import('@johnhenry/math-plus-mcp');
+        } catch (e) {
+          throw new MathLoadError(`failed to load @johnhenry/math-plus-mcp: ${(e as Error).message}`);
+        }
+        if (dead || wantedKind !== newKind) return false;
+        const mod = mathMod;
+        client = new MCPClient({
+          servers: { math: { transport: () => {
+            const [clientT, serverT] = InMemoryTransport.createLinkedPair();
+            const srv = mod.buildServer();
+            void srv.connect(serverT as any).catch((e) => console.error('math-plus-mcp server connect failed', e));
+            return tapClientTransport(clientT, onWire);
+          }, maxRetries: 2 } },
+          interceptors: [gateInterceptor],
+          devtools: { emit: (e: any) => devtoolsEmit(e) },
+          onCall: (a) => pushEv({ lane: 'local', kind: 'audit', label: `audit ${a.kind} ${a.target}: ${a.outcome}${a.error ? ' (' + a.error.slice(0, 60) + ')' : ''}`, ms: a.ms }),
+        });
+      }
+      cache = client.cache;
+      sessionDisposers.push(() => { void client.close(); });
+      sessionDisposers.push(cache.subscribeAll(scheduleRender));
+      sessionDisposers.push(client.subscribeServerState(scheduleRender));
+
+      try {
+        await client.connect();
+        out.className = 'code mq-out';
+        out.textContent = OUT_HINT;
+      } catch (e) {
+        out.className = 'code mq-out err';
+        out.textContent = `connect failed: ${(e as Error).message}`;
+      }
+      if (dead) return false;
+
+      policyTa.value = initial?.policy ?? defaultPolicyFor(kind);
+      onPolicy();
+      renderToolOptions();
+      let initialArgs: Json | undefined;
+      try { initialArgs = initial?.args ? JSON.parse(initial.args) : undefined; } catch {}
+      const wantTool = initial?.tool && client.listTools(SERVER).some((t) => t.name === initial.tool) ? initial.tool : defaultToolFor(kind);
+      selectTool(wantTool, true, initialArgs && { ...defaultsFor(wantTool), ...initialArgs });
+      sessionDisposers.push(client.subscribeCapabilities((_s, k) => {
+        if (k !== 'tools') return;
+        renderToolOptions();
+        selectTool(currentTool, false);
+      }));
+
+      if (kind === 'demo') {
+        renderDemoLiveBody();
+        for (const [t, a] of [['add', { a: 2, b: 40 }], ['slow_search', { query: 'reactive cache', delayMs: 2400 }], ['get_weather', { city: 'Oslo', units: 'F' }]] as const) { rememberArgs(t, a); qTool(t, a).catch(() => {}); }
+        readRes('config://server').catch(() => {});
+      } else {
+        renderMathLiveBody();
+        for (const [t, a] of [['symbolic_solve', MATH_EXAMPLES.symbolic_solve], ['stats_summary', MATH_EXAMPLES.stats_summary]] as const) { rememberArgs(t, a); qTool(t, a).catch(() => {}); }
+      }
+      renderApprovals();
+      scheduleRender();
+      return true;
     }
     function devtoolsEmit(e: any) {
       if (e.type === 'invalidate') pushEv({ lane: 'local', kind: 'cache', label: `invalidate ${e.keys.join(', ')}` });
@@ -1036,16 +1058,14 @@ const playground: Playground = {
     }
     root.querySelector('.mq-server-tabs')?.addEventListener('click', (e) => {
       const b = (e.target as HTMLElement).closest<HTMLElement>('[data-kind]');
-      if (!b || switching) return;
-      const wanted = b.dataset.kind as ServerKind;
-      if (wanted === kind) return;
-      void bootSession(wanted);
+      if (!b || b.dataset.kind === wantedKind) return;
+      void switchTo(b.dataset.kind as ServerKind);
     });
     disposers.push(() => { void teardownSession(); });
 
     /* ── boot: honor a deep link's server=math, else the zero-setup fake default ── */
     const initialKind: ServerKind = st.server === 'math' ? 'math' : 'demo';
-    await bootSession(initialKind, {
+    await switchTo(initialKind, {
       tool: st.tool !== DEFAULTS.tool ? st.tool : undefined,
       policy: st.policy !== DEFAULTS.policy ? st.policy : undefined,
       args: st.args !== DEFAULTS.args ? st.args : undefined,
@@ -1059,6 +1079,7 @@ const playground: Playground = {
   },
 };
 
+const OUT_HINT = 'Pick a tool and call it. Every call runs through the gate interceptor chain first.';
 const TEMPLATE = `
 <div class="panel mq-strip">
   <div class="mq-status"></div>
@@ -1093,7 +1114,7 @@ const TEMPLATE = `
       <button class="btn mq-query" title="cache-first: serve fresh cached result, else queryTool()">queryTool() cache-first</button>
     </div>
     <p class="muted mq-optimistic-note" hidden>add_note is called with an <code>optimistic</code> patch on <code>notes://inbox</code>; see the notes widget.</p>
-    <pre class="code mq-out">Pick a tool and call it. Every call runs through the gate interceptor chain first.</pre>
+    <pre class="code mq-out">${OUT_HINT}</pre>
     <details><summary>inputSchema</summary><pre class="code mq-schema"></pre></details>
   </section>
 
@@ -1138,7 +1159,7 @@ const TEMPLATE = `
   <h3>What's happening</h3>
   <ul>
     <li><b>The demo server is fake by default; the client is always real.</b> A few dozen lines answer <code>initialize</code>, <code>tools/list</code>, <code>tools/call</code>, <code>resources/*</code> and <code>prompts/list</code> over a hand-written <code>Transport</code> object handed to <code>MCPClient</code>'s <code>transport</code> factory. Everything above that is the official SDK client plus mcp-query.</li>
-    <li><b>"real math server" is not fake.</b> Selecting it dynamically imports <code>@johnhenry/math-plus-mcp</code> — lazy, because it pulls in tensor-core + adapter-math and there's no reason to pay for that until you ask — and pairs a fresh <code>buildServer()</code> with the client over <code>InMemoryTransport.createLinkedPair()</code>, the same SDK transport class a stdio/HTTP client uses, minus the process boundary. Its nine tools (<code>symbolic_parse/simplify/differentiate/integrate/solve/evaluate</code>, <code>linalg_solve</code>, <code>tensor_pipeline</code>, <code>stats_summary</code>) run real <code>@johnhenry/math</code> symbolic CAS and tensor-core numerics — no expression is ever <code>eval</code>'d.</li>
+    <li><b>"real math server" is not fake.</b> Selecting it dynamically imports <code>@johnhenry/math-plus-mcp</code> — lazy, because it pulls in <code>@johnhenry/math</code> + tensor-core and there's no reason to pay for that until you ask — and pairs a fresh <code>buildServer()</code> with the client over <code>InMemoryTransport.createLinkedPair()</code>, the same SDK transport class a stdio/HTTP client uses, minus the process boundary. Its sixteen tools (twelve <code>symbolic_*</code>, <code>linalg_solve</code>, <code>linalg_ops</code>, <code>tensor_pipeline</code>, <code>stats_summary</code>) run real <code>@johnhenry/math</code> symbolic CAS and tensor-core numerics — no expression is ever <code>eval</code>'d.</li>
     <li><b>Query keys.</b> Resources cache under <code>resource:uri</code>, read-only tool results under <code>toolResult:name:argsHash</code>, catalogs under <code>toolList</code> and friends. Freshness comes from the server's <code>ttlMs</code> hint (SEP-2549) or the 30s default.</li>
     <li><b>The protocol invalidates for you.</b> <code>notifications/resources/updated</code> marks one resource stale and its watchers refetch; <code>tools/list_changed</code> triggers a re-list that rewrites <code>toolList</code>, and the tool picker and policy matrix follow. math-plus-mcp is stateless (v1 scope, by design) so it never sends either.</li>
     <li><b>Subscribers drive subscriptions.</b> The first cache subscriber on a resource makes the client send <code>resources/subscribe</code>; the last one leaving sends <code>unsubscribe</code>. Try watch/unwatch on <code>config://server</code> (demo tab).</li>

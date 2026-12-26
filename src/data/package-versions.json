@@ -1341,8 +1341,8 @@
     },
     "@johnhenry/math-plus-mcp": {
       "section": "math",
-      "status": "node",
-      "summary": "An MCP server and the math-plus-mcp CLI. The entry imports Node built-ins, so it does not load in a browser.",
+      "status": "partial",
+      "summary": "The package has a \"browser\" export condition: the same sixteen tools, without the time and memory limits and without the skills. The MCP SDK and zod come in through the import map. The math-plus-mcp CLI is Node.",
       "npm": "0.5.0",
       "jsr": "0.4.0"
     },

@@ -59,7 +59,7 @@ Know before wiring it up:
 
 Since 0.5.0 a bundler that builds for the browser (the `browser` condition in `exports`) gets an entry without Node.js built-ins, with the same names and the same sixteen tools. Connect it with an in-memory transport.
 
-- **The tools run on the thread that calls them, without the 5 s and 256 MB limits.** Do not pass on expressions that you do not trust.
+- **The tools run on the thread that calls them, without the 5 s and 256 MB limits.** A very large expression can freeze the page. Then close the tab: a reload may not finish. Do not pass on expressions that you do not trust.
 - There are no skills, because they are files: `createServer()` gives what `buildServer()` gives, `skillsDir` is `undefined`, and `loadSkills()` rejects.
 - Bundlers for edge runtimes that use the `browser` condition get this entry too. Bundle a server that needs the skills without that condition.
 

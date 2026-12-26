@@ -23,3 +23,55 @@ test('the real math server loads in the page and answers', async ({ page }) => {
   await expect(page.locator('.mq-out')).toContainText('-2');
   expect(errors).toEqual([]);
 });
+
+test('a click on the other server while one still starts is served afterwards', async ({ page }) => {
+  // Click in the same task in which the tabs appear: the demo has only begun to start.
+  await page.addInitScript(() => {
+    const mo = new MutationObserver(() => {
+      const tab = document.querySelector<HTMLElement>('.mq-tab[data-kind="math"]');
+      if (tab) { mo.disconnect(); tab.click(); }
+    });
+    mo.observe(document, { childList: true, subtree: true });
+  });
+  await page.goto('./#/mcpq');
+  await expect(page.locator('.mq-tool option')).toHaveCount(16);
+  await expect(page.locator('.mq-tab.on')).toHaveAttribute('data-kind', 'math');
+  // The "loading" text does not outlive the loading
+  await expect(page.locator('.mq-out')).toContainText('Pick a tool');
+
+  // Three clicks in a row: the last one counts
+  await page.evaluate(() => {
+    for (const k of ['demo', 'math', 'demo']) document.querySelector<HTMLElement>(`.mq-tab[data-kind="${k}"]`)!.click();
+  });
+  await expect(page.locator('.mq-tool option[value="echo"]')).toHaveCount(1);
+  await expect(page.locator('.mq-tab.on')).toHaveAttribute('data-kind', 'demo');
+});
+
+test('a click on "demo" while the math server loads is served afterwards', async ({ page }) => {
+  await page.goto('./#/mcpq');
+  await expect(page.locator('.mq-tool option[value="echo"]')).toHaveCount(1);
+  await expect(page.locator('.mq-out')).not.toHaveClass(/busy/);
+  let release!: () => void;
+  const gate = new Promise<void>((r) => { release = r; });
+  await page.route('**/*.js', async (route) => { await gate; await route.continue(); });
+  await page.locator('.mq-tab[data-kind="math"]').click();
+  await expect(page.locator('.mq-out')).toContainText('loading');
+  await page.locator('.mq-tab[data-kind="demo"]').click();
+  release();
+  await expect(page.locator('.mq-out')).toContainText('Pick a tool');
+  await expect(page.locator('.mq-tab.on')).toHaveAttribute('data-kind', 'demo');
+  await page.locator('.mq-tool').selectOption('echo');
+  await page.locator('.mq-call').click();
+  await expect(page.locator('.mq-out')).toHaveClass(/\bok\b/);
+});
+
+test('when the math server does not load, the demo comes back and the error is shown', async ({ page }) => {
+  await page.goto('./#/mcpq');
+  await expect(page.locator('.mq-out')).not.toHaveClass(/busy/);
+  await expect(page.locator('.mq-tool option[value="echo"]')).toHaveCount(1);
+  await page.route('**/*.js', (route) => route.abort());
+  await page.locator('.mq-tab[data-kind="math"]').click();
+  await expect(page.locator('.mq-out')).toContainText('failed to load');
+  await expect(page.locator('.mq-tab.on')).toHaveAttribute('data-kind', 'demo');
+  await expect(page.locator('.mq-tool option[value="echo"]')).toHaveCount(1);
+});
