@@ -604,10 +604,10 @@ bridge.use(validation);
 Maintains a single in-process conversation history across requests.
 
 :::caution
-One middleware instance holds one history, shared by every request that passes
-through it. On a server, one user's messages are sent along with the next
-user's request. Use it for a single conversation: create a separate Bridge and
-middleware per session.
+Without `getSessionKey`, one middleware instance holds one history, shared by
+every request that passes through it. On a server, one user's messages are then
+sent along with the next user's request. Set `getSessionKey`, and always return a
+key: a request for which it returns `undefined` uses the shared history.
 :::
 
 **Parameters:** `config: ConversationHistoryConfig`
@@ -631,6 +631,9 @@ interface ConversationHistoryConfig {
 
   /** Decide which messages are kept */
   messageFilter?: (message: IRMessage) => boolean;
+
+  /** The conversation a request belongs to. Each key has its own history */
+  getSessionKey?: (context: MiddlewareContext) => string | undefined;
 }
 ```
 

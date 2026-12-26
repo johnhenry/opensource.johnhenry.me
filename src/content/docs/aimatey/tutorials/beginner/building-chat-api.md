@@ -5,7 +5,7 @@ sidebar:
   order: 24
 ---
 
-Learn how to build a production-ready HTTP API server for chat completions using Express and aimatey.
+Learn how to build an HTTP API server for chat completions using Express and aimatey.
 
 ## What You'll Build
 
@@ -13,7 +13,7 @@ A complete chat API with:
 - **REST endpoint** for chat completions
 - **Streaming support** with Server-Sent Events
 - **Error handling** and validation
-- **Rate limiting** and security
+- **Rate limiting** and API keys for your callers
 - **OpenAI-compatible** API format
 
 ## Time Required
@@ -24,7 +24,7 @@ A complete chat API with:
 
 - Completed [Tutorial 03: Multi-Provider Routing](/aimatey/tutorials/beginner/multi-provider)
 - Basic understanding of HTTP and REST APIs
-- Node.js 18+ installed
+- Node.js 26+ installed
 
 ## What We're Building
 
@@ -45,9 +45,9 @@ curl http://localhost:3000/v1/chat/completions \
 mkdir ai-matey-api
 cd ai-matey-api
 npm init -y
-npm install express cors dotenv
+npm install express dotenv
 npm install @johnhenry/aimatey-core @johnhenry/aimatey-frontend @johnhenry/aimatey-backend @johnhenry/aimatey-middleware
-npm install -D @types/express @types/cors
+npm install -D @types/express
 ```
 
 ## Step 2: Create Basic Server
@@ -57,16 +57,23 @@ Create `server.js`:
 ```typescript
 import 'dotenv/config';
 import express from 'express';
-import cors from 'cors';
 import { Bridge } from '@johnhenry/aimatey-core';
 import { OpenAIFrontendAdapter } from '@johnhenry/aimatey-frontend/openai';
 import { AnthropicBackendAdapter } from '@johnhenry/aimatey-backend/anthropic';
 
 const app = express();
 const PORT = process.env.PORT || 3000;
+const HOST = process.env.HOST || 'localhost'; // only this computer
 
-// Middleware
-app.use(cors());
+// Answer only under these names, not under one that a website points at this computer
+const ALLOWED_HOSTS = (process.env.ALLOWED_HOSTS || 'localhost,127.0.0.1').split(',');
+app.use('/v1/', (req, res, next) => {
+  if (ALLOWED_HOSTS.includes(req.hostname)) return next();
+  res.status(403).json({
+    error: { message: `Host not allowed: ${req.hostname}`, type: 'invalid_request_error' }
+  });
+});
+
 app.use(express.json());
 
 // Create bridge
@@ -99,7 +106,7 @@ app.post('/v1/chat/completions', async (req, res) => {
 });
 
 // Start server
-app.listen(PORT, () => {
+app.listen(PORT, HOST, () => {
   console.log(`🚀 Server running on http://localhost:${PORT}`);
   console.log(`📝 API: http://localhost:${PORT}/v1/chat/completions`);
 });
@@ -112,26 +119,13 @@ ANTHROPIC_API_KEY=your_api_key_here
 PORT=3000
 ```
 
-Update `package.json`:
+Keep that file out of Git: add `.env` and `node_modules` to `.gitignore`.
 
-```json
-{
-  "name": "ai-matey-api",
-  "version": "1.0.0",
-  "type": "module",
-  "scripts": {
-    "start": "node server.js",
-    "dev": "node --watch server.js"
-  },
-  "dependencies": {
-    "express": "^4.18.0",
-    "cors": "^2.8.5",
-    "dotenv": "^16.0.0",
-    "@johnhenry/aimatey-core": "latest",
-    "@johnhenry/aimatey-frontend": "latest",
-    "@johnhenry/aimatey-backend": "latest"
-  }
-}
+Set the module type and the scripts in `package.json`. The dependencies that you
+installed stay as they are:
+
+```bash
+npm pkg set type=module scripts.start="node server.js" scripts.dev="node --watch server.js"
 ```
 
 ## Step 3: Test It
@@ -155,29 +149,28 @@ curl -X POST http://localhost:3000/v1/chat/completions \
   }'
 ```
 
+:::caution[Who can use your server]
+The server has no login. Everyone who can reach it uses your API key, so it
+listens on `localhost` only. Set `HOST=0.0.0.0` when it runs in a container or
+behind a proxy that checks who is calling.
+
+It sends no CORS headers, so a browser blocks requests from pages of other
+websites. Do not add `app.use(cors())`: without a list, that lets every website
+that one of your users visits send requests with your key. See
+[Allow your web page](#allow-your-web-page).
+
+A website can also point a name of its own at your computer. Its pages then count
+as pages of your server, and CORS does not stop them. The check of
+`ALLOWED_HOSTS` does. Set it to the name of the server when it has another one,
+without the port.
+:::
+
 ## Step 4: Add Streaming Support
 
-Streaming allows clients to receive responses in real-time:
+Streaming allows clients to receive responses in real-time. Replace the
+`/v1/chat/completions` route in `server.js` and restart the server:
 
 ```typescript
-import 'dotenv/config';
-import express from 'express';
-import cors from 'cors';
-import { Bridge } from '@johnhenry/aimatey-core';
-import { OpenAIFrontendAdapter } from '@johnhenry/aimatey-frontend/openai';
-import { AnthropicBackendAdapter } from '@johnhenry/aimatey-backend/anthropic';
-
-const app = express();
-app.use(cors());
-app.use(express.json());
-
-const bridge = new Bridge(
-  new OpenAIFrontendAdapter(),
-  new AnthropicBackendAdapter({
-    apiKey: process.env.ANTHROPIC_API_KEY
-  })
-);
-
 app.post('/v1/chat/completions', async (req, res) => {
   try {
     // Check if streaming is requested
@@ -219,10 +212,6 @@ app.post('/v1/chat/completions', async (req, res) => {
     }
   }
 });
-
-app.listen(3000, () => {
-  console.log('🚀 Server running on http://localhost:3000');
-});
 ```
 
 Test streaming:
@@ -239,12 +228,13 @@ curl -X POST http://localhost:3000/v1/chat/completions \
 
 ## Step 5: Add Request Validation
 
-Validate incoming requests:
+Validate incoming requests. Add this above the route, and the function to the
+route:
 
 ```typescript
 // Validation middleware
 function validateChatRequest(req, res, next) {
-  const { model, messages } = req.body;
+  const { model, messages } = req.body ?? {};
 
   // Check required fields
   if (!model) {
@@ -306,7 +296,7 @@ app.post('/v1/chat/completions', validateChatRequest, async (req, res) => {
 
 ## Step 6: Add Rate Limiting
 
-Protect your API from abuse:
+Limit how many requests one address can send:
 
 ```bash
 npm install express-rate-limit
@@ -329,13 +319,13 @@ const limiter = rateLimit({
   legacyHeaders: false,
 });
 
-// Apply to all routes
+// Before the routes
 app.use('/v1/', limiter);
 ```
 
-## Step 7: Add Authentication (Optional)
+## Step 7: Add Authentication
 
-Require API keys:
+Give each caller a key of your own, so that nobody else can use the server:
 
 ```typescript
 // API key middleware
@@ -351,10 +341,10 @@ function requireApiKey(req, res, next) {
     });
   }
 
-  // Validate API key (in production, check against database)
   const validKeys = process.env.VALID_API_KEYS?.split(',') || [];
+  const caller = validKeys.indexOf(apiKey);
 
-  if (!validKeys.includes(apiKey)) {
+  if (caller === -1) {
     return res.status(401).json({
       error: {
         message: 'Invalid API key',
@@ -363,6 +353,7 @@ function requireApiKey(req, res, next) {
     });
   }
 
+  req.caller = `caller-${caller}`;
   next();
 }
 
@@ -372,11 +363,13 @@ app.post('/v1/chat/completions', requireApiKey, validateChatRequest, async (req,
 });
 ```
 
-Update `.env`:
+Add the keys to `.env`:
 
 ```bash
 VALID_API_KEYS=sk-test-123,sk-test-456
 ```
+
+These are for trying it out. Make real ones with `openssl rand -hex 32`.
 
 Test with API key:
 
@@ -392,7 +385,8 @@ curl -X POST http://localhost:3000/v1/chat/completions \
 
 ## Step 8: Add Middleware
 
-Use aimatey middleware for production features:
+Use aimatey middleware for logs, a cache and a limit on your costs. Add this below
+`const bridge`:
 
 ```typescript
 import {
@@ -424,7 +418,7 @@ An API server answers for many people out of one process, so cache entries are
 scoped to a caller. Pass the caller's identity with each request:
 
 ```typescript
-const response = await bridge.chat(req.body, { principal: req.user.id });
+const response = await bridge.chat(req.body, { principal: req.caller });
 ```
 
 Without it the response is simply not cached - the middleware will not risk
@@ -434,10 +428,9 @@ does serve a single audience, say so once with
 
 ## Step 9: Add Multi-Provider Support
 
-Use Router for high availability:
-
-A `Router` is a backend adapter, not a bridge: it takes only a config object,
-backends are added with `register()`, and requests still go through a `Bridge`.
+A `Router` uses another provider when the first one fails. It is a backend
+adapter, not a bridge: backends are added with `register()`, and requests still go
+through a `Bridge`. Add `OPENAI_API_KEY` to `.env` and replace `const bridge`:
 
 ```typescript
 import { Bridge, Router } from '@johnhenry/aimatey-core';
@@ -462,24 +455,19 @@ router.setFallbackChain(['anthropic', 'openai']);
 
 // The bridge stays the entry point - it just talks to the router now
 const bridge = new Bridge(new OpenAIFrontendAdapter(), router);
-
-app.post('/v1/chat/completions', async (req, res) => {
-  const response = req.body.stream
-    ? bridge.chatStream(req.body)
-    : await bridge.chat(req.body);
-  // ... handle response
-});
 ```
 
-## Complete Production Server
+The route stays as it is.
 
-Here's the full production-ready server:
+## Complete Server
+
+Here is the whole server. It needs both provider keys and `VALID_API_KEYS` in
+`.env`:
 
 ```typescript
 // server.js
 import 'dotenv/config';
 import express from 'express';
-import cors from 'cors';
 import rateLimit from 'express-rate-limit';
 import { Bridge, Router } from '@johnhenry/aimatey-core';
 import { OpenAIFrontendAdapter } from '@johnhenry/aimatey-frontend/openai';
@@ -493,10 +481,16 @@ import {
 
 const app = express();
 const PORT = process.env.PORT || 3000;
+const HOST = process.env.HOST || 'localhost'; // only this computer
 
-// Express middleware
-app.use(cors());
-app.use(express.json({ limit: '1mb' }));
+// Answer only under these names, not under one that a website points at this computer
+const ALLOWED_HOSTS = (process.env.ALLOWED_HOSTS || 'localhost,127.0.0.1').split(',');
+app.use('/v1/', (req, res, next) => {
+  if (ALLOWED_HOSTS.includes(req.hostname)) return next();
+  res.status(403).json({
+    error: { message: `Host not allowed: ${req.hostname}`, type: 'invalid_request_error' }
+  });
+});
 
 // Rate limiting
 const limiter = rateLimit({
@@ -505,6 +499,25 @@ const limiter = rateLimit({
   message: { error: { message: 'Too many requests', type: 'rate_limit_exceeded' } }
 });
 app.use('/v1/', limiter);
+
+// Only callers with one of your keys
+function requireApiKey(req, res, next) {
+  const apiKey = req.headers.authorization?.replace('Bearer ', '');
+  const validKeys = process.env.VALID_API_KEYS?.split(',') || [];
+  const caller = validKeys.indexOf(apiKey);
+
+  if (!apiKey || caller === -1) {
+    return res.status(401).json({
+      error: { message: 'Missing or invalid API key', type: 'authentication_error' }
+    });
+  }
+
+  req.caller = `caller-${caller}`;
+  next();
+}
+app.use('/v1/', requireApiKey);
+
+app.use(express.json({ limit: '1mb' }));
 
 // Create router
 const router = new Router({
@@ -528,7 +541,7 @@ bridge.use(createCachingMiddleware({ ttl: 3_600_000 }));
 
 // Validation middleware
 function validateChatRequest(req, res, next) {
-  const { model, messages } = req.body;
+  const { model, messages } = req.body ?? {};
 
   if (!model || !messages || !Array.isArray(messages) || messages.length === 0) {
     return res.status(400).json({
@@ -551,7 +564,7 @@ app.post('/v1/chat/completions', validateChatRequest, async (req, res) => {
       res.setHeader('Cache-Control', 'no-cache');
       res.setHeader('Connection', 'keep-alive');
 
-      const stream = bridge.chatStream(req.body);
+      const stream = bridge.chatStream(req.body, { principal: req.caller });
 
       for await (const chunk of stream) {
         res.write(`data: ${JSON.stringify(chunk)}\n\n`);
@@ -560,7 +573,7 @@ app.post('/v1/chat/completions', validateChatRequest, async (req, res) => {
       res.write('data: [DONE]\n\n');
       res.end();
     } else {
-      const response = await bridge.chat(req.body);
+      const response = await bridge.chat(req.body, { principal: req.caller });
       res.json(response);
     }
   } catch (error) {
@@ -570,6 +583,9 @@ app.post('/v1/chat/completions', validateChatRequest, async (req, res) => {
       res.status(500).json({
         error: { message: error.message, type: 'api_error' }
       });
+    } else {
+      res.write(`data: ${JSON.stringify({ error: { message: error.message } })}\n\n`);
+      res.end();
     }
   }
 });
@@ -583,7 +599,7 @@ app.use((err, req, res, next) => {
 });
 
 // Start server
-app.listen(PORT, () => {
+app.listen(PORT, HOST, () => {
   console.log(`🚀 Server running on http://localhost:${PORT}`);
   console.log(`📝 Chat API: POST http://localhost:${PORT}/v1/chat/completions`);
   console.log(`❤️  Health: GET http://localhost:${PORT}/health`);
@@ -604,11 +620,13 @@ process.on('SIGTERM', () => {
 # Non-streaming
 curl -X POST http://localhost:3000/v1/chat/completions \
   -H "Content-Type: application/json" \
+  -H "Authorization: Bearer sk-test-123" \
   -d '{"model":"gpt-4","messages":[{"role":"user","content":"Hello"}]}'
 
 # Streaming
 curl -X POST http://localhost:3000/v1/chat/completions \
   -H "Content-Type: application/json" \
+  -H "Authorization: Bearer sk-test-123" \
   -d '{"model":"gpt-4","messages":[{"role":"user","content":"Count to 5"}],"stream":true}'
 ```
 
@@ -619,7 +637,10 @@ curl -X POST http://localhost:3000/v1/chat/completions \
 async function chat(message) {
   const response = await fetch('http://localhost:3000/v1/chat/completions', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': 'Bearer sk-test-123'
+    },
     body: JSON.stringify({
       model: 'gpt-4',
       messages: [{ role: 'user', content: message }]
@@ -639,7 +660,10 @@ console.log(await chat('What is aimatey?'));
 async function chatStream(message) {
   const response = await fetch('http://localhost:3000/v1/chat/completions', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': 'Bearer sk-test-123'
+    },
     body: JSON.stringify({
       model: 'gpt-4',
       messages: [{ role: 'user', content: message }],
@@ -675,9 +699,44 @@ async function chatStream(message) {
 await chatStream('Count to 10');
 ```
 
+## Allow Your Web Page
+
+A page on the same scheme, host and port as the API needs nothing. A page on
+another domain, subdomain or port, such as a dev server on `localhost:5173`, has
+to be listed. A key in the code of a page can be read by everyone who opens it, so
+give callers in the browser a login instead. Install `cors` and name the origins:
+
+```bash
+npm install cors
+```
+
+```typescript
+import cors from 'cors';
+
+// Before the rate limit and the check of the keys
+app.use(cors({ origin: ['https://app.example.com', 'http://localhost:5173'] }));
+```
+
+## Without Your Own Route
+
+[`@johnhenry/aimatey-http`](/aimatey/packages/http) has the route ready made,
+with streaming, errors in the format of the provider, and a check of the origin:
+
+```typescript
+import { ExpressMiddleware } from '@johnhenry/aimatey-http';
+
+app.use('/v1/chat/completions', ExpressMiddleware(bridge, {
+  cors: { origin: ['http://localhost:5173'] }
+}));
+```
+
+It has no login of its own, so keep `requireApiKey` before it. For a server that
+is only for your own computer, also set `allowedHosts: []`, which does the same as
+`ALLOWED_HOSTS` above.
+
 ## Next Steps
 
-Congratulations! You've built a production-ready chat API.
+Congratulations! You've built a chat API.
 
 **Explore more:**
 - [HTTP Server Examples](https://github.com/johnhenry/aimatey/tree/main/packages/aimatey-docs/examples/05-http-servers)
@@ -687,22 +746,37 @@ Congratulations! You've built a production-ready chat API.
 
 ### Docker
 
+`COPY . .` copies everything in the folder into the image. List what has to stay out
+in `.dockerignore`, above all the file with your keys:
+
+```
+.env
+node_modules
+```
+
 ```dockerfile
-FROM node:18-alpine
+FROM node:26-alpine
 WORKDIR /app
 COPY package*.json ./
-RUN npm ci --only=production
+RUN npm ci --omit=dev
 COPY . .
+ENV HOST=0.0.0.0
 EXPOSE 3000
 CMD ["node", "server.js"]
 ```
 
 ```bash
 docker build -t ai-matey-api .
-docker run -p 3000:3000 -e ANTHROPIC_API_KEY=your_key ai-matey-api
+docker run -p 127.0.0.1:3000:3000 --env-file .env ai-matey-api
 ```
 
 ### Vercel
+
+This puts the server on a public address, so deploy only the complete server with
+`requireApiKey`, and with keys that nobody can guess. Set `ANTHROPIC_API_KEY`,
+`OPENAI_API_KEY`, `VALID_API_KEYS` and `ALLOWED_HOSTS` (the name of your
+deployment, such as `my-api.vercel.app`) in the settings of the project. Several
+instances can run at once, and each counts the rate limit for itself.
 
 ```json
 {

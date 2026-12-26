@@ -377,7 +377,7 @@ createRetryMiddleware({
 ```
 
 It retries errors marked `isRetryable`; pass `shouldRetry` to decide yourself.
-It does not retry streaming requests.
+A stream is retried only while no content has arrived.
 
 #### 4. Transform
 

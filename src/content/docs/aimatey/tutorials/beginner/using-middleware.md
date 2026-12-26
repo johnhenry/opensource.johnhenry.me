@@ -183,7 +183,8 @@ const response = await bridge.chat({
 ```
 
 By default it retries errors marked `isRetryable`; pass `shouldRetry` to decide
-yourself. It does not retry streaming requests (`bridge.chatStream()`).
+yourself. A stream (`bridge.chatStream()`) is retried only while no content has
+arrived.
 
 ## Middleware Order Matters!
 

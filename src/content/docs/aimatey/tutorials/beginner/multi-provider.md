@@ -279,10 +279,9 @@ const response = await bridge.chat({
 });
 ```
 
-:::caution[Fallback is non-streaming only]
-`Router.executeStream()` does **not** fall back. If the selected backend fails,
-the stream yields a single `error` chunk and ends. Only `execute()` (that is,
-`bridge.chat()`) walks the fallback chain.
+:::note[Fallback in streams]
+`bridge.chatStream()` falls back only while nothing has arrived yet. Once the
+first content is there, a failure ends the stream with an error.
 :::
 
 To see which backend served a request, read the router's stats or the per-backend
@@ -554,8 +553,8 @@ const router = new Router({
 });
 ```
 
-Also remember fallback applies to `bridge.chat()` only — a failing stream yields
-an error chunk instead of retrying.
+A stream that fails after its first content does not fall back. It ends with an
+error.
 
 ### "Routing is inconsistent"
 

@@ -190,7 +190,7 @@ bridge
   .use(createLoggingMiddleware({ level: 'info' }))
   .use(createRetryMiddleware({ maxAttempts: 3 }));
 
-// Requests are now logged, and non-streaming requests are retried on retryable errors
+// Requests are now logged, and retried on retryable errors
 const response = await bridge.chat({
   model: 'gpt-4',
   messages: [{ role: 'user', content: 'Hello!' }]

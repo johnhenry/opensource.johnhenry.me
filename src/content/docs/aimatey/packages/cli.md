@@ -34,8 +34,28 @@ npx ai-matey proxy --backend ./groq-backend.mjs --port 3000
 npx ai-matey convert-request --from openai --to ir --input request.json
 ```
 
-`--version` prints `0.0.0` in the current release; check `npm ls` for the
-installed version.
+## Who can use the proxy
+
+The proxy sends requests with your API key, so since 0.3.0 it refuses callers
+that you did not allow:
+
+- **Web pages.** A page of any origin gets a 403. Allow yours with
+  `--cors-origin`. `--cors-origin '*'` allows every website that you visit, which
+  was the behaviour before 0.3.0.
+- **Other host names.** The proxy answers to `localhost`, IP addresses and the
+  value of `--host`. Add another name, such as one in a Docker network, with
+  `--allowed-host`.
+
+Both options can be repeated. SDKs, curl and scripts need neither, as long as
+they use one of those names.
+
+```bash
+npx ai-matey proxy --backend ./groq-backend.mjs --cors-origin http://localhost:5173
+npx ai-matey proxy --backend ./groq-backend.mjs --host 0.0.0.0 --allowed-host ai-proxy
+```
+
+The proxy has no login. With `--host 0.0.0.0`, everyone who can reach the port
+can use your key.
 
 ## See Also
 

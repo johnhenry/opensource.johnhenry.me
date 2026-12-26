@@ -17,7 +17,7 @@ A simple Bridge that lets you write code in OpenAI's format but execute it using
 
 ## Prerequisites
 
-- Node.js 18+ installed
+- Node.js 26+ installed
 - One of these API keys:
   - OpenAI API key, OR
   - Anthropic API key

@@ -11,7 +11,7 @@ Detailed guide for setting up your development environment and working with the 
 
 Before you begin, ensure you have:
 
-- **Node.js 18+** installed
+- **Node.js 26+** installed
 - **npm 9+** (comes with Node.js)
 - **Git** for version control
 - A code editor (we recommend VS Code)

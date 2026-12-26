@@ -263,7 +263,8 @@ HTTP server integrations.
 **Frameworks (6):**
 - Express, Fastify, Hono, Koa, Node.js http, Deno
 
-**Use when:** Building HTTP APIs.
+**Use when:** Building HTTP APIs. See [HTTP handlers](/aimatey/packages/http) for
+which web pages may use them.
 
 ---
 
