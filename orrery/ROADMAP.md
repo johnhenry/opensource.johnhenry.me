@@ -56,7 +56,7 @@ Extend `src/bus.ts` with `sendToTab()` over `browsermesh-pod`'s `BroadcastChanne
 *Status:* `sendToTab()` and `onTabHandoff()` are in `src/bus.ts` and Hashish and Raijin use them. The handoffs are not signed or gated: the bus uses neither `PodIdentity` nor `CapabilityToken`.
 
 ### 2.5 A real math server behind Agent Query — M
-`@johnhenry/math-plus-mcp`'s `buildServer()` is browser-safe (MCP SDK, zod, math, tensor-core, adapter-math). Agent Query's transport factory creates `InMemoryTransport.createLinkedPair()` + `buildServer()` per connect and swaps the fake server for nine real tools (six `symbolic_*`, `linalg_solve`, a `tensor_pipeline`, `stats_summary`) under mcp-gate policies. Offer Grapher's server as a second server, and later Ecmanim's. Lazy-load: adapter-math pulls in frame-arrow/apache-arrow.
+`@johnhenry/math-plus-mcp`'s `buildServer()` is browser-safe (MCP SDK, zod, math, tensor-core). Agent Query's transport factory creates `InMemoryTransport.createLinkedPair()` + `buildServer()` per connect and swaps the fake server for sixteen real tools (twelve `symbolic_*`, `linalg_solve`, `linalg_ops`, `tensor_pipeline`, `stats_summary`) under mcp-gate policies. Offer Grapher's server as a second server, and later Ecmanim's. Lazy-load it: nobody needs math and tensor-core before they pick this server.
 *Status:* shipped in Agent Query (`buildServer()` from `math-plus-mcp`).
 
 ### 2.6 Studio "Deploy" tab and Pipeline — M
