@@ -56,16 +56,16 @@ Docs: https://github.com/johnhenry/mcp-query/tree/main/packages/mcp-contract
 
 ```bash
 # 1. Pin the surface and commit mcp.contract.json
-npx mcp-contract snapshot --command node --args server.mjs --out mcp.contract.json
+npx @johnhenry/mcp-contract snapshot --command node --args server.mjs --out mcp.contract.json
 
 # 2. In CI: fail the build if the live server drifted in a breaking way
-npx mcp-contract verify --contract mcp.contract.json --command node --args server.mjs
+npx @johnhenry/mcp-contract verify --contract mcp.contract.json --command node --args server.mjs
 
 # 3. Human-readable diff between two pinned snapshots
-npx mcp-contract diff old.contract.json new.contract.json
+npx @johnhenry/mcp-contract diff old.contract.json new.contract.json
 
 # 4. Serve the contracted surface as a mock MCP server over stdio
-npx mcp-contract mock --contract mcp.contract.json
+npx @johnhenry/mcp-contract mock --contract mcp.contract.json
 ```
 
 `verify` and `diff` print their report to stderr. With no changes `verify` prints `✓ no changes — live surface matches the contract` and exits 0. If a pinned tool disappears:

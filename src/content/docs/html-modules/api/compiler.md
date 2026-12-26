@@ -245,16 +245,13 @@ Installed as the `html-module` bin of `@johnhenry/html-modules`.
 
 ```sh
 npm install --save-dev @johnhenry/html-modules
-npx html-module ui.html                                  # → ui.js
-npx html-module ui.html -o dist/ui.js
-npx html-module a.html b.html --runtime ./vendor/html-modules/runtime.js
-npx html-module ui.html --format register --as ui        # → ui.register.js, registers <ui--…> on import
-npx html-module ui.html --format register --as ui --delimiter -       # registers <ui-…>
-npx html-module ui.html --format register --as ui --conflict reuse    # keeps tags that are already defined
-npx html-module ui.html --stdout
-
-# without installing it first, name the package (a bare `npx html-module` would look for a package called html-module):
-npx -p @johnhenry/html-modules html-module ui.html
+npx @johnhenry/html-modules ui.html                                  # → ui.js
+npx @johnhenry/html-modules ui.html -o dist/ui.js
+npx @johnhenry/html-modules a.html b.html --runtime ./vendor/html-modules/runtime.js
+npx @johnhenry/html-modules ui.html --format register --as ui        # → ui.register.js, registers <ui--…> on import
+npx @johnhenry/html-modules ui.html --format register --as ui --delimiter -       # registers <ui-…>
+npx @johnhenry/html-modules ui.html --format register --as ui --conflict reuse    # keeps tags that are already defined
+npx @johnhenry/html-modules ui.html --stdout
 ```
 
 ```text
