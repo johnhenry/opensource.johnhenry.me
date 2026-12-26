@@ -88,7 +88,7 @@
     "@johnhenry/semantic-chunker": "^0.0.3",
     "@johnhenry/servable": "^0.4.0",
     "@johnhenry/servant": "^0.3.1",
-    "@johnhenry/signalle": "^0.3.0",
+    "@johnhenry/signalle": "^0.4.0",
     "@johnhenry/spintax": "^0.0.1",
     "@johnhenry/svgvs": "0.2.0",
     "@johnhenry/temporals": "^0.4.2",
