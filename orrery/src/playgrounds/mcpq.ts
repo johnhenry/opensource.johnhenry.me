@@ -10,6 +10,7 @@ import { authorize } from '@johnhenry/mcp-query/server';
 // (the same version mcp-query itself pins) sidesteps the broken re-export file entirely.
 import { InMemoryTransport } from '@modelcontextprotocol/client';
 import { readState, writeState, copyLink } from '../state';
+import { isReloading } from '../stale-chunk';
 import './mcpq.css';
 // mcp-gate's package entry resolves to its browser-safe subset (exports["."].browser →
 // dist/index.browser.js: compilePolicy, redact, …) under Vite's browser condition.
@@ -41,6 +42,8 @@ type Json = Record<string, any>;
 type ServerKind = 'demo' | 'math';
 type MathModule = typeof import('@johnhenry/math-plus-mcp');
 class MathLoadError extends Error {}
+/** Set when the page reloads because the math server did not load, so that the page can say so afterwards. */
+const LOAD_FAILED_KEY = 'orrery-mcpq-math-load-failed';
 interface Msg { jsonrpc: '2.0'; id?: number | string; method?: string; params?: any; result?: any; error?: { code: number; message: string } }
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -364,6 +367,8 @@ const playground: Playground = {
     root.className = 'pg-mcpq';
     host.appendChild(root);
     root.innerHTML = TEMPLATE;
+    // main.ts calls the cleanup only once mount() has returned; a visitor who leaves before that takes `root` out of the page.
+    const gone = () => dead || !root.isConnected;
     const $ = <T extends HTMLElement = HTMLElement>(sel: string) => root.querySelector(sel) as T;
 
     /* ── mutable, per-session state (reset by bootSession on every server switch) ── */
@@ -695,6 +700,7 @@ const playground: Playground = {
     let currentTool = '';
     let args: Json = {};
     function persist() {
+      if (gone()) return; // the address belongs to another planet now
       const def = defaultsFor(currentTool);
       writeState(
         { server: kind, tool: currentTool, policy: policyTa.value, args: JSON.stringify(args) === JSON.stringify(def) ? '' : JSON.stringify(args) },
@@ -713,10 +719,12 @@ const playground: Playground = {
       return Object.fromEntries(Object.entries(given ?? {}).filter(([k, v]) => {
         if (!Object.hasOwn(props, k)) return false;
         const { type } = props[k];
+        // A field for several types, or without one: only what the text field for it can show.
+        if (typeof type !== 'string') return ['string', 'number', 'boolean'].includes(typeof v);
         if (type === 'number' || type === 'integer') return typeof v === 'number';
         if (type === 'array') return Array.isArray(v);
         if (type === 'object') return typeof v === 'object' && v !== null && !Array.isArray(v);
-        return type === undefined || typeof v === type;
+        return typeof v === type;
       }));
     }
     function renderToolOptions() {
@@ -952,17 +960,26 @@ const playground: Playground = {
       switching = true;
       let loadError = '';
       try {
-        for (let ready = false; !dead && !(ready && kind === wantedKind); ) {
+        if (initial && sessionStorage.getItem(LOAD_FAILED_KEY)) {
+          sessionStorage.removeItem(LOAD_FAILED_KEY);
+          loadError = 'failed to load @johnhenry/math-plus-mcp. The page has reloaded in case it was out of date; choose "real math server" to try again.';
+        }
+      } catch {}
+      try {
+        for (let ready = false; !gone() && !(ready && kind === wantedKind); ) {
           try {
             ready = await bootSession(wantedKind, wantedKind === newKind ? initial : undefined);
           } catch (e) {
             if (!(e instanceof MathLoadError)) throw e;
             ready = false;
             // Only when math is still wanted; a click on "demo" meanwhile makes the failure irrelevant.
-            if (wantedKind === 'math') { loadError = e.message; wantedKind = 'demo'; showTab(); }
+            if (wantedKind === 'math') { 
+              loadError = e.message; wantedKind = 'demo'; showTab();
+              if (isReloading()) try { sessionStorage.setItem(LOAD_FAILED_KEY, '1'); } catch {}
+            }
           }
         }
-        if (loadError && kind === 'demo' && !dead) {
+        if (loadError && kind === 'demo' && !gone()) {
           out.className = 'code mq-out err';
           out.textContent = loadError;
         }
@@ -973,7 +990,7 @@ const playground: Playground = {
     /** Start one session. False: given up halfway, because another tab was clicked or the room was left. */
     async function bootSession(newKind: ServerKind, initial?: Initial): Promise<boolean> {
       await teardownSession();
-      if (dead) return false;
+      if (gone()) return false;
       kind = newKind;
       SERVER = newKind;
       root.querySelectorAll<HTMLElement>('.mq-demo-only').forEach((el) => { el.hidden = kind !== 'demo'; });
@@ -1011,7 +1028,7 @@ const playground: Playground = {
         } catch (e) {
           throw new MathLoadError(`failed to load @johnhenry/math-plus-mcp: ${(e as Error).message}`);
         }
-        if (dead || wantedKind !== newKind) return false;
+        if (gone() || wantedKind !== newKind) return false;
         const mod = mathMod;
         client = new MCPClient({
           servers: { math: { transport: () => {
@@ -1038,7 +1055,7 @@ const playground: Playground = {
         out.className = 'code mq-out err';
         out.textContent = `connect failed: ${(e as Error).message}`;
       }
-      if (dead) return false;
+      if (gone()) return false;
 
       policyTa.value = initial?.policy ?? defaultPolicyFor(kind);
       onPolicy();
