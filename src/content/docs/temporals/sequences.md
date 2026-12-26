@@ -122,6 +122,8 @@ IntervalSet.empty().isEmpty;  // true
 <picture>
 <source media="(prefers-reduced-motion: reduce)" srcset="/temporals/intervals-still.png" width="800" height="900" />
 <img src="/temporals/intervals.gif" width="800" height="450" loading="lazy" alt="Interval a moves along the days past interval b, 6 to 10 January. a.relation(b) is in turn before, meets, overlaps, starts, during, finishes, overlappedBy, metBy, after, equals, finishedBy, contains and startedBy. Then work, 09:00 to 12:00 and 13:00 to 17:00, minus busy, 09:30 to 10:30, 11:30 to 14:00 and 16:00 to 16:30, leaves free 09:00 to 09:30, 10:30 to 11:30, 14:00 to 16:00 and 16:30 to 17:00, four hours in total." />
+
+[Move the intervals yourself](/temporals/concepts/#two-intervals).
 </picture>
 
 </details>
@@ -230,6 +232,8 @@ backoff({ base: { seconds: 1 }, factor: 3, max: { seconds: 10 }, attempts: 4 })
 <picture>
 <source media="(prefers-reduced-motion: reduce)" srcset="/temporals/backoff-still.png" width="800" height="1350" />
 <img src="/temporals/backoff.gif" width="800" height="450" loading="lazy" alt="With a base of 1 second and a max of 30 seconds, the seven delays are 1, 2, 4, 8, 16, 30 and 30 seconds. With jitter full, the delays of eight clients are spread from 0 to that delay; with jitter equal, from half of it to all of it." />
+
+[Change the settings yourself](/temporals/concepts/#backoff).
 </picture>
 
 </details>

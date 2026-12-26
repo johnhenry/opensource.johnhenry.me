@@ -117,6 +117,8 @@ formatRule(rule); // "FREQ=WEEKLY;COUNT=2;BYDAY=MO"
 <picture>
 <source media="(prefers-reduced-motion: reduce)" srcset="/temporals/rrule-still.png" width="800" height="900" />
 <img src="/temporals/rrule.gif" width="800" height="450" loading="lazy" alt="FREQ=MONTHLY;BYDAY=2TU;COUNT=3 from 1 January 2026: of all Tuesdays, the second one in each month is picked, 13 January, 10 February and 10 March. FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1;COUNT=3: of all weekdays, the last one in each month is picked, 30 January, 27 February and 31 March." />
+
+[Change the rule yourself](/temporals/concepts/#a-recurrence-rule).
 </picture>
 
 </details>

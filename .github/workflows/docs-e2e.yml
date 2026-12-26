@@ -1,0 +1,56 @@
+name: Docs e2e
+
+# Browser tests (e2e/) for docs pages that react: the Concepts page of temporals. On Chromium, Firefox and WebKit, against the
+# built site without the Orrery, which has its own workflow (orrery-e2e.yml). Separate from Deploy for the same reasons as there.
+
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - 'e2e/**'
+      - 'playwright.config.mjs'
+      - 'src/lib/temporals-concepts/**'
+      - 'src/components/TemporalsConcept.astro'
+      - 'src/content/docs/temporals/concepts.mdx'
+      - 'src/styles/**'
+      - 'package-lock.json'
+      - '.github/workflows/docs-e2e.yml'
+  pull_request:
+    paths: *paths
+  workflow_dispatch: {}
+
+concurrency:
+  group: docs-e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    name: docs e2e (${{ matrix.browser }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: What the page computes
+        run: node --test scripts/temporals-concepts.test.mjs
+      - name: Build the docs
+        run: node scripts/sync-circuit-assets.mjs && npx astro build
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+      - run: npx playwright test --project=${{ matrix.browser }}
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: docs-e2e-${{ matrix.browser }}
+          path: test-results
+          retention-days: 7
