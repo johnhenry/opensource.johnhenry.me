@@ -1,0 +1,102 @@
+---
+title: "Native backends"
+description: "Run a model in your own process with aimatey: GGUF files with llama.cpp, or Apple's on-device model."
+sidebar:
+  order: 48
+---
+
+A native backend runs the model in your Node.js process, without a server and
+without an API key. It fits into a `Bridge` or a `Router` like every other backend.
+
+## llama.cpp
+
+`@johnhenry/aimatey-native-node-llamacpp` runs GGUF files with
+[node-llama-cpp](https://github.com/withcatai/node-llama-cpp).
+
+```bash
+npm install @johnhenry/aimatey-core @johnhenry/aimatey-frontend
+npm install @johnhenry/aimatey-native-node-llamacpp node-llama-cpp
+```
+
+```typescript
+import { Bridge } from '@johnhenry/aimatey-core';
+import { OpenAIFrontendAdapter, type OpenAIMessage } from '@johnhenry/aimatey-frontend/openai';
+import { NodeLlamaCppBackend } from '@johnhenry/aimatey-native-node-llamacpp';
+
+const backend = new NodeLlamaCppBackend({
+  modelPath: './models/llama-3.1-8b-instruct.Q4_K_M.gguf',
+  contextSize: 8192, // tokens for the conversation and the answer; default 2048
+  gpuLayers: 33 // default 0, the CPU alone
+});
+const bridge = new Bridge(new OpenAIFrontendAdapter(), backend);
+
+const messages: OpenAIMessage[] = [{ role: 'user', content: 'Name a river in Peru.' }];
+const first = await bridge.chat({ model: 'local', messages });
+
+// The next request has the whole conversation in it
+messages.push(first.choices[0].message);
+messages.push({ role: 'user', content: 'How long is it?' });
+const second = await bridge.chat({ model: 'local', messages });
+
+await backend.dispose(); // frees the model
+```
+
+### Each request has the whole conversation
+
+The backend remembers nothing between requests, as with a provider in the cloud. Send
+all messages every time: the system message, the questions and the answers. The
+question "How long is it?" alone would reach the model without the river.
+
+When the conversation is longer than `contextSize`, the oldest exchanges are left out.
+The system message and the last question always stay. If these alone leave no room for
+an answer, the request fails with `CONTEXT_LENGTH_EXCEEDED`.
+
+The response then has a `token-limit-exceeded` warning in `metadata.warnings`.
+Middleware sees it; the answer in OpenAI's format does not have it.
+
+The model reads the whole conversation again for each request, so a long chat gets
+slower. A smaller `contextSize` limits that.
+
+### Length of the answer
+
+`maxTokens` (`max_tokens` in OpenAI's format) has to be a positive integer. 0, a
+negative number and `NaN` fail with `INVALID_PARAMETERS`; there is no value for "no
+limit". The default is 512. An answer that is cut off has the finish reason `length`.
+
+### Several requests at once
+
+- Requests on one backend take turns, in the order in which they came.
+- The first request loads the model. Another one that comes during the load fails with
+  `MODEL_LOADING`, which can be retried. Call `await backend.initialize()` before the
+  first request to avoid that.
+- An abort signal stops a request that runs or waits.
+
+### Upgrading to 0.1.15
+
+- Send the whole conversation, if your code sent only the new message.
+- Remove a `maxTokens` of 0 or less that meant "no limit".
+- Expect other answers: messages now use the chat template of the model.
+
+## Apple's on-device model
+
+`@johnhenry/aimatey-native-apple` uses the model of Apple Intelligence. It needs
+macOS 26 or later with Apple Intelligence turned on.
+
+```bash
+npm install @johnhenry/aimatey-native-apple @johnhenry/apple-foundation-models
+```
+
+```typescript
+import { AppleBackend } from '@johnhenry/aimatey-native-apple';
+
+const backend = new AppleBackend({ maximumResponseTokens: 2048 });
+await backend.initialize(); // fails here if the Mac cannot run the model
+```
+
+An abort signal ends a request or a stream at once for you, but there is no way to
+stop the model: it may finish its answer in the background. Tools are not supported.
+
+## See Also
+
+- [Router](/aimatey/api/router), to fall back to a provider in the cloud
+- [All packages](/aimatey/api/all-packages)

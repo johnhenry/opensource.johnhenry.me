@@ -277,6 +277,11 @@ const response = await bridge.chat({
 });
 ```
 
+A stream gives complete server-sent events as strings, `data: {...}` with a blank
+line, and ends with `data: [DONE]`. A stream that fails ends with an error event
+instead: `data: {"object":"error","message":...}`. The HTTP handlers send these
+events as they are.
+
 ## Other Frontend Adapters
 
 The package also exports `OllamaGenerateFrontendAdapter` (Ollama's generate

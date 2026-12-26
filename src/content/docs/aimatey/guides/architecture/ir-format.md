@@ -395,7 +395,7 @@ interface IRParameters {
 | Parameter | Range | Default | Description |
 |-----------|-------|---------|-------------|
 | `temperature` | 0.0 - 2.0 | 0.7 | Sampling randomness (higher = more random) |
-| `maxTokens` | 1 - ∞ | varies | Maximum tokens to generate |
+| `maxTokens` | 1 - ∞ | varies | Maximum tokens to generate, a positive integer |
 | `topP` | 0.0 - 1.0 | 1.0 | Nucleus sampling threshold |
 | `topK` | 1 - ∞ | varies | Top-K sampling limit |
 | `frequencyPenalty` | -2.0 - 2.0 | 0.0 | Penalize frequent tokens |

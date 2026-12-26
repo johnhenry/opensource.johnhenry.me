@@ -374,7 +374,7 @@ Run llama.cpp models locally from Node.js.
 
 **Install:** `npm install @johnhenry/aimatey-native-node-llamacpp`
 
-**Use when:** Running GGUF models on-device from Node.js.
+**Use when:** Running GGUF models on-device from Node.js. See [Native backends](/aimatey/packages/native).
 
 ---
 

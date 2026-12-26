@@ -19,10 +19,17 @@ By default the middleware retries only errors marked `isRetryable`. A plain
 `Error` thrown by your own backend adapter is not retried: throw an
 `AdapterError` with `isRetryable: true`, or pass `shouldRetry`.
 
-With a `Router`, its fallback chain runs first, and the middleware sees only
-the router's final error. That error is retryable only for `bridge.chat()` with
-two or more backends in the chain. A stream, or a router with a single backend,
-is not retried unless your `shouldRetry` allows it.
+With a `Router`, its fallback chain runs first, and the middleware sees only the
+router's final error. Whether that is retried depends on the strategy:
+
+- `sequential` (the default) and every stream: the last backend that was tried
+  decides. If it failed for good, nothing is retried, even if the first one could
+  answer a second attempt.
+- `parallel` with `bridge.chat()`: one retryable failure among the backends is
+  enough.
+
+Before `aimatey-core` 0.11.1, a stream or a router with a single backend was not
+retried. After an upgrade, expect more calls to your providers if you use both.
 
 ## Stream errors depend on the frontend format
 
@@ -30,9 +37,9 @@ With the OpenAI, Anthropic, Gemini and Ollama frontends, a failed stream ends wi
 an error value (`{ error: … }`) instead of a thrown exception. Check for it as well
 as using `try`/`catch`.
 
-With the Mistral frontend, check that the stream ended with `data: [DONE]`. When a
-provider fails in the middle of an answer, the stream just stops
-([issue 422](https://github.com/johnhenry/aimatey/issues/422)).
+The Mistral frontend yields text, so its error is an event too:
+`data: {"object":"error","message":…}`, and no `data: [DONE]` follows. Before
+`aimatey-frontend` 0.7.2, the stream just stopped.
 
 ## Caching
 
@@ -46,6 +53,11 @@ provider fails in the middle of an answer, the stream just stops
 
 One conversation-history middleware instance holds one history, unless you set
 `getSessionKey`. See [Conversation History Middleware](/aimatey/api/middleware#conversation-history-middleware).
+
+## Local models remember nothing
+
+Send the whole conversation with each request, also to a backend that runs the model
+in your process. See [Native backends](/aimatey/packages/native#llamacpp).
 
 ## Middleware is fixed after the first request
 

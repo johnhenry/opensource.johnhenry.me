@@ -366,6 +366,9 @@ what happened:
 | `PROVIDER_ERROR` | The provider sent an error. `details` has `statusCode` and `retryable` when they are known |
 | `STREAM_PARSE_ERROR` | The provider sent something that is not valid |
 
+Replicate has no stream here: `executeStream()` waits for the prediction and gives
+the whole answer as one chunk. An abort cancels the prediction.
+
 An answer that hit the token limit or a content filter is a `done` chunk with the
 finish reason `length` or `content_filter`. If the connection breaks after a
 complete answer, `done` has the field `interrupted`. A tool call whose arguments
