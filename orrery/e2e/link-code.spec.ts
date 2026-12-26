@@ -182,6 +182,14 @@ test('#/domable to #/studio to #/packfile: text in the markup of a link stays te
   expect(await flag(page)).toBeUndefined();
 });
 
+test('#/packfile: the preview does not run scripts of files from another planet', async ({ page }) => {
+  await handOff(page, 'packfile', 'fileable-tree', { files: [{ path: 'index.html', content: `<!doctype html><h1>kept</h1><script>parent.${FLAG} = 1</script>` }] }, 'studio');
+  await expect(page.frameLocator('.pv-iframe').locator('h1')).toHaveText('kept');
+  expect(await flag(page)).toBeUndefined();
+  await page.locator('.pv-preset').first().click(); // the planet's own files, whose script writes this line
+  await expect(page.frameLocator('.pv-iframe').locator('body')).toContainText('served from blob:');
+});
+
 /* ---- the Node companion ---- */
 
 /** A stand-in companion that says every demo is up, and records what the page asks of it. */
