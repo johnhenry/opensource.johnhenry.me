@@ -12,8 +12,45 @@ export declare class ArcBetweenPoints extends Arc {
     constructor(start?: number[], end?: number[], angle?: number, radius?: number, config?: ArcBetweenPointsConfig);
     getStart(): number[];
     getEnd(): number[];
-    getArcCenter(): number[];
     private putStartAndEndOnArc;
+}
+export interface TangentialArcConfig extends VMobjectConfig {
+    radius: number;
+    /**
+     * Which of the four corners between the lines: a sign for each line, 1 along
+     * its direction from start to end and -1 against it. Default `[1, 1]`.
+     */
+    corner?: [number, number];
+}
+/** An arc that touches two crossing lines, rounding one of their four corners (CE `TangentialArc`). */
+export declare class TangentialArc extends ArcBetweenPoints {
+    constructor(line1: Line, line2: Line, config: TangentialArcConfig);
+}
+export interface ArcPolygonConfig extends VMobjectConfig {
+    /** Angle of every side's arc, in radians. Default PI / 4. */
+    angle?: number;
+    /** Radius of every side's arc; wins over `angle`. */
+    radius?: number;
+    /** Options for the arcs themselves: one object for all sides, or an array with one per side. Wins over `angle` and `radius`. */
+    arcConfig?: ArcBetweenPointsConfig | ArcBetweenPointsConfig[];
+}
+/**
+ * A polygon whose sides are arcs (CE `ArcPolygon`). The arcs are submobjects as
+ * well, in `arcs`, and are drawn over the polygon's own outline; hide them with
+ * `arcConfig: { strokeWidth: 0 }`, and remember to give their angle or radius there.
+ */
+export declare class ArcPolygon extends VMobject {
+    arcs: ArcBetweenPoints[];
+    constructor(vertices: number[][], config?: ArcPolygonConfig);
+}
+/**
+ * A closed shape from arcs you built (CE `ArcPolygonFromArcs`). A gap between
+ * the end of one and the start of the next is closed with a straight line. The
+ * arcs become submobjects and are drawn too, with their own style.
+ */
+export declare class ArcPolygonFromArcs extends VMobject {
+    arcs: Arc[];
+    constructor(arcs: Arc[], config?: VMobjectConfig);
 }
 export interface CurvedArrowConfig extends ArcBetweenPointsConfig {
     tipShape?: typeof ArrowTip;

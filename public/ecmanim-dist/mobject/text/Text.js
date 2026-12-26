@@ -15,7 +15,7 @@ import { Mobject } from "../Mobject.js";
 import { VGroup } from "../VMobject.js";
 import { Color } from "../../core/color.js";
 import * as V from "../../core/math/vector.js";
-import { getDefaultFont } from "../vectorized_text.js";
+import { getDefaultFont, getRegisteredFont } from "../vectorized_text.js";
 import { buildGlyphRun, isTextShapingBackendActive, measureGlyphRunWidth, UNITS_PER_WORLD } from "../text_shaping.js";
 // Rough per-character width factor for layout estimation without a context.
 export const CHAR_ASPECT = 0.55;
@@ -157,8 +157,8 @@ export class RasterText extends Mobject {
         this.opacity = start.opacity + (target.opacity - start.opacity) * alpha;
         return this;
     }
-    copy() {
-        const c = super.copy();
+    copy(options) {
+        const c = super.copy(options);
         c.fillColor = Color.parse(this.fillColor);
         return c;
     }
@@ -170,7 +170,8 @@ export class RasterText extends Mobject {
 export class Text extends VGroup {
     // Common (both modes)
     text;
-    fontSize;
+    /** Backing value of {@link Text.fontSize}. */
+    _fontSizeValue;
     fontFamily;
     weight;
     slant;
@@ -207,6 +208,39 @@ export class Text extends VGroup {
     numLines;
     _rasterFontSize;
     _rasterFont;
+    /**
+     * Size of one line, in scene units (the `fontSize` option; default 0.7,
+     * which is `fontSizePt(48)`). Assigning a new size scales the built text
+     * about its centre by `new / old`, so `text.fontSize = fontSizePt(96)`
+     * doubles a default-size text. The value is the size last given (by the
+     * constructor or an assignment): `scale()` does not change it. A size that
+     * is not a positive finite number throws a `RangeError`.
+     */
+    get fontSize() {
+        return this._fontSizeValue;
+    }
+    set fontSize(size) {
+        const old = this._fontSizeValue;
+        // The constructor's own first assignment: nothing is built yet.
+        if (old === undefined) {
+            this._fontSizeValue = size;
+            return;
+        }
+        if (!(typeof size === "number" && Number.isFinite(size) && size > 0)) {
+            throw new RangeError(`Text.fontSize must be a positive finite number, got ${size}`);
+        }
+        if (size === old)
+            return;
+        if (Number.isFinite(old) && old > 0)
+            this.scale(size / old);
+        this._fontSizeValue = size;
+        if (this._isText)
+            this._rasterFontSize = size;
+    }
+    /** The string this text was built from (manim's `text` / `get_text()`). */
+    getText() {
+        return this.text;
+    }
     constructor(text = "", config = {}) {
         super();
         this.text = String(text);
@@ -225,7 +259,11 @@ export class Text extends VGroup {
         this.strokeOpacity = config.strokeOpacity ?? (config.strokeWidth ? 1 : 0);
         this.strokeWidth = config.strokeWidth ?? 0;
         this.opacity = config.opacity ?? 1;
-        const font = config.font && typeof config.font !== "string" ? config.font : getDefaultFont();
+        // A string `font` that names a registered family (registerFont, #137) uses
+        // that font's outlines; any other string keeps the default font, as before.
+        const font = config.font && typeof config.font !== "string"
+            ? config.font
+            : (typeof config.font === "string" ? getRegisteredFont(config.font) : undefined) ?? getDefaultFont();
         if (config.width != null) {
             // Real glyph-advance measurement when a vector font is available (so
             // wrap decisions match what will actually render), else the same
@@ -534,6 +572,19 @@ export class Text extends VGroup {
         }
         return this;
     }
+    /**
+     * Colour every occurrence of `substr` after construction (ManimGL's
+     * `set_color_by_text`): the post-construction form of the `t2c` option.
+     * A substring that does not occur changes nothing. Vector text only: a
+     * `Text` built without a font has no glyphs to colour.
+     */
+    setColorByText(substr, color) {
+        return this.setColorByT2c({ [substr]: color });
+    }
+    /** `setColorByText` for each entry of a `{ substring: colour }` map, in order (ManimGL's `set_color_by_text_to_color_map`). */
+    setColorByTextToColorMap(map) {
+        return this.setColorByT2c(map);
+    }
     // Per-substring gradient: {substr: [c0, c1, ...]} laid across that substring.
     setColorByT2g(t2g) {
         if (!t2g)
@@ -617,8 +668,8 @@ export class Text extends VGroup {
             m.setColor(color);
         return this;
     }
-    copy() {
-        const c = super.copy();
+    copy(options) {
+        const c = super.copy(options);
         // Rebuild the chars VGroup to reference the copied submobjects (order-preserved).
         const nc = new VGroup();
         for (const s of c.submobjects)

@@ -82,6 +82,8 @@ export declare class GeometryFigure extends VGroup {
 export declare class GeometryReveal extends Succession {
     figure: GeometryFigure;
     constructor(figure: GeometryFigure, stages: Animation[], runTime?: number);
+    /** The whole figure is in the scene from the start, so every stage hides its part from the start. */
+    get _oneByOne(): boolean;
     getMobjectsToIntroduce(): any[];
     getMobjectsToRemove(): any[];
     _hashExtra(): string;

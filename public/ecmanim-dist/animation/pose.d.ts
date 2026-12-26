@@ -1,3 +1,4 @@
+import { Fingerprinter } from "../scene/fingerprint.ts";
 import { Animation } from "./Animation.ts";
 import type { AnimationConfig } from "./Animation.ts";
 import { KeyframeTrack } from "./keyframe_track.ts";
@@ -60,7 +61,7 @@ export declare class PoseTween extends Animation {
     endPose: Pose;
     constructor(mobject: PoseTarget, target: PartialPose, config?: PoseTweenConfig);
     /** Cache-key salt: the tween's target pose and any IK it drives. */
-    _hashExtra(): string;
+    _hashExtra(print?: Fingerprinter): string;
     begin(): this;
     interpolateMobject(alpha: number): void;
 }

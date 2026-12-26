@@ -1,3 +1,4 @@
+import { Scene } from "./Scene.ts";
 /**
  * One play()/wait() segment, mirroring Scene.PlayRecord. `startFrame`/`endFrame`
  * are absolute frame counts; the segment's frame span is `endFrame - startFrame`.
@@ -8,6 +9,8 @@ export interface SegmentRecord {
     hash: string;
     startFrame: number;
     endFrame: number;
+    /** See PlayRecord.uncached. */
+    uncached?: boolean;
 }
 /**
  * Run construct() purely to harvest the segment manifest. Every segment is
@@ -25,6 +28,21 @@ export declare function discoverSegments(makeScene: () => any, sceneInput: any, 
     camera?: any;
     params?: Record<string, any>;
 }): Promise<SegmentRecord[]>;
+/**
+ * discoverSegments(), with the scene that was run: its sounds and sections are
+ * those of a render. `prepare` gets the scene before construct() runs, and
+ * `around` runs it. Internal.
+ */
+export declare function discoverScene(makeScene: () => any, opts: {
+    fps: number;
+    camera?: any;
+    params?: Record<string, any>;
+    prepare?: (scene: Scene) => void;
+    around?: (scene: Scene, run: () => Promise<void>) => Promise<unknown>;
+}): Promise<{
+    scene: Scene;
+    segments: SegmentRecord[];
+}>;
 /**
  * Partition segment indices across `workers`, load-balanced by frame span
  * (endFrame - startFrame). Returns an array of length `workers`; each entry is

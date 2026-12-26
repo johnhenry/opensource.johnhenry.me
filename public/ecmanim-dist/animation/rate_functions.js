@@ -13,8 +13,9 @@ export function smooth(t, inflection = 10) {
 function sigmoid(x) {
     return 1 / (1 + Math.exp(-x));
 }
-export const rushInto = (t) => 2 * smooth(t / 2);
-export const rushFrom = (t) => 2 * smooth(t / 2 + 0.5) - 1;
+// CE rush_into / rush_from take the same `inflection` as smooth (default 10).
+export const rushInto = (t, inflection = 10) => 2 * smooth(t / 2, inflection);
+export const rushFrom = (t, inflection = 10) => 2 * smooth(t / 2 + 0.5, inflection) - 1;
 export const slowInto = (t) => Math.sqrt(1 - (1 - t) * (1 - t));
 export const doubleSmooth = (t) => (t < 0.5 ? 0.5 * smooth(2 * t) : 0.5 * (1 + smooth(2 * t - 1)));
 export const thereAndBack = (t, inflection = 10) => {
@@ -85,6 +86,15 @@ export function runningStart(t, pullFactor = -0.5) {
     const t2 = t * t, t3 = t2 * t, t4 = t3 * t, t5 = t4 * t, t6 = t5 * t;
     const mt = 1 - t, mt2 = mt * mt, mt3 = mt2 * mt, mt4 = mt3 * mt;
     return 15 * t2 * mt4 * pullFactor + 20 * t3 * mt3 * pullFactor + 15 * t4 * mt2 + 6 * t5 * mt + t6;
+}
+/**
+ * ManimGL `overshoot(t, pull_factor=1.5)`: goes past 1 and settles back. The
+ * Bezier through [0, 0, pull, pull, 1, 1] (degree 5), in closed form.
+ */
+export function overshoot(t, pullFactor = 1.5) {
+    const t2 = t * t, t3 = t2 * t, t4 = t3 * t, t5 = t4 * t;
+    const mt = 1 - t, mt2 = mt * mt, mt3 = mt2 * mt;
+    return 10 * t2 * mt3 * pullFactor + 10 * t3 * mt2 * pullFactor + 5 * t4 * mt + t5;
 }
 /** Applies `func` but never quite reaches 1 (scaled to `proportion` of the way). */
 export function notQuiteThere(func = smooth, proportion = 0.7) {
@@ -269,6 +279,8 @@ export const easeInOutBounce = (t) => t < 0.5
 export function running(name) {
     if (typeof name === "function")
         return name;
+    if (typeof name !== "string")
+        throw new TypeError(`rateFunc must be a function or the name of one, got ${name === null ? "null" : typeof name === "object" ? "an object" : String(name)}`);
     // Registry first, then built-ins, else smooth. Flipping the old built-ins-
     // first precedence is safe: registerBuiltins() already copies every
     // RATE_FUNCTIONS entry into the registry, so for any built-in name both
@@ -296,7 +308,7 @@ export const RATE_FUNCTIONS = {
     linear, smooth, rushInto, rushFrom, slowInto, doubleSmooth,
     thereAndBack, thereAndBackWithPause,
     smoothstep, smootherstep, smoothererstep,
-    runningStart, wiggle, lingering, exponentialDecay,
+    runningStart, overshoot, wiggle, lingering, exponentialDecay,
     easeInSine, easeOutSine, easeInOutSine,
     easeInQuad, easeOutQuad, easeInOutQuad,
     easeInCubic, easeOutCubic, easeInOutCubic,

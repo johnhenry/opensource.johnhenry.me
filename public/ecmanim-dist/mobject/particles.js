@@ -64,7 +64,8 @@ export class ParticleSystem extends Mobject {
             this.compositeOperation = "screen";
         this._buildBox();
         if (config.autoAdvance ?? true) {
-            this.addUpdater((_m, dt) => { this.time += dt; });
+            // The time and the options are in the cache key of any ParticleSystem.
+            this.addUpdater((_m, dt) => { this.time += dt; }, { hashExtra: () => "clock" });
         }
     }
     /** Jump the particle clock (either direction — everything is closed-form). */
@@ -231,8 +232,8 @@ export class ParticleSystem extends Mobject {
         });
         return out;
     }
-    copy() {
-        const c = super.copy();
+    copy(options) {
+        const c = super.copy(options);
         // Object.assign aliases the bursts array -- give the copy its own.
         c._bursts = this._bursts.map((b) => ({ ...b }));
         return c;

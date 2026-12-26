@@ -138,12 +138,12 @@ export class ConstraintSet {
         out.tolerance = this.tolerance;
         return out;
     }
-    /** Hidden state for cache keys (updater / wait fingerprints). */
-    fingerprint() {
+    /** Hidden state for cache keys (updater / wait fingerprints). A `slide` function can change during a segment: `print` reads it, or notes that it cannot. */
+    fingerprint(print) {
         const iter = this.iterations > 1 ? `iter${this.iterations}:${this.tolerance}|` : "";
         return iter + this._nodes.map((n) => {
             const c = n.c;
-            const v = c.type === "connector" ? slideOf(c)
+            const v = c.type === "connector" ? `${slideOf(c)}${print && typeof c.slide === "function" ? `:${print.value(c.slide, "slide")}` : ""}`
                 : c.type === "weighted" ? c.anchors.map((a) => a.weight).join(",")
                     : c.type === "angleLock" ? `${c.reference ?? "parent"}:${c.multiplier ?? 1}:${c.offset ?? 0}`
                         : `${c.restLength ?? ""}:${c.min ?? ""}:${c.max ?? ""}${stretchExtraKey(c)}`;
@@ -161,7 +161,12 @@ export class ConstraintSet {
             throw new Error(`ConstraintSet: ${what} references unknown joint "${String(id)}"`); return id; };
         const num = (v, what) => { if (typeof v !== "number" || !Number.isFinite(v))
             throw new TypeError(`ConstraintSet: ${what} must be a finite number (got ${String(v)})`); return v; };
-        const id = s.id ?? `${type}:${++this._counter}`;
+        let id = s.id;
+        // Auto ids skip any id already taken (e.g. explicit ids loaded from rig JSON).
+        if (id === undefined || id === null)
+            do {
+                id = `${type}:${++this._counter}`;
+            } while (this._nodes.some((n) => n.c.id === id));
         if (typeof id !== "string" || id === "")
             throw new TypeError("ConstraintSet: id must be a non-empty string");
         if (this._nodes.some((n) => n.c.id === id))

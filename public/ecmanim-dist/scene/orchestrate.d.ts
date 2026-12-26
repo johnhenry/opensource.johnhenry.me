@@ -10,6 +10,12 @@ import { Scene } from "./Scene.ts";
  */
 export declare function isSceneLike(v: any): boolean;
 /**
+ * The export of a scene module that `name` asks for: the one of that name, or
+ * the default export when that is a scene class of that name (`export default
+ * class Demo`). Undefined when there is none.
+ */
+export declare function sceneExport(mod: any, name: string): any;
+/**
  * Instantiate the user's Scene subclass with `config`, or a base Scene when
  * given a bare construct function.
  */

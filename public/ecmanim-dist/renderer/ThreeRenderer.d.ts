@@ -5,6 +5,7 @@ export interface ThreeRendererOptions {
     background?: string;
     canvas?: any;
     antialias?: boolean;
+    alpha?: boolean;
     strokeMode?: "line" | "sdf";
     strokeWidth?: number;
     lit?: boolean;
@@ -22,15 +23,32 @@ export declare class ThreeRenderer {
     strokeMode: "line" | "sdf";
     strokeWidth: number;
     lit: boolean;
+    private _clear;
     private _post;
     private _postConfig?;
     private _warnedUnsupported;
+    private _view3D;
+    private _defaultLights;
+    private _lightGroup;
+    private _warnedShaderTypes;
     constructor(THREE: any, opts?: ThreeRendererOptions);
     _addLights(): void;
+    _syncLights(mobjects: any[]): void;
     is3D(): boolean;
     _makeCamera(): any;
     syncCamera(): void;
     render(mobjects: any[], dt?: number): void;
+    _collectFixed(mobjects: any[]): {
+        entries: {
+            mob: any;
+            fixedInFrame: boolean;
+        }[];
+        skip: Set<any>;
+    } | null;
+    _addFixed(entries: {
+        mob: any;
+        fixedInFrame: boolean;
+    }[]): void;
     /** SceneRenderer-shaped alias for render(), satisfying the shared interface
      *  in scene_renderer.ts. Purely delegating -- render() remains the
      *  primary, unchanged public method. */

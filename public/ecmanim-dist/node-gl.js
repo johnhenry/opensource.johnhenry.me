@@ -30,7 +30,8 @@ import { readFile } from "node:fs/promises";
 import { writeFileSync, mkdirSync, existsSync, rmSync, statSync } from "node:fs";
 import { resolve, join, dirname, extname } from "node:path";
 import { tmpdir } from "node:os";
-import { QUALITIES } from "./index.js";
+import { backgroundAlpha } from "./core/background.js";
+import { qualityOrMedium } from "./core/quality.js";
 import { runFfmpeg, remuxCopy } from "./renderer/ffmpeg.js";
 import { connectCDP, probeCDP } from "./renderer/cdp.js";
 const DEFAULT_CDP_URL = "http://localhost:9222";
@@ -62,7 +63,7 @@ export function mimeFor(path) {
 }
 // Resolve pixel dims / fps / cdpUrl from options + quality preset + env. Pure.
 export function resolveGLDims(opts) {
-    const q = QUALITIES[opts.quality ?? "medium"] ?? QUALITIES.medium;
+    const q = qualityOrMedium(opts.quality);
     const pixelWidth = opts.pixelWidth ?? q.pixelWidth;
     const pixelHeight = opts.pixelHeight ?? q.pixelHeight;
     const fps = opts.fps ?? q.fps;
@@ -81,7 +82,8 @@ export function resolveGLDims(opts) {
 // requested container. Pure (returns null when a plain remux/copy suffices).
 //   mp4 -> H.264 / yuv420p
 //   mov -> ProRes 4444 (prores_ks profile 4)
-export function transcodeArgs(tmpWebm, output, format) {
+// `alpha`: the WebM has an alpha channel, which ffmpeg's own VP9 decoder drops.
+export function transcodeArgs(tmpWebm, output, format, alpha = false) {
     if (format === "webm")
         return null; // native; caller copies/moves the file
     if (format === "mp4") {
@@ -94,16 +96,52 @@ export function transcodeArgs(tmpWebm, output, format) {
     }
     if (format === "mov") {
         return [
-            "-y", "-i", tmpWebm,
-            "-c:v", "prores_ks", "-profile:v", "4", "-pix_fmt", "yuv422p10le",
+            "-y", ...(alpha ? ["-c:v", "libvpx-vp9"] : []), "-i", tmpWebm,
+            "-c:v", "prores_ks", "-profile:v", "4", "-pix_fmt", alpha ? "yuva444p10le" : "yuv422p10le",
             output,
         ];
     }
     // Unknown format: fall back to a container copy via remuxCopy (null signal).
     return null;
 }
+/** The codec named by a captured Blob's type (`video/mp4; codecs="avc1.640028"`), or null. */
+export function codecFromMimeType(type) {
+    const m = /codecs\s*=\s*"?([^";]+)"?/i.exec(type ?? "");
+    return m ? m[1].trim() : null;
+}
+/**
+ * What to do with a `capture: "webcodecs"` MP4 to reach the requested
+ * container. Pure.
+ *   mp4  + H.264 capture -> write the bytes as they are
+ *   mp4  + other codec   -> re-encode to H.264 (what `format: "mp4"` promises)
+ *   mov                  -> ProRes 4444, as on the default path
+ *   webm + VP9 capture   -> copy the stream into a WebM container
+ *   webm + other codec   -> re-encode to VP9
+ * Re-encoding keeps every frame and its timestamp.
+ */
+export function webcodecsFinalizePlan(tmpMp4, output, format, codec) {
+    const isAvc = !!codec && /^avc1/i.test(codec);
+    const isVp9 = !!codec && /^vp0?9/i.test(codec);
+    if (format === "mp4") {
+        if (isAvc)
+            return { action: "write" };
+        return { action: "ffmpeg", args: transcodeArgs(tmpMp4, output, "mp4"), transcoded: true };
+    }
+    if (format === "mov")
+        return { action: "ffmpeg", args: transcodeArgs(tmpMp4, output, "mov"), transcoded: true };
+    if (format === "webm") {
+        if (isVp9)
+            return { action: "ffmpeg", args: ["-y", "-i", tmpMp4, "-c", "copy", output], transcoded: false };
+        return {
+            action: "ffmpeg",
+            args: ["-y", "-i", tmpMp4, "-c:v", "libvpx-vp9", "-pix_fmt", "yuv420p", "-b:v", "0", "-crf", "24", output],
+            transcoded: true,
+        };
+    }
+    throw new Error(`renderGL: capture "webcodecs" cannot write format ${JSON.stringify(format)}; use "mp4", "mov" or "webm"`);
+}
 // Build the harness HTML. Pure — no I/O. The returned document:
-//   * declares an import map so `three` and `ecmanim/browser-three` resolve to
+//   * declares an import map so `three` and `browser-three` (under both package names) resolve to
 //     the served URLs (browser-three.js imports `three` bare);
 //   * imports { record } from browser-three and the scene module's export;
 //   * creates a <canvas> sized to the pixel dims and calls record();
@@ -111,6 +149,8 @@ export function transcodeArgs(tmpWebm, output, format) {
 //     window.__glResult = { b64, type, error } + window.__glDone = true.
 export function buildGLHarness(opts) {
     const { sceneModuleUrl, sceneExport, browserThreeUrl, threeUrl = "/node_modules/three/build/three.module.js", recordOptions } = opts;
+    const webcodecs = opts.capture === "webcodecs";
+    const mp4MuxerUrl = opts.mp4MuxerUrl ?? "/node_modules/mp4-muxer/build/mp4-muxer.mjs";
     const exportName = sceneExport || "default";
     // A dynamic import() is used (not a static `import ... from`) so the statement
     // can live inside the try/catch and any load error is surfaced on
@@ -130,8 +170,10 @@ export function buildGLHarness(opts) {
 {
   "imports": {
     "three": ${JSON.stringify(threeUrl)},
-    "three/addons/": "/node_modules/three/examples/jsm/",
-    "ecmanim/browser-three": ${JSON.stringify(browserThreeUrl)}
+    "three/addons/": "/node_modules/three/examples/jsm/",${webcodecs ? `
+    "mp4-muxer": ${JSON.stringify(mp4MuxerUrl)},` : ""}
+    "ecmanim/browser-three": ${JSON.stringify(browserThreeUrl)},
+    "@johnhenry/ecmanim/browser-three": ${JSON.stringify(browserThreeUrl)}
   }
 }
 </script>
@@ -144,7 +186,7 @@ export function buildGLHarness(opts) {
   window.__glResult = { b64: null, type: null, error: null };
   try {
     const THREE = await import("three");
-    const { record } = await import("ecmanim/browser-three");
+    const { ${webcodecs ? "recordMp4: record" : "record"} } = await import("ecmanim/browser-three");
     ${importSpec}
     const canvas = document.getElementById("stage");
     const recordOptions = Object.assign({}, ${recordJson}, { canvas, three: THREE });
@@ -180,6 +222,14 @@ export async function renderGL(options) {
     const root = resolve(options.root ?? process.cwd());
     const sceneExport = options.sceneExport ?? "default";
     const timeoutMs = options.timeoutMs ?? 120_000;
+    const capture = options.capture ?? "mediarecorder";
+    if (capture !== "mediarecorder" && capture !== "webcodecs") {
+        throw new Error(`renderGL: capture must be "mediarecorder" or "webcodecs", got ${JSON.stringify(options.capture)}`);
+    }
+    const webcodecs = capture === "webcodecs";
+    if (webcodecs && format !== "mp4" && format !== "mov" && format !== "webm") {
+        throw new Error(`renderGL: capture "webcodecs" cannot write format ${JSON.stringify(format)}; use "mp4", "mov" or "webm"`);
+    }
     // 1. The GL renderer requires a CDP-accessible Chrome; the CPU renderer needs
     //    none. Fail early with a clear, actionable message.
     if (!(await probeCDP(cdpUrl))) {
@@ -195,6 +245,10 @@ export async function renderGL(options) {
         throw new Error(`renderGL: ${bundlePath} not found. Build the project first (\`npm run build\`) so ` +
             `dist/browser-three.js exists under root (${root}).`);
     }
+    if (webcodecs && !existsSync(join(root, "node_modules", "mp4-muxer", "build", "mp4-muxer.mjs"))) {
+        throw new Error(`renderGL: capture "webcodecs" needs the mp4-muxer package under root (${root}): ` +
+            `node_modules/mp4-muxer/build/mp4-muxer.mjs was not found. Install it there (\`npm install mp4-muxer\`).`);
+    }
     // Record options handed to the browser record() call. Only serializable bits;
     // `three` and `canvas` are injected in the harness.
     const recordOptions = {
@@ -206,8 +260,14 @@ export async function renderGL(options) {
         mode: options.mode,
         antialias: options.antialias ?? true,
     };
+    // Only a WebM from MediaRecorder has an alpha channel, for "webm" and "mov".
+    const alpha = backgroundAlpha(background) < 1 && !webcodecs && (format === "webm" || format === "mov");
+    if (backgroundAlpha(background) < 1 && !alpha)
+        recordOptions.alpha = false;
     if (options.camera !== undefined)
         recordOptions.camera = options.camera;
+    if (options.lit !== undefined)
+        recordOptions.lit = options.lit;
     if (options.postProcessing !== undefined)
         recordOptions.postProcessing = options.postProcessing;
     const harnessHtml = buildGLHarness({
@@ -215,6 +275,7 @@ export async function renderGL(options) {
         sceneExport,
         browserThreeUrl: "/dist/browser-three.js",
         recordOptions,
+        ...(webcodecs ? { capture } : {}),
     });
     // 2. Start the ephemeral static server on 127.0.0.1 : ephemeral port.
     const server = createServer(async (req, res) => {
@@ -242,7 +303,7 @@ export async function renderGL(options) {
         }
     });
     let cdp = null;
-    const tmpWebm = join(tmpdir(), `manim-gl-${process.pid}-${Date.now()}.webm`);
+    const tmpWebm = join(tmpdir(), `manim-gl-${process.pid}-${Date.now()}.${webcodecs ? "mp4" : "webm"}`);
     try {
         const port = await new Promise((res, rej) => {
             server.once("error", rej);
@@ -282,16 +343,35 @@ export async function renderGL(options) {
         if (buf.length === 0)
             throw new Error("renderGL: decoded video buffer is empty");
         writeFileSync(tmpWebm, buf);
-        log(`captured ${buf.length} bytes of WebM`);
+        log(`captured ${buf.length} bytes of ${webcodecs ? "MP4" : "WebM"}`);
         // 5. Finalize into requested container.
         const outPath = resolve(output);
         mkdirSync(dirname(outPath), { recursive: true });
+        if (webcodecs) {
+            const codec = codecFromMimeType(result.type);
+            const plan = webcodecsFinalizePlan(tmpWebm, outPath, format, codec);
+            if (plan.action === "write") {
+                writeFileSync(outPath, buf);
+            }
+            else if (!(await runFfmpeg(plan.args, verbose, false))) {
+                throw new Error(`renderGL: ffmpeg could not convert the WebCodecs capture (${codec ?? "unknown codec"}) to ${format}`);
+            }
+            const bytes = existsSync(outPath) ? statSync(outPath).size : 0;
+            if (bytes === 0)
+                throw new Error("renderGL: output file is empty after finalize");
+            log(`wrote ${outPath} (${bytes} bytes, format=${format}, capture=webcodecs, codec=${codec})`);
+            return {
+                output: outPath, format, bytes, renderer: "gl", capture,
+                ...(codec ? { codec } : {}),
+                transcoded: plan.action === "ffmpeg" && plan.transcoded,
+            };
+        }
         if (format === "webm") {
             // Native: just move the bytes into place.
             writeFileSync(outPath, buf);
         }
         else {
-            const args = transcodeArgs(tmpWebm, outPath, format);
+            const args = transcodeArgs(tmpWebm, outPath, format, alpha);
             if (args) {
                 const ok = await runFfmpeg(args, verbose, false);
                 if (!ok) {

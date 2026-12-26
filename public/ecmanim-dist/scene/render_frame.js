@@ -26,6 +26,14 @@ import { inSceneRun } from "../core/noise.js";
  * scene needs one it may be supplied.
  */
 export async function discoverSegments(makeScene, sceneInput, opts) {
+    return (await discoverScene(makeScene, opts)).segments;
+}
+/**
+ * discoverSegments(), with the scene that was run: its sounds and sections are
+ * those of a render. `prepare` gets the scene before construct() runs, and
+ * `around` runs it. Internal.
+ */
+export async function discoverScene(makeScene, opts) {
     const { fps, camera, params } = opts;
     const target = makeScene();
     // Build the Scene instance. We support three shapes, matching node.ts's
@@ -61,21 +69,27 @@ export async function discoverSegments(makeScene, sceneInput, opts) {
     // ends up fully populated with correct ranges.
     scene.frameHandler = async () => { };
     scene.onSegment = () => ({ skip: true });
-    if (plainConstruct) {
-        // One scene run, as in runConstruct() (see "Scene runs" in core/noise.ts).
-        await inSceneRun(() => plainConstruct(scene, params));
-        scene.finalizeSections();
-    }
-    else {
-        await scene.render();
-    }
-    return scene.playRecords.map((r) => ({
+    opts.prepare?.(scene);
+    const run = async () => {
+        if (plainConstruct) {
+            // One scene run, as in runConstruct() (see "Scene runs" in core/noise.ts).
+            await inSceneRun(() => plainConstruct(scene, params));
+            scene.finalizeSections();
+        }
+        else {
+            await scene.render();
+        }
+    };
+    await (opts.around ? opts.around(scene, run) : run());
+    const segments = scene.playRecords.map((r) => ({
         index: r.index,
         kind: r.kind,
         hash: r.hash,
         startFrame: r.startFrame,
         endFrame: r.endFrame,
+        ...(r.uncached ? { uncached: true } : {}),
     }));
+    return { scene, segments };
 }
 /**
  * Partition segment indices across `workers`, load-balanced by frame span

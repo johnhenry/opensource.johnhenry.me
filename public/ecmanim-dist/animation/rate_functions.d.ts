@@ -1,8 +1,8 @@
 import type { RateFunc } from "../core/types.ts";
 export declare const linear: (t: number) => number;
 export declare function smooth(t: number, inflection?: number): number;
-export declare const rushInto: (t: number) => number;
-export declare const rushFrom: (t: number) => number;
+export declare const rushInto: (t: number, inflection?: number) => number;
+export declare const rushFrom: (t: number, inflection?: number) => number;
 export declare const slowInto: (t: number) => number;
 export declare const doubleSmooth: (t: number) => number;
 export declare const thereAndBack: (t: number, inflection?: number) => number;
@@ -29,6 +29,11 @@ export declare function smootherstep(t: number): number;
 export declare function smoothererstep(t: number): number;
 /** Overshoots forward before settling. pullFactor < 0 dips below zero first. */
 export declare function runningStart(t: number, pullFactor?: number): number;
+/**
+ * ManimGL `overshoot(t, pull_factor=1.5)`: goes past 1 and settles back. The
+ * Bezier through [0, 0, pull, pull, 1, 1] (degree 5), in closed form.
+ */
+export declare function overshoot(t: number, pullFactor?: number): number;
 /** Applies `func` but never quite reaches 1 (scaled to `proportion` of the way). */
 export declare function notQuiteThere(func?: RateFunc, proportion?: number): RateFunc;
 /** Oscillates `wiggles` times, returning to 0 at t=0 and t=1. */

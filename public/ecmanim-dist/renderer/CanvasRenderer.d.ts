@@ -38,6 +38,13 @@ export declare class Camera {
     effectRoll?: number;
     constructor(config?: CameraConfig);
     toPixel(p: number[]): [number, number];
+    /**
+     * Pixel coordinates -> world coordinates on the z = 0 plane: the inverse of
+     * `toPixel()` for this 2D camera, including zoom, roll and camera effects.
+     * Subclasses whose projection has no single inverse return null
+     * (`ThreeDCamera`, which has `rayFromPixel()` instead, and `MappingCamera`).
+     */
+    fromPixel(pixel: number[]): [number, number, number] | null;
     strokeScale(): number;
     /**
      * Register a camera motion effect (CameraShake, Handheld, CameraImpact,
@@ -83,6 +90,7 @@ export declare class CanvasRenderer {
     private _borrowFullFrame;
     private _releaseFullFrame;
     clear(): void;
+    private _dashBudget;
     renderScene(mobjects: any[]): void;
     private _compositeFrame;
     private _drawFrameOverlays;
@@ -102,7 +110,11 @@ export declare class CanvasRenderer {
     };
     _flatten(mob: any): number[][][];
     _rasterMobject(mob: any): void;
+    private _warnedLights;
+    _warnLight(light: any): void;
     renderMobjects(mobjects: any[]): void;
+    private _warnedShaderTypes;
+    private _warnShader;
     drawCompositeGroup(group: any): void;
     drawZoomedDisplay(mob: any): void;
     private _fingerprintMobject;
@@ -114,12 +126,15 @@ export declare class CanvasRenderer {
     private _drawWithEffects;
     private _noiseTile;
     drawImage(mob: any): void;
+    drawDotCloud(mob: any): void;
     drawParticles(mob: any): void;
     private _softSprites;
     private _drawSoftParticle;
     drawText(mob: any): void;
-    tracePath(mob: any, proportion?: number, startProportion?: number): void;
+    tracePath(mob: any, proportion?: number, startProportion?: number, close?: boolean): void;
+    private _gradientMatrix;
     _buildGradient(mob: any, alpha: number): CanvasGradient | null;
     drawVMobject(mob: any): void;
+    private _strokeOutline;
 }
 //# sourceMappingURL=CanvasRenderer.d.ts.map

@@ -760,16 +760,16 @@
         "./node",
         "./service"
       ],
-      "npm": "0.20.0",
+      "npm": "0.24.0",
       "jsr": null,
       "mapLazyDeps": false,
       "importMap": {
         "imports": {
-          "@johnhenry/ecmanim/browser": "https://cdn.jsdelivr.net/npm/@johnhenry/ecmanim@0.20.0/dist/browser.js"
+          "@johnhenry/ecmanim/browser": "https://cdn.jsdelivr.net/npm/@johnhenry/ecmanim@0.24.0/dist/browser.js"
         }
       },
       "esmSh": {
-        "./browser": "https://esm.sh/@johnhenry/ecmanim@0.20.0/browser"
+        "./browser": "https://esm.sh/@johnhenry/ecmanim@0.24.0/browser"
       },
       "lazyOptional": [
         "@napi-rs/canvas",
@@ -942,21 +942,21 @@
         "./element",
         "./global"
       ],
-      "npm": "0.2.0",
+      "npm": "0.3.0",
       "jsr": null,
       "importMap": {
         "imports": {
-          "@johnhenry/inspectable": "https://cdn.jsdelivr.net/npm/@johnhenry/inspectable@0.2.0/src/index.mjs",
-          "@johnhenry/inspectable/element": "https://cdn.jsdelivr.net/npm/@johnhenry/inspectable@0.2.0/src/element.mjs",
-          "@johnhenry/inspectable/global": "https://cdn.jsdelivr.net/npm/@johnhenry/inspectable@0.2.0/src/global.mjs",
-          "@johnhenry/inspectable/serialize": "https://cdn.jsdelivr.net/npm/@johnhenry/inspectable@0.2.0/src/serialize.mjs"
+          "@johnhenry/inspectable": "https://cdn.jsdelivr.net/npm/@johnhenry/inspectable@0.3.0/src/index.mjs",
+          "@johnhenry/inspectable/element": "https://cdn.jsdelivr.net/npm/@johnhenry/inspectable@0.3.0/src/element.mjs",
+          "@johnhenry/inspectable/global": "https://cdn.jsdelivr.net/npm/@johnhenry/inspectable@0.3.0/src/global.mjs",
+          "@johnhenry/inspectable/serialize": "https://cdn.jsdelivr.net/npm/@johnhenry/inspectable@0.3.0/src/serialize.mjs"
         }
       },
       "esmSh": {
-        ".": "https://esm.sh/@johnhenry/inspectable@0.2.0",
-        "./serialize": "https://esm.sh/@johnhenry/inspectable@0.2.0/serialize",
-        "./element": "https://esm.sh/@johnhenry/inspectable@0.2.0/element",
-        "./global": "https://esm.sh/@johnhenry/inspectable@0.2.0/global"
+        ".": "https://esm.sh/@johnhenry/inspectable@0.3.0",
+        "./serialize": "https://esm.sh/@johnhenry/inspectable@0.3.0/serialize",
+        "./element": "https://esm.sh/@johnhenry/inspectable@0.3.0/element",
+        "./global": "https://esm.sh/@johnhenry/inspectable@0.3.0/global"
       }
     },
     "@johnhenry/isomorphic-jj": {
@@ -2577,8 +2577,8 @@
       "jsdelivr": true,
       "esmsh": true
     },
-    "@johnhenry/ecmanim@0.20.0": {
-      "date": "2026-12-24",
+    "@johnhenry/ecmanim@0.24.0": {
+      "date": "2026-12-26",
       "browsers": [
         "chromium"
       ],
@@ -2633,7 +2633,7 @@
       "jsdelivr": true,
       "esmsh": true
     },
-    "@johnhenry/inspectable@0.2.0": {
+    "@johnhenry/inspectable@0.3.0": {
       "date": "2026-12-26",
       "browsers": [
         "chromium"

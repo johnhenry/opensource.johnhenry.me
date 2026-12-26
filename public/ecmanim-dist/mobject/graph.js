@@ -26,6 +26,43 @@ function circularLayout(vertices) {
         out[String(vertices[i])] = verts[i];
     return out;
 }
+// networkx `shell_layout(G, nlist, rotate)`: one ring per entry of `nlist`.
+// Ring radii step by 1 / nlist.length; the first ring sits at radius 0 when it
+// holds a single vertex. Each ring starts `rotate` (default pi / nlist.length)
+// further round than the one inside it, as networkx does. Used only when
+// layout_config.nlist is given: without it "shell" is the circular layout.
+function shellLayout(vertices, nlist, config = {}) {
+    if (!Array.isArray(nlist) || nlist.some((shell) => !Array.isArray(shell))) {
+        throw new TypeError("Graph: layout_config.nlist must be an array of arrays of vertex ids (one array per shell)");
+    }
+    const known = new Set(vertices.map((v) => String(v)));
+    const out = {};
+    const shells = nlist.filter((shell) => shell.length > 0);
+    if (shells.length > 0) {
+        const bump = 1 / shells.length;
+        let radius = shells[0].length === 1 ? 0 : bump;
+        const rotate = config.rotate ?? Math.PI / shells.length;
+        let first = rotate;
+        for (const shell of shells) {
+            for (let i = 0; i < shell.length; i++) {
+                const key = String(shell[i]);
+                if (!known.has(key))
+                    throw new Error(`Graph: layout_config.nlist names vertex ${key}, which is not in the graph`);
+                if (key in out)
+                    throw new Error(`Graph: layout_config.nlist names vertex ${key} more than once`);
+                const theta = first + (2 * Math.PI * i) / shell.length;
+                out[key] = [radius * Math.cos(theta), radius * Math.sin(theta), 0];
+            }
+            radius += bump;
+            first += rotate;
+        }
+    }
+    const missing = vertices.map((v) => String(v)).filter((key) => !(key in out));
+    if (missing.length > 0) {
+        throw new Error(`Graph: layout_config.nlist does not place ${missing.length === 1 ? "vertex" : "vertices"} ${missing.join(", ")}`);
+    }
+    return out;
+}
 function randomLayout(vertices, config = {}) {
     // Seeded (mulberry32) so the layout is deterministic; pass
     // layout_config.seed to vary it.
@@ -123,11 +160,19 @@ function computeLayout(vertices, edges, layout, layoutConfig) {
         return out;
     }
     switch (layout) {
-        case "circular":
         case "shell":
+            // One shell is the circular layout (and stays byte-identical to it);
+            // layout_config.nlist opts into the multi-ring layout.
+            if (layoutConfig?.nlist != null)
+                return shellLayout(vertices, layoutConfig.nlist, layoutConfig);
+            return circularLayout(vertices);
+        case "circular":
             return circularLayout(vertices);
         case "random":
             return randomLayout(vertices, layoutConfig);
+        // "planar" is an alias of "spring": there is no planar embedding, so the
+        // result may have crossing edges even for a planar graph (README, "Honest
+        // divergences").
         case "spring":
         case "planar":
         default:
@@ -239,11 +284,10 @@ export class GenericGraph extends VMobject {
             const end = this._centerOfKey(vk);
             if (typeof edge.putStartAndEndOn === "function") {
                 edge.putStartAndEndOn(start, end);
-                // Arrows rebuild their tip when repositioned.
-                if (this._directed && typeof edge.buildTip === "function") {
-                    edge.remove(...edge.submobjects.filter((s) => s === edge.tip));
+                // The arrow moves its tip along at the same size. An edge of a directed
+                // graph gets a new one, sized for the edge's new length.
+                if (this._directed && typeof edge.buildTip === "function")
                     edge.buildTip();
-                }
             }
         }
         return this;

@@ -6,6 +6,7 @@ import type { RigConstraint, ConstraintSetOptions } from "./skeleton_constraints
 import { PoseLibrary } from "../animation/pose.ts";
 import type { KeyframeTrack } from "../animation/keyframe_track.ts";
 import type { ColorLike } from "../core/types.ts";
+import type { CopyOptions } from "./Mobject.ts";
 export interface HeadSpec {
     /** Joint id (a bone id or "root") the circle is centred on. */
     joint: string;
@@ -45,6 +46,8 @@ export declare class Skeleton extends VGroup {
     private _cfg;
     private _parts;
     constructor(bones: BoneSpec[] | SkeletonModel, config?: SkeletonConfig);
+    /** @internal The drawing options this rig was built with (a copy); read by `rigToJSON`. */
+    _styleConfig(): SkeletonConfig;
     getPose(): Pose;
     /** Apply a (possibly partial) pose and rebuild geometry. */
     setPose(pose: PartialPose, opts?: {
@@ -89,7 +92,7 @@ export declare class Skeleton extends VGroup {
     applyPointsFunctionAboutPoint(fn: (points: number[][]) => number[][], aboutPoint?: number[]): this;
     private _foldPlacement;
     /** Deep copy: independent model, pose library and part list; the pose track is shared. */
-    copy(): this;
+    copy(options?: CopyOptions): this;
     /**
      * Blend POSES (shortest-arc angle, length, bend, placement), never joint
      * points, then rebuild geometry. Deliberately does not call

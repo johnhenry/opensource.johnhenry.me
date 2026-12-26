@@ -21,15 +21,10 @@ var __rewriteRelativeImportExtension = (this && this.__rewriteRelativeImportExte
     }
     return path;
 };
-/** Quality presets mirroring manim's -ql / -qm / -qh / -qk / -qp flags. */
-export const QUALITY_PRESETS = {
-    low: { pixelWidth: 854, pixelHeight: 480, fps: 15 },
-    medium: { pixelWidth: 1280, pixelHeight: 720, fps: 30 },
-    high: { pixelWidth: 1920, pixelHeight: 1080, fps: 60 },
-    // manim exposes both "fourk" and "production"; production == 2560x1440@60.
-    fourk: { pixelWidth: 3840, pixelHeight: 2160, fps: 60 },
-    production: { pixelWidth: 2560, pixelHeight: 1440, fps: 60 },
-};
+import { QUALITIES } from "./core/constants.js";
+import { findQuality } from "./core/quality.js";
+/** Quality presets mirroring manim's -ql / -qm / -qh / -qk / -qp flags: `QUALITIES` under its name here. */
+export const QUALITY_PRESETS = QUALITIES;
 /** Hard-coded defaults (layer 1). */
 const DEFAULTS = {
     quality: "medium",
@@ -60,6 +55,44 @@ export function resetConfig() {
     Object.assign(config, DEFAULTS);
     return config;
 }
+/**
+ * Run `fn` with `overrides` merged into the process-wide `config`, then put
+ * `config` back exactly as it was (manim's `tempconfig`). The restore also
+ * happens when `fn` throws; when `fn` returns a promise, it happens once the
+ * promise settles, and the same promise outcome is passed through. Returns
+ * what `fn` returns.
+ *
+ * `overrides` may use snake_case or camelCase names, and a `quality` preset
+ * expands to dimensions and fps unless the overrides give those, as in a
+ * config file. Changes `fn` itself makes to `config` are undone too.
+ *
+ * `config` is one shared object: two overlapping async `withConfig()` calls
+ * see each other's values, so run them one after the other.
+ */
+export function withConfig(overrides, fn) {
+    const saved = { ...config };
+    const restore = () => {
+        for (const k of Object.keys(config))
+            delete config[k];
+        Object.assign(config, saved);
+    };
+    let result;
+    try {
+        const norm = normalizeKeys(overrides ?? {});
+        applyQuality(config, norm);
+        Object.assign(config, norm);
+        result = fn();
+    }
+    catch (err) {
+        restore();
+        throw err;
+    }
+    if (result != null && typeof result.then === "function") {
+        return result.then((value) => { restore(); return value; }, (err) => { restore(); throw err; });
+    }
+    restore();
+    return result;
+}
 // Map alternate (snake_case <-> camelCase) spellings so a config file / override
 // may use either.
 const ALIASES = {
@@ -72,6 +105,8 @@ const ALIASES = {
     uptoAnimationNumber: "upto_animation_number",
     outputDir: "output_dir",
     saveSections: "save_sections",
+    maxFilesCached: "max_files_cached",
+    frameRounding: "frame_rounding",
     bg: "background",
 };
 function normalizeKeys(obj) {
@@ -85,8 +120,8 @@ function normalizeKeys(obj) {
 }
 /** Apply a quality preset's dimensions/fps unless explicitly overridden. */
 function applyQuality(target, source) {
-    if (source.quality && QUALITY_PRESETS[source.quality]) {
-        const q = QUALITY_PRESETS[source.quality];
+    const q = findQuality(source.quality);
+    if (q) {
         // Only fill fields the source did not itself specify.
         if (source.pixelWidth === undefined)
             target.pixelWidth = q.pixelWidth;
@@ -106,7 +141,7 @@ export function resolveConfig(overrides = {}) {
     // If a quality is being set (by config or override) and dimensions were not
     // explicitly provided, derive them from the preset.
     const effectiveQuality = ov.quality ?? merged.quality;
-    if (effectiveQuality && QUALITY_PRESETS[effectiveQuality]) {
+    if (findQuality(effectiveQuality)) {
         merged.quality = effectiveQuality;
         // config-level explicit dims win unless override provides them.
         applyQuality(merged, { quality: effectiveQuality, ...ov });
@@ -151,6 +186,38 @@ export async function loadConfigFile(path) {
     applyQuality(config, norm);
     Object.assign(config, norm);
     return config;
+}
+/**
+ * The values of `config` that decide what a render writes. `null` means not
+ * set, and an `upto_animation_number` of -1 means to the end, as in Manim CE.
+ * Reading a value that cannot be used throws a TypeError that names the key, so
+ * a render does not stop for one it does not need.
+ */
+export function renderConfig() {
+    const read = (key, allowed, ok) => {
+        const value = config[key] ?? undefined;
+        if (value === undefined || ok(value))
+            return value;
+        const got = typeof value === "number" ? String(value) : JSON.stringify(value) ?? typeof value;
+        throw new TypeError(`config: ${key} must be ${allowed}, got ${got}`);
+    };
+    const flag = (key) => read(key, "true or false", (v) => typeof v === "boolean") ?? false;
+    const pixels = (key) => read(key, "a whole number of pixels from 1", (v) => Number.isInteger(v) && v > 0) ?? DEFAULTS[key];
+    return {
+        get pixelWidth() { return pixels("pixelWidth"); },
+        get pixelHeight() { return pixels("pixelHeight"); },
+        get fps() { return read("fps", "a number above 0", (v) => Number.isFinite(v) && v > 0) ?? DEFAULTS.fps; },
+        get format() { return read("format", 'the name of a format, such as "mp4", "webm", "gif", "mov" or "png"', (v) => typeof v === "string" && v.trim() !== "") ?? DEFAULTS.format; },
+        get transparent() { return flag("transparent"); },
+        get save_last_frame() { return flag("save_last_frame"); },
+        get from_animation_number() { return read("from_animation_number", "a whole number from 0", (v) => Number.isInteger(v) && v >= 0); },
+        get upto_animation_number() {
+            const upto = read("upto_animation_number", "a whole number from 0, or -1 for the end", (v) => Number.isInteger(v) && v >= -1);
+            return upto === -1 ? undefined : upto;
+        },
+        get output_dir() { return read("output_dir", "the path of a folder", (v) => typeof v === "string") ?? DEFAULTS.output_dir; },
+        get renderer() { return read("renderer", '"canvas" or "webgl"', (v) => v === "canvas" || v === "webgl") ?? DEFAULTS.renderer; },
+    };
 }
 /** Serialize the current default config to a JSON string (for `cfg` CLI). */
 export function configToJSON(cfg = config) {

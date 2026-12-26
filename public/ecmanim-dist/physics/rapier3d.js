@@ -21,11 +21,13 @@ export class Rapier3DEngine {
     bodies = [];
     restitution;
     friction;
+    fixedStep;
     constructor(RAPIER, world, opts) {
         this.RAPIER = RAPIER;
         this.world = world;
         this.restitution = opts.restitution ?? 0.3;
         this.friction = opts.friction ?? 0.5;
+        this.fixedStep = opts.fixedStep;
         if (opts.floor != null) {
             // A wide, thin fixed slab whose top surface sits at y = floor.
             const slabHalf = 0.5;

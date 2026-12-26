@@ -19,7 +19,7 @@ import { Line, DashedLine, Dot, Polygon, Arc } from "./geometry.js";
 import { MathTex } from "./mathtex.js";
 import { Text } from "./text/Text.js";
 import { Tetrahedron, Octahedron, Icosahedron, Dodecahedron } from "./polyhedra.js";
-import { Animation, Create, Write, FadeIn } from "../animation/Animation.js";
+import { Animation, Create, Write, FadeIn, endAlpha } from "../animation/Animation.js";
 import { GrowFromCenter } from "../animation/extra.js";
 import { AnimationGroup, LaggedStart, Succession } from "../animation/composition.js";
 import { thereAndBack } from "../animation/rate_functions.js";
@@ -595,7 +595,7 @@ class SolidFade extends Animation {
     constructor(fig) { super(fig, { runTime: 1.2, suspendMobjectUpdating: false }); }
     begin() { this.started = true; this.interpolate(0); return this; }
     interpolateMobject(a) { this.mobject.setRevealProgress(a); }
-    finish() { this.mobject.setRevealProgress(1); this.finished = true; return this; }
+    finish() { this.mobject.setRevealProgress(endAlpha(this)); this.finished = true; return this; }
     _hashExtra() { return "solidfade"; }
 }
 /** Reveal animation of a GeometryFigure (a Succession that introduces the figure itself). */
@@ -605,6 +605,8 @@ export class GeometryReveal extends Succession {
         super(stages, runTime !== undefined ? { runTime } : {});
         this.figure = figure;
     }
+    /** The whole figure is in the scene from the start, so every stage hides its part from the start. */
+    get _oneByOne() { return false; }
     getMobjectsToIntroduce() { return [this.figure]; }
     getMobjectsToRemove() { return []; }
     _hashExtra() { return `geo:${this.figure.spec.type}:${JSON.stringify(this.figure.spec)}`; }

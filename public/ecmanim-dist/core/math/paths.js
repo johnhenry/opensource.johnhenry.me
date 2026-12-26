@@ -4,16 +4,21 @@
 // points along non-linear trajectories.
 import { add, sub, scale, cross, normalize, rotationMatrix, matrixVectorProduct, PI, } from "./vector.js";
 const STRAIGHT_PATH_THRESHOLD = 0.01;
+// The partial-movie cache cannot see what a function holds, so each path says it (see `hashExtra` in Mobject.addUpdater()).
+function described(path, ...is) {
+    const text = JSON.stringify(is);
+    return Object.assign(path, { hashExtra: () => text });
+}
 /** Linear interpolation of each corresponding start/end point. */
 export function straightPath() {
-    return (start, end, alpha) => start.map((s, i) => {
+    return described((start, end, alpha) => start.map((s, i) => {
         const e = end[i];
         return [
             s[0] + (e[0] - s[0]) * alpha,
             s[1] + (e[1] - s[1]) * alpha,
             s[2] + (e[2] - s[2]) * alpha,
         ];
-    });
+    }), "straight");
 }
 /** Move each point along a circular arc of `arcAngle` radians about `axis`. */
 export function pathAlongArc(arcAngle, axis = [0, 0, 1]) {
@@ -23,7 +28,7 @@ export function pathAlongArc(arcAngle, axis = [0, 0, 1]) {
     if (unitAxis[0] === 0 && unitAxis[1] === 0 && unitAxis[2] === 0) {
         unitAxis[2] = 1;
     }
-    return (start, end, alpha) => {
+    return described((start, end, alpha) => {
         const rot = rotationMatrix(alpha * arcAngle, unitAxis);
         return start.map((s, i) => {
             const e = end[i];
@@ -37,7 +42,7 @@ export function pathAlongArc(arcAngle, axis = [0, 0, 1]) {
             const rotated = matrixVectorProduct(rot, sub(s, center));
             return add(center, rotated);
         });
-    };
+    }, "arc", arcAngle, unitAxis);
 }
 /** Half-circle clockwise path. */
 export function clockwisePath() {
@@ -52,7 +57,7 @@ export function pathAlongCircles(arcAngle, circlesCenters, axis = [0, 0, 1]) {
     const unitAxis = normalize(axis);
     if (unitAxis[0] === 0 && unitAxis[1] === 0 && unitAxis[2] === 0)
         unitAxis[2] = 1;
-    return (start, end, alpha) => {
+    return described((start, end, alpha) => {
         const rotBack = rotationMatrix(-arcAngle, unitAxis);
         const rot = rotationMatrix(alpha * arcAngle, unitAxis);
         return start.map((s, i) => {
@@ -68,7 +73,7 @@ export function pathAlongCircles(arcAngle, circlesCenters, axis = [0, 0, 1]) {
             ];
             return add(center, matrixVectorProduct(rot, sub(interp, center)));
         });
-    };
+    }, "circles", arcAngle, circlesCenters, unitAxis);
 }
 /** Spiral path combining linear interpolation with rotation. */
 export function spiralPath(angle, axis = [0, 0, 1]) {
@@ -77,7 +82,7 @@ export function spiralPath(angle, axis = [0, 0, 1]) {
     const unitAxis = normalize(axis);
     if (unitAxis[0] === 0 && unitAxis[1] === 0 && unitAxis[2] === 0)
         unitAxis[2] = 1;
-    return (start, end, alpha) => {
+    return described((start, end, alpha) => {
         const rot = rotationMatrix((alpha - 1) * angle, unitAxis);
         return start.map((s, i) => {
             const e = end[i];
@@ -85,6 +90,6 @@ export function spiralPath(angle, axis = [0, 0, 1]) {
             const rotated = matrixVectorProduct(rot, sub(e, s));
             return add(s, scale(rotated, alpha));
         });
-    };
+    }, "spiral", angle, unitAxis);
 }
 //# sourceMappingURL=paths.js.map

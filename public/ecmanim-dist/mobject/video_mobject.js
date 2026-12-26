@@ -80,8 +80,8 @@ export class VideoMobject extends ImageMobject {
         return Math.max(0, (this.end - this.start)) / (this.playbackRate || 1);
     }
     dispose() { this.provider.dispose?.(); }
-    copy() {
-        const c = super.copy();
+    copy(options) {
+        const c = super.copy(options);
         c.provider = this.provider; // share the (already-decoded) provider
         return c;
     }

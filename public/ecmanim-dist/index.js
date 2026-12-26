@@ -17,11 +17,16 @@ export { X_AXIS, Y_AXIS, Z_AXIS, TOP, BOTTOM, LEFT_SIDE, RIGHT_SIDE, SMALL_BUFF,
 export * as constants from "./core/constants.js";
 export { Mobject, Group, CompositeGroup } from "./mobject/Mobject.js";
 export { VMobject, VGroup } from "./mobject/VMobject.js";
-export { Arc, Circle, Dot, Ellipse, Annulus, Line, DashedLine, Arrow, Polygon, RegularPolygon, Triangle, Rectangle, Square, } from "./mobject/geometry.js";
+export { Arc, Circle, Dot, Ellipse, Annulus, Line, DashedLine, Arrow, Polygon, RegularPolygon, Triangle, Rectangle, Square, VectorizedPoint, Polyline, SmallDot, } from "./mobject/geometry.js";
+export * from "./mobject/dashed.js";
+export { DotCloud, GlowDot, GlowDots, TrueDot } from "./mobject/dot_cloud.js";
+export { VDict } from "./mobject/vdict.js";
 export * from "./mobject/tips.js";
 export * from "./mobject/arcs.js";
 export * from "./mobject/polygram.js";
 export * from "./mobject/shape_matchers.js";
+export * from "./mobject/icons.js";
+export * from "./mobject/icons_composite.js";
 export * from "./mobject/vectors.js";
 export * from "./mobject/labeled.js";
 export * from "./mobject/boolean_ops.js";
@@ -35,11 +40,14 @@ export * from "./mobject/text/tex_extras.js";
 export * from "./mobject/text/text_list.js";
 export * from "./mobject/text/code.js";
 export * from "./mobject/text/variable.js";
-export { ChangingDecimal, ChangeDecimalToValue } from "./animation/numbers.js";
+export { ChangingDecimal, ChangeDecimalToValue, CountInFrom } from "./animation/numbers.js";
 export { VText, setDefaultFont, setDefaultFontSync, getDefaultFont } from "./mobject/vectorized_text.js";
+export { registerFont, registerFontSync, getRegisteredFont, unregisterFont } from "./mobject/vectorized_text.js";
 export { setTextShapingBackend, getTextShapingBackend, isTextShapingBackendActive, buildGlyphRun, measureGlyphRunWidth, } from "./mobject/text_shaping.js";
 export { parsePathToSubpaths, subpathsToVMobject } from "./mobject/svg_path.js";
-export { MathTex, Tex, SingleStringMathTex, texToVGroup, initMathTex, texToSVG, glyphsFromDomSvg, matchTex, parseTexGroups } from "./mobject/mathtex.js";
+export { MathTex, Tex, TexText, SingleStringMathTex, texToVGroup, initMathTex, texToSVG, glyphsFromDomSvg, matchTex, parseTexGroups } from "./mobject/mathtex.js";
+export { TexTemplate } from "./mobject/tex_template.js";
+export { TexTemplateLibrary, TexFontTemplates } from "./mobject/tex_template_library.js";
 export { CubicBezier, QuadBezier, Spline, Path, PolyLine } from "./mobject/curves.js";
 export { MathTexImage, mathTexImage } from "./mobject/mathtex_image.js";
 export { ImageMobject } from "./mobject/image_mobject.js";
@@ -48,8 +56,8 @@ export { VideoMobject } from "./mobject/video_mobject.js";
 // chapters from nextSection()) + a provenance sliver, and IIIF ingest. See
 // docs/metadata.md.
 export { toVideoObject, toVideoObjectScript, toIIIFManifest, resolveIIIFVideo, isIIIFManifest, chaptersFrom, metaDuration, toISODuration, MANIM_JS_VERSION, IPTC_ALGORITHMIC_MEDIA, } from "./metadata.js";
-export { SVGMobject, parseXML, parseTransform } from "./mobject/svg_mobject.js";
-export { ThreeDScene, ThreeDCamera, ThreeDAxes } from "./scene/three_d.js";
+export { SVGMobject, parseXML, parseTransform, VMobjectFromSVGPath } from "./mobject/svg_mobject.js";
+export { ThreeDScene, ThreeDCamera, ThreeDAxes, SpecialThreeDScene } from "./scene/three_d.js";
 export { MovingCameraScene, ScreenRectangle, FullScreenRectangle } from "./scene/moving_camera_scene.js";
 export { ZoomedScene, ZoomedDisplay } from "./scene/zoomed_scene.js";
 export { VectorScene, LinearTransformationScene } from "./scene/vector_space_scene.js";
@@ -58,12 +66,15 @@ export { MappingCamera } from "./camera/mapping_camera.js";
 export { CameraShake, Handheld, CameraImpact, ZoomPulse, evaluateCameraEffects, effectWeight, } from "./camera/camera_effects.js";
 export { CameraFollow, bakeCameraMotion } from "./camera/camera_follow.js";
 export { Surface, ParametricSurface, Sphere, Torus, Cylinder, Cone, Box, Cube, Prism, Dot3D, Line3D, Arrow3D, ThreeDVMobject, } from "./mobject/surface.js";
+export { SurfaceMesh, Disk3D, Square3D, VGroup3D, VCube, VPrism, Prismify, } from "./mobject/solids.js";
 export { Polyhedron, Tetrahedron, Octahedron, Icosahedron, Dodecahedron, ConvexHull3D, } from "./mobject/polyhedra.js";
 export { GeometryFigure, GeometryReveal, HighlightPart } from "./mobject/geometry_figure.js";
 export { normalizeShapeSpec, canonicalShapeType, planarLayout, marksPlan, shapePartNames, resolvePartName, solidCounts, shapeCategory, SHAPE_TYPES, SHAPE_ALIASES, SHAPE_DEFAULTS, TRIANGLE_TYPES, QUAD_TYPES, POLYGON_TYPES, SOLID_TYPES, } from "./mobject/geometry_spec.js";
 export { loadMeshOBJ, extractMeshData, extractMeshDataFromGeometry, isMeshLoaderAvailable, } from "./loaders/mesh_obj.js";
 export { loadMeshSTL } from "./loaders/mesh_stl.js";
 export { Mesh3D } from "./mobject/mesh3d.js";
+export { LightMobject, AmbientLight, SunLight, PointLight, SpotLight } from "./mobject/lights.js";
+export { ShaderMobject } from "./mobject/shader_mobject.js";
 export { loadMesh3D } from "./loaders/mesh3d_loader.js";
 export { normalizePixelArray } from "./core/pixel_array.js";
 export { loadGeoJSON, GeoMap } from "./loaders/geojson_loader.js";
@@ -84,12 +95,16 @@ export { CellularAutomaton } from "./mobject/cellular_automaton.js";
 export { SoftBodySimulation, SoftBody } from "./mobject/soft_body.js";
 export * from "./mobject/vector_field.js";
 export * from "./mobject/graphing_scale.js";
-export { ValueTracker, DecimalNumber, Integer, alwaysRedraw } from "./mobject/value_tracker.js";
+export { Slider } from "./mobject/slider.js";
+export { ValueTracker, DecimalNumber, Integer, RasterDecimalNumber, RasterInteger, alwaysRedraw } from "./mobject/value_tracker.js";
+export { indexLabels, familyTree, printFamily } from "./mobject/debug.js";
+export { alwaysShift, alwaysRotate, always, fAlways, turnAnimationIntoUpdater, cycleAnimation } from "./mobject/updater_utils.js";
 // Opt-in Yoga-backed Flexbox layout (async init -- see docs/flex-group.md).
 export { FlexGroup, isYogaLoaded } from "./mobject/flex_group.js";
 export { CanvasRenderer, Camera } from "./renderer/CanvasRenderer.js";
 export { SVGRenderer, mobjectsToSVG } from "./renderer/SVGRenderer.js";
 export { Scene } from "./scene/Scene.js";
+export { SceneState } from "./scene/scene_state.js";
 export { Direction, slideTransition, fadeTransition, zoomInTransition, finishScene } from "./scene/scene_transitions.js";
 export { CameraFrameTween } from "./scene/moving_camera_scene.js";
 export { isSceneLike, makeScene, runConstruct, sampleSceneAt } from "./scene/orchestrate.js";
@@ -100,11 +115,16 @@ export { validateTimeline, assertValidTimeline, timelineVersionSatisfies } from 
 export { TIMELINE_JSON_SCHEMA } from "./timeline/schema.generated.js";
 export { MediaLayer } from "./mobject/media_layer.js";
 export { Animation, Transform, ReplacementTransform, Create, Write, Uncreate, FadeIn, FadeOut, ApplyMethod, Shift, MoveTo, ScaleAnim, FadeToColor, } from "./animation/Animation.js";
-export { AnimationGroup, LaggedStart, LaggedStartMap, Succession, makeAnimateBuilder, } from "./animation/composition.js";
-export { GrowFromPoint, GrowFromCenter, GrowFromEdge, SpinInFromNothing, ShrinkToCenter, Rotating, Rotate, MoveAlongPath, Indicate, Flash, Wiggle, Circumscribe, FocusOn, } from "./animation/extra.js";
+export { timeSpannedAlpha } from "./animation/Animation.js";
+export { FadeInFromPoint, FadeOutToPoint, VFadeIn, VFadeOut, VFadeInThenOut } from "./animation/fading_extra.js";
+// Path functions for Transform's `pathFunc` (manim utils/paths.py).
+export { straightPath, pathAlongArc, clockwisePath, counterclockwisePath, pathAlongCircles, spiralPath, } from "./core/math/paths.js";
+export { AnimationGroup, LaggedStart, LaggedStartMap, Succession, makeAnimateBuilder, animateOf, } from "./animation/composition.js";
+export { GrowFromPoint, GrowFromCenter, GrowFromEdge, GrowArrow, SpinInFromNothing, ShrinkToCenter, Rotating, Rotate, MoveAlongPath, Indicate, Flash, Wiggle, Circumscribe, FocusOn, } from "./animation/extra.js";
+export { ClockPassesTime } from "./animation/clock.js";
 export { DrawBorderThenFill, Unwrite, ShowIncreasingSubsets, ShowSubmobjectsOneByOne, AddTextLetterByLetter, RemoveTextLetterByLetter, AddTextWordByWord, TypeWithCursor, Untype, UntypeWithCursor, SpiralIn, } from "./animation/creation_extra.js";
-export { TransformFromCopy, ClockwiseTransform, CounterclockwiseTransform, MoveToTarget, Restore, ApplyFunction, ApplyPointwiseFunction, ApplyPointwiseFunctionToCenter, ApplyMatrix, ApplyComplexFunction, ScaleInPlace, FadeTransform, FadeTransformPieces, CyclicReplace, Swap, } from "./animation/transform_extra.js";
-export { TransformMatchingShapes, TransformMatchingTex, matchingParts } from "./animation/transform_matching.js";
+export { TransformFromCopy, ClockwiseTransform, CounterclockwiseTransform, MoveToTarget, Restore, ApplyFunction, ApplyPointwiseFunction, ApplyPointwiseFunctionToCenter, ApplyMatrix, ApplyComplexFunction, ScaleInPlace, FadeTransform, FadeTransformPieces, CyclicReplace, Swap, TransformAnimations, } from "./animation/transform_extra.js";
+export { TransformMatchingShapes, TransformMatchingTex, TransformMatchingStrings, matchingParts } from "./animation/transform_matching.js";
 // Automatic shared-element matching (auto-Transform by matchId/text/shape).
 export { TransformMatchingAuto, autoMatchKeys } from "./animation/auto_matching.js";
 // Diagram-as-code with animated board transitions (parse -> layout -> board).
@@ -115,8 +135,9 @@ export * from "./reactive/signal.js";
 export { Player, bindScroll, bindPlayerToScroll, computeScrollProgress } from "./player.js";
 export { Homotopy, SmoothedVectorizedHomotopy, ComplexHomotopy, PhaseFlow } from "./animation/movement.js";
 export { ShowPassingFlash, ShowPassingFlashWithThinningStrokeWidth, ApplyWave, Blink } from "./animation/indication_extra.js";
+export { FlashAround, FlashUnder, ShowCreationThenFadeOut, ShowCreationThenDestruction, ShowPassingFlashAround, ShowCreationThenDestructionAround, ShowCreationThenFadeAround, CircleIndicate, WiggleOutThenIn, TurnInsideOut, FlashyFadeIn, } from "./animation/indication_extra.js";
 export { AnimatedBoundary, TracedPath } from "./animation/changing.js";
-export { Broadcast, ChangeSpeed, UpdateFromFunc, UpdateFromAlphaFunc } from "./animation/specialized.js";
+export { Broadcast, ChangeSpeed, UpdateFromFunc, UpdateFromAlphaFunc, MaintainPositionRelativeTo, Wait, Add } from "./animation/specialized.js";
 export { ComplexValueTracker } from "./mobject/complex_value_tracker.js";
 export * as rate_functions from "./animation/rate_functions.js";
 // After-Effects-style expression/driver helpers (pure, deterministic).
@@ -142,6 +163,7 @@ export { hexbin, hexagonPoints } from "./layout/hexbin.js";
 export { feature, mesh, decodeArc } from "./loaders/topojson.js";
 export { dataJoin, interpolateFrames, rankFrame } from "./animation/data_join.js";
 // --- 3b1b campaign (v0.5.0) ---------------------------------------------------
+export { polylabel } from "./core/math/polylabel.js";
 export { sieve, primesUpTo, isPrime, eigen2x2 } from "./core/math/primes.js";
 export { hilbertCurve, lsystem } from "./layout/hilbert.js";
 export { FourierPath, dftOfPath, samplePath } from "./mobject/fourier_path.js";
@@ -216,13 +238,8 @@ export { loadWasm, isWasmLoaded, bezierEvalWasm, earclipWasm, mat3VecWasm } from
 export { loadManifest, loadManifestFromFile } from "./plugins/manifest.js";
 export { compileExpr, evalExpr } from "./plugins/expr.js";
 export { use, registry, Registry } from "./plugins/registry.js";
-// Quality presets mirroring manim's -ql / -qm / -qh flags.
-export const QUALITIES = {
-    low: { pixelWidth: 854, pixelHeight: 480, fps: 15 },
-    medium: { pixelWidth: 1280, pixelHeight: 720, fps: 30 },
-    high: { pixelWidth: 1920, pixelHeight: 1080, fps: 60 },
-    fourk: { pixelWidth: 3840, pixelHeight: 2160, fps: 60 },
-};
+// Quality presets mirroring manim's -ql / -qm / -qh / -qp / -qk flags.
+export { QUALITIES } from "./core/constants.js";
 // Measurement (epic #200): only the three scene-facing entry points live on the
 // root. The generic geometry vocabulary and helpers (Point/Size/Rect/Insets,
 // CoordinateSpace, freezeDeep, frameRect, unionRects, makeStamp, ...), spaces,

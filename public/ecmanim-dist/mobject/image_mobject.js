@@ -42,8 +42,8 @@ export class ImageMobject extends Mobject {
         this.image = image;
         return this;
     }
-    copy() {
-        const c = super.copy();
+    copy(options) {
+        const c = super.copy(options);
         c.image = this.image; // share the bitmap
         return c;
     }

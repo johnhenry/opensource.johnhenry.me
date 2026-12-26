@@ -1,10 +1,14 @@
 // Base class for every object in a scene. Holds a transform-able point cloud
 // plus a tree of submobjects. VMobject extends this with bezier drawing.
 import * as V from "../core/math/vector.js";
-import { Color } from "../core/color.js";
+import { Color, colorGradient } from "../core/color.js";
 import { makeAnimateBuilder } from "../animation/composition.js";
+import { _registerGroupFactory } from "../animation/Animation.js";
+import { always, fAlways, _updaterBuilder } from "./updater_utils.js";
 import { copyMemberwiseStyle } from "./copy_style.js";
 import { lerpEffects } from "../core/effects.js";
+import { work } from "../core/work.js";
+import { byName, isNamed, isNumeric, notANumber } from "../core/number_arg.js";
 let _idCounter = 0;
 /**
  * Run `fn` and give back the mobject IDs it consumed, so scratch geometry (a diagnostic overlay, a preview) does not
@@ -20,12 +24,203 @@ export function preserveMobjectIds(fn) {
         _idCounter = saved;
     }
 }
+// Nesting depth of Mobject.copy() calls: copy() recurses into submobjects,
+// and only the outermost call repoints family references.
+let _copyDepth = 0;
+// [copy, key, copy, key, ...] noted during the outermost copy() in progress.
+let _copyPending = [];
+// Whether the copy() in progress keeps updaters (`copy({ keepUpdaters: true })`).
+let _copyKeepUpdaters = false;
+// Own properties that never hold a reference to a family member to repoint:
+// the tree itself, numeric data, callbacks, and the two slots that hold a
+// separate copy of the whole mobject.
+const COPY_REPOINT_SKIP = new Set(["submobjects", "points", "updaters", "effects", "savedState", "target"]);
+// How deep to look inside arrays, plain objects, Maps and Sets. `mob_matrix`
+// is an array of arrays; nothing in the library nests further.
+const COPY_REPOINT_DEPTH = 3;
+/**
+ * After `copy` was made from `orig` (same tree shape), make every own
+ * property on a member of the copy that references a member of the
+ * original's family reference the matching member of the copy instead.
+ * Looks inside arrays, plain objects, Maps and Sets, and inside "view
+ * groups": a Mobject that is not in the family but whose members all are
+ * (`axes.coordinateLabels`, `code.codeTokens`). A container is replaced by a
+ * new one only when something in it changed, so data the copy shared with
+ * the original before is still shared. References to anything outside the
+ * family are left alone.
+ */
+function repointFamilyReferences(orig, copy, pending) {
+    const map = new Map();
+    const pair = (a, b) => {
+        map.set(a, b);
+        // A subclass copy() may rebuild its children; only pair trees that still line up.
+        if (a.submobjects.length !== b.submobjects.length)
+            return;
+        for (let i = 0; i < a.submobjects.length; i++)
+            pair(a.submobjects[i], b.submobjects[i]);
+    };
+    pair(orig, copy);
+    const views = new Map();
+    // A Mobject outside the family whose leaves are all family members: return
+    // a shallow clone holding the copy's members, or null if it is not one.
+    const remapView = (v) => {
+        const hit = map.get(v);
+        if (hit)
+            return hit;
+        if (views.has(v))
+            return views.get(v);
+        views.set(v, null); // guards against a cycle while we look inside
+        if (v.submobjects.length === 0)
+            return null;
+        const subs = [];
+        for (const s of v.submobjects) {
+            const r = remapView(s);
+            if (!r)
+                return null;
+            subs.push(r);
+        }
+        // Keeps the view's id: it is not a scene member, and taking a new id
+        // would shift the ids of every mobject created afterwards.
+        const clone = Object.create(Object.getPrototypeOf(v));
+        Object.assign(clone, v);
+        clone.submobjects = subs;
+        views.set(v, clone);
+        return clone;
+    };
+    const remap = (v, depth) => {
+        if (v === null || typeof v !== "object")
+            return v;
+        if (v instanceof Mobject)
+            return map.get(v) ?? remapView(v) ?? v;
+        if (depth >= COPY_REPOINT_DEPTH)
+            return v;
+        if (Array.isArray(v)) {
+            if (v.length === 0)
+                return v;
+            // Numeric data (a point, a point list, a value grid): nothing to repoint.
+            const first = v[0];
+            if (typeof first !== "object" || first === null)
+                return v;
+            if (Array.isArray(first) && (first.length === 0 || typeof first[0] === "number"))
+                return v;
+            let out;
+            for (let i = 0; i < v.length; i++) {
+                const r = remap(v[i], depth + 1);
+                if (r !== v[i])
+                    (out ??= v.slice())[i] = r;
+            }
+            return out ?? v;
+        }
+        if (v instanceof Map) {
+            let changed = false;
+            const entries = [];
+            for (const [k, x] of v) {
+                const rk = remap(k, depth + 1), rx = remap(x, depth + 1);
+                if (rk !== k || rx !== x)
+                    changed = true;
+                entries.push([rk, rx]);
+            }
+            return changed ? new Map(entries) : v;
+        }
+        if (v instanceof Set) {
+            let changed = false;
+            const items = [];
+            for (const x of v) {
+                const r = remap(x, depth + 1);
+                if (r !== x)
+                    changed = true;
+                items.push(r);
+            }
+            return changed ? new Set(items) : v;
+        }
+        const proto = Object.getPrototypeOf(v);
+        if (proto !== Object.prototype && proto !== null)
+            return v; // a class instance: not ours to rewrite
+        let out;
+        for (const k of Object.keys(v)) {
+            const r = remap(v[k], depth + 1);
+            if (r !== v[k])
+                (out ??= Object.assign(Object.create(proto), v))[k] = r;
+        }
+        return out ?? v;
+    };
+    for (let i = 0; i < pending.length; i += 2) {
+        const own = pending[i], key = pending[i + 1];
+        const value = own[key];
+        const r = remap(value, 0);
+        if (r !== value)
+            own[key] = r;
+    }
+}
+/**
+ * Write the state of `source` into `target` member by member, keeping the
+ * identity (and updaters) of every member of `target`'s family. This is what
+ * `Scene.restoreState()` uses: `become()` copies the top mobject's data but
+ * replaces its children with copies, which would detach every child the scene
+ * code still holds.
+ *
+ * `source` must be a throwaway copy with the tree shape `target` had when
+ * `children` was recorded (`children` maps a member to its submobject list at
+ * that time). Data and extra fields are taken from `source` (not copied
+ * again), each member gets its recorded children back, and properties that
+ * name a family member (`axes.xAxis`) are pointed at `target`'s own members.
+ * Where the shapes no longer line up, that subtree takes `source`'s children,
+ * as `become()` does. Internal: not exported from the package entry points.
+ */
+export function transplantFamilyState(target, source, children) {
+    const pending = [];
+    const walk = (o, f) => {
+        o.points = f.points;
+        o._color = f._color;
+        copyMemberwiseStyle(o, f);
+        for (const key of Object.keys(f)) {
+            const value = f[key];
+            if (typeof value === "object" && value !== null && mayReferenceMobjects(value) && !COPY_REPOINT_SKIP.has(key))
+                pending.push(o, key);
+        }
+        const kids = children.get(o);
+        if (kids && kids.length === f.submobjects.length) {
+            o.submobjects = kids.slice();
+            for (let i = 0; i < kids.length; i++)
+                walk(kids[i], f.submobjects[i]);
+        }
+        else {
+            o.submobjects = f.submobjects;
+        }
+    };
+    walk(target, source);
+    if (pending.length > 0)
+        repointFamilyReferences(source, target, pending);
+}
+/**
+ * Could this own-property value hold a reference to a mobject? True for a
+ * Mobject, a Map, a Set, a plain object, and an array of objects that is not
+ * a list of points. Colours, numbers, strings, functions, point lists and
+ * other class instances are not.
+ */
+function mayReferenceMobjects(v) {
+    if (Array.isArray(v)) {
+        if (v.length === 0)
+            return false;
+        const first = v[0];
+        if (typeof first !== "object" || first === null)
+            return false;
+        return !(Array.isArray(first) && (first.length === 0 || typeof first[0] === "number"));
+    }
+    if (v instanceof Mobject)
+        return true;
+    const proto = Object.getPrototypeOf(v);
+    return proto === Object.prototype || proto === null || proto === Map.prototype || proto === Set.prototype;
+}
 /**
  * Updaters registered with `{ stage: "after-placement" }` (see
  * `Mobject.addUpdater`); the scene only walks the family for them while this
  * count is non-zero, so scenes that never use the stage pay nothing.
  */
 export const afterPlacementClock = { count: 0 };
+function ownField(m, key, value) {
+    Object.defineProperty(m, key, { value, writable: true, enumerable: true, configurable: true });
+}
 export class Mobject {
     id;
     points;
@@ -116,8 +311,10 @@ export class Mobject {
     // All mobjects in this subtree that actually carry points (family members).
     getFamily() {
         const out = [this];
+        // One by one: a large family is more than a call takes arguments.
         for (const s of this.submobjects)
-            out.push(...s.getFamily());
+            for (const m of s.getFamily())
+                out.push(m);
         return out;
     }
     // Every point across the whole family — the basis for transforms & bounds.
@@ -132,6 +329,8 @@ export class Mobject {
         for (const m of this.getFamily()) {
             for (let i = 0; i < m.points.length; i++)
                 m.points[i] = fn(m.points[i]);
+            if (work)
+                work.pointsComputed += m.points.length;
         }
         return this;
     }
@@ -148,8 +347,26 @@ export class Mobject {
         const ref = this.getBoundaryPoint(aboutEdge);
         return this.shift(V.sub(target, ref));
     }
-    scale(factor, { aboutPoint } = {}) {
-        const center = aboutPoint ?? this.getCenter();
+    /**
+     * @internal Refuses a value that would turn the points into NaN. NaN for a
+     * mobject without points, as in `scale(width / emptyGroup.getWidth())`, is let through:
+     * there is nothing to lose.
+     */
+    _checkNumber(v, what) {
+        if (isNumeric(v) || (typeof v === "number" && !this.getFamily().some((m) => m.points.length > 0)))
+            return;
+        throw notANumber(what, v);
+    }
+    /** Scale about the centre, or about `aboutPoint`. The factor can be given by name, as `scale(scale_factor=2)` in CE: `scale({ scaleFactor: 2 })`. */
+    scale(factor, opts = {}) {
+        if (isNamed(factor) && factor.scaleFactor !== undefined)
+            return this.scale(factor.scaleFactor, { ...factor, ...opts });
+        if (Array.isArray(factor))
+            for (const f of factor)
+                this._checkNumber(f ?? 1, "scale(): each factor");
+        else
+            this._checkNumber(factor, "scale(): the factor");
+        const center = opts.aboutPoint ?? this.getCenter();
         // manim parity: a VECTOR factor scales each axis independently by its
         // literal component (`frame.animate.scale([0.5, 1.5, 0])` — a 0 flattens
         // that axis, exactly as manim does).
@@ -164,6 +381,7 @@ export class Mobject {
         return this.applyToPoints((p) => V.add(center, V.scale(V.sub(p, center), factor)));
     }
     stretch(factor, dim, { aboutPoint } = {}) {
+        this._checkNumber(factor, "stretch(): the factor");
         const center = aboutPoint ?? this.getCenter();
         return this.applyToPoints((p) => {
             const q = V.clone(p);
@@ -194,9 +412,16 @@ export class Mobject {
     }
     /** manim parity: rotate about the world origin (not the mobject center). */
     rotateAboutOrigin(angle, axis = V.OUT) {
+        if (isNamed(angle))
+            return this.rotate({ axis, ...angle, aboutPoint: V.ORIGIN });
         return this.rotate(angle, { axis, aboutPoint: V.ORIGIN });
     }
-    rotate(angle, { axis = V.OUT, aboutPoint } = {}) {
+    /** Rotate by `angle` radians about the centre, or about `aboutPoint`. The angle can be given by name, as `rotate(angle=PI)` in CE: `rotate({ angle: PI, axis: RIGHT })`. */
+    rotate(angle, opts = {}) {
+        if (isNamed(angle) && angle.angle !== undefined)
+            return this.rotate(angle.angle, { ...angle, ...opts });
+        this._checkNumber(angle, "rotate(): the angle");
+        const { axis = V.OUT, aboutPoint } = opts;
         const center = aboutPoint ?? this.getCenter();
         return this.applyToPoints((p) => V.add(center, V.rotateVector(V.sub(p, center), angle, axis)));
     }
@@ -252,14 +477,41 @@ export class Mobject {
     getLeft() { return this.getBoundaryPoint(V.LEFT); }
     getRight() { return this.getBoundaryPoint(V.RIGHT); }
     getCorner(dir) { return this.getBoundaryPoint(dir); }
+    // --- manim bounding-box getters (CE mobject.py get_critical_point & co) ---
+    /** CE `get_critical_point(direction)`: the bounding-box point picked per axis by the sign of `direction` (min, centre or max). */
+    getCriticalPoint(direction) { return this.getBoundaryPoint(direction); }
+    /** CE `get_edge_center(direction)`: the centre of the bounding-box edge (or face) in `direction`. */
+    getEdgeCenter(direction) { return this.getBoundaryPoint(direction); }
+    /** CE `get_zenith()`: the centre of the bounding box's +z face. */
+    getZenith() { return this.getBoundaryPoint(V.OUT); }
+    /** CE `get_nadir()`: the centre of the bounding box's -z face. */
+    getNadir() { return this.getBoundaryPoint(V.IN); }
+    // --- manim point-count queries (own points only, not the family's) -------
+    /** CE `get_num_points()`: how many points this mobject itself has. */
+    getNumPoints() { return this.points.length; }
+    /** CE `has_points()`. */
+    hasPoints() { return this.points.length > 0; }
+    /** CE `has_no_points()`. */
+    hasNoPoints() { return this.points.length === 0; }
+    /** CE `family_members_with_points()`: the family members that have points of their own. */
+    familyMembersWithPoints() { return this.getFamily().filter((m) => m.points.length > 0); }
+    /** CE `nonempty_submobjects()`: direct submobjects that have points or submobjects. */
+    nonemptySubmobjects() {
+        return this.submobjects.filter((m) => m.submobjects.length !== 0 || m.points.length !== 0);
+    }
     setWidth(w, stretch = false) {
+        if (isNamed(w) && w.width !== undefined)
+            return this.setWidth(w.width, w.stretch ?? stretch);
         return this.rescaleToFit(w, 0, stretch);
     }
     setHeight(h, stretch = false) {
+        if (isNamed(h) && h.height !== undefined)
+            return this.setHeight(h.height, h.stretch ?? stretch);
         return this.rescaleToFit(h, 1, stretch);
     }
     // --- positioning helpers ------------------------------------------------
     toEdge(edge, buff = 0.5, frame = { width: 14.222, height: 8 }) {
+        buff = this._borderBuff(buff, "toEdge()");
         const target = [
             edge[0] * (frame.width / 2 - buff),
             edge[1] * (frame.height / 2 - buff),
@@ -272,6 +524,12 @@ export class Mobject {
             if (edge[i] === 0)
                 delta[i] = 0;
         return this.shift(delta);
+    }
+    /** @internal The gap of toEdge() and its kind: a number, or `{ buff }` as `to_edge(UP, buff=0.3)` in CE. */
+    _borderBuff(given, name) {
+        const buff = isNamed(given) && (given.buff !== undefined || Object.keys(given).length === 0) ? given.buff ?? 0.5 : given;
+        this._checkNumber(buff, `${name}: buff`);
+        return buff;
     }
     toCorner(corner, buff = 0.5, frame) {
         return this.toEdge(corner, buff, frame);
@@ -305,6 +563,7 @@ export class Mobject {
         const edge = opts.alignedEdge ?? [0, 0, 0];
         const gap = opts.buff ?? 0.25;
         const mask = opts.coorMask ?? [1, 1, 1];
+        this._checkNumber(gap, "nextTo(): buff");
         let targetPoint;
         if (mobjectOrPoint instanceof Mobject) {
             const aligner = opts.indexOfSubmobjectToAlign != null
@@ -327,6 +586,82 @@ export class Mobject {
         for (const m of this.submobjects)
             m.setColor(color);
         return this;
+    }
+    /** setColor() on this mobject only, leaving its submobjects' colours alone. */
+    _setOwnColor(color) {
+        const subs = this.submobjects;
+        this.submobjects = [];
+        try {
+            this.setColor(color);
+        }
+        finally {
+            this.submobjects = subs;
+        }
+        // A flat colour replaces a gradient, which the renderers would otherwise prefer.
+        if (this.gradientColors)
+            this.gradientColors = undefined;
+        if (this.gradientShape)
+            this.gradientShape = undefined;
+    }
+    /** CE `VMobject.get_color()`: the fill colour when there is a fill, else the stroke colour. */
+    _drawnColor() {
+        const vm = this;
+        return (vm._isText || vm.fillOpacity > 0 ? vm.fillColor : vm.strokeColor) ?? this._color;
+    }
+    /** Family members that draw something themselves: those with points, and raster text. */
+    _colorableFamily() {
+        return this.getFamily().filter((m) => m.points.length > 0 || m._isText === true);
+    }
+    /**
+     * CE `set_submobject_colors_by_gradient(*colors)`: colour the family members
+     * that draw something in sequence, evenly spaced along the gradient through
+     * `colors`. Each member gets one flat colour. One colour is the same as
+     * `setColor`.
+     */
+    setSubmobjectColorsByGradient(...colors) {
+        if (colors.length === 0)
+            throw new Error("setSubmobjectColorsByGradient needs at least one color.");
+        if (colors.length === 1)
+            return this.setColor(colors[0]);
+        const mobs = this._colorableFamily();
+        const steps = colorGradient(colors, mobs.length);
+        mobs.forEach((m, i) => m._setOwnColor(steps[i]));
+        return this;
+    }
+    /**
+     * CE `set_submobject_colors_by_radial_gradient(center, radius, inner_color,
+     * outer_color)`: colour each family member by how far its centre is from
+     * `center` (default this mobject's centre), from `innerColor` there to
+     * `outerColor` at `radius` and beyond.
+     */
+    setSubmobjectColorsByRadialGradient(center = null, radius = 1, innerColor = "#FFFFFF", outerColor = "#000000") {
+        const c = center ?? this.getCenter();
+        for (const m of this._colorableFamily()) {
+            const t = Math.min(V.distance(m.getCenter(), c) / radius, 1);
+            m._setOwnColor(Color.lerp(innerColor, outerColor, t));
+        }
+        return this;
+    }
+    /** CE `set_colors_by_radial_gradient`: same as {@link setSubmobjectColorsByRadialGradient}. */
+    setColorsByRadialGradient(center = null, radius = 1, innerColor = "#FFFFFF", outerColor = "#000000") {
+        return this.setSubmobjectColorsByRadialGradient(center, radius, innerColor, outerColor);
+    }
+    /**
+     * CE `fade_to(color, alpha, family=True)`: move each family member's own
+     * colour the fraction `alpha` of the way to `color`. As in CE a shape's
+     * colour is its fill colour when it has a fill, otherwise its stroke colour,
+     * and the result is set on both.
+     */
+    fadeTo(color, alpha, family = true) {
+        const mobs = family ? this._colorableFamily() : this._colorableFamily().filter((m) => m === this);
+        for (const m of mobs) {
+            m._setOwnColor(Color.lerp(m._drawnColor(), color, alpha));
+        }
+        return this;
+    }
+    /** CE `to_original_color()`: give the whole family this mobject's own colour (its fill colour when it has a fill, else its stroke colour). */
+    toOriginalColor() {
+        return this.setColor(this._drawnColor());
     }
     setOpacity(o) {
         this.opacity = o;
@@ -375,19 +710,32 @@ export class Mobject {
     get animate() {
         return makeAnimateBuilder(this);
     }
+    /**
+     * GL `mob.always.method(...)`: call the method on every frame.
+     * `label.always.nextTo(dot, UP)` is `always(label, "nextTo", dot, UP)`. Each
+     * call gives the builder back, so calls can be chained. Untyped, like
+     * `animate`; the function form checks the name and the arguments.
+     */
+    get always() {
+        return _updaterBuilder(this, always);
+    }
+    // A subclass that has a field of this name keeps it.
+    set always(value) { ownField(this, "always", value); }
+    /**
+     * GL `mob.f_always.method(...)`: as {@link always}, with a function for each
+     * argument that is called on every frame: `dot.fAlways.setX(() => x.getValue())`.
+     */
+    get fAlways() {
+        return _updaterBuilder(this, fAlways);
+    }
+    set fAlways(value) { ownField(this, "fAlways", value); }
     // --- updaters (for continuous animation) --------------------------------
     /**
-     * `config.hashExtra` is an OPT-IN cache-safety escape hatch: the
-     * partial-movie cache's `wait()` fingerprint (Scene.ts's
-     * `_sceneContentFingerprint()` / `_mobjectFingerprint()`) can see this
-     * mobject's geometry/paint at wait-time, but has no way to see state an
-     * updater CLOSURE captures that only affects the simulation trajectory
-     * DURING the hold (e.g. a flocking sim's `perceptionRadius`, a spring's
-     * `springing`/`damping`) — tuning such a parameter without touching
-     * anything the fingerprint DOES see let a stale cached segment replay
-     * silently (found porting the p5.js campaign's boids/soft-body demos).
-     * Supply `hashExtra: () => string` (mirroring Animation's own
-     * `_hashExtra()` convention) to fold that state into the hash:
+     * What an updater does is hidden in its function, so while one runs, the
+     * segments are drawn on every render and not taken from the partial-movie
+     * cache. `config.hashExtra` returns, as text, everything the updater reads
+     * besides the mobjects on screen; with it the segments are cached, and a
+     * change of that text draws them again:
      *
      * ```ts
      * flock.addUpdater((_m, dt) => flock.step(dt), {
@@ -395,14 +743,9 @@ export class Mobject {
      * });
      * ```
      *
-     * Mechanism: attaches `hashExtra` as a property on `fn` itself (matching
-     * how `_hashExtra` already lives directly on Animation instances) rather
-     * than changing `Updater`'s type or how `this.updaters` is stored/walked
-     * elsewhere. Opt-in — nothing forces a caller to supply it, so this
-     * reduces the footgun rather than eliminating the class of mistake; the
-     * only airtight fix would be always folding in the whole scene, which is
-     * deliberately NOT done here for performance (see the play()-hash fix in
-     * hashAnimations() for the same tradeoff reasoning).
+     * It is called once per segment, before the segment's first frame, with an
+     * object whose `mobject(m)` and `value(v)` turn a mobject or an option into
+     * text. Leaving something out of the text can replay old frames.
      */
     addUpdater(fn, config) {
         if (config?.hashExtra)
@@ -416,7 +759,12 @@ export class Mobject {
             fn.stage = "after-placement";
             afterPlacementClock.count++;
         }
-        this.updaters.push(fn);
+        if (config?.index == null)
+            this.updaters.push(fn);
+        else
+            this.updaters.splice(config.index, 0, fn);
+        if (config?.callUpdater)
+            fn(this, 0);
         return this;
     }
     clearUpdaters() {
@@ -426,22 +774,34 @@ export class Mobject {
         return this;
     }
     update(dt) {
+        if (work)
+            work.mobjectsVisited++;
         if (this.updatingSuspended)
             return this;
-        for (const fn of this.updaters)
-            if (fn.stage !== "after-placement")
+        for (const fn of this.updaters) {
+            if (fn.stage !== "after-placement") {
                 fn(this, dt);
+                if (work)
+                    work.mobjectUpdates++;
+            }
+        }
         for (const m of this.submobjects)
             m.update(dt);
         return this;
     }
     /** Run only the `stage: "after-placement"` updaters (family-deep), as the scene does after the placement hook. */
     updateAfterPlacement(dt) {
+        if (work)
+            work.mobjectsVisited++;
         if (this.updatingSuspended)
             return this;
-        for (const fn of this.updaters)
-            if (fn.stage === "after-placement")
+        for (const fn of this.updaters) {
+            if (fn.stage === "after-placement") {
                 fn(this, dt);
+                if (work)
+                    work.mobjectUpdates++;
+            }
+        }
         for (const m of this.submobjects)
             m.updateAfterPlacement(dt);
         return this;
@@ -494,6 +854,29 @@ export class Mobject {
         this.submobjects = src.submobjects;
         return this;
     }
+    /**
+     * Draw this mobject (and its family) in screen space, ignoring the 3D
+     * camera, like a HUD or title (ManimGL's `fix_in_frame`). Sets the same
+     * flag as `ThreeDScene.addFixedInFrameMobjects()`, on every family member,
+     * but does not add the mobject to a scene. It only has an effect where
+     * that flag is read: under a 3D camera, in the Canvas renderer's z-buffer
+     * path and in the Three/WebGL renderer.
+     */
+    fixInFrame() {
+        for (const m of this.getFamily())
+            m._fixedInFrame = true;
+        return this;
+    }
+    /** Undo `fixInFrame()` for this mobject and its family (ManimGL's `unfix_from_frame`). */
+    unfixFromFrame() {
+        for (const m of this.getFamily())
+            m._fixedInFrame = false;
+        return this;
+    }
+    /** Whether `fixInFrame()` (or `addFixedInFrameMobjects`) flagged this mobject itself. */
+    isFixedInFrame() {
+        return !!this._fixedInFrame;
+    }
     // Store a deep copy of the current state; restore() reverts to it.
     saveState() {
         this.savedState = this.copy();
@@ -510,6 +893,7 @@ export class Mobject {
         return this.target;
     }
     // --- alignment ----------------------------------------------------------
+    /** CE / GL `length_over_dim(dim)`: the bounding-box extent along axis `dim` (0 = x, 1 = y, 2 = z). */
     lengthOverDim(dim) {
         const { min, max } = this.getBoundingBox();
         return max[dim] - min[dim];
@@ -565,6 +949,7 @@ export class Mobject {
         return this.getBoundaryPoint(direction)[dim];
     }
     setCoord(value, dim, direction = V.ORIGIN) {
+        this._checkNumber(value, `${["setX", "setY", "setZ"][dim] ?? "setCoord"}(): the coordinate`);
         const cur = this.getCoord(dim, direction);
         const shift = [0, 0, 0];
         shift[dim] = value - cur;
@@ -580,12 +965,18 @@ export class Mobject {
         return this.getCoord(2, direction);
     }
     setX(x, direction = V.ORIGIN) {
+        if (isNamed(x) && x.x !== undefined)
+            return this.setCoord(x.x, 0, x.direction ?? direction);
         return this.setCoord(x, 0, direction);
     }
     setY(y, direction = V.ORIGIN) {
+        if (isNamed(y) && y.y !== undefined)
+            return this.setCoord(y.y, 1, y.direction ?? direction);
         return this.setCoord(y, 1, direction);
     }
     setZ(z, direction = V.ORIGIN) {
+        if (isNamed(z) && z.z !== undefined)
+            return this.setCoord(z.z, 2, z.direction ?? direction);
         return this.setCoord(z, 2, direction);
     }
     // --- scale/stretch to fit ----------------------------------------------
@@ -593,6 +984,7 @@ export class Mobject {
         const oldLength = this.lengthOverDim(dim);
         if (oldLength === 0)
             return this;
+        this._checkNumber(length, `The new ${["width", "height", "depth"][dim] ?? "length"} (setWidth, scaleToFitHeight, ...)`);
         if (stretch) {
             this.stretch(length / oldLength, dim);
         }
@@ -602,22 +994,22 @@ export class Mobject {
         return this;
     }
     scaleToFitWidth(w) {
-        return this.rescaleToFit(w, 0, false);
+        return this.rescaleToFit(byName(w, "width"), 0, false);
     }
     scaleToFitHeight(h) {
-        return this.rescaleToFit(h, 1, false);
+        return this.rescaleToFit(byName(h, "height"), 1, false);
     }
     scaleToFitDepth(d) {
-        return this.rescaleToFit(d, 2, false);
+        return this.rescaleToFit(byName(d, "depth"), 2, false);
     }
     stretchToFitWidth(w) {
-        return this.rescaleToFit(w, 0, true);
+        return this.rescaleToFit(byName(w, "width"), 0, true);
     }
     stretchToFitHeight(h) {
-        return this.rescaleToFit(h, 1, true);
+        return this.rescaleToFit(byName(h, "height"), 1, true);
     }
     stretchToFitDepth(d) {
-        return this.rescaleToFit(d, 2, true);
+        return this.rescaleToFit(byName(d, "depth"), 2, true);
     }
     // --- point functions ----------------------------------------------------
     applyPointsFunctionAboutPoint(fn, aboutPoint) {
@@ -708,14 +1100,14 @@ export class Mobject {
             this.center();
         return this;
     }
-    arrangeInGrid({ rows, cols, buff = 0.25, rowHeights, colWidths, flowOrder = "rd", } = {}) {
+    arrangeInGrid({ rows, cols, buff = 0.25, rowHeights, colWidths, flowOrder = "rd", cellAlignment = V.ORIGIN, rowAlignments, colAlignments, } = {}) {
         const mobs = this.submobjects;
         const n = mobs.length;
         if (n === 0)
             return this;
         // Resolve rows/cols.
-        let r = rows;
-        let c = cols;
+        let r = rows ?? rowAlignments?.length;
+        let c = cols ?? colAlignments?.length;
         if (r === undefined && c === undefined) {
             c = Math.ceil(Math.sqrt(n));
             r = Math.ceil(n / c);
@@ -727,6 +1119,8 @@ export class Mobject {
             c = Math.ceil(n / r);
         }
         const [bx, by] = Array.isArray(buff) ? buff : [buff, buff];
+        const alignX = gridAlignments(colAlignments, c, { l: -1, c: 0, r: 1 }, "colAlignments", cellAlignment[0]);
+        const alignY = gridAlignments(rowAlignments, r, { u: 1, c: 0, d: -1 }, "rowAlignments", cellAlignment[1]);
         // Cell sizes: use max width/height of submobjects (or provided arrays).
         let cellW = 0;
         let cellH = 0;
@@ -762,7 +1156,21 @@ export class Mobject {
                 row = Math.floor(k / c);
                 col = k % c;
             }
-            mobs[k].moveTo([colX[col], -rowY[row], 0]);
+            if (flowOrder.includes("l"))
+                col = c - 1 - col;
+            if (flowOrder.includes("u"))
+                row = r - 1 - row;
+            const ax = alignX[col] ?? 0;
+            const ay = alignY[row] ?? 0;
+            if (ax === 0 && ay === 0) {
+                mobs[k].moveTo([colX[col], -rowY[row], 0]);
+            }
+            else {
+                // Put the member's edge (or corner) on the same edge of its cell.
+                const w = colWidths?.[col] ?? cellW;
+                const h = rowHeights?.[row] ?? cellH;
+                mobs[k].moveTo([colX[col] + (ax * w) / 2, -rowY[row] + (ay * h) / 2, 0], [ax, ay, 0]);
+            }
         }
         this.center();
         return this;
@@ -813,6 +1221,39 @@ export class Mobject {
     getUpdaters() {
         return this.updaters;
     }
+    /**
+     * CE `match_updaters(mobject)`: clear this mobject's updaters (family-deep,
+     * as `clearUpdaters()`), then add `mobject`'s own updaters in order. The
+     * functions are shared, not copied: an updater that works through its `mob`
+     * argument now acts on this mobject, one that closes over the other mobject
+     * still acts on that one.
+     */
+    matchUpdaters(mobject) {
+        const theirs = [...mobject.getUpdaters()];
+        this.clearUpdaters();
+        for (const fn of theirs)
+            this.updaters.push(fn);
+        return this;
+    }
+    /** CE `get_family_updaters()`: the updaters of this mobject and every family member, in family order. */
+    getFamilyUpdaters() {
+        const out = [];
+        for (const m of this.getFamily())
+            for (const fn of m.updaters)
+                out.push(fn);
+        return out;
+    }
+    /**
+     * CE `has_time_based_updater()`: true if one of this mobject's own updaters
+     * takes `dt`. CE reads the parameter name; JavaScript has only
+     * `Function.length`, so this is `fn.length >= 2`. That is wrong for an
+     * updater that declares `dt` with a default value or as a rest parameter
+     * (`(m, dt = 0) => ...` and `(m, ...rest) => ...` both have length 1), and
+     * for a two-parameter function that never reads `dt`.
+     */
+    hasTimeBasedUpdater() {
+        return this.updaters.some((fn) => fn.length >= 2);
+    }
     suspendUpdating() {
         this.updatingSuspended = true;
         for (const m of this.submobjects)
@@ -832,20 +1273,389 @@ export class Mobject {
             m.setZIndex(value);
         return this;
     }
+    // --- manim helpers (#130): endpoints, corners, placement, sizing ---------
+    /** CE `get_start()`: a copy of this mobject's own first point. Throws when it has no points of its own (a group). */
+    getStart() {
+        if (!this.points.length)
+            throw new Error(`${this.constructor.name}.getStart(): this mobject has no points of its own.`);
+        const p = this.points[0];
+        return [p[0], p[1], p[2] ?? 0];
+    }
+    /** CE `get_end()`: a copy of this mobject's own last point. Throws when it has no points of its own (a group). */
+    getEnd() {
+        if (!this.points.length)
+            throw new Error(`${this.constructor.name}.getEnd(): this mobject has no points of its own.`);
+        const p = this.points[this.points.length - 1];
+        return [p[0], p[1], p[2] ?? 0];
+    }
+    /**
+     * CE `put_start_and_end_on(start, end)`: scale, turn and move this mobject,
+     * submobjects included, so that its own first point is on `start` and its last
+     * on `end`. A closed shape has no direction to turn, so it is only moved to
+     * `start`, as in CE. Throws when it has no points of its own (a group).
+     */
+    putStartAndEndOn(start, end) {
+        if (!this.points.length)
+            throw new Error(`${this.constructor.name}.putStartAndEndOn(): this mobject has no points of its own.`);
+        const from = V.clone(this.getStart());
+        const current = V.sub(this.getEnd(), from), target = V.sub(end, start);
+        const length = V.length(current);
+        if (length > 1e-9) {
+            const cross = V.cross(current, target);
+            const angle = Math.atan2(V.length(cross), V.dot(current, target));
+            let axis = cross;
+            if (V.length(cross) <= 1e-12 * length * V.length(target)) {
+                // Same or opposite direction: turn in the plane of the screen, or about
+                // any perpendicular axis when the mobject points along z.
+                const across = V.cross(current, V.cross(V.OUT, current));
+                axis = V.length(across) > 1e-9 * length * length ? across : V.UP;
+            }
+            this.scale(V.length(target) / length, { aboutPoint: from });
+            if (angle > 0)
+                this.rotate(angle, { aboutPoint: from, axis: V.normalize(axis) });
+        }
+        return this.shift(V.sub(start, from));
+    }
+    /** GL `get_bounding_box_point(direction)`: same as {@link getCriticalPoint}. */
+    getBoundingBoxPoint(direction) { return this.getBoundaryPoint(direction); }
+    /**
+     * GL `get_all_corners()`: the eight corners of the bounding box, in
+     * ManimGL's order: y varies slowest, then x, then z (so the first four are
+     * the bottom face: min-x min-z, min-x max-z, max-x min-z, max-x max-z).
+     */
+    getAllCorners() {
+        const { min, max } = this.getBoundingBox();
+        const out = [];
+        for (const y of [min[1], max[1]])
+            for (const x of [min[0], max[0]])
+                for (const z of [min[2], max[2]])
+                    out.push([x, y, z]);
+        return out;
+    }
+    /** GL `pfp(alpha)`: short for {@link pointFromProportion}. */
+    pfp(alpha) { return this.pointFromProportion(alpha); }
+    /** CE `apply_to_family(func)`: call `func` on every family member that has points. */
+    applyToFamily(func) {
+        for (const m of this.familyMembersWithPoints())
+            func(m);
+        return this;
+    }
+    /** CE `apply_function_to_position(function)`: move the centre to `function(centre)`, without changing the shape. */
+    applyFunctionToPosition(fn) {
+        const r = fn(this.getCenter());
+        return this.moveTo([r[0], r[1] ?? 0, r[2] ?? 0]);
+    }
+    /** CE `apply_function_to_submobject_positions(function)`: {@link applyFunctionToPosition} on each direct submobject. */
+    applyFunctionToSubmobjectPositions(fn) {
+        for (const m of this.submobjects)
+            m.applyFunctionToPosition(fn);
+        return this;
+    }
+    /** CE `stretch_about_point(factor, dim, point)`: {@link stretch} about `point`. */
+    stretchAboutPoint(factor, dim, point) {
+        return this.stretch(factor, dim, { aboutPoint: point });
+    }
+    /** GL `stretch_in_place(factor, dim)`: {@link stretch} about the centre. */
+    stretchInPlace(factor, dim) {
+        return this.stretch(factor, dim);
+    }
+    /**
+     * CE `space_out_submobjects(factor=1.5)`: scale the whole mobject by
+     * `factor`, then scale each direct submobject back by `1 / factor`, so the
+     * submobjects keep their size and move apart.
+     */
+    spaceOutSubmobjects(factor = 1.5, opts = {}) {
+        if (isNamed(factor))
+            return this.spaceOutSubmobjects(factor.factor ?? 1.5, { ...factor, ...opts });
+        this._checkNumber(factor, "spaceOutSubmobjects(): the factor");
+        this.scale(factor, opts);
+        for (const m of this.submobjects)
+            m.scale(1 / factor);
+        return this;
+    }
+    /**
+     * CE `align_on_border(direction, buff=0.5)`: move so that the edge (or
+     * corner) in `direction` is `buff` inside that edge of the frame. Only the
+     * axes `direction` is non-zero on move. `frame` defaults to the standard
+     * 14.222 x 8 frame, as for {@link toEdge}.
+     */
+    alignOnBorder(direction, buff = 0.5, frame = { width: 14.222, height: 8 }) {
+        const gap = this._borderBuff(buff, "alignOnBorder()");
+        const half = [frame.width / 2, frame.height / 2, 0];
+        const point = this.getBoundaryPoint(direction);
+        const delta = [0, 0, 0];
+        for (let i = 0; i < 3; i++) {
+            const sign = Math.sign(direction[i] ?? 0);
+            if (sign !== 0)
+                delta[i] = sign * half[i] - point[i] - gap * direction[i];
+        }
+        return this.shift(delta);
+    }
+    /**
+     * CE `shift_onto_screen(buff=0.5)`: for each frame edge this mobject sticks
+     * out past (less `buff`), move it back inside with {@link alignOnBorder}.
+     */
+    shiftOntoScreen(opts = {}) {
+        const buff = opts.buff ?? 0.5;
+        const frame = opts.frame ?? { width: 14.222, height: 8 };
+        const half = [frame.width / 2, frame.height / 2];
+        for (const vect of [V.UP, V.DOWN, V.LEFT, V.RIGHT]) {
+            const dim = vect[0] !== 0 ? 0 : 1;
+            const edge = this.getBoundaryPoint(vect);
+            if (edge[dim] * vect[dim] > half[dim] - buff)
+                this.alignOnBorder(vect, buff, frame);
+        }
+        return this;
+    }
+    /** CE `is_off_screen()`: true when the bounding box lies wholly outside the frame. */
+    isOffScreen(frame = { width: 14.222, height: 8 }) {
+        const { min, max } = this.getBoundingBox();
+        const hx = frame.width / 2, hy = frame.height / 2;
+        return min[0] > hx || max[0] < -hx || min[1] > hy || max[1] < -hy;
+    }
+    /**
+     * CE `repeat(count)`: repeat each family member's points `count` times, so
+     * its path is traced that many times over (it looks the same). Used to give
+     * a mobject more points before a transform.
+     */
+    repeat(count) {
+        const n = Math.floor(count);
+        if (!(n > 1))
+            return this;
+        for (const m of this.familyMembersWithPoints())
+            m._repeatOwnPoints(n);
+        return this;
+    }
+    /** @internal Repeat this mobject's own points (VMobject also repeats its subpaths). */
+    _repeatOwnPoints(count) {
+        const base = this.points;
+        const out = [];
+        for (let k = 0; k < count; k++)
+            for (const p of base)
+                out.push([p[0], p[1], p[2]]);
+        this.points = out;
+    }
+    /**
+     * CE `surround(mobject, dim_to_match=0, stretch=False, buff=0.25)`: move and
+     * resize this mobject to sit over `mobject` ({@link replace}), then scale it
+     * so it is `buff` larger along `dimToMatch`.
+     */
+    surround(mobject, { dimToMatch = 0, stretch = false, buff = 0.25 } = {}) {
+        this.replace(mobject, { dimToMatch, stretch });
+        const length = mobject.lengthOverDim(dimToMatch);
+        if (length > 0)
+            this.scale((length + buff) / length);
+        return this;
+    }
+    /**
+     * CE `add_background_rectangle(color=None, opacity=0.75)`: put a
+     * `BackgroundRectangle` sized to this mobject behind its submobjects
+     * (`addToBack`) and keep it in `backgroundRectangle`. Extra `config` keys go
+     * to `BackgroundRectangle` (`buff`, ...). As in CE, a mobject that has
+     * points of its own is drawn under the rectangle, since submobjects draw
+     * after their parent.
+     */
+    addBackgroundRectangle(config = {}) {
+        if (!backgroundRectangleFactory) {
+            throw new Error("addBackgroundRectangle needs BackgroundRectangle: import it (or anything from the package root) first.");
+        }
+        const { color, opacity = 0.75, ...rest } = config;
+        const rectConfig = { ...rest, fillOpacity: opacity };
+        if (color != null)
+            rectConfig.color = color;
+        this.backgroundRectangle = backgroundRectangleFactory(this, rectConfig);
+        return this.addToBack(this.backgroundRectangle);
+    }
+    /** CE `add_background_rectangle_to_submobjects()`: {@link addBackgroundRectangle} on each direct submobject. */
+    addBackgroundRectangleToSubmobjects(config = {}) {
+        for (const m of [...this.submobjects])
+            m.addBackgroundRectangle(config);
+        return this;
+    }
+    /** CE `add_background_rectangle_to_family_members_with_points()`: {@link addBackgroundRectangle} on every family member that has points. */
+    addBackgroundRectangleToFamilyMembersWithPoints(config = {}) {
+        for (const m of this.familyMembersWithPoints())
+            m.addBackgroundRectangle(config);
+        return this;
+    }
+    // --- ManimGL sizing helpers ------------------------------------------------
+    /** CE / GL `set_depth(depth, stretch=False)`: as {@link setWidth}, along z. */
+    setDepth(d, stretch = false) {
+        if (isNamed(d) && d.depth !== undefined)
+            return this.setDepth(d.depth, d.stretch ?? stretch);
+        return this.rescaleToFit(d, 2, stretch);
+    }
+    /** GL `set_max_width(max_width)`: shrink to `maxWidth` if wider; otherwise unchanged. */
+    setMaxWidth(maxWidth, stretch = false) {
+        return this.getWidth() > maxWidth ? this.setWidth(maxWidth, stretch) : this;
+    }
+    /** GL `set_max_height(max_height)`. */
+    setMaxHeight(maxHeight, stretch = false) {
+        return this.getHeight() > maxHeight ? this.setHeight(maxHeight, stretch) : this;
+    }
+    /** GL `set_max_depth(max_depth)`. */
+    setMaxDepth(maxDepth, stretch = false) {
+        return this.getDepth() > maxDepth ? this.setDepth(maxDepth, stretch) : this;
+    }
+    /** GL `set_min_width(min_width)`: grow to `minWidth` if narrower; otherwise unchanged. */
+    setMinWidth(minWidth, stretch = false) {
+        return this.getWidth() < minWidth ? this.setWidth(minWidth, stretch) : this;
+    }
+    /** GL `set_min_height(min_height)`. */
+    setMinHeight(minHeight, stretch = false) {
+        return this.getHeight() < minHeight ? this.setHeight(minHeight, stretch) : this;
+    }
+    /** GL `set_min_depth(min_depth)`. */
+    setMinDepth(minDepth, stretch = false) {
+        return this.getDepth() < minDepth ? this.setDepth(minDepth, stretch) : this;
+    }
+    /** GL `set_shape(width, height, depth)`: stretch to each size given; `null` / omitted leaves that axis alone. */
+    setShape(width, height, depth) {
+        if (width != null)
+            this.setWidth(width, true);
+        if (height != null)
+            this.setHeight(height, true);
+        if (depth != null)
+            this.setDepth(depth, true);
+        return this;
+    }
+    /**
+     * GL `arrange_to_fit_dim(length, dim, about_edge=ORIGIN)`: lay the direct
+     * submobjects out along axis `dim`, in order, with equal gaps chosen so the
+     * whole spans `length`; the point at `aboutEdge` stays where it was. With
+     * fewer than two submobjects nothing moves.
+     */
+    arrangeToFitDim(length, dim, aboutEdge = V.ORIGIN) {
+        const n = this.submobjects.length;
+        if (n <= 1)
+            return this;
+        this._checkNumber(length, `The new ${["width", "height", "depth"][dim] ?? "length"} (arrangeToFitWidth, ...)`);
+        const ref = this.getBoundaryPoint(aboutEdge);
+        let total = 0;
+        for (const m of this.submobjects)
+            total += m.lengthOverDim(dim);
+        const buff = (length - total) / (n - 1);
+        const back = [0, 0, 0];
+        back[dim] = -1;
+        let x = 0;
+        for (const m of this.submobjects) {
+            m.setCoord(x, dim, back);
+            x += m.lengthOverDim(dim) + buff;
+        }
+        return this.moveTo(ref, aboutEdge);
+    }
+    /** GL `arrange_to_fit_width(width, about_edge=ORIGIN)`. */
+    arrangeToFitWidth(width, aboutEdge = V.ORIGIN) {
+        return this.arrangeToFitDim(width, 0, aboutEdge);
+    }
+    /** GL `arrange_to_fit_height(height, about_edge=ORIGIN)`. */
+    arrangeToFitHeight(height, aboutEdge = V.ORIGIN) {
+        return this.arrangeToFitDim(height, 1, aboutEdge);
+    }
+    /** GL `arrange_to_fit_depth(depth, about_edge=ORIGIN)`. */
+    arrangeToFitDepth(depth, aboutEdge = V.ORIGIN) {
+        return this.arrangeToFitDim(depth, 2, aboutEdge);
+    }
+    /** @internal The container `replicate` / `getGrid` build: Group here, VGroup for a VMobject. */
+    _makeGroup(mobs) {
+        return new Group(...mobs);
+    }
+    /** GL `replicate(n)`: a group of `n` copies of this mobject (a `VGroup` for a VMobject, else a `Group`). */
+    replicate(n) {
+        const copies = [];
+        for (let i = 0; i < n; i++)
+            copies.push(this.copy());
+        return this._makeGroup(copies);
+    }
+    /**
+     * GL `get_grid(n_rows, n_cols)`: `nRows * nCols` copies of this mobject laid
+     * out with {@link arrangeInGrid} (row by row; `buff` and the other
+     * `arrangeInGrid` options pass through). `height` / `width` then size the
+     * whole grid. `groupByRows` / `groupByCols` return a group of row (or
+     * column) groups instead of a flat one; `groupByCols` also fills column by
+     * column.
+     */
+    getGrid(nRows, nCols, opts = {}) {
+        const { height, width, groupByRows = false, groupByCols = false, ...gridOpts } = opts;
+        const total = nRows * nCols;
+        const grid = this.replicate(total);
+        if (groupByCols && gridOpts.flowOrder === undefined)
+            gridOpts.flowOrder = "dr";
+        grid.arrangeInGrid({ rows: nRows, cols: nCols, ...gridOpts });
+        if (height != null)
+            grid.setHeight(height);
+        if (width != null)
+            grid.setWidth(width);
+        const members = grid.submobjects;
+        const chunk = groupByRows ? nCols : groupByCols ? nRows : 0;
+        if (!chunk)
+            return grid;
+        const groups = [];
+        for (let i = 0; i < total; i += chunk)
+            groups.push(this._makeGroup(members.slice(i, i + chunk)));
+        return this._makeGroup(groups);
+    }
     // --- copy / interpolate -------------------------------------------------
-    copy() {
+    /**
+     * A deep copy. Updaters are dropped unless `options.keepUpdaters` is true
+     * (CE copies them); with it, every family member's copy gets the same
+     * updater functions in the same order. The functions are shared, so one that
+     * works through its `mob` argument drives the copy, and one that closes over
+     * the original still drives the original.
+     */
+    copy(options) {
         const c = Object.create(Object.getPrototypeOf(this));
-        Object.assign(c, this);
+        // Object.assign(c, this), written out as a loop so the same pass can note
+        // which properties might name a family member (repointFamilyReferences
+        // below). Same keys, same order, same [[Get]]/[[Set]] as Object.assign.
+        const outermost = _copyDepth === 0;
+        // An explicit option wins; a member copied during an outer copy() follows
+        // the outer call, also through a subclass copy() that does not pass it on.
+        const keepUpdaters = options?.keepUpdaters ?? (outermost ? false : _copyKeepUpdaters);
+        const outerKeep = _copyKeepUpdaters;
+        const pending = outermost ? (_copyPending = []) : _copyPending;
+        const keys = Object.keys(this);
+        for (let i = 0; i < keys.length; i++) {
+            const key = keys[i];
+            const value = this[key];
+            c[key] = value;
+            if (typeof value === "object" && value !== null && mayReferenceMobjects(value) && !COPY_REPOINT_SKIP.has(key)) {
+                pending.push(c, key);
+            }
+        }
+        const symbols = Object.getOwnPropertySymbols(this);
+        for (let i = 0; i < symbols.length; i++) {
+            if (Object.prototype.propertyIsEnumerable.call(this, symbols[i]))
+                c[symbols[i]] = this[symbols[i]];
+        }
         c.id = _idCounter++;
         c.points = this.points.map((p) => [p[0], p[1], p[2]]);
         c._color = Color.parse(this.color);
-        c.updaters = [];
-        c.submobjects = this.submobjects.map((m) => m.copy());
+        c.updaters = keepUpdaters ? this.updaters.slice() : [];
+        _copyDepth++;
+        _copyKeepUpdaters = keepUpdaters;
+        try {
+            c.submobjects = this.submobjects.map((m) => m.copy());
+        }
+        finally {
+            _copyDepth--;
+            _copyKeepUpdaters = outerKeep;
+        }
         // Object.assign copies the effects ARRAY by reference -- deep-clone so a
         // later mutation on the copy (e.g. animating a blur radius) can't
         // retroactively change the original.
         if (this.effects)
             c.effects = this.effects.map((e) => ({ ...e }));
+        // Object.assign also copies every property that names a child
+        // (`axes.xAxis`, `arrow.tip`, `matrix.mob_matrix`, ...) by reference, so
+        // on the copy it would still name the ORIGINAL's child (#237). Once the
+        // whole family is copied (the outermost call), point those at the copy's
+        // own members.
+        if (outermost) {
+            _copyPending = [];
+            if (pending.length > 0)
+                repointFamilyReferences(this, c, pending);
+        }
         return c;
     }
     // Blend this mobject's state from `start` toward `target` by alpha in [0,1].
@@ -855,6 +1665,8 @@ export class Mobject {
         for (let i = 0; i < n; i++) {
             this.points[i] = V.lerp(start.points[i], target.points[i], alpha);
         }
+        if (work)
+            work.pointsComputed += n;
         this._color = Color.lerp(start.color, target.color, alpha);
         this.opacity = start.opacity + (target.opacity - start.opacity) * alpha;
         if (start.effects || target.effects) {
@@ -875,6 +1687,28 @@ export class Group extends Mobject {
         this.add(...mobs);
     }
 }
+/** arrangeInGrid's per-row / per-column alignment: one sign per cell line. */
+function gridAlignments(letters, count, signs, name, fallback = 0) {
+    if (letters === undefined)
+        return new Array(count).fill(Math.sign(fallback));
+    if (letters.length !== count)
+        throw new RangeError(`arrangeInGrid: ${name} has ${letters.length} letters for ${count} cells.`);
+    return [...letters].map((ch) => {
+        if (!(ch in signs))
+            throw new RangeError(`arrangeInGrid: ${name} takes the letters ${Object.keys(signs).join(", ")}, got "${ch}".`);
+        return signs[ch];
+    });
+}
+// BackgroundRectangle lives in shape_matchers.ts, which imports VMobject (and
+// so this file); it registers itself here when it loads.
+let backgroundRectangleFactory = null;
+/** @internal Called once by shape_matchers.ts. */
+export function _registerBackgroundRectangle(fn) {
+    backgroundRectangleFactory = fn;
+}
+// Animations that take several mobjects (FadeIn(a, b), Add(a, b)) wrap them in
+// a Group; Animation.ts cannot import this file, so it is handed the class.
+_registerGroupFactory((mobs) => new Group(...mobs));
 /**
  * A Group whose children render into their own offscreen layer, so their
  * `compositeOperation`s blend against SIBLINGS only (Motion Canvas's

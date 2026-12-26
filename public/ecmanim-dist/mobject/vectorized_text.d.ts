@@ -18,6 +18,24 @@ export declare function registerNodeFontAutoLoader(fn: NodeFontAutoLoader): void
 export declare function getDefaultFont(): any;
 export declare function setDefaultFont(source: any): Promise<any>;
 export declare function setDefaultFontSync(font: any): any;
+/**
+ * Register an already parsed opentype.js font under a family name
+ * (case-insensitive). Registering the same name again replaces the font.
+ * Mobjects built before the call keep the font they were built with.
+ */
+export declare function registerFontSync(font: any, family: string): any;
+/**
+ * Load a font and register it under a family name, so `new Text("hi", { font:
+ * family })` draws with it. `source` is a URL (fetched), an `ArrayBuffer` /
+ * typed array of font bytes, or an already parsed opentype.js font. Vector text
+ * only; in Node import `registerFont` from `@johnhenry/ecmanim/node` instead,
+ * which also accepts a file path and registers the family with the canvas.
+ */
+export declare function registerFont(source: any, family: string): Promise<any>;
+/** The font registered under `family` (case-insensitive), or undefined. */
+export declare function getRegisteredFont(family: string): any;
+/** Remove a registered family. Returns whether it was registered. */
+export declare function unregisterFont(family: string): boolean;
 export declare class VText extends VGroup {
     text: string;
     fontSize: number;

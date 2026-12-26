@@ -1,0 +1,53 @@
+// Work counters for the cost-law tests (#170): count work, not time, so a
+// performance regression shows up as a number that is the same on every
+// machine.
+//
+// Test-only. `work` is null unless a test turns counting on, so each counted
+// site pays one null check. This module is imported by path from tests and is
+// not exported from any package entry point.
+//
+// What each counter counts, and where:
+//   mobjectUpdates    updater functions run (Mobject.update and
+//                     updateAfterPlacement). The per-frame walk over the
+//                     family that finds no updater is not counted.
+//   mobjectsVisited   mobjects the update walk reaches (every Mobject.update
+//                     and updateAfterPlacement call, family-deep), whether or
+//                     not they have an updater. A known cost, not a law: the
+//                     scene walks the whole family once per frame of a hold,
+//                     also when nothing has an updater.
+//   pointsComputed    points written by a transform (Mobject.applyToPoints)
+//                     or by the base Mobject.interpolate.
+//   bytesHashed       characters and coordinates fed to the content fingerprint
+//                     (scene/fingerprint.ts), one per segment hash.
+//   drawCalls         mobjects dispatched to a draw method by the Canvas
+//                     renderer's 2D path (CanvasRenderer.renderMobjects). The
+//                     3D z-buffer path is not counted.
+//   framesRasterized  CanvasRenderer.renderScene calls: frames actually drawn,
+//                     as opposed to frames written out.
+/** The live counters, or null when nothing is counting. Read it as `if (work) work.x += n`. */
+export let work = null;
+const zero = () => ({ mobjectUpdates: 0, mobjectsVisited: 0, pointsComputed: 0, bytesHashed: 0, drawCalls: 0, framesRasterized: 0 });
+/** Start counting from zero and return the live counters (replacing any already running). */
+export function startWorkCount() {
+    work = zero();
+    return work;
+}
+/** Stop counting and return the final counts (null if nothing was counting). */
+export function stopWorkCount() {
+    const done = work;
+    work = null;
+    return done ? { ...done } : null;
+}
+/** Count the work `fn` does. Counting is off again afterwards, also when `fn` throws. */
+export async function countWork(fn) {
+    const counters = startWorkCount();
+    try {
+        await fn();
+        return { ...counters };
+    }
+    finally {
+        if (work === counters)
+            work = null;
+    }
+}
+//# sourceMappingURL=work.js.map
