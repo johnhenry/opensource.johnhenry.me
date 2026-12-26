@@ -651,7 +651,7 @@ const playground: Playground = {
         const t1 = performance.now();
         if (ctl.signal.aborted) return;
 
-        statusLine.innerHTML = `<span class="lsv-code s${Math.floor(res.status / 100) || 0}">${res.status}</span><span>${res.statusText || ''}</span>`;
+        statusLine.innerHTML = `<span class="lsv-code s${Math.floor(res.status / 100) || 0}">${res.status}</span><span>${escapeHtml(res.statusText || '')}</span>`;
 
         const hlines: string[] = [];
         lastResponseHeaders = [];

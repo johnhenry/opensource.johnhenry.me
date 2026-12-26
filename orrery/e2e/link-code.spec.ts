@@ -190,6 +190,27 @@ test('#/packfile: the preview does not run scripts of files from another planet'
   await expect(page.frameLocator('.pv-iframe').locator('body')).toContainText('served from blob:');
 });
 
+/* ---- what this browser has stored, and what the companion answers ---- */
+
+test('stored test results are shown as numbers', async ({ page }) => {
+  await page.addInitScript((v) => { if (location.protocol.startsWith('http')) localStorage.setItem('orrery:tests', v); }, JSON.stringify({ spintax: { pass: `">${IMG}`, fail: IMG, at: 1 }, hashish: { pass: 3, fail: 1, at: 1 } }));
+  await page.goto('./');
+  await expect(page.locator('[data-badge-room="hashish"]').first()).toBeAttached();
+  await page.waitForTimeout(500);
+  expect(await flag(page)).toBeUndefined();
+  await expect(page.locator('[data-badge-room="hashish"]').first()).toHaveAttribute('title', /3 passed, 1 failed/);
+});
+
+test('#/objectify: stored objects are shown as text', async ({ page }) => {
+  const rec = { id: `ab">${IMG}`, className: 'Counter', description: IMG, createdAt: 1, versions: [{ version: `1">${IMG}`, method: IMG, at: 1, state: null }] };
+  await page.addInitScript((v) => { if (location.protocol.startsWith('http')) localStorage.setItem('orrery:objectify:instances:v1', v); }, JSON.stringify([rec]));
+  await open(page, 'objectify');
+  await expect(page.locator('.pg-objectify .ob-inst-row')).toHaveCount(1);
+  await page.locator('.pg-objectify .ob-inst-row').click();
+  await expect(page.locator('.pg-objectify .ob-version-row')).toHaveCount(1);
+  expect(await flag(page)).toBeUndefined();
+});
+
 /* ---- the Node companion ---- */
 
 /** A stand-in companion that says every demo is up, and records what the page asks of it. */
@@ -246,5 +267,14 @@ test('#/mcpq: arguments in the link fill the form only where they have the type 
 
   await open(page, 'mcpq', { tool: 'echo', args: JSON.stringify({ text: markup }) });
   await expect(page.locator('.pg-mcpq [data-k="text"]')).toHaveValue(markup);
+  expect(await flag(page)).toBeUndefined();
+});
+
+test('#/letterpress: an error text from the companion is shown as text', async ({ page }) => {
+  await companion(page);
+  const demos = [{ id: 'letterpress', describe: '', ok: false, error: `no such module ${IMG}` }];
+  await page.route('http://localhost:7777/orrery.json', (route) => route.fulfill({ json: { name: 'stub', port: 7777, node: 'v26', platform: 'test', arch: 'test', demos }, headers: { 'access-control-allow-origin': '*' } }));
+  await open(page, 'letterpress');
+  await expect(page.locator('.companion-banner .err')).toContainText('no such module <img');
   expect(await flag(page)).toBeUndefined();
 });
