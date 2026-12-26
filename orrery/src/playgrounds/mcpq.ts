@@ -701,6 +701,18 @@ const playground: Playground = {
       const props = (def?.inputSchema.properties ?? {}) as Record<string, any>;
       return Object.fromEntries(Object.entries(props).filter(([, s]) => s.default !== undefined).map(([k, s]) => [k, s.default]));
     }
+    /** What a link brings along, reduced to the fields of the tool whose value has the type of the field. */
+    function ofSchemaTypes(name: string, given: Json): Json {
+      const props = (client.listTools(SERVER).find((t) => t.name === name)?.inputSchema.properties ?? {}) as Record<string, any>;
+      return Object.fromEntries(Object.entries(given ?? {}).filter(([k, v]) => {
+        if (!Object.hasOwn(props, k)) return false;
+        const { type } = props[k];
+        if (type === 'number' || type === 'integer') return typeof v === 'number';
+        if (type === 'array') return Array.isArray(v);
+        if (type === 'object') return typeof v === 'object' && v !== null && !Array.isArray(v);
+        return type === undefined || typeof v === type;
+      }));
+    }
     function renderToolOptions() {
       const tools = client.listTools(SERVER);
       toolSel.innerHTML = tools.map((t) => `<option value="${esc(t.name)}">${esc(t.name)}${t.annotations?.destructiveHint ? '  (destructive)' : t.annotations?.readOnlyHint ? '  (read-only)' : ''}</option>`).join('');
@@ -723,11 +735,11 @@ const playground: Playground = {
       form.innerHTML = Object.entries(props).map(([k, s]) => {
         const v = args[k];
         let input: string;
-        if (Array.isArray(s.enum)) input = `<select data-k="${k}">${s.enum.map((o: string) => `<option${o === v ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
-        else if (s.type === 'boolean') input = `<input type="checkbox" data-k="${k}"${v ? ' checked' : ''}>`;
-        else if (s.type === 'number' || s.type === 'integer') input = `<input type="number" data-k="${k}" value="${v ?? ''}"${s.minimum != null ? ` min="${s.minimum}"` : ''}${s.maximum != null ? ` max="${s.maximum}"` : ''}${s.type === 'integer' ? ' step="1"' : ''}>`;
-        else if (s.type === 'array' || s.type === 'object') input = `<textarea class="code mq-json-field" data-k="${k}" data-json="1" rows="2" spellcheck="false">${esc(JSON.stringify(v ?? (s.type === 'array' ? [] : {})))}</textarea>`;
-        else input = `<input type="text" data-k="${k}" value="${esc(String(v ?? ''))}">`;
+        if (Array.isArray(s.enum)) input = `<select data-k="${esc(k)}">${s.enum.map((o: string) => `<option${o === v ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
+        else if (s.type === 'boolean') input = `<input type="checkbox" data-k="${esc(k)}"${v ? ' checked' : ''}>`;
+        else if (s.type === 'number' || s.type === 'integer') input = `<input type="number" data-k="${esc(k)}" value="${esc(String(v ?? ''))}"${s.minimum != null ? ` min="${esc(String(s.minimum))}"` : ''}${s.maximum != null ? ` max="${esc(String(s.maximum))}"` : ''}${s.type === 'integer' ? ' step="1"' : ''}>`;
+        else if (s.type === 'array' || s.type === 'object') input = `<textarea class="code mq-json-field" data-k="${esc(k)}" data-json="1" rows="2" spellcheck="false">${esc(JSON.stringify(v ?? (s.type === 'array' ? [] : {})))}</textarea>`;
+        else input = `<input type="text" data-k="${esc(k)}" value="${esc(String(v ?? ''))}">`;
         return `<label class="field">
 <span>${esc(k)}${req.has(k) ? ' <i>*</i>' : ''} <em>${esc(s.type ?? (s.enum ? 'enum' : ''))}</em></span>${input}</label>`;
       }).join('') || `<div class="muted">No arguments.</div>`;
@@ -1002,8 +1014,8 @@ const playground: Playground = {
         onPolicy();
         renderToolOptions();
         let initialArgs: Json | undefined;
-        try { initialArgs = initial?.args ? JSON.parse(initial.args) : undefined; } catch {}
         const wantTool = initial?.tool && client.listTools(SERVER).some((t) => t.name === initial.tool) ? initial.tool : defaultToolFor(kind);
+        try { initialArgs = initial?.args ? ofSchemaTypes(wantTool, JSON.parse(initial.args)) : undefined; } catch {}
         selectTool(wantTool, true, initialArgs && { ...defaultsFor(wantTool), ...initialArgs });
         sessionDisposers.push(client.subscribeCapabilities((_s, k) => {
           if (k !== 'tools') return;
