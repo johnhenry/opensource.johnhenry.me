@@ -201,18 +201,18 @@
       "section": "browsermesh",
       "status": "ready",
       "summary": "Plain ESM; node:crypto is a guarded dynamic fallback.",
-      "npm": "0.33.0",
+      "npm": "0.33.1",
       "jsr": null,
       "importMap": {
         "imports": {
-          "@johnhenry/browsermesh-apps": "https://cdn.jsdelivr.net/npm/@johnhenry/browsermesh-apps@0.33.0/src/index.mjs",
+          "@johnhenry/browsermesh-apps": "https://cdn.jsdelivr.net/npm/@johnhenry/browsermesh-apps@0.33.1/src/index.mjs",
           "@johnhenry/browsermesh-pod": "https://cdn.jsdelivr.net/npm/@johnhenry/browsermesh-pod@0.6.3/src/index.mjs",
           "@johnhenry/browsermesh-primitives": "https://cdn.jsdelivr.net/npm/@johnhenry/browsermesh-primitives@0.8.3/src/index.mjs",
           "@johnhenry/browsermesh-sync": "https://cdn.jsdelivr.net/npm/@johnhenry/browsermesh-sync@0.5.1/src/index.mjs"
         }
       },
       "esmSh": {
-        ".": "https://esm.sh/@johnhenry/browsermesh-apps@0.33.0"
+        ".": "https://esm.sh/@johnhenry/browsermesh-apps@0.33.1"
       },
       "lazyOptional": [
         "@johnhenry/andbox",
@@ -305,17 +305,17 @@
       "section": "browsermesh",
       "status": "ready",
       "summary": "Plain ESM; depends on browsermesh-pod and browsermesh-primitives.",
-      "npm": "0.1.3",
+      "npm": "0.2.0",
       "jsr": null,
       "importMap": {
         "imports": {
-          "@johnhenry/browsermesh-embed": "https://cdn.jsdelivr.net/npm/@johnhenry/browsermesh-embed@0.1.3/src/index.mjs",
-          "@johnhenry/browsermesh-pod": "https://cdn.jsdelivr.net/npm/@johnhenry/browsermesh-pod@0.6.1/src/index.mjs",
-          "@johnhenry/browsermesh-primitives": "https://cdn.jsdelivr.net/npm/@johnhenry/browsermesh-primitives@0.8.1/src/index.mjs"
+          "@johnhenry/browsermesh-embed": "https://cdn.jsdelivr.net/npm/@johnhenry/browsermesh-embed@0.2.0/src/index.mjs",
+          "@johnhenry/browsermesh-pod": "https://cdn.jsdelivr.net/npm/@johnhenry/browsermesh-pod@0.6.3/src/index.mjs",
+          "@johnhenry/browsermesh-primitives": "https://cdn.jsdelivr.net/npm/@johnhenry/browsermesh-primitives@0.8.3/src/index.mjs"
         }
       },
       "esmSh": {
-        ".": "https://esm.sh/@johnhenry/browsermesh-embed@0.1.3"
+        ".": "https://esm.sh/@johnhenry/browsermesh-embed@0.2.0"
       }
     },
     "@johnhenry/browsermesh-ingress": {
@@ -531,18 +531,18 @@
       "nodeEntries": [
         "./wsh-in-process"
       ],
-      "npm": "0.16.0",
+      "npm": "0.16.1",
       "jsr": null,
       "importMap": {
         "imports": {
           "@johnhenry/browsermesh-primitives": "https://cdn.jsdelivr.net/npm/@johnhenry/browsermesh-primitives@0.8.3/src/index.mjs",
-          "@johnhenry/browsermesh-transport": "https://cdn.jsdelivr.net/npm/@johnhenry/browsermesh-transport@0.16.0/src/index.mjs",
-          "@johnhenry/browsermesh-transport/wsh": "https://cdn.jsdelivr.net/npm/@johnhenry/browsermesh-transport@0.16.0/src/wsh.mjs"
+          "@johnhenry/browsermesh-transport": "https://cdn.jsdelivr.net/npm/@johnhenry/browsermesh-transport@0.16.1/src/index.mjs",
+          "@johnhenry/browsermesh-transport/wsh": "https://cdn.jsdelivr.net/npm/@johnhenry/browsermesh-transport@0.16.1/src/wsh.mjs"
         }
       },
       "esmSh": {
-        ".": "https://esm.sh/@johnhenry/browsermesh-transport@0.16.0",
-        "./wsh": "https://esm.sh/@johnhenry/browsermesh-transport@0.16.0/wsh"
+        ".": "https://esm.sh/@johnhenry/browsermesh-transport@0.16.1",
+        "./wsh": "https://esm.sh/@johnhenry/browsermesh-transport@0.16.1/wsh"
       },
       "lazyOptional": [
         "@johnhenry/wsh",
@@ -2393,7 +2393,7 @@
       "jsdelivr": true,
       "esmsh": true
     },
-    "@johnhenry/browsermesh-apps@0.33.0": {
+    "@johnhenry/browsermesh-apps@0.33.1": {
       "date": "2026-12-26",
       "browsers": [
         "chromium"
@@ -2425,8 +2425,8 @@
       "jsdelivr": true,
       "esmsh": true
     },
-    "@johnhenry/browsermesh-embed@0.1.3": {
-      "date": "2026-12-24",
+    "@johnhenry/browsermesh-embed@0.2.0": {
+      "date": "2026-12-26",
       "browsers": [
         "chromium"
       ],
@@ -2513,7 +2513,7 @@
       "jsdelivr": true,
       "esmsh": true
     },
-    "@johnhenry/browsermesh-transport@0.16.0": {
+    "@johnhenry/browsermesh-transport@0.16.1": {
       "date": "2026-12-26",
       "browsers": [
         "chromium"
