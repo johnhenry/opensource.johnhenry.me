@@ -20,16 +20,16 @@ HTTP method** (`GET`/`POST`/`PUT`/`PATCH`/`DELETE`/`HEAD`/`OPTIONS`) —
 servable's own dispatch has no "any method" concept, and a reverse proxy
 silently 404ing every non-`GET` request would be wrong for the common case.
 
-- **`url`** — reverse-proxy via `fetch()`. Strips the matched literal
-  `Group` prefix from the incoming request's path before forwarding (the
-  same "serve what's inside this scope" rule fileable-mount uses; a prefix
-  with a parameter, such as `/t/:tenant`, is **not** stripped), strips a fixed
-  list of hop-by-hop headers (`Connection`, `Keep-Alive`,
-  `Transfer-Encoding`, `TE`, `Trailer`, `Upgrade`, `Proxy-Authenticate`,
-  `Proxy-Authorization`) from both the outgoing request and the returned
-  response, and passes redirects through unfollowed (`redirect: "manual"`)
-  rather than silently following them on the client's behalf. `ipfs://`
-  URLs are also recognized — see "`ipfs://` upstreams" below.
+- **`url`** — reverse-proxy via `fetch()`. Strips the `Group` prefix from the
+  incoming request's path before forwarding (the same "serve what's inside this
+  scope" rule fileable-mount uses; a parameter such as `:tenant` in
+  `/t/:tenant` stands for one segment, and is stripped too), and appends the
+  request's query to one written in `url=`. Hop-by-hop headers (`Connection` and
+  the headers it names, `Keep-Alive`, `Transfer-Encoding`, `TE`, `Trailer`,
+  `Upgrade`, `Proxy-Authenticate`, `Proxy-Authorization`) are removed from both
+  the outgoing request and the returned response. Redirects pass through
+  unfollowed (`redirect: "manual"`). `ipfs://` URLs are also recognized — see
+  "`ipfs://` upstreams" below.
 - **`app`** — any object shaped `{fetch(request): Promise<Response>}`,
   called in-process, zero network hop. Covers a compiled
   `@johnhenry/servable` dispatcher, a [`@johnhenry/dialback`](/dialback/)
@@ -42,14 +42,15 @@ silently 404ing every non-`GET` request would be wrong for the common case.
 | `method` | every standard method | |
 | `url`, `app`, `handler` | | Exactly one. |
 | `timeout` | none | `url=` only. Milliseconds to wait for the backend's response headers; it does not limit how long the body takes. |
+| `forwardedHeaders` | off | `url=` only. See [What the backend sees](#what-the-backend-sees). |
 
 ## When a backend is down
 
 With `url=`, a backend that can't be reached makes `compiled.fetch()` reject
 with `TypeError: fetch failed`, and an expired `timeout` with an `AbortError`.
-The Node adapter turns either into a **500**. Only
-[`hostable serve`](/hostable/cli/) maps them to 502 and 504. To choose the
-answer yourself, wrap the upstream in an `ErrorBoundary`:
+The adapters and [`hostable serve`](/hostable/cli/) answer **502** or **504** for
+these, with one exception: under Bun, a backend that can't be reached still gives a **500**
+([hostable#34](https://github.com/johnhenry/hostable/issues/34)). To choose the answer yourself, wrap the upstream in an `ErrorBoundary`:
 
 ```tsx
 <ErrorBoundary handler={() => new Response("Bad gateway", { status: 502 })}>
@@ -57,17 +58,26 @@ answer yourself, wrap the upstream in an `ErrorBoundary`:
 </ErrorBoundary>
 ```
 
+## What the backend sees
+
+The backend sees its own address in `Host`. With `forwardedHeaders`, it also gets
+`X-Forwarded-Host` and `X-Forwarded-Proto` and, under the Node adapter and
+`hostable serve`, `X-Forwarded-For`:
+
+```tsx
+<Upstream path="/*" url="http://127.0.0.1:3000" forwardedHeaders />
+```
+
+These replace any the client sent. Without the prop, the client's own
+`X-Forwarded-*` headers go through unchanged, so don't trust them in the backend.
+
 ## Proxy limitations
 
-- **Compressed backend responses are corrupted.** `fetch()` decompresses the
-  body but the backend's `Content-Encoding` and `Content-Length` headers are
-  passed on. Turn compression off on the backend.
-- The backend sees its own address as `Host`. No `Forwarded` or
-  `X-Forwarded-*` headers are added.
-- A query string written in `url=` is replaced by the incoming request's.
+- A compressed backend response is sent on decompressed, because `fetch()` has
+  already decoded it.
 - WebSockets can't be proxied through `url=`.
 - A `<Group prefix="/api">` with an `<Upstream path="/*">` matches `/api/` and
-  below, not `/api` itself.
+  below, not `/api` itself. Add a second `<Upstream path="/">` for that.
 
 ## `ipfs://` upstreams
 
@@ -235,6 +245,14 @@ import { serve } from "@johnhenry/hostable/adapters/node";   // serve(compiled, 
 ```
 
 See [servable's adapters](/servable/api/#adapters) for their options.
+
+## Upgrading from 0.3
+
+- A `<Group>` prefix with a parameter, such as `/t/:tenant`, is now removed from the
+  path that a `url=` or `app=` backend gets. Change a backend that relied on it.
+- The adapters answer 502 or 504 instead of 500 when a backend is down. Bun still gives a 500
+  for one that can't be reached.
+- The query in `url=` is kept. Before, it was discarded.
 
 ## Non-goals
 

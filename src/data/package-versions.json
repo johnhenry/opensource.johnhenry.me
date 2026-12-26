@@ -672,22 +672,22 @@
       "entries": [
         "."
       ],
-      "npm": "0.0.4",
+      "npm": "0.0.5",
       "jsr": null,
       "importMap": {
         "imports": {
-          "@johnhenry/dataflow": "https://cdn.jsdelivr.net/npm/@johnhenry/dataflow@0.0.4/src/index.mjs"
+          "@johnhenry/dataflow": "https://cdn.jsdelivr.net/npm/@johnhenry/dataflow@0.0.5/src/index.mjs"
         }
       },
       "esmSh": {
-        ".": "https://esm.sh/@johnhenry/dataflow@0.0.4"
+        ".": "https://esm.sh/@johnhenry/dataflow@0.0.5"
       }
     },
     "@johnhenry/dialback": {
       "section": "dialback",
       "status": "node",
       "summary": "The root imports node:http, node:crypto and ws's server. ./browsermesh imports node:events, so it loads raw only in Node; esm.sh's events polyfill gets it to import.",
-      "npm": "0.1.0",
+      "npm": "0.2.0",
       "jsr": null
     },
     "@johnhenry/domable": {
@@ -746,7 +746,7 @@
       "status": "ready",
       "summary": "Source ESM, no dependencies. Each element is its own module, loaded from a CDN as <module>/global.mjs (the section shows how), so no single-entry CDN snippet is generated.",
       "cdn": false,
-      "npm": "0.1.1",
+      "npm": "0.1.2",
       "jsr": null
     },
     "@johnhenry/ecmanim": {
@@ -837,12 +837,12 @@
       "nodeEntries": [
         "./adapters/node"
       ],
-      "npm": "0.3.0",
+      "npm": "0.4.0",
       "jsr": null,
       "mapLazyDeps": false,
       "importMap": {
         "imports": {
-          "@johnhenry/hostable": "https://cdn.jsdelivr.net/npm/@johnhenry/hostable@0.3.0/dist/src/index.js",
+          "@johnhenry/hostable": "https://cdn.jsdelivr.net/npm/@johnhenry/hostable@0.4.0/dist/src/index.js",
           "@johnhenry/servable": "https://cdn.jsdelivr.net/npm/@johnhenry/servable@0.4.0/dist/src/index.js",
           "@johnhenry/servable/jsx-runtime": "https://cdn.jsdelivr.net/npm/@johnhenry/servable@0.4.0/dist/src/jsx-runtime.js",
           "marked": "https://cdn.jsdelivr.net/npm/marked@18.4.4/lib/marked.esm.js",
@@ -856,7 +856,7 @@
         }
       },
       "esmSh": {
-        ".": "https://esm.sh/@johnhenry/hostable@0.3.0"
+        ".": "https://esm.sh/@johnhenry/hostable@0.4.0"
       },
       "lazyOptional": [
         "@johnhenry/leserve/websocket"
@@ -876,21 +876,21 @@
         "./dev",
         "./vite"
       ],
-      "npm": "0.0.1",
+      "npm": "0.0.2",
       "jsr": null,
       "importMap": {
         "imports": {
-          "@johnhenry/html-modules/browser": "https://cdn.jsdelivr.net/npm/@johnhenry/html-modules@0.0.1/src/browser.js",
-          "@johnhenry/html-modules/compiler": "https://cdn.jsdelivr.net/npm/@johnhenry/html-modules@0.0.1/src/compiler.js",
-          "@johnhenry/html-modules/runtime": "https://cdn.jsdelivr.net/npm/@johnhenry/html-modules@0.0.1/src/runtime.js",
-          "@johnhenry/html-modules/safe-fragment": "https://cdn.jsdelivr.net/npm/@johnhenry/html-modules@0.0.1/src/safe-fragment.js"
+          "@johnhenry/html-modules/browser": "https://cdn.jsdelivr.net/npm/@johnhenry/html-modules@0.0.2/src/browser.js",
+          "@johnhenry/html-modules/compiler": "https://cdn.jsdelivr.net/npm/@johnhenry/html-modules@0.0.2/src/compiler.js",
+          "@johnhenry/html-modules/runtime": "https://cdn.jsdelivr.net/npm/@johnhenry/html-modules@0.0.2/src/runtime.js",
+          "@johnhenry/html-modules/safe-fragment": "https://cdn.jsdelivr.net/npm/@johnhenry/html-modules@0.0.2/src/safe-fragment.js"
         }
       },
       "esmSh": {
-        "./browser": "https://esm.sh/@johnhenry/html-modules@0.0.1/browser",
-        "./runtime": "https://esm.sh/@johnhenry/html-modules@0.0.1/runtime",
-        "./compiler": "https://esm.sh/@johnhenry/html-modules@0.0.1/compiler",
-        "./safe-fragment": "https://esm.sh/@johnhenry/html-modules@0.0.1/safe-fragment"
+        "./browser": "https://esm.sh/@johnhenry/html-modules@0.0.2/browser",
+        "./runtime": "https://esm.sh/@johnhenry/html-modules@0.0.2/runtime",
+        "./compiler": "https://esm.sh/@johnhenry/html-modules@0.0.2/compiler",
+        "./safe-fragment": "https://esm.sh/@johnhenry/html-modules@0.0.2/safe-fragment"
       },
       "lazyOptional": [
         "@johnhenry/safe-fragment"
@@ -1240,7 +1240,7 @@
       "section": "leserve",
       "status": "node",
       "summary": "An HTTP server on node:http/https and ws. A few helper subpaths (./body, ./compose, ./auth) import cleanly in a browser, but the package exists to run a Node server.",
-      "npm": "0.1.0",
+      "npm": "0.1.1",
       "jsr": null
     },
     "@johnhenry/letterpress": {
@@ -2033,21 +2033,21 @@
       "section": "safe-fragment",
       "status": "ready",
       "summary": "Plain ESM. dompurify is imported lazily (only without Element.setHTML), and a raw CDN cannot resolve that bare import, so the import map includes it.",
-      "npm": "0.0.1",
+      "npm": "0.1.0",
       "jsr": null,
       "sri": true,
       "importMap": {
         "imports": {
-          "@johnhenry/safe-fragment": "https://cdn.jsdelivr.net/npm/@johnhenry/safe-fragment@0.0.1/dist/index.js",
-          "dompurify": "https://cdn.jsdelivr.net/npm/dompurify@3.4.16/dist/purify.es.mjs"
+          "@johnhenry/safe-fragment": "https://cdn.jsdelivr.net/npm/@johnhenry/safe-fragment@0.1.0/dist/index.js",
+          "dompurify": "https://cdn.jsdelivr.net/npm/dompurify@3.5.1/dist/purify.es.mjs"
         }
       },
       "esmSh": {
-        ".": "https://esm.sh/@johnhenry/safe-fragment@0.0.1"
+        ".": "https://esm.sh/@johnhenry/safe-fragment@0.1.0"
       },
       "integrity": {
-        "https://cdn.jsdelivr.net/npm/@johnhenry/safe-fragment@0.0.1/dist/index.js": "sha384-Wdbb2pEsDBQuAiBEvhTrQQYJnCKK60Ow2saI8VrCdb17+IVQq4N59qexggWvH7en",
-        "https://cdn.jsdelivr.net/npm/dompurify@3.4.16/dist/purify.es.mjs": "sha384-a/XFwrpeq88LPRbyWBWlLnv0sUPkA6mAADSFODl/XWtg+PHClcleY9DmdjDED9+Z"
+        "https://cdn.jsdelivr.net/npm/@johnhenry/safe-fragment@0.1.0/dist/index.js": "sha384-3sbrViaHMT7KUVl0Pn4D1MEAeBHEDGotUULbU2RxgNV1TdNqo4Cd43V6lky4LeQz",
+        "https://cdn.jsdelivr.net/npm/dompurify@3.5.1/dist/purify.es.mjs": "sha384-db02p6oqVI5jbMq5VlPQC50ejOQSWbDX81NLF56WWarjicswpzCD/OeLzs/4WjGG"
       }
     },
     "@johnhenry/semantic-chunker": {
@@ -2105,7 +2105,7 @@
       "section": "servant",
       "status": "node",
       "summary": "Controls a Node HTTP server: node:http, node:https, node:stream, ws.",
-      "npm": "0.3.0",
+      "npm": "0.3.1",
       "jsr": null
     },
     "@johnhenry/sigil": {
@@ -2164,15 +2164,15 @@
       "section": "svgvs",
       "status": "ready",
       "summary": "Plain ESM, no dependencies. Works on strings, so it needs no DOM.",
-      "npm": "0.1.0",
+      "npm": "0.2.0",
       "jsr": null,
       "importMap": {
         "imports": {
-          "@johnhenry/svgvs": "https://cdn.jsdelivr.net/npm/@johnhenry/svgvs@0.1.0/src/index.js"
+          "@johnhenry/svgvs": "https://cdn.jsdelivr.net/npm/@johnhenry/svgvs@0.2.0/src/index.js"
         }
       },
       "esmSh": {
-        ".": "https://esm.sh/@johnhenry/svgvs@0.1.0"
+        ".": "https://esm.sh/@johnhenry/svgvs@0.2.0"
       }
     },
     "@johnhenry/temporals": {
@@ -2247,7 +2247,7 @@
       "section": "webwire",
       "status": "node",
       "summary": "Converts between Node's http objects and Fetch API Request/Response. Some subpaths import in a browser, but they only make sense with Node objects.",
-      "npm": "0.1.0",
+      "npm": "0.1.1",
       "jsr": null
     },
     "@johnhenry/window-algebra": {
@@ -2329,7 +2329,55 @@
       "jsdelivr": true,
       "esmsh": true
     },
-    "@johnhenry/aimatey-middleware-andbox@0.0.5 @johnhenry/andbox@0.4.0": {
+    "@johnhenry/aimatey-backend@0.13.0": {
+      "date": "2026-12-26",
+      "browsers": [
+        "chromium"
+      ],
+      "jsdelivr": true,
+      "esmsh": true
+    },
+    "@johnhenry/aimatey-core@0.11.0": {
+      "date": "2026-12-26",
+      "browsers": [
+        "chromium"
+      ],
+      "jsdelivr": true,
+      "esmsh": true
+    },
+    "@johnhenry/aimatey-frontend@0.7.1": {
+      "date": "2026-12-26",
+      "browsers": [
+        "chromium"
+      ],
+      "jsdelivr": true,
+      "esmsh": true
+    },
+    "@johnhenry/aimatey-mcp@0.4.2": {
+      "date": "2026-12-26",
+      "browsers": [
+        "chromium"
+      ],
+      "jsdelivr": true,
+      "esmsh": true
+    },
+    "@johnhenry/aimatey-middleware-andbox@0.0.6": {
+      "date": "2026-12-26",
+      "browsers": [
+        "chromium"
+      ],
+      "jsdelivr": true,
+      "esmsh": true
+    },
+    "@johnhenry/aimatey-middleware-andbox@0.0.6 @johnhenry/andbox@0.4.0": {
+      "date": "2026-12-26",
+      "browsers": [
+        "chromium"
+      ],
+      "jsdelivr": true,
+      "esmsh": true
+    },
+    "@johnhenry/aimatey-middleware@0.7.0": {
       "date": "2026-12-26",
       "browsers": [
         "chromium"
@@ -2513,8 +2561,8 @@
       "jsdelivr": true,
       "esmsh": true
     },
-    "@johnhenry/dataflow@0.0.4": {
-      "date": "2026-12-24",
+    "@johnhenry/dataflow@0.0.5": {
+      "date": "2026-12-26",
       "browsers": [
         "chromium"
       ],
@@ -2553,16 +2601,16 @@
       "jsdelivr": true,
       "esmsh": true
     },
-    "@johnhenry/hostable@0.3.0": {
-      "date": "2026-12-24",
+    "@johnhenry/hostable@0.4.0": {
+      "date": "2026-12-26",
       "browsers": [
         "chromium"
       ],
       "jsdelivr": true,
       "esmsh": true
     },
-    "@johnhenry/html-modules@0.0.1": {
-      "date": "2026-12-24",
+    "@johnhenry/html-modules@0.0.2": {
+      "date": "2026-12-26",
       "browsers": [
         "chromium"
       ],
@@ -2988,8 +3036,8 @@
       "jsdelivr": true,
       "esmsh": true
     },
-    "@johnhenry/safe-fragment@0.0.1": {
-      "date": "2026-12-24",
+    "@johnhenry/safe-fragment@0.1.0": {
+      "date": "2026-12-26",
       "browsers": [
         "chromium"
       ],
@@ -3037,8 +3085,8 @@
       "jsdelivr": true,
       "esmsh": true
     },
-    "@johnhenry/svgvs@0.1.0": {
-      "date": "2026-12-24",
+    "@johnhenry/svgvs@0.2.0": {
+      "date": "2026-12-26",
       "browsers": [
         "chromium"
       ],
@@ -3087,62 +3135,6 @@
     },
     "@johnhenry/wsh@0.68.0": {
       "date": "2026-12-24",
-      "browsers": [
-        "chromium"
-      ],
-      "jsdelivr": true,
-      "esmsh": true
-    },
-    "@johnhenry/aimatey-backend@0.13.0": {
-      "date": "2026-12-26",
-      "browsers": [
-        "chromium"
-      ],
-      "jsdelivr": true,
-      "esmsh": true
-    },
-    "@johnhenry/aimatey-core@0.11.0": {
-      "date": "2026-12-26",
-      "browsers": [
-        "chromium"
-      ],
-      "jsdelivr": true,
-      "esmsh": true
-    },
-    "@johnhenry/aimatey-frontend@0.7.1": {
-      "date": "2026-12-26",
-      "browsers": [
-        "chromium"
-      ],
-      "jsdelivr": true,
-      "esmsh": true
-    },
-    "@johnhenry/aimatey-mcp@0.4.2": {
-      "date": "2026-12-26",
-      "browsers": [
-        "chromium"
-      ],
-      "jsdelivr": true,
-      "esmsh": true
-    },
-    "@johnhenry/aimatey-middleware-andbox@0.0.6": {
-      "date": "2026-12-26",
-      "browsers": [
-        "chromium"
-      ],
-      "jsdelivr": true,
-      "esmsh": true
-    },
-    "@johnhenry/aimatey-middleware-andbox@0.0.6 @johnhenry/andbox@0.3.6": {
-      "date": "2026-12-26",
-      "browsers": [
-        "chromium"
-      ],
-      "jsdelivr": true,
-      "esmsh": true
-    },
-    "@johnhenry/aimatey-middleware@0.7.0": {
-      "date": "2026-12-26",
       "browsers": [
         "chromium"
       ],

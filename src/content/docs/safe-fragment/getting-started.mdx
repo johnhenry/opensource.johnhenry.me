@@ -82,7 +82,7 @@ The fallback engine does `import("dompurify")`, a bare specifier. With a bundler
 <script type="importmap">
   {
     "imports": {
-      "dompurify": "https://cdn.jsdelivr.net/npm/dompurify@3.4.16/dist/purify.es.mjs"
+      "dompurify": "https://cdn.jsdelivr.net/npm/dompurify@3.5.1/dist/purify.es.mjs"
     }
   }
 </script>
@@ -92,7 +92,7 @@ or hand safe-fragment the factory yourself:
 
 ```js
 registerSafeFragment({
-  loadDOMPurify: () => import("https://cdn.jsdelivr.net/npm/dompurify@3.4.16/dist/purify.es.mjs").then((m) => m.default),
+  loadDOMPurify: () => import("https://cdn.jsdelivr.net/npm/dompurify@3.5.1/dist/purify.es.mjs").then((m) => m.default),
 });
 ```
 
@@ -106,7 +106,7 @@ the entry points you ask for, so list `dompurify` explicitly, or let mport add i
 `--dependencies` (`build(specs, { dependencies: true })` from code):
 
 ```bash
-npx @johnhenry/mport build @johnhenry/safe-fragment@0 dompurify@3.4.16
+npx @johnhenry/mport build @johnhenry/safe-fragment@0 dompurify@3.5.1
 ```
 
 Use the exact version this release pins. Every page in the repository's [examples](/safe-fragment/examples/) carries an import

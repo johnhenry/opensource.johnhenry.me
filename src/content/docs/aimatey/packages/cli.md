@@ -9,7 +9,7 @@ The package installs a command named `ai-matey`.
 
 ```bash
 npm install @johnhenry/aimatey-cli
-npx ai-matey --help
+npx @johnhenry/aimatey-cli --help
 ```
 
 ## Commands
@@ -26,12 +26,23 @@ npx ai-matey --help
 Each command takes `--help`.
 
 ```bash
-# Generate a backend module, then serve it in OpenAI format
-npx ai-matey create-backend --provider groq --output ./groq-backend.mjs
-npx ai-matey proxy --backend ./groq-backend.mjs --port 3000
+# Generate a backend module
+npx @johnhenry/aimatey-cli create-backend --provider groq --output ./groq-backend.mjs
+
+# Correct its import (see below), then serve it in OpenAI format
+npx @johnhenry/aimatey-cli proxy --backend ./groq-backend.mjs --port 3000
 
 # Convert a saved OpenAI request to IR
-npx ai-matey convert-request --from openai --to ir --input request.json
+npx @johnhenry/aimatey-cli convert-request --from openai --to ir --input request.json
+```
+
+In 0.3.0 the generated module imports from `@johnhenry/aimatey/adapters/backend`,
+which does not exist ([aimatey#428](https://github.com/johnhenry/aimatey/issues/428)).
+Change that import to the provider's own entry point, which is installed with the
+CLI:
+
+```js
+import { GroqBackendAdapter } from '@johnhenry/aimatey-backend/groq';
 ```
 
 ## Who can use the proxy
@@ -50,8 +61,8 @@ Both options can be repeated. SDKs, curl and scripts need neither, as long as
 they use one of those names.
 
 ```bash
-npx ai-matey proxy --backend ./groq-backend.mjs --cors-origin http://localhost:5173
-npx ai-matey proxy --backend ./groq-backend.mjs --host 0.0.0.0 --allowed-host ai-proxy
+npx @johnhenry/aimatey-cli proxy --backend ./groq-backend.mjs --cors-origin http://localhost:5173
+npx @johnhenry/aimatey-cli proxy --backend ./groq-backend.mjs --host 0.0.0.0 --allowed-host ai-proxy
 ```
 
 The proxy has no login. With `--host 0.0.0.0`, everyone who can reach the port

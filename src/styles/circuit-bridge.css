@@ -279,9 +279,8 @@ header.header {
    the registry and npm: @johnhenry/leserve@0.1.0 on the registry has a hard
    dependency on @johnhenry/webwire ^0.0.0 (its serve.mjs imports
    toWebRequest and writeWebResponse from it, and its node-request /
-   node-to-web subpaths re-export webwire's functions). servant does not
-   reach it: @johnhenry/servant@0.3.0 depends on leserve ^0.0.0, and
-   leserve 0.0.0 has no webwire dependency. Not shared with http-converter or http-fields: neither has
+   node-to-web subpaths re-export webwire's functions). servant has
+   the same link since 0.3.1 (webwire ^0.1.0, in place of leserve). Not shared with http-converter or http-fields: neither has
    any dependency on webwire in either direction (they handle HTTP text
    formats and Structured Field Values, not Node sockets), so the closeness
    is thematic only. This also avoids a 23rd fallback stop while every gap is

@@ -1,6 +1,6 @@
 ---
 title: "Limitations"
-description: "What to plan around in dialback: no timeouts or cancellation, one value per response header, reconnecting and closing, handler errors, and routing."
+description: "What to plan around in dialback: no built-in timeout, reconnecting, request bodies in older Firefox, and routing."
 sidebar:
   order: 3
 ---
@@ -9,67 +9,36 @@ These apply to the published package. The
 [`dialback/browsermesh` transport](/dialback/browsermesh-transport/#honest-limitations)
 has its own list.
 
-## No timeout or cancellation
+## No built-in timeout
 
-`server.fetch()` waits until the agent answers or its connection closes. An
-agent that never answers leaves the request pending, and aborting the
-`Request`'s signal does not end it. Nothing tells the agent to stop working.
-
-If you run your own HTTP server around `server.fetch()`, put your own time
-limit on it:
+`server.fetch()` waits until the agent answers or its connection closes. If you run
+your own HTTP server around it, set a limit with the request's signal:
 
 ```javascript
-let timer;
-const timeout = new Promise((resolve) => {
-  timer = setTimeout(() => resolve(new Response("agent timed out", { status: 504 })), 15000);
-});
-const response = await Promise.race([server.fetch(request), timeout]);
-clearTimeout(timer);
+try {
+  return await server.fetch(new Request(request, { signal: AbortSignal.timeout(15000) }));
+} catch (error) {
+  if (error.name !== "TimeoutError") throw error;
+  return new Response("agent timed out", { status: 504 });
+}
 ```
 
-This answers the client; the request stays pending inside the `Server` until
-the agent's connection is removed.
+The agent is told to stop: `request.signal` aborts in its handler.
 
-## One value per response header
+`listen()` has no time limit of its own. It cancels a request when its client
+disconnects.
 
-The agent sends response headers as a plain object, so a header that appears
-more than once keeps one value. In practice this is `Set-Cookie`: only the
-last cookie reaches the client.
+## Reconnecting
 
-## Reconnecting and closing
+With `reconnect` set, the agent tries again after each failure, always after the same
+delay, until you call `close()`. A wrong secret looks the same as a lost
+connection, so the agent keeps trying then too.
 
-- Under Node, the default WebSocket transport has no error handler: if the
-  server cannot be reached, the process exits, with or without `reconnect`.
-  This includes a reconnect attempt while the server is restarting. Run the
-  agent under a supervisor that restarts it.
-- With `reconnect` set, `agent.close()` does not keep the agent closed: it
-  connects again after the delay. Leave `reconnect` off for an agent you need
-  to close.
-- With a custom `transport`, a first connection that fails emits `error` and
-  is not retried. `connection` never settles, and neither does `close()`.
-- `listen()` on a port that is already taken does not reject; the error is
-  unhandled and ends the process.
+## Request bodies in older Firefox
 
-## Handler errors
-
-The handler must return a `Promise`. A handler that returns a plain
-`Response` crashes the agent, so declare it `async`.
-
-A rejected handler becomes a `500` response. Do not rely on that: an error
-message with line breaks, or with characters outside Latin-1, leaves the
-connection unable to answer any later request. Catch errors in the handler and
-return a `Response`:
-
-```javascript
-serve(async (request) => {
-  try {
-    return await handle(request);
-  } catch (error) {
-    console.error(error);
-    return new Response("Internal Server Error", { status: 500 });
-  }
-});
-```
+Firefox 159 and other older versions have no request-body streams. There, `Server` and
+`Agent` read the whole request body into memory before they pass it on, so avoid large
+uploads.
 
 ## Routing
 

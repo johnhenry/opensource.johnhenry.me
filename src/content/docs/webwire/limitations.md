@@ -7,7 +7,7 @@ sidebar:
 
 Traps first: behaviour that is deliberate or inherited from Node and the Fetch classes,
 that you will not guess from the type signatures, and that tends to fail quietly. This page
-describes 0.1.0 on Node 26; older releases behave differently (see
+describes 0.1.1 on Node 26; older releases behave differently (see
 [Version history](#version-history)).
 
 ## Traps
@@ -63,8 +63,7 @@ A real `Response` with a string or stream body has no `content-length` unless yo
 one, so this bites when you copy headers from elsewhere (a proxy, say).
 
 Trailers are also keyed by the `Response` object. `response.clone()` and a rewrapped
-`Response` lose them, `getTrailers()` returning `undefined` for the copy. If the trailers
-promise you pass rejects, `onError` is not told about it, so pass one that cannot reject.
+`Response` lose them, `getTrailers()` returning `undefined` for the copy.
 
 #### A failed body still resolves
 
@@ -133,6 +132,13 @@ are whatever you pass. Decompress before wrapping, or forward both untouched.
 
 ## Version history
 
+**0.1.1** (2026-12-25)
+
+- A trailers promise that rejects is reported to `onError` and closes the response. Before,
+  the client could wait forever, or the process could end.
+- `toNodeListener()` answers `500` for a response header that Node refuses to send. Before,
+  that ended the process.
+
 **0.1.0** (2026-10-24)
 
 - Added `toNodeListener()`, `toWebRequest()`'s `res` option and
@@ -153,7 +159,7 @@ are whatever you pass. Decompress before wrapping, or forward both untouched.
 - `toNodeRequestOptions()` strips IPv6 brackets from `hostname`, returns `port` as a
   number, and returns repeated `set-cookie` headers as an array.
 
-If you are on **0.0.0**, which is what leserve and dialback currently install, none of the
+If you are on **0.0.0**, which is what leserve 0.1.0 and dialback 0.1.0 install, none of the
 above applies to you.
 
 See [API](/webwire/api/) for exact behaviour of each function and

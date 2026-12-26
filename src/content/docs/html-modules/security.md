@@ -185,7 +185,8 @@ document.addEventListener('html-modules:sanitize', (e) => console.warn('removed'
   profile removed (the native Sanitizer API does not report what it strips by itself: `<script>`, `<iframe>`, handlers, `javascript:`; DOMPurify's report does).
 - **What a template loses** depends on the profile. `registerTemplateProfile()` (what `profile: { namespaces: ['ui'] }` runs)
   derives safe-fragment's `component-template-v1` (`ui-v1` plus `<slot>`, `part`, `slot`, `exportparts`) and adds `ui--*` custom
-  elements. Under it, or any safe-fragment profile, a template loses `<style>` (a safe-fragment non-goal, ADR 0006: the module's
+  elements. The published safe-fragment also removes every class name a profile does not list: name yours with
+  `profile: { namespaces: ['ui'], classes: ['card'] }`. Under it, or any safe-fragment profile, a template loses `<style>` (a safe-fragment non-goal, ADR 0006: the module's
   own stylesheets are outside the template and untouched), forms and their inputs (so a `form-associated` component loses its
   control), SVG, `style=""`, `data-*` beyond what you list, `http:` URLs. Its `id`s (and the `for`/`aria-*` references) are kept
   (`idPolicy: 'keep-in-shadow'`, the adapter's default, because html-modules stamps every template into a shadow root);

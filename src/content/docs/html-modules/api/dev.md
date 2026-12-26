@@ -32,6 +32,11 @@ swap files are ignored). Only `node:http` and `node:fs`: no dependencies. Every 
 | `--no-watch` | Serve only |
 | `-q, --quiet` | Do not log changes |
 
+Dot files and everything under a dot directory (`.env`, `.git/…`) are not served: they answer 404, except `.well-known`.
+That is judged on the URL path, so the served directory may itself sit under a dot directory. (Before 0.0.2 they were
+served.) A directory URL without its trailing slash redirects (301) to the one with it, keeping the query string. A URL
+path with a malformed escape or a NUL byte answers 400.
+
 Exit with Ctrl-C. Exit code `2` for bad arguments, `1` when `dir` is not a directory.
 
 **What reaches the page.** Every HTML *page* it serves (a navigation: `Sec-Fetch-Dest: document` / `iframe`, or an

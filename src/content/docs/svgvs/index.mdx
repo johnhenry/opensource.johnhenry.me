@@ -22,7 +22,7 @@ runs the same in Node and in a browser.
 > [changelog](https://github.com/johnhenry/svgvs/blob/main/CHANGELOG.md).
 
 Two options go further than clipping when asked: `prune` deletes the elements a
-piece does not show, and `cut` also trims filled shapes at straight cuts. See
+piece does not show, and `cut` also trims filled shapes at the cuts. See
 [Removing what a piece does not show](#removing-what-a-piece-does-not-show).
 
 Try it live on the [svgvs planet of the Orrery](/orrery/#/svgvs).
@@ -51,7 +51,8 @@ pieces.forEach((piece, i) => fs.writeFileSync(`poster-${i + 1}.svg`, piece.svg))
 ```
 
 Coordinates are in the SVG's user units (the units of its `viewBox`). A string
-ending in `%` is relative to the canvas.
+ending in `%` is relative to the canvas. A coordinate string must be a
+number, such as `50.5`, with nothing after it except `%` or `px`; anything else throws.
 
 ## Cuts
 
@@ -109,14 +110,15 @@ const { pieces, reduced } = splitSvg(svgText, cut, { prune: true });
 
 **`prune`** deletes shapes that lie wholly outside a piece (`rect`, `circle`,
 `ellipse`, `line`, `polyline`, `polygon`, `path` and `image`), measured with
-their transforms and the reach of their strokes. It then deletes the
+their transforms and the reach of their strokes, and the groups (`<g>`) that
+this leaves with nothing but white space in them. It then deletes the
 gradients, patterns, clip paths, masks, filters, markers and symbols that
 nothing in the piece refers to any more, where they are direct children of a
 `<defs>`; one placed anywhere else stays. Everything kept is the original text,
 unchanged. It works against straight and curved cuts.
 
-**`cut`** does that, and also trims filled shapes that cross a **straight**
-cut. The shape is rewritten as a `<path>` that stops just past the cut, with
+**`cut`** does that, and also trims filled shapes that cross a cut, straight
+or curved. The shape is rewritten as a `<path>` that stops just past the cut, with
 its curves kept as curves and its other attributes as written:
 
 ```javascript
@@ -135,6 +137,10 @@ the piece drawn by the clip alone, the same as without `cut`. With
 `cutMargin: 0` shapes stop exactly on the cut; software that ignores
 `clip-path` then shows a clean edge, but in a browser the edge is antialiased
 twice and can look slightly lighter.
+
+Past a curved cut the hidden edge of a trimmed shape is a line of short
+straight segments, never closer to the cut than `overlap`. With `cutMargin: 0`
+and no `overlap` it is the cut itself, as the same Bézier curves.
 
 Both options are careful rather than thorough. An element is removed or
 trimmed only when its position and paint can be worked out from the text;
@@ -179,8 +185,8 @@ npx @johnhenry/svgvs poster.svg --curve "0,50% 50%,30% 100%,50%" --line 50%,0,50
 | `--overlap n` | Extend every piece past each cut by `n` user units. |
 | `--crop` | Crop each file's `viewBox` to its own piece. |
 | `--prune` | Delete the elements wholly outside each piece, and the definitions nothing uses any more. |
-| `--cut` | `--prune`, and trim filled shapes without a stroke at the straight cuts. |
-| `--cut-margin n` | How far past a cut a trimmed shape still reaches, in user units. |
+| `--cut` | `--prune`, and trim filled shapes without a stroke at the cuts. |
+| `--cut-margin n` | How far past a cut a trimmed shape still reaches, in user units. With `0`, shapes that cross a curved cut are kept whole if there is an `overlap` too. |
 | `--out prefix`, `-o prefix` | Output prefix. Default: the input path without `.svg`. |
 | `--help`, `-h` | Print the usage line. |
 
@@ -203,10 +209,11 @@ elements), and the result has `reduced`: `{ applied, reason }`.
 | `overlap` | `0` | Extend every piece past each cut by this many user units. A small value hides the hairline that appears between pieces put back side by side, because each piece antialiases its own edge. |
 | `crop` | `false` | Set each file's `viewBox` to its piece, and scale `width` and `height` to match (units are kept). |
 | `resolution` | `256` | Size of the sampling grid along the longer side. Used only when a cut has more than two points; see [Honest limitations](#honest-limitations). |
-| `idBase` | `"split-clip"` | Id for the clip paths. A number is appended if the id is already used in the document. |
+| `idBase` | `"split-clip"` | Id for the clip paths. A number is appended if the id is already used in the document. White space, control characters and `" ' < > & ( ) \` throw. |
+| `uniqueIds` | `false` | Put the piece key in every added id (`split-clip-a`, `split-clip-b`), so no two pieces of one call share an added id. |
 | `prune` | `false` | Delete the elements wholly outside each piece, and the definitions nothing uses any more. See [Removing what a piece does not show](#removing-what-a-piece-does-not-show). |
-| `cut` | `false` | `prune`, and trim filled shapes without a stroke at the straight cuts. |
-| `cutMargin` | 0.5% of the canvas diagonal | How far past a cut a trimmed shape still reaches, in user units. |
+| `cut` | `false` | `prune`, and trim filled shapes without a stroke at the cuts. |
+| `cutMargin` | 0.5% of the canvas diagonal | How far past a cut a trimmed shape still reaches, in user units. With `0`, shapes that cross a curved cut are kept whole if there is an `overlap` too. |
 
 Throws an `Error` when the input is not an SVG document (`Root element is
 <html>, expected <svg>`), or a cut is malformed (`A cut needs at least two
@@ -227,13 +234,13 @@ What is added to each file, and without `prune` or `cut` nothing else:
 Every piece from one call uses the same clip path ids (`split-clip`, and so
 on). As separate files, or shown through `<img>`, that is fine. Pasted into one
 HTML document as inline `<svg>`, the ids collide and `url(#split-clip)` finds
-the first. To inline several pieces, give each its own `idBase`, one call per
-piece:
+the first. To inline several pieces, pass `uniqueIds: true`:
 
 ```javascript
-const inline = splitSvg(svgText, cut).pieces.map((_, i) =>
-  splitSvg(svgText, cut, { idBase: `piece${i}-clip` }).pieces[i].svg);
+const inline = splitSvg(svgText, cut, { uniqueIds: true }).pieces.map((p) => p.svg);
 ```
+
+Ids already in your document are still repeated in each piece.
 
 ### What the result holds
 
@@ -332,6 +339,16 @@ link.click();
 URL.revokeObjectURL(link.href);
 ```
 
+## Upgrading from 0.1
+
+- `^0.1.0` doesn't reach `0.2.0`: change the range.
+- `cut` now trims shapes at curved cuts too. For the old result in a document
+  with only curved cuts, use `prune`.
+- `prune` and `cut` remove the groups they empty, and count them in `removed`. An
+  emptied `<g id="...">` is gone.
+- A coordinate string such as `'100junk'`, and an `idBase` with white space, quotes
+  or any of `< > & ( ) \`, now throw.
+
 ## How it works
 
 For each cut, svgvs builds two shapes: the cut, extended far past the canvas
@@ -342,8 +359,8 @@ is in exactly one of them.
 
 Each output file is the original text with those shapes added as clip paths
 and the content wrapped in one clipped group per cut. The document is never
-parsed into a tree and written back: svgvs only finds the root tag and the
-last closing tag, so comments, entities, the `DOCTYPE` and formatting all
+parsed into a tree and written back: svgvs only finds the root tag and its
+closing tag, so comments, entities, the `DOCTYPE` and formatting all
 survive untouched.
 
 `prune` and `cut` read more: they scan the content for where each element
@@ -370,22 +387,28 @@ cut has more than two points.
   animation, an id that something refers to, a size given in `%` or `em`, or a
   transform, path or list of points that is not written strictly to the
   grammar (a browser ignores or cuts short what it cannot parse, so svgvs does
-  not guess where such a shape is). Groups are kept even when everything in
-  them has gone. A definition is deleted only if its id is plain letters,
+  not guess where such a shape is). A `<g>` is removed only when every element
+  in it was removed and nothing else is written inside it: one that holds a
+  comment, a `<title>` or text stays, as does one that was empty to begin
+  with, and one with a filter, a mask, an animation or an id that something
+  refers to. A definition is deleted only if its id is plain letters,
   digits, `.`, `:`, `-` and `_`. A piece can therefore still contain hidden text and hidden
   shapes: do not rely on these options to keep one part of a drawing secret
   from the reader of another.
-- **`cut` trims only filled shapes without a stroke, and only at straight
-  cuts.** A stroked shape is never trimmed, because the trimmed outline would
+- **`cut` trims only filled shapes without a stroke.** A stroked shape is never trimmed, because the trimmed outline would
   draw a stroke along the cut; outlining strokes and text is what svgvs exists
-  to avoid. A shape that crosses a curved cut is kept whole
-  ([#6](https://github.com/johnhenry/svgvs/issues/6)). Shapes filled with a
+  to avoid. Shapes filled with a
   pattern sized by their box, clipped by a clip path sized by their box, or
   carrying markers are kept whole too, and so are images. So is a shape whose
   fill cannot be read for certain (`var(...)`, or a value that is not plainly
   a colour inside a group filled with a gradient), one whose gradient is
   animated or styled with a transform, and a path that starts with a move
   that draws nothing when its gradient is sized by its box.
+- **At some curved cuts `cut` leaves shapes whole**: with `cutMargin: 0` and an
+  `overlap`, at a cut that crosses or touches itself, with a `cutMargin` too
+  small to follow the cut, at a cut bent too tightly for its `overlap`, and for
+  a curved outline that runs along the cut when `cutMargin` is 0. They are still
+  pruned.
 - **A trimmed shape is no longer the element it was.** A `<circle>` becomes a
   `<path>`, with arcs written as Bézier curves (accurate to a few millionths
   of the radius) and numbers to twelve significant digits. A style rule that

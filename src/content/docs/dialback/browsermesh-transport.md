@@ -103,17 +103,8 @@ acceptBrowsermeshConnections(listener, server, identity, { timeoutMs, log, onCon
 The subpath also exports `StreamSocketConnection` (the `Connection` it wraps
 a socket in), `challengeConnectingPeer` and `respondToChallenge`.
 
-`acceptBrowsermeshConnections` adds connections to the server but does not
-remove them when the agent disconnects. A request routed to a departed agent
-never settles. Remove them yourself:
-
-```javascript
-acceptBrowsermeshConnections(listener, server, serverIdentity, {
-  onConnection: (connection) => {
-    connection.on("close", () => server.removeConnection(connection));
-  },
-});
-```
+`acceptBrowsermeshConnections` adds connections to the server and removes them when the
+agent disconnects.
 
 The dialback repository records why this stays an optional transport in
 [ADR 0001](https://github.com/johnhenry/dialback/blob/main/docs/adr/0001-netway-transport.md).

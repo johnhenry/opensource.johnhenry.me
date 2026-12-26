@@ -18,9 +18,8 @@ servant owns its own raw `http`/`https` server loop, its own
 `WebSocketServer` wiring, and its own middleware/route arrays — it doesn't
 interoperate with any other server in this family (don't `start()` a
 servant server alongside another and expect them to share middleware or
-state). The one exception is `toWebRequest` (the Node `IncomingMessage` →
-Web `Request` conversion), a real, load-bearing dependency on
-`@johnhenry/leserve/node-request` — everything else here is self-contained.
+state). The one exception is the conversion from Node's `IncomingMessage` to a Web
+`Request`, which comes from [webwire](/webwire/).
 
 If you want a plain `(Request) => Response` handler with no routing/
 middleware/event framework attached, see [leserve](/leserve/) instead —
@@ -37,6 +36,14 @@ for how this package came to exist.
 <Install pkg="@johnhenry/servant" />
 
 servant needs Node.js 26 or later.
+
+## Upgrading from 0.3.0
+
+- **Security: upgrade every server that others can reach.** Several faults in 0.3.0 and
+  earlier could end the process; the
+  [changelog](https://github.com/johnhenry/servant/blob/main/CHANGELOG.md) lists them.
+- On an HTTPS server, `request.url` now starts with `https:`.
+- `start()` rejects when the server cannot listen, so handle that.
 
 ## Quick example
 

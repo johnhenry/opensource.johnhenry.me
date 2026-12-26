@@ -31,14 +31,15 @@ npx @johnhenry/leserve <path-to-file> [options]
 - `-p, --port <port>` — port number (default: `8000`)
 - `-e, --export <name>` — export name to use (default: `'default'`)
 - `-c, --echo` — enable echo mode
-- `-V, --verbose` — print the listening port and, on failure, the reason
+- `-V, --verbose` — print the listening port and other messages
+- `-h, --help` — print the options
+- `--version` — print the version
 
-Without `-V` the CLI prints nothing: not when it starts, and not when it exits
-because the file failed to load or the export is not a function. There is no
-`--help` or `--version` flag; an unknown flag is an error.
+When the file cannot be loaded, the export is not a function or the port is taken, the
+CLI prints the reason and exits with an error. Without `-V` it prints nothing when it
+starts.
 
-`<path-to-file>` is resolved against the current directory. Pass a relative
-path: an absolute one does not work.
+`<path-to-file>` is resolved against the current directory, or can be absolute.
 
 ## Default behavior
 
