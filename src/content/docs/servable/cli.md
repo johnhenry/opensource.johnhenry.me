@@ -18,7 +18,7 @@ export default await compile(<Router><Route path="/hello">Hello</Route></Router>
 ```
 
 ```sh
-npx servable serve dist/app.js --port 0 --json --watch
+npx @johnhenry/servable serve dist/app.js --port 0 --json --watch
 ```
 
 Point it at JavaScript. Node strips types from `.ts` files but doesn't transform JSX, so compile `.tsx` first (for

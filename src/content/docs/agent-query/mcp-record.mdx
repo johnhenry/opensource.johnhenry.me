@@ -59,17 +59,17 @@ the recording. Cassettes are sealed with a SHA-256 integrity hash; edit with car
 
 ```bash
 # 1. Record: the capability surface plus the real results of specific calls
-npx mcp-record record \
+npx @johnhenry/mcp-record record \
   --command node --args server.mjs \
   --out demo.tape.json \
   --call 'echo(message: "hello")' \
   --call 'get-sum:{"a":2,"b":3}'
 
 # 2. Replay: serve the cassette as an offline MCP server over stdio
-npx mcp-record replay --cassette demo.tape.json
+npx @johnhenry/mcp-record replay --cassette demo.tape.json
 
 # 3. Inspect: summarize a cassette and verify its integrity hash
-npx mcp-record inspect demo.tape.json
+npx @johnhenry/mcp-record inspect demo.tape.json
 ```
 
 `record` always captures the listings the server supports (`tools/list`, `resources/list`, `resources/templates/list`, `prompts/list`) plus the server's identity and capabilities. Each `--call` additionally records that tool's real result. A call that fails is reported on stderr and recording continues. Without `--out` the cassette JSON goes to stdout; with it, a summary goes to stderr:
@@ -104,7 +104,7 @@ The source also accepts `--config FILE`, which reads the server registry from th
 ```jsonc
 { "mcpServers": { "demo": {
   "command": "npx",
-  "args": ["mcp-record", "replay", "--cassette", "demo.tape.json"]
+  "args": ["-y", "@johnhenry/mcp-record", "replay", "--cassette", "demo.tape.json"]
 }}}
 ```
 

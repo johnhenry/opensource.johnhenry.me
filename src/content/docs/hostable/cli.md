@@ -29,8 +29,8 @@ export default await compile(
 Point the CLI at JavaScript, so compile a `.tsx` file first:
 
 ```sh
-npx hostable routes dist/gateway.js
-npx hostable serve dist/gateway.js --port 0 --json --watch
+npx @johnhenry/hostable routes dist/gateway.js
+npx @johnhenry/hostable serve dist/gateway.js --port 0 --json --watch
 ```
 
 ```text
