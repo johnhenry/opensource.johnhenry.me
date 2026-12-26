@@ -28,8 +28,8 @@ router's final error. Whether that is retried depends on the strategy:
 - `parallel` with `bridge.chat()`: one retryable failure among the backends is
   enough.
 
-Before `aimatey-core` 0.11.1, a stream or a router with a single backend was not
-retried. After an upgrade, expect more calls to your providers if you use both.
+Before `aimatey-core` 0.11.1, a `Router` hid some retryable errors, for example with a
+single backend. After an upgrade, expect more calls to your providers if you use both.
 
 ## Stream errors depend on the frontend format
 

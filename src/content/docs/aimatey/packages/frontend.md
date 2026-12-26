@@ -324,11 +324,13 @@ available on the backend side, as `@johnhenry/aimatey-backend/groq`.)
 |---------|--------|-----------|--------|--------|---------|-----------|
 | Chat | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Streaming | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Tools/Functions | ✅ | ✅ | ✅ | ⚠️ | ✅ | ❌ |
+| Tools/Functions | ✅ | ✅ | ✅ | ⚠️ | ❌ | ❌ |
 | Vision | ✅ | ✅ | ✅ | ⚠️ | ⚠️ | ❌ |
 | System Messages | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 
 ✅ Fully supported | ⚠️ Partially supported | ❌ Not supported
+
+The Mistral frontend leaves `tools` out of a request without an error.
 
 ## Creating Custom Frontend Adapters
 

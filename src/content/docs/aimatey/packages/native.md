@@ -47,7 +47,9 @@ The backend remembers nothing between requests, as with a provider in the cloud.
 all messages every time: the system message, the questions and the answers. The
 question "How long is it?" alone would reach the model without the river.
 
-When the conversation is longer than `contextSize`, the oldest exchanges are left out.
+The conversation and the answer share `contextSize`. When they do not fit together, the
+oldest exchanges are left out. With the default settings, a conversation can have about
+1,528 of the 2,048 tokens.
 The system message and the last question always stay. If these alone leave no room for
 an answer, the request fails with `CONTEXT_LENGTH_EXCEEDED`.
 
@@ -76,8 +78,8 @@ limit". The default is 512. An answer that is cut off has the finish reason `len
 :::caution[Security]
 Up to 0.1.14, all requests to one backend shared a conversation, so one user could
 see what another had written. Upgrade every server that answers for more than one
-person. The package under its old name, `ai.matey.native.node-llamacpp`, gets no fix:
-move to this one. See the advisory
+person. The notice also covers the old packages `ai.matey.native.node-llamacpp` and
+`ai.matey` (up to 0.1.1). They get no fix: move to this one. See the advisory
 [GHSA-3rq6-g8hj-8j3j](https://github.com/johnhenry/aimatey/security/advisories/GHSA-3rq6-g8hj-8j3j).
 :::
 
@@ -90,7 +92,9 @@ When you upgrade:
 ## Apple's on-device model
 
 `@johnhenry/aimatey-native-apple` uses the model of Apple Intelligence. It needs
-macOS 26 or later with Apple Intelligence turned on.
+a Mac with Apple Silicon, macOS 26 or later with Apple Intelligence turned on, and
+Swift 6 from a current Xcode or its command line tools: the install step builds a
+Swift program. See [Apple Foundation Models](/apple-foundation-models/).
 
 ```bash
 npm install @johnhenry/aimatey-native-apple @johnhenry/apple-foundation-models
@@ -100,8 +104,11 @@ npm install @johnhenry/aimatey-native-apple @johnhenry/apple-foundation-models
 import { AppleBackend } from '@johnhenry/aimatey-native-apple';
 
 const backend = new AppleBackend({ maximumResponseTokens: 2048 });
-await backend.initialize(); // fails here if the Mac cannot run the model
+await backend.initialize(); // fails if this is not macOS or the library is missing
 ```
+
+`initialize()` does not try the model. If Apple Intelligence is turned off, the first
+request fails.
 
 An abort signal ends a request or a stream at once for you, but there is no way to
 stop the model: it may finish its answer in the background. Tools are not supported.
