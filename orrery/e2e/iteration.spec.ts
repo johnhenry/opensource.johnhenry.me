@@ -6,7 +6,7 @@ test.use({ serviceWorkers: 'block' });
 async function open(page: Page, stages?: unknown[], extra: Record<string, string> = {}) {
   const q = new URLSearchParams({ ...(stages ? { stages: JSON.stringify(stages) } : {}), ...extra }).toString();
   await page.goto(`./#/iteration${q ? `?${q}` : ''}`);
-  await expect(page.locator('#host.loading')).toHaveCount(0, { timeout: 30_000 });
+  await expect(page.locator('#host:not(.loading) .pg-iteration')).toBeVisible({ timeout: 30_000 });
 }
 const sink = (page: Page) => page.locator('#sinkList .val');
 
@@ -43,6 +43,21 @@ test('tee overflow "error" stops the lane that runs ahead, and says why', async 
   await page.locator('#bpTeeOverflow').selectOption('error');
   await page.locator('#bpStart').click();
   await expect(page.locator('#bpLog')).toContainText('a branch already holds 1 unread items');
+});
+
+test('nothing below moves while the pipeline and the lab fill up', async ({ page }) => {
+  for (const width of [1400, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await open(page);
+    await page.evaluate(() => document.fonts.ready);
+    const top = () => page.locator('#lvA').evaluate((el) => Math.round(el.getBoundingClientRect().top + scrollY));
+    const before = await top();
+    await expect(page.locator('#sinkList li')).toHaveCount(24); // the whole default run
+    expect(await top(), `${width}px, with a full sink`).toBe(before);
+    await page.locator('#bpBlocked:not([hidden])').waitFor(); // full, sooner or later: the producer is faster than the lanes
+    expect(await top(), `${width}px, with a full buffer`).toBe(before);
+    await page.goto('about:blank');
+  }
 });
 
 test('live values, time and transducePush panels', async ({ page }) => {

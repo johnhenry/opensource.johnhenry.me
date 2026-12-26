@@ -119,7 +119,9 @@
   .add-stage-row .btn { flex: 1 1 100%; justify-content: center; }
 }
 
-.sink-list { list-style: none; margin: 0; padding: 0; max-height: 320px; overflow: auto; font-family: var(--f-mono); font-size: 12px; }
+/* The sink, the log and the "BLOCKED" note fill up while the planet runs by itself, for seconds after it opens. They keep their
+   room from the start: when they grew, everything below moved under the pointer, and a click there could be lost (#164). */
+.sink-list { list-style: none; margin: 0; padding: 0; height: 320px; overflow: auto; font-family: var(--f-mono); font-size: 12px; }
 .sink-list li { padding: 4px 6px; border-bottom: 1px solid var(--line); display: flex; gap: 8px; }
 .sink-list li .idx { color: var(--ink-3); min-width: 2.4em; text-align: right; }
 .sink-list li .val { color: var(--ink); overflow-wrap: anywhere; }
@@ -182,7 +184,7 @@
 .pg-iteration .bp-meter-track { flex: 1 1 200px; min-width: 140px; height: 10px; border-radius: 99px; background: var(--bg-inset); border: 1px solid var(--line); overflow: hidden; }
 .pg-iteration .bp-meter-fill { height: 100%; width: 0; background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 40%, #ff6b6b)); transition: width .15s ease; }
 .pg-iteration .bp-blocked { font-family: var(--f-mono); font-size: 11.5px; color: var(--error); white-space: nowrap; }
-.pg-iteration .bp-blocked[hidden] { display: none; }
+.pg-iteration .bp-blocked[hidden] { display: inline; visibility: hidden; }
 
 .pg-iteration .bp-lanes { margin-bottom: 12px; }
 .pg-iteration .bp-lane h4 { margin: 0 0 6px; font-family: var(--f-display); font-size: 13px; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
@@ -190,7 +192,7 @@
 .pg-iteration .bp-bars { display: flex; align-items: flex-end; gap: 2px; height: 64px; padding: 4px 6px; border-radius: 8px; background: var(--bg-inset); border: 1px solid var(--line); overflow-x: auto; }
 .pg-iteration .bp-bar { flex: 0 0 5px; min-height: 3px; border-radius: 2px 2px 0 0; background: var(--accent); opacity: .85; }
 
-.pg-iteration .bp-log { margin-top: 4px; max-height: 140px; overflow-y: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--code-bg); padding: 6px 10px; font-family: var(--f-mono); font-size: 11px; color: var(--ink-3); }
+.pg-iteration .bp-log { margin-top: 4px; height: 140px; box-sizing: border-box; overflow-y: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--code-bg); padding: 6px 10px; font-family: var(--f-mono); font-size: 11px; color: var(--ink-3); }
 .pg-iteration .bp-log-line { padding: 1px 0; white-space: pre-wrap; word-break: break-word; }
 /* Live values, time and transducePush panels. */
 .pg-iteration .io-lane { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; min-height: 26px; }
