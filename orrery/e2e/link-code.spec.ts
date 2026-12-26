@@ -185,3 +185,17 @@ test('#/servant: with the companion live, a preset is still applied on load', as
   await open(page, 'servant');
   expect(asked).toContain('POST /servant/script');
 });
+
+/* ---- values for a form ---- */
+
+test('#/mcpq: arguments in the link fill the form only where they have the type of the field', async ({ page }) => {
+  const markup = `"><img src=x onerror="${SET}">`;
+  await open(page, 'mcpq', { tool: 'add', args: JSON.stringify({ a: markup, b: 5 }) });
+  await expect(page.locator('.pg-mcpq [data-k="b"]')).toHaveValue('5');
+  await expect(page.locator('.pg-mcpq [data-k="a"]')).toHaveValue('2'); // the default
+  expect(await flag(page)).toBeUndefined();
+
+  await open(page, 'mcpq', { tool: 'echo', args: JSON.stringify({ text: markup }) });
+  await expect(page.locator('.pg-mcpq [data-k="text"]')).toHaveValue(markup);
+  expect(await flag(page)).toBeUndefined();
+});
