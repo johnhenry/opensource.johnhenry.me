@@ -44,7 +44,7 @@
     "@johnhenry/html-modules": "^0.0.2",
     "@johnhenry/http-converter": "^0.1.0",
     "@johnhenry/http-fields": "^0.1.0",
-    "@johnhenry/inspectable": "^0.2.0",
+    "@johnhenry/inspectable": "^0.3.0",
     "@johnhenry/isomorphic-jj": "^1.15.0",
     "@johnhenry/iteration": "^0.4.0",
     "@johnhenry/jth-compiler": "^0.2.0",

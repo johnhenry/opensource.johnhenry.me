@@ -32,8 +32,8 @@ Zero dependencies. ESM. The serializer touches no DOM, so it runs in Workers, if
   [`promiseState()`](/inspectable/api/#promisestatepromise--wait--0-) first, then serialize what it returns.
 - **`text` is a description, not a parser-grade representation.** Don't `eval` or re-parse it.
 - **Only own, enumerable properties appear.** Getters defined on a class prototype, and non-enumerable own properties,
-  are not in the preview; own accessors of objects, arrays and errors show as `getter` without being called. Built-in
-  types such as RegExp, URL, Map and Date [can call them](/inspectable/security/#what-is-still-yours).
+  are not in the preview. Own accessors are never called: on objects, arrays, errors and DOM elements they show as
+  `getter`, and other built-in types [don't list them](/inspectable/preview-tree/#how-things-show-up).
 
 The [Security model](/inspectable/security/) has the full split between what inspectable guarantees and what is still
 yours.
@@ -45,9 +45,18 @@ yours.
 **Provenance:** a new package, never published under another name. Under npm's caret rules `^0.0.0` matches only
 `0.0.0`, and `^0.1.0` only the `0.1.x` releases.
 
-### Upgrading from 0.1.0
+### Upgrading
 
-`^0.1.0` doesn't reach `0.2.0`, so change the range. The API is the same, but some results differ:
+A range such as `^0.2.0` or `^0.1.0` doesn't reach the next minor version, so change it. The API is the same, but some
+results differ.
+
+**0.3.0** (ordinary values preview as before):
+
+- An object that only has the prototype of a built-in class or of its subclass can now be `unreadable`. So can a Proxy
+  of a value whose class overrides members such as `size`.
+- A DOM element with an own getter for its `id` or markup previews as an `object`.
+
+**0.2.0**:
 
 - An own getter on an array or an error, or in a `toTable()` cell, shows as `(…)`. Before, it was called and its value shown.
 - Error messages, bigints, regexps, URLs, symbols and object keys longer than `maxString` (default 2000) are cut. Raise

@@ -67,9 +67,10 @@ as entries; the stack is in `source`.
 **Promises** preview as `{ type: "promise", text: "Promise" }` with no state: serialization is synchronous and can't
 observe it. Use [`promiseState()`](/inspectable/api/#promisestatepromise--wait--0-) first.
 
-**Getters.** Own accessor properties of objects, arrays and errors appear as `{ type: "getter", text: "(…)" }`
-and are not invoked. `serialize()` can call an own getter on [built-in types](/inspectable/security/#what-is-still-yours)
-such as RegExp, URL, Map and Date. An error with an own `name`, `message` or `stack` getter is previewed without its stack, because
+**Getters.** Own accessor properties of objects, arrays, errors and DOM elements appear as
+`{ type: "getter", text: "(…)" }` and are not invoked. Dates, regexps, URLs, Maps, Sets and binary values are read with
+the members of their built-in classes, so an own getter or an override in a subclass doesn't run and doesn't change the
+preview. Own properties of these types are not listed. An error with an own `name`, `message` or `stack` getter is previewed without its stack, because
 building the stack could call them. Getters on a
 prototype (a class's `get` members) don't appear at all, because only own properties are listed.
 
@@ -82,7 +83,9 @@ new path, so a reference back to an ancestor above the expanded node shows as an
 depth limit), not as `circular`; it can't loop, because expansion stops at `depth`.
 
 **Hostile values.** In `serialize()`, anything that throws while being read (a revoked Proxy, a throwing trap, a property that throws on
-access) becomes `{ type: "unreadable", text: "<threw …>" }` and the rest of the preview carries on.
+access) becomes `{ type: "unreadable", text: "<threw …>" }` and the rest of the preview carries on. An object that claims to be a
+built-in value but isn't one, such as `Object.create(MyMap.prototype)` for a class that overrides `size`, is `unreadable`
+too, and so is a value whose size is not a finite number.
 
 **Arrays** show holes as `<empty>` and list non-index own properties after the elements. **Weak collections** are
 opaque (`WeakMap {}`). **DOM nodes** become `element`, with a `#id.class` summary in `text` and truncated `outerHTML`
