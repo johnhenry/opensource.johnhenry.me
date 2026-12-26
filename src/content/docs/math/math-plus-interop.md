@@ -17,8 +17,8 @@ Three packages, three release channels: `mcp` and `telemetry` ship to npm/JSR li
 ## mcp: a closed vocabulary, on purpose
 
 ```bash
-npx math-plus-mcp                                # stdio; no HTTP/SSE transport
-claude mcp add math-plus -- npx math-plus-mcp
+npx @johnhenry/math-plus-mcp                     # stdio; no HTTP/SSE transport
+claude mcp add math-plus -- npx -y @johnhenry/math-plus-mcp
 ```
 
 It needs Node.js 24 or later. There are sixteen tools:

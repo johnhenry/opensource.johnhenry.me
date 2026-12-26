@@ -10,17 +10,16 @@ loader). Instead, an optional compiler turns an HTML module into an ordinary ES 
 
 ```sh
 npm install --save-dev @johnhenry/html-modules
-npx html-module ui.html                                              # → ui.js
-npx html-module ui.html -o dist/ui.js
-npx html-module a.html b.html --runtime ./vendor/html-modules/runtime.js
-npx html-module ui.html --format register --as ui                    # → ui.register.js, registers <ui--…> on import
-npx html-module ui.html --format register --as ui --delimiter -      # registers <ui-…>
-npx html-module ui.html --format register --as ui --conflict reuse   # keeps tags that are already defined
-npx html-module ui.html --stdout
+npx @johnhenry/html-modules ui.html                                              # → ui.js
+npx @johnhenry/html-modules ui.html -o dist/ui.js
+npx @johnhenry/html-modules a.html b.html --runtime ./vendor/html-modules/runtime.js
+npx @johnhenry/html-modules ui.html --format register --as ui                    # → ui.register.js, registers <ui--…> on import
+npx @johnhenry/html-modules ui.html --format register --as ui --delimiter -      # registers <ui-…>
+npx @johnhenry/html-modules ui.html --format register --as ui --conflict reuse   # keeps tags that are already defined
+npx @johnhenry/html-modules ui.html --stdout
 ```
 
-(Without installing first: `npx -p @johnhenry/html-modules html-module ui.html`. A bare `npx html-module` outside a
-project that has the package installed would look for an npm package *named* `html-module`, which is not this one.)
+(The package is `@johnhenry/html-modules` and its command is `html-module`, so give npx the package name.)
 
 ```js
 import { compileHTMLModule } from '@johnhenry/html-modules/compiler';

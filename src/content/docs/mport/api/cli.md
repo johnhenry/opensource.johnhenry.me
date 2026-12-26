@@ -15,8 +15,7 @@ mport update   [name...] [--config file] [--lock mport.lock.json] [--json]
 mport --help
 ```
 
-Run it with `npx @johnhenry/mport …` or, once installed, `npx mport …`. It needs a
-global `fetch` (Node 18+; the package declares Node >= 26).
+Run it with `npx @johnhenry/mport …`. It needs a global `fetch` (Node 18+; the package declares Node >= 26).
 
 | Flag | Short | Default | Meaning |
 |---|---|---|---|
