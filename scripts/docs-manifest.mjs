@@ -156,7 +156,9 @@ export const SYNCED = [
     // release run points at the same commit, so any of them names the same docs.
     // Bump it after each "version packages" merge in the browsermesh repo, then
     // run `npm run port:docs` (see README "Generated documentation sections").
-    tag: '@johnhenry/browsermesh-apps@0.33.1',
+    // A full commit id also works, for docs that were completed after the tag: this is the release with apps 0.34.0
+    // plus the upgrade notes that were merged right after it.
+    tag: 'c88243d39f9a8c3c15461a8c6f1611b7a67a4ac8',
     strict: true,
     siteOwned: ['index'],
     pages: [

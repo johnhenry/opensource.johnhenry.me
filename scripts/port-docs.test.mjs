@@ -351,6 +351,29 @@ test('files: served as they are from the tag, or from a pinned commit until the 
   }
 });
 
+test('fetchTag: a full commit id works like a tag', () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'pd-test-'));
+  const repo = path.join(base, 'o', 'lib.git');
+  const git = (...args) => execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { encoding: 'utf8' }).trim();
+  let dir;
+  try {
+    fs.mkdirSync(repo, { recursive: true });
+    git('init', '--quiet');
+    fs.writeFileSync(path.join(repo, 'a.md'), 'one');
+    git('add', '.');
+    git('commit', '--quiet', '-m', 'one');
+    const commit = git('rev-parse', 'HEAD');
+    fs.writeFileSync(path.join(repo, 'a.md'), 'two');
+    git('commit', '--quiet', '-am', 'two');
+    git('config', 'uploadpack.allowAnySHA1InWant', 'true');
+    dir = fetchTag('o/lib', commit, base);
+    assert.equal(fs.readFileSync(path.join(dir, 'a.md'), 'utf8'), 'one');
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true });
+    if (dir) fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('fetchTag: an unknown tag is a clear error', () => {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), 'pd-test-'));
   try {

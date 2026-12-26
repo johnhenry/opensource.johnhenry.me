@@ -171,7 +171,7 @@ library repo does not:
 
 | Field | Meaning |
 | --- | --- |
-| `repo`, `tag` | GitHub `owner/name` and the release tag to import (`v0.3.1`, `@johnhenry/ecmanim@0.17.0`) |
+| `repo`, `tag` | GitHub `owner/name` and the release tag to import (`v0.3.1`, `@johnhenry/ecmanim@0.17.0`), or a full commit id |
 | `pages` | `from` (path in the repo), `slug` (path under the section), `title`, `order` (sidebar), optional `description` |
 | `pending` / `live` | listed but not generated yet; `live` means a hand-mirrored page already exists at that slug, so links to it point at the site |
 | `files` | files served as they are under the section (`from`, `to`), such as a library's `llms.txt`; the copy lives in `public/<section>/` and `--check` compares it too. `ref` names a full commit id to read a file from while the pinned tag does not have it; once the tag has it, the sync fails until `ref` is removed |
