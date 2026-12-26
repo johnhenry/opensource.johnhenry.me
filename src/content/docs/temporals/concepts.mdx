@@ -1,0 +1,68 @@
+---
+title: "Concepts"
+description: "Change the settings and see what temporals computes: recurrence rules, the relations between two intervals, meeting slots across time zones, month-end steps and backoff delays."
+planet: temporals
+sidebar:
+  order: 3
+---
+
+import TemporalsConcept from '../../../components/TemporalsConcept.astro';
+
+Five drawings that you can change. Your browser computes each one with the
+published package, and the code below a drawing is the call that gives its
+result. Your settings are in the address of this page, so you can share a link.
+
+## A recurrence rule
+
+A rule is expanded in steps: `FREQ` and `INTERVAL` give the periods, `BYDAY`
+allows days in each of them, `BYSETPOS` keeps one of those, and `COUNT` ends the
+sequence. A period without a match gives no date and does not count.
+
+<TemporalsConcept name="rrule" />
+
+More: [Recurrence](/temporals/recurrence/).
+
+## Two intervals
+
+An interval has a start and an end, and the end is not part of it. So two
+intervals can stand in thirteen different relations to each other, named after
+James F. Allen. Choose one, or move the intervals.
+
+<TemporalsConcept name="intervals" />
+
+More: [Intervals](/temporals/sequences/#interval-and-intervalset).
+
+## A meeting in two time zones
+
+`meetingSlots` returns the windows in which everyone works and nobody is busy. It
+compares moments, and reads working hours in each person's own time zone. The
+drawing shows one day of person 1. On the days around a clock change, the windows
+move.
+
+<TemporalsConcept name="meeting" />
+
+More: [Business time](/temporals/business/).
+
+## Steps from a start date
+
+`range` counts every step from the start. Adding a step to the last result is
+different at the end of a month: once the day is shortened, it stays short.
+`recur` follows the rule of calendars instead and leaves out a month that does not
+have the day.
+
+<TemporalsConcept name="anchor" />
+
+More: [Ranges](/temporals/sequences/).
+
+## Backoff
+
+The delay grows with each attempt until it reaches `max`. Without jitter, all
+clients that failed together try again together. `full` spreads them over the
+whole delay, `equal` over its second half.
+
+The drawing passes its own random numbers as `random`, so that a link shows the
+same picture. The code shown uses `Math.random`, the default.
+
+<TemporalsConcept name="backoff" />
+
+More: [Backoff](/temporals/sequences/#backoff).

@@ -1,0 +1,127 @@
+---
+// One interactive drawing of /temporals/concepts/: <TemporalsConcept name="rrule" />. The names are the keys of FIELDS in
+// src/lib/temporals-concepts/params.mjs. The build draws the default settings, so the page also says something without
+// JavaScript; the browser draws again with the same code. Nothing on it moves by itself.
+import lock from '../../package-lock.json';
+
+interface Props {
+  name: string;
+}
+const { name } = Astro.props;
+if (!globalThis.Temporal) await import('temporal-polyfill/global');
+const { controls, output } = await import('../lib/temporals-concepts/view.mjs');
+const { defaults } = await import('../lib/temporals-concepts/params.mjs');
+const values = defaults(name);
+const { text, html } = output(name, values);
+const version = lock.packages['node_modules/@johnhenry/temporals'].version;
+---
+
+<div class="tc not-content" data-concept={name}>
+  <noscript><p class="tc-key">The controls need JavaScript.</p></noscript>
+  <form class="tc-form" autocomplete="off" set:html={controls(name, values)} />
+  <p class="tc-say" role="status" set:html={text} />
+  <div class="tc-out" set:html={html} />
+  <p class="tc-version">Computed by <code>@johnhenry/temporals</code> {version}</p>
+</div>
+
+<script>
+  const boxes = document.querySelectorAll<HTMLElement>('.tc');
+  if (!(globalThis as any).Temporal) await import('temporal-polyfill/global');
+  const { mount } = await import('../lib/temporals-concepts/client.mjs');
+  boxes.forEach(mount);
+</script>
+
+<style is:global>
+  .tc {
+    --tc-a: var(--accent);
+    --tc-b: var(--info);
+    --tc-c: color-mix(in srgb, var(--success) 75%, var(--ink)); /* text in --bg stays readable on it, light and dark */
+    margin: 1rem 0 2rem;
+    padding: 1rem;
+    border: 1px solid var(--line);
+    border-radius: 0.75rem;
+    background: var(--bg-panel);
+    color: var(--ink);
+    font-size: var(--sl-text-sm);
+    line-height: 1.5;
+  }
+  .tc p { margin: 0 0 0.75rem; }
+  .tc code { font-family: var(--f-mono); font-size: 0.92em; }
+
+  .tc-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr)); gap: 0.75rem 1rem; margin-bottom: 1rem; }
+  .tc-field { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 0 0.5rem; margin: 0; padding: 0; border: 0; min-width: 0; }
+  .tc-field > label, .tc-field > legend { grid-column: 1 / -1; padding: 0; color: var(--ink-2); font-size: var(--sl-text-xs); }
+  .tc-field > input, .tc-field > select { width: 100%; min-width: 0; min-height: 2.25rem; accent-color: var(--accent); }
+  .tc-field > select, .tc-field > input[type='date'] { grid-column: 1 / -1; padding: 0.25rem 0.5rem; border: 1px solid var(--line); border-radius: 0.5rem; background: var(--bg-inset); color: var(--ink); font: inherit; }
+  .tc-value { min-width: 3.2rem; text-align: right; font-family: var(--f-mono); }
+  fieldset.tc-field { display: block; grid-column: 1 / -1; }
+  .tc-checks { display: flex; flex-wrap: wrap; gap: 0.25rem 0.9rem; }
+  .tc-checks label { display: inline-flex; align-items: center; gap: 0.35rem; min-height: 2.25rem; }
+  .tc-checks input { width: 1.1rem; height: 1.1rem; accent-color: var(--accent); }
+  .tc-buttons { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 0.5rem; }
+  .tc button { min-height: 2.25rem; padding: 0.25rem 0.75rem; border: 1px solid var(--line); border-radius: 0.5rem; background: var(--bg-inset); color: var(--ink); font: inherit; cursor: pointer; }
+  .tc button:hover { border-color: var(--accent); }
+  .tc button[aria-pressed='true'] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); font-weight: 700; }
+  .tc :is(input, select, button, [tabindex]):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .tc-figure { margin-bottom: 1rem; }
+  .tc-key { color: var(--ink-2); }
+  .tc-key > span { display: inline-block; padding: 0 0.4rem; border-radius: 0.25rem; }
+  .tc-months { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr)); gap: 1rem 1.5rem; }
+  .tc-days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; margin-top: 0.35rem; text-align: center; font-variant-numeric: tabular-nums; }
+  .tc-days i { font-style: normal; color: var(--ink-2); }
+  .tc-days span { padding: 0.1rem 0; border-radius: 0.25rem; }
+  .tc-past { opacity: 0.55; }
+  .tc .tc-hit { background: var(--tc-c); color: var(--bg); font-weight: 700; }
+  .tc .tc-maybe { box-shadow: inset 0 0 0 1px var(--accent); }
+
+  .tc-row { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); align-items: end; gap: 0.75rem; margin-bottom: 0.4rem; }
+  .tc-name { line-height: 1.5rem; }
+  .tc-track { position: relative; height: 1.5rem; border-radius: 0.25rem; background: var(--bg-inset); }
+  .tc-bar { position: absolute; top: 2px; bottom: 2px; min-width: 2px; border-radius: 0.2rem; }
+  .tc-ticks { position: relative; height: 1.2rem; font-size: var(--sl-text-xs); color: var(--ink-2); }
+  .tc-ticks span { position: absolute; padding-left: 3px; border-left: 1px solid var(--ink-3); white-space: nowrap; line-height: 1.2; }
+  .tc .tc-a { background: var(--tc-a); }
+  .tc .tc-b { background: var(--tc-b); }
+  .tc .tc-c { background: var(--tc-c); }
+  .tc .tc-work { background: color-mix(in srgb, var(--tc-b) 30%, var(--bg-inset)); }
+  .tc .tc-busy { background: repeating-linear-gradient(45deg, var(--error) 0 3px, var(--bg-inset) 3px 6px); }
+  .tc-key > .tc-busy { background: none; box-shadow: inset 0 0 0 2px var(--error); }
+  .tc .tc-free { background: var(--tc-c); }
+  .tc-key > .tc-work { color: var(--ink); }
+  .tc-key > .tc-free { color: var(--bg); }
+  .tc-chips { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0; padding: 0; list-style: none; }
+  .tc-chips li { padding: 0.2rem 0.6rem; border: 1px solid var(--line); border-radius: 0.5rem; }
+
+  .tc-dots { margin: 0 0.4rem; }
+  .tc-dot { position: absolute; top: 50%; width: 0.7rem; height: 0.7rem; margin: -0.35rem 0 0 -0.35rem; border-radius: 50%; }
+  .tc .tc-off { background: none; box-shadow: inset 0 0 0 2px var(--error); }
+  .tc-scroll { overflow-x: auto; margin-top: 0.75rem; }
+  .tc-table { border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  .tc-table :is(th, td) { padding: 0.25rem 1rem 0.25rem 0; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; font-weight: 400; }
+  .tc-table thead th { color: var(--ink-2); }
+  .tc-differs { color: var(--error); }
+
+  .tc-chart { color: var(--ink-2); font-size: var(--sl-text-xs); }
+  .tc-plot { position: relative; height: 14rem; margin: 0.6rem 0 1.4rem 2.2rem; }
+  .tc-line { position: absolute; left: 0; right: 0; border-top: 1px solid var(--line); }
+  .tc-line i { position: absolute; right: 100%; top: -0.75em; padding-right: 0.4rem; font-style: normal; }
+  .tc-col { position: absolute; top: 0; bottom: 0; }
+  .tc-stem { position: absolute; bottom: 0; left: 12%; right: 12%; background: color-mix(in srgb, var(--tc-b) 30%, var(--bg-inset)); border-top: 2px solid var(--tc-b); }
+  .tc-col .tc-dot { top: auto; width: 0.5rem; height: 0.5rem; margin: 0 0 -0.25rem -0.25rem; box-shadow: 0 0 0 1px var(--bg-panel); }
+  .tc-col b { position: absolute; top: 100%; left: 0; right: 0; text-align: center; font-weight: 400; }
+  .tc-below { display: block; text-align: center; }
+  .tc-key > .tc-stemkey { border-radius: 0; background: color-mix(in srgb, var(--tc-b) 30%, var(--bg-inset)); border-top: 2px solid var(--tc-b); color: var(--ink); }
+  .tc-key > .tc-dotkey { width: 0.6rem; height: 0.6rem; padding: 0; margin-left: 0.75rem; border-radius: 50%; }
+
+  .tc-code { margin: 0 0 0.75rem; padding: 0.75rem; border-radius: 0.5rem; background: var(--bg-inset); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .tc .tc-version { margin: 0; color: var(--ink-2); font-size: var(--sl-text-xs); }
+
+  @media (max-width: 40rem) {
+    .tc-row { grid-template-columns: minmax(0, 1fr); gap: 0; }
+    .tc-ticks span:nth-child(even) { display: none; }
+  }
+  @media (forced-colors: active) {
+    .tc-bar, .tc-dot, .tc-stem, .tc-hit { forced-color-adjust: none; }
+  }
+</style>

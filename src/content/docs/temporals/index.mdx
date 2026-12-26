@@ -128,6 +128,8 @@ instead of silently producing an empty sequence.
 <picture>
 <source media="(prefers-reduced-motion: reduce)" srcset="/temporals/month-end-still.png" width="800" height="900" />
 <img src="/temporals/month-end.gif" width="800" height="450" loading="lazy" alt="From 31 January 2026, range with a step of one month gives 28 February, 31 March, 30 April and 31 May, because each step counts from the start. Adding a month to the last result gives 28 February, 28 March, 28 April and 28 May. From 29 February 2024, range with a step of one year gives 28 February in 2025, 2026 and 2027 and 29 February in 2028; recur with freq yearly gives only 29 February 2024 and 2028." />
+
+[Try other dates and steps](/temporals/concepts/#steps-from-a-start-date).
 </picture>
 
 </details>
@@ -165,6 +167,8 @@ The core entry stays lean; heavier domains live behind subpaths:
 ## The pages here
 
 - [Tutorial](/temporals/tutorial/) — business-day arithmetic, start to finish
+- [Concepts](/temporals/concepts/) — change the settings of a rule, two
+  intervals, a meeting, month steps, or backoff, and see the result
 - [Recurrence](/temporals/recurrence/) — `recur` options, RRULE strings,
   exclusions, and `splitSeries`
 - [Ranges, sequences, and intervals](/temporals/sequences/) — `range`,
