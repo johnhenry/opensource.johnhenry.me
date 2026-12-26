@@ -167,8 +167,8 @@ All three limits reject with `SOURCE_TOO_LARGE` before either engine runs:
 `mode: "text"` profiles parse nothing, so the last two don't apply to them.
 
 **The limits don't promise a time.** Each engine call blocks the main thread and can't be interrupted. Ordinary markup at the
-limit took 27 ms or less in the repository's benchmark (Chromium). The slowest accepted input that a search found took about
-2.2 s in Chromium, 2.5 s in Firefox and 1.5 s in WebKit.
+limit took 27 ms or less in the repository's benchmark (Chromium). The slowest accepted input that a search found took 1.5 s in
+Chromium with its own `setHTML` (2.2 s with DOMPurify), 2.5 s in Firefox with DOMPurify, and 1.5 s in WebKit.
 
 **Safari is slower**: it has no `setHTML` and always takes the DOMPurify path. If you render untrusted content there, set
 `maxMarkupCount` to 5,000 or lower. The measurements are in the repository's

@@ -71,13 +71,14 @@ real per-agent-identity alternative to the shared-secret model above.
 
 ## Upgrading from 0.1
 
-Upgrade the server before its agents. An older server ignores a message that a 0.2
+Upgrade both sides, the server before its agents. An older server ignores a message that a 0.2
 agent sends when a response body fails part way, and its client keeps waiting.
 
-- **Security.** In 0.1.0 and earlier, a server with a `secret` could send a client's
-  request to a connection that had not presented the secret. Upgrade every server that
-  untrusted clients can reach. A connection that sends no handshake is now closed after
-  10 seconds (`handshakeTimeout`).
+- **Security: everyone should upgrade, servers and agents.** Up to 0.1.0, a server with a
+  `secret` could send a client's request to a connection that had not presented the secret,
+  and anyone who could open a WebSocket to a server could end its process, without the
+  secret. A client that disconnected during an upload could end the agent's process.
+- A connection that sends no handshake is now closed after 10 seconds (`handshakeTimeout`).
 - `Agent#connection` rejects when the first connection fails without `reconnect`, and
   strict TypeScript code needs a null check.
 - The client no longer sees the message of a handler's error.

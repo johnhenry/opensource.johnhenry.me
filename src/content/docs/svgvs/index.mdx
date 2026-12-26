@@ -51,8 +51,8 @@ pieces.forEach((piece, i) => fs.writeFileSync(`poster-${i + 1}.svg`, piece.svg))
 ```
 
 Coordinates are in the SVG's user units (the units of its `viewBox`). A string
-ending in `%` is relative to the canvas. A coordinate string must be a whole
-number, optionally followed by `%` or `px`; anything else throws.
+ending in `%` is relative to the canvas. A coordinate string must be a
+number, such as `50.5`, with nothing after it except `%` or `px`; anything else throws.
 
 ## Cuts
 
@@ -346,8 +346,8 @@ URL.revokeObjectURL(link.href);
   with only curved cuts, use `prune`.
 - `prune` and `cut` remove the groups they empty, and count them in `removed`. An
   emptied `<g id="...">` is gone.
-- A coordinate string such as `'100junk'`, and an `idBase` with quotes, spaces or
-  brackets, now throw.
+- A coordinate string such as `'100junk'`, and an `idBase` with white space, quotes
+  or any of `< > & ( ) \`, now throw.
 
 ## How it works
 
