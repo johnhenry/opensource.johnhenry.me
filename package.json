@@ -19,6 +19,7 @@
     "preview": "astro preview",
     "start": "serve dist -l tcp://0.0.0.0:${PORT:-3000}",
     "check:external": "node scripts/check-external-links.mjs",
+    "animations": "node scripts/animations/dst.mjs",
     "test": "node --test scripts/*.test.mjs",
     "build:orrery": "npm --prefix orrery ci --no-audit --no-fund && npm --prefix orrery run build:subpath",
     "orrery:node": "npm --prefix orrery run node",
@@ -35,6 +36,8 @@
     "sharp": "^0.35.6"
   },
   "devDependencies": {
-    "es-module-lexer": "^2.3.2"
+    "@johnhenry/temporals": "^0.4.1",
+    "es-module-lexer": "^2.3.2",
+    "temporal-polyfill": "^1.0.9"
   }
 }

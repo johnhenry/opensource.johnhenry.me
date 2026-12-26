@@ -86,6 +86,13 @@ are explicit knobs, with the same names in both engines:
 | `dstGap` | `"fire"` \| `"skip"` | a 2:30 a.m. job on spring-forward day **fires shifted forward** (≈3:30) rather than silently vanishing |
 | `dstOverlap` | `"first"` \| `"second"` | a 1:30 a.m. job on fall-back day **fires once**, at the first offset |
 
+<details open>
+<summary>Animation: the two days with an offset change in New York in 2026</summary>
+
+<img src="/temporals/dst.gif" width="800" height="450" loading="lazy" alt="On 8 March 2026 the clock goes from 01:00 to 03:00: a daily 02:30 job runs at 03:30 with dstGap fire and does not run with dstGap skip. On 1 November 2026 01:00 comes twice: a daily 01:30 job runs once, at offset -04:00 with dstOverlap first and at -05:00 with dstOverlap second." />
+
+</details>
+
 Plain wall-clock stepping (`range` over `ZonedDateTime`) keeps the wall clock
 across both transitions, and `startOf(zdt, "day")` is DST-aware midnight.
 `isDST`/`nextTransition`/`transitionsBetween` are exported for inspection —
