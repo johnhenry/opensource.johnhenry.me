@@ -29,21 +29,22 @@ Each command takes `--help`.
 # Generate a backend module
 npx @johnhenry/aimatey-cli create-backend --provider groq --output ./groq-backend.mjs
 
-# Correct its import (see below), then serve it in OpenAI format
+# Install the adapter that the module imports, then serve it in OpenAI format
+npm install @johnhenry/aimatey-backend
 npx @johnhenry/aimatey-cli proxy --backend ./groq-backend.mjs --port 3000
 
 # Convert a saved OpenAI request to IR
 npx @johnhenry/aimatey-cli convert-request --from openai --to ir --input request.json
 ```
 
-In 0.3.0 the generated module imports from `@johnhenry/aimatey/adapters/backend`,
-which does not exist ([aimatey#428](https://github.com/johnhenry/aimatey/issues/428)).
-Change that import to the provider's own entry point, which is installed with the
-CLI:
+The generated module needs the package of its adapter, installed where the file is.
+`create-backend` prints the name of the package and the environment variables to set,
+here `GROQ_API_KEY`.
 
-```js
-import { GroqBackendAdapter } from '@johnhenry/aimatey-backend/groq';
-```
+A module that `create-backend` wrote before 0.3.1 does not load, because it imports
+from `@johnhenry/aimatey/adapters/backend`, which does not exist. Generate it again.
+
+When a client disconnects from the proxy, the request to the provider is stopped.
 
 ## Who can use the proxy
 

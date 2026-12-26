@@ -95,6 +95,9 @@ createChatHandler({ bridge, allowedOrigins: ['https://app.example.com'] });
 - In Deno and Bun, pass the request as the second argument of the WebSocket
   handler, or call `isWebSocketRequestAllowed(request, allowedOrigins, allowedHosts)`
   before the upgrade. Without the request, the handler accepts every page.
+- A connection can run five streams at once; `maxConcurrentStreams` changes that. A
+  cancelled stream counts until the backend has stopped. A request that comes
+  meanwhile waits for its place, and gets an `error` after 10 seconds.
 - The Next.js handler sends no CORS headers. A page of another origin that reads
   the answers also needs them, for example from `next.config.js`.
 
