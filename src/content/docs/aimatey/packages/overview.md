@@ -302,7 +302,7 @@ body ends between two events, the hooks cannot tell and take it as the end.
 too, and neither `onFinish` nor `onError` is called. Save an answer on the server if it has
 to be kept after the user leaves the page. `useChat` leaves assistant messages without a
 text out of its requests, for example one that was stopped before the first word; they stay
-in `messages`.
+in `messages`. With `sendExtraMessageFields`, one that has tool calls is still sent.
 
 `useChat({ direct: { backend } })` calls a backend without a server. With
 `autoExecuteTools` it runs tools for up to 10 rounds; `maxToolRounds` changes that.
