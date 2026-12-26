@@ -41,3 +41,8 @@ test('the sandbox policy allows the program’s own words and rejects ::name', a
   await src.fill('1 peek; #[ drop ] :peek;');
   await expect(report).toContainText('OP_NOT_ALLOWED peek');
 });
+
+test('on the main thread a runaway loop ends at the timeout', async ({ page }) => {
+  await open(page, 'legacy=true&timeout=300&preset=runaway');
+  await expect(page.locator('.pg-jth .console')).toContainText('timed out after 300ms');
+});

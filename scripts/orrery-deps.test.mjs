@@ -1,6 +1,7 @@
 // The Orrery's @johnhenry dependency ranges against the versions the docs describe (src/data/package-versions.json).
 // A planet that runs an older release than its docs page is listed in HELD_BACK with the reason; the test fails when a
-// range falls behind without an entry, and when an entry is no longer needed.
+// range falls behind without an entry, and when an entry is no longer needed. A planet may run a newer release than the docs
+// page describes: the page follows with `npm run sync:versions` and its own review.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -13,10 +14,7 @@ const ranges = { ...orrery.dependencies, ...orrery.optionalDependencies, ...orre
 export const HELD_BACK = {
   '@johnhenry/browsermesh-pod': 'breaking; orrery/src/bus.ts uses the pod for every cross-tab handoff',
   '@johnhenry/browsermesh-primitives': 'moves with browsermesh-pod',
-  '@johnhenry/dialback': 'waits for the release after 0.1.0',
-  '@johnhenry/jth-compiler': 'moves with jth-stdlib',
-  '@johnhenry/jth-stdlib': 'the jth planet loads pinned 0.1.x CDN copies and describes their limits; the async_hooks shim in vite.config.ts goes with the bump',
-  '@johnhenry/math-plus-mcp': '0.3.0 has no browser entry: its server imports node:url and a Node-only MCP SDK module, so the build fails',
+  '@johnhenry/math-plus-mcp': '0.4.1 has no browser entry: it imports node:url, node:fs and node:path, so the build fails',
 };
 
 const parse = (v) => v.split('-')[0].split('.').map(Number);
@@ -46,15 +44,30 @@ test('satisfiesCaret follows npm for 0.x ranges', () => {
   assert.equal(satisfiesCaret('>=1', '1.0.0'), null);
 });
 
+/** Is the range on an older line than `version`? A range that starts above it is ahead, not behind. Null as in satisfiesCaret. */
+export function isBehind(range, version) {
+  const ok = satisfiesCaret(range, version);
+  return ok === null ? null : !ok && cmp(parse(range.replace('^', '')), parse(version)) < 0;
+}
+
+test('isBehind tells an older range from a newer one', () => {
+  assert.equal(isBehind('^0.2.0', '0.3.0'), true);
+  assert.equal(isBehind('^0.3.0', '0.2.9'), false);
+  assert.equal(isBehind('^0.2.1', '0.2.0'), false);
+  assert.equal(isBehind('0.1.0', '0.2.0'), true);
+  assert.equal(isBehind('^0.2.0', '0.2.4'), false);
+  assert.equal(isBehind('>=1', '1.0.0'), null);
+});
+
 const tracked = Object.entries(ranges).filter(([name]) => name.startsWith('@johnhenry/') && packages[name]?.npm);
 
-test('every @johnhenry range in orrery/package.json admits the version the docs describe, or is held back with a reason', () => {
+test('every @johnhenry range in orrery/package.json is not behind the version the docs describe, or is held back with a reason', () => {
   assert.ok(tracked.length > 40, 'expected the Orrery to depend on more than 40 tracked packages');
   const behind = [];
   for (const [name, range] of tracked) {
-    const ok = satisfiesCaret(range, packages[name].npm);
-    assert.notEqual(ok, null, `${name}: "${range}" is not a caret range or an exact version`);
-    if (!ok && !HELD_BACK[name]) behind.push(`${name} ${range} (docs: ${packages[name].npm})`);
+    const old = isBehind(range, packages[name].npm);
+    assert.notEqual(old, null, `${name}: "${range}" is not a caret range or an exact version`);
+    if (old && !HELD_BACK[name]) behind.push(`${name} ${range} (docs: ${packages[name].npm})`);
   }
   assert.deepEqual(behind, [], 'bump the range in orrery/package.json, or add the package to HELD_BACK with the reason');
 });
@@ -63,6 +76,6 @@ test('HELD_BACK lists only packages that are really behind', () => {
   for (const name of Object.keys(HELD_BACK)) {
     assert.ok(ranges[name], `${name} is in HELD_BACK but the Orrery does not depend on it`);
     assert.ok(packages[name]?.npm, `${name} is in HELD_BACK but has no entry in package-versions.json`);
-    assert.equal(satisfiesCaret(ranges[name], packages[name].npm), false, `${name} ${ranges[name]} admits ${packages[name].npm}: remove it from HELD_BACK`);
+    assert.equal(isBehind(ranges[name], packages[name].npm), true, `${name} ${ranges[name]} is not behind ${packages[name].npm}: remove it from HELD_BACK`);
   }
 });

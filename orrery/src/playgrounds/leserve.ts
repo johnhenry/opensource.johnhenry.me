@@ -1,20 +1,9 @@
 import type { Playground } from '../registry';
 import { string as httpString } from '@johnhenry/http-converter';
-// leserve/compose, /auth, /body and /test-harness are plain, dependency-free
-// .mjs subpaths with no shipped .d.ts, and (per AGENTS.md) this room can't add
-// a repo-wide ambient-types file just for these four imports — a declare
-// module block here would try to "augment" an already-untyped module, which
-// TS rejects (TS2665), so each import is individually ignored and the
-// helpers are used through the typed wrappers below instead of bare `any`.
-// @ts-expect-error — no .d.ts shipped for this subpath; see comment above.
 import { compose } from '@johnhenry/leserve/compose';
-// @ts-expect-error — no .d.ts shipped for this subpath; see comment above.
 import { basicAuth, bearerAuth, apiKeyAuth } from '@johnhenry/leserve/auth';
-// @ts-expect-error — no .d.ts shipped for this subpath; see comment above.
 import { json as leJson, text as leText, form as leForm, buffer as leBuffer, respond as leRespond, redirect as leRedirect, error as leError } from '@johnhenry/leserve/body';
-// @ts-expect-error — no .d.ts shipped for this subpath; see comment above.
 import { testHandler } from '@johnhenry/leserve/test-harness';
-// @ts-expect-error — no .d.ts shipped for this subpath; see comment above.
 import { setTrailers, getTrailers } from '@johnhenry/leserve/trailers';
 import { probeCompanion, hasDemo, companionBanner, type Companion } from '../companion';
 import { handoffButton } from '../bus';
