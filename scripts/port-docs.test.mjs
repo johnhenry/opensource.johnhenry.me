@@ -309,6 +309,34 @@ test('buildSynced + findDrift: generates from a tagged repo and detects drift', 
   }
 });
 
+test('pages: one page from a later commit, only for the tag it was chosen for', () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'pd-test-'));
+  try {
+    const repo = path.join(base, 'o', 'lib.git');
+    fs.mkdirSync(repo, { recursive: true });
+    const git = (...a) => execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { encoding: 'utf8' }).trim();
+    const commit = (text) => { for (const f of ['a.md', 'b.md']) fs.writeFileSync(path.join(repo, f), `# T\n\n${text}, see [the source](x.js).\n`); fs.writeFileSync(path.join(repo, 'x.js'), ''); git('add', '.'); git('commit', '-q', '-m', text); };
+    git('init', '-q');
+    commit('first');
+    git('tag', 'v1');
+    commit('second');
+    const ref = git('rev-parse', 'HEAD');
+    git('tag', 'v2');
+    const build = (tag, page) => buildSynced(
+      [{ section: 'lib', repo: 'o/lib', tag, strict: true, siteOwned: [], pages: [{ from: 'a.md', slug: 'a', title: 'A', order: 1, ...page }, { from: 'b.md', slug: 'b', title: 'B', order: 2 }] }],
+      { fetch: (r, t) => fetchTag(r, t, base), fetchFile: (r, c, f) => fetchFileAt(r, c, f, base) }
+    );
+    const pinned = build('v1', { ref, refTag: 'v1' });
+    assert.deepEqual(pinned.problems, []);
+    assert.match(pinned.files.get('lib/a.md'), new RegExp(`@ ${ref} [^]*second, see \\[the source\\]\\([^)]*/v1/x\\.js`)); // its links stay at the tag
+    assert.match(pinned.files.get('lib/b.md'), /@ v1 [^]*first/);
+    assert.match(build('v2', { ref, refTag: 'v1' }).problems[0], /a\.md has a ref for v1, the section is at v2 now: remove both/);
+    assert.match(build('v1', { ref }).problems[0], /remove both/);
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
+
 test('files: served as they are from the tag, or from a pinned commit until the tag has them', () => {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), 'pd-test-'));
   const publicRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'pd-public-'));

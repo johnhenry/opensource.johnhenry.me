@@ -160,8 +160,8 @@ export function controls(name, values) {
   return Object.entries(FIELDS[name]).map(([key, field]) => {
     const id = `tc-${name}-${key}`, common = `id="${id}" name="${key}"`, value = values[key], label = esc(field.label);
     switch (field.type) {
-      case 'int': return `<div class="tc-field"><label for="${id}">${label}</label><input type="range" ${common} min="${field.min}" max="${field.max}" value="${esc(value)}" aria-valuetext="${esc(value + field.unit)}"><span class="tc-value" aria-hidden="true">${esc(value + field.unit)}</span></div>`;
-      case 'one': return `<div class="tc-field"><label for="${id}">${label}</label><select ${common}>${field.options.map(([v, text]) => `<option value="${esc(v)}"${v === value ? ' selected' : ''}>${esc(text)}</option>`).join('')}</select></div>`;
+      case 'int': return `<div class="tc-field"><label for="${id}">${label}</label><input type="range" ${common} min="${field.min}" max="${field.max}" value="${esc(value)}" aria-valuetext="${esc(field.text(value))}"><span class="tc-value" aria-hidden="true">${esc(field.text(value))}</span></div>`;
+      case 'one': return `<div class="tc-field"><label for="${id}">${label}</label><select ${common}${field.needs && !values[field.needs].length ? ' disabled' : ''}>${field.options.map(([v, text]) => `<option value="${esc(v)}"${v === value ? ' selected' : ''}>${esc(text)}</option>`).join('')}</select></div>`;
       case 'date': return `<div class="tc-field"><label for="${id}">${label}</label><input type="date" ${common} min="${field.min}" max="${field.max}" value="${esc(value)}" required></div>`;
       case 'some': return `<fieldset class="tc-field"><legend>${label}</legend><div class="tc-checks">${field.options.map(([v, text]) => `<label><input type="checkbox" name="${key}" value="${esc(v)}"${value.includes(v) ? ' checked' : ''}>${esc(text)}</label>`).join('')}</div></fieldset>`;
     }

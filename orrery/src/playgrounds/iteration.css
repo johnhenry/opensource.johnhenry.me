@@ -183,10 +183,12 @@
 .pg-iteration .bp-meter-label b { color: var(--accent); }
 .pg-iteration .bp-meter-track { flex: 1 1 200px; min-width: 140px; height: 10px; border-radius: 99px; background: var(--bg-inset); border: 1px solid var(--line); overflow: hidden; }
 .pg-iteration .bp-meter-fill { height: 100%; width: 0; background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 40%, #ff6b6b)); transition: width .15s ease; }
-.pg-iteration .bp-blocked { font-family: var(--f-mono); font-size: 11.5px; color: var(--error); white-space: nowrap; }
+.pg-iteration .bp-blocked { font-family: var(--f-mono); font-size: 11.5px; color: var(--error); }
 .pg-iteration .bp-blocked[hidden] { display: inline; visibility: hidden; }
 
-.pg-iteration .bp-lanes { margin-bottom: 12px; }
+/* On a phone of 320px: columns no wider than the panel, and a long button wraps. */
+.pg-iteration .bp-lanes { margin-bottom: 12px; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); }
+.pg-iteration #bpStop { white-space: normal; }
 .pg-iteration .bp-lane h4 { margin: 0 0 6px; font-family: var(--f-display); font-size: 13px; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
 .pg-iteration .bp-lane h4 .stat { font-weight: 400; font-family: var(--f-mono); font-size: 11px; }
 .pg-iteration .bp-bars { display: flex; align-items: flex-end; gap: 2px; height: 64px; padding: 4px 6px; border-radius: 8px; background: var(--bg-inset); border: 1px solid var(--line); overflow-x: auto; }

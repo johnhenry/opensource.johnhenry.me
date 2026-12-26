@@ -2,7 +2,7 @@
 // Needs a global Temporal (native, or temporal-polyfill/global) by the time a function is called.
 import { Interval, IntervalSet, backoff, range, recur, recurFromString } from '@johnhenry/temporals';
 import { WorkingHours, meetingSlots } from '@johnhenry/temporals/business';
-import { FIELDS, defaults } from './params.mjs';
+import { FIELDS, FIRST, defaults } from './params.mjs';
 
 const day = (text) => Temporal.PlainDate.from(text);
 const until = (seq, end) => seq.takeWhile((d) => Temporal.PlainDate.compare(d, end) < 0).toArray();
@@ -24,7 +24,6 @@ function rrule({ start, freq, interval, days, pick, count }) {
   return { from, rule, allowedRule, picks: Boolean(days.length && pick), result, months, allowed };
 }
 
-const FIRST = '2026-01-01';
 const span = (from, days) => new Interval(day(FIRST).add({ days: from }), day(FIRST).add({ days: from + days }));
 
 function intervals({ aFrom, aDays, bFrom, bDays }) {

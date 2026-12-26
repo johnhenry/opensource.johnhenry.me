@@ -18,6 +18,8 @@
 //              predecessor already exists at that slug, so links to it point at
 //              the site; without it they point at the repo at the tag until the
 //              page is enabled.
+//              `ref`, a full commit id, takes this one page from a later commit; `refTag` repeats the section's `tag`, and
+//              the sync fails once they differ, so that the page follows the next release.
 //   files      optional files served as they are, under the section: `from`
 //              (path in the repo), `to` (path under public/<section>/), and
 //              `ref`, a full commit id to read the file from while the pinned
@@ -175,7 +177,8 @@ export const SYNCED = [
       { from: "docs/guide/meshctl.md", slug: "meshctl", title: "meshctl", order: 9, description: "browsermesh-meshctl - a command-line pod that spawns, lists, sends to, snapshots and drains hosted pods over the mesh, and holds realm keys. Commands, flags, the JSON contract, exit codes and limits." },
       { from: "docs/guide/more.md", slug: "more", title: "Objects, realms & priority-mux", order: 10, description: "Three smaller browsermesh packages - browsermesh-objects (wsh remote objects over a protocol channel), browsermesh-realm (signed membership domains, a preview) and browsermesh-priority-mux (priority scheduling for one ordered connection)." },
       { from: "docs/guide/kernel.md", slug: "kernel", title: "Kernel", order: 11, description: "browsermesh-kernel, a capability-secure browser microkernel with tenants, resource handles, IPC, tracing and chaos engineering. No dependencies, standalone." },
-      { from: "docs/guide/upgrading.md", slug: "upgrading", title: "Upgrading", order: 12 },
+      // Only the date of apps 0.34.0 is newer; the README of apps at that commit is about a later release already.
+      { from: "docs/guide/upgrading.md", slug: "upgrading", title: "Upgrading", order: 12, ref: '6d7a5e21ab2ddafd5a789cbc6a37ee447f9deba3', refTag: 'c88243d39f9a8c3c15461a8c6f1611b7a67a4ac8' },
       { from: "docs/security.md", slug: "security", title: "What is protected today, and what is implemented", order: 20 },
       { from: "docs/hosted-pods.md", slug: "hosted-pods", title: "Hosted pods: running Pod outside the browser", order: 21 },
       { from: "docs/protocol-channel.md", slug: "protocol-channel", title: "Protocol channels: the seam for layered protocols", order: 22 },

@@ -52,6 +52,18 @@ test('settings change the result and go into the address; reset takes them out',
   await expect(page).toHaveURL(/\?other=1#two-intervals$/);
 });
 
+test('the order of the settings in the address does not depend on the order of the clicks', async ({ page }) => {
+  await open(page, '?other=1');
+  const rule = box(page, 'rrule');
+  // Each change waits until the address has the one before it.
+  await box(page, 'backoff').getByLabel('Jitter').selectOption('none');
+  await expect(page).toHaveURL(/\?other=1&backoff\.jitter=none$/);
+  await rule.getByLabel('Of those, keep').selectOption('-1');
+  await expect(page).toHaveURL(/\?other=1&rrule\.pick=-1&backoff\.jitter=none$/);
+  await rule.getByRole('checkbox', { name: 'FR' }).check();
+  await expect(page).toHaveURL(/\?other=1&rrule\.days=TU%2CFR&rrule\.pick=-1&backoff\.jitter=none$/);
+});
+
 test('every relation button shows its relation', async ({ page }) => {
   await open(page);
   const buttons = box(page, 'intervals').locator('[data-relation]');
@@ -97,6 +109,17 @@ test('a link sets only what fits, and none of its text gets onto the page', asyn
   expect(await page.locator('main').innerHTML()).not.toContain('onerror');
   expect(await page.evaluate(() => window.hit)).toBeUndefined();
   expect(errors).toEqual([]);
+});
+
+test('a position can be chosen only when there are weekdays to choose from', async ({ page }) => {
+  await open(page, '?rrule.days=&rrule.pick=3');
+  const rule = box(page, 'rrule'), pick = rule.getByLabel('Of those, keep');
+  await expect(pick).toBeDisabled();
+  await rule.getByLabel('TU').check();
+  await expect(pick).toBeEnabled();
+  await expect(pick).toHaveValue('3');
+  await rule.getByLabel('TU').uncheck();
+  await expect(pick).toBeDisabled();
 });
 
 test('a rule without a date says so', async ({ page }) => {

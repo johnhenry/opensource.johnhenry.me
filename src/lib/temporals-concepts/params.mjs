@@ -8,8 +8,10 @@ const ZONES = [
 ];
 export const WEEKDAYS = ['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU'];
 
-const int = (label, min, max, value, unit = '') => ({ type: 'int', label, min, max, value, unit });
-const one = (label, options, value) => ({ type: 'one', label, options: options.map((o) => (Array.isArray(o) ? o : [o, o])), value });
+/** `text` is what the page shows for a value: the value with a unit, or what a function gives. */
+const int = (label, min, max, value, unit = '') => ({ type: 'int', label, min, max, value, text: typeof unit === 'function' ? unit : (v) => `${v}${unit}` });
+/** `needs` names the field without which this one has no effect. */
+const one = (label, options, value, needs) => ({ type: 'one', label, options: options.map((o) => (Array.isArray(o) ? o : [o, o])), value, needs });
 const some = (label, options, value) => ({ type: 'some', label, options: options.map((o) => [o, o]), value });
 const date = (label, value) => ({ type: 'date', label, min: '1970-01-01', max: '2099-12-31', value });
 const person = (n, zone, busyAt) => ({
@@ -20,19 +22,23 @@ const person = (n, zone, busyAt) => ({
   [`busy${n}`]: one(`Person ${n}: busy for`, [['0', 'not busy'], ['30', '30 minutes'], ['60', '1 hour'], ['120', '2 hours'], ['240', '4 hours']], '30'),
 });
 
+/** The first day of the axis for two intervals. Their sliders count the days from it. */
+export const FIRST = '2026-01-01';
+const january = (v) => `Jan ${v + 1}`;
+
 export const FIELDS = {
   rrule: {
     start: date('Start', '2026-01-01'),
     freq: one('Repeats', [['WEEKLY', 'weekly'], ['MONTHLY', 'monthly']], 'MONTHLY'),
     interval: int('Every … weeks or months', 1, 6, 1),
     days: some('On', WEEKDAYS, ['TU']),
-    pick: one('Of those, keep', [['', 'all'], ['1', 'the 1st'], ['2', 'the 2nd'], ['3', 'the 3rd'], ['4', 'the 4th'], ['5', 'the 5th'], ['-1', 'the last']], '2'),
+    pick: one('Of those, keep', [['', 'all'], ['1', 'the 1st'], ['2', 'the 2nd'], ['3', 'the 3rd'], ['4', 'the 4th'], ['5', 'the 5th'], ['-1', 'the last']], '2', 'days'),
     count: int('Count', 1, 6, 3),
   },
   intervals: {
-    aFrom: int('a: first day', 0, 12, 3),
+    aFrom: int('a: first day', 0, 12, 3, january),
     aDays: int('a: days', 1, 8, 4),
-    bFrom: int('b: first day', 0, 12, 5),
+    bFrom: int('b: first day', 0, 12, 5, january),
     bDays: int('b: days', 1, 8, 4),
   },
   meeting: {
@@ -81,10 +87,17 @@ export const read = (name, get, fallback = defaults(name)) =>
   Object.fromEntries(Object.entries(FIELDS[name]).map(([key, field]) => [key, parse(field, get(key)) ?? fallback[key]]));
 export const defaults = (name) => Object.fromEntries(Object.entries(FIELDS[name]).map(([key, field]) => [key, field.value]));
 
-/** Write the values that differ from the defaults into `query`, and remove the others. Other parameters stay. */
+/**
+ * Write the values that differ from the defaults into `query`, and remove the others. The settings of all concepts end up in
+ * the order of FIELDS, whatever was changed first, so the same settings give the same link. Other parameters stay.
+ */
 export function write(query, name, values) {
-  for (const [key, field] of Object.entries(FIELDS[name])) {
-    if (format(values[key]) === format(field.value)) query.delete(`${name}.${key}`);
-    else query.set(`${name}.${key}`, format(values[key]));
+  for (const [concept, fields] of Object.entries(FIELDS)) {
+    for (const [key, field] of Object.entries(fields)) {
+      const param = `${concept}.${key}`;
+      const text = concept !== name ? query.get(param) : format(values[key]) === format(field.value) ? null : format(values[key]);
+      query.delete(param);
+      if (text !== null) query.append(param, text);
+    }
   }
 }

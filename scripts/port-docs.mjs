@@ -492,6 +492,12 @@ export function buildSynced(sections = SYNCED, { fetch = fetchTag, fetchFile = f
           problems.push(`${sec.section}: ${page.from} does not exist at ${sec.tag}`);
           continue;
         }
+        // One page from a later commit, for as long as the section stays at the tag that it was chosen for.
+        if (page.ref && page.refTag !== sec.tag) {
+          problems.push(`${sec.section}: ${page.from} has a ref for ${page.refTag}, the section is at ${sec.tag} now: remove both from the manifest`);
+          continue;
+        }
+        const source = page.ref ? fetchFile(sec.repo, page.ref, page.from).toString('utf8') : fs.readFileSync(file, 'utf8');
         const rewrite = (b) =>
           rewriteCrossLinks(
             rewriteRelativeLinks(b, { from: page.from, map, repo: sec.repo, tag: sec.tag, exists, isDir, problems }),
@@ -499,7 +505,7 @@ export function buildSynced(sections = SYNCED, { fetch = fetchTag, fetchFile = f
           );
         files.set(
           `${sec.section}/${page.slug}.md`,
-          renderPage({ page, repo: sec.repo, tag: sec.tag, source: fs.readFileSync(file, 'utf8'), rewrite })
+          renderPage({ page, repo: sec.repo, tag: page.ref ?? sec.tag, source, rewrite })
         );
       }
       for (const { from, to, ref } of sec.files ?? []) {

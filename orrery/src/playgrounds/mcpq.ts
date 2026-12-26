@@ -973,9 +973,10 @@ const playground: Playground = {
             if (!(e instanceof MathLoadError)) throw e;
             ready = false;
             // Only when math is still wanted; a click on "demo" meanwhile makes the failure irrelevant.
-            if (wantedKind === 'math') { 
+            if (wantedKind === 'math') {
               loadError = e.message; wantedKind = 'demo'; showTab();
-              if (isReloading()) try { sessionStorage.setItem(LOAD_FAILED_KEY, '1'); } catch {}
+              // Not for somebody who has left: the next visit may be much later.
+              if (isReloading() && !gone()) try { sessionStorage.setItem(LOAD_FAILED_KEY, '1'); } catch {}
             }
           }
         }
