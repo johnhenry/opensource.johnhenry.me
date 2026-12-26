@@ -54,7 +54,7 @@ const CSS_NAMED_COLORS = {
 // Returns null for anything that isn't a recognizable color function, so the
 // caller can fall through to hex parsing.
 function parseCssColorFunction(input) {
-    const m = /^(rgba?|hsla?)\(\s*([^)]*?)\s*\)$/i.exec(input.trim());
+    const m = /^(rgba?|hsla?)\(([^)]*)\)$/i.exec(input.trim());
     if (!m)
         return null;
     const kind = m[1].toLowerCase();
@@ -134,7 +134,8 @@ export class Color {
                 return fn;
             // Resolve plugin-registered / named colors (e.g. "RED") to their hex,
             // then the standard CSS named-color table (e.g. "lightseagreen").
-            const named = registry.colors.get(input) ?? CSS_NAMED_COLORS[input.toLowerCase()];
+            const name = input.toLowerCase();
+            const named = registry.colors.get(input) ?? (Object.hasOwn(CSS_NAMED_COLORS, name) ? CSS_NAMED_COLORS[name] : undefined);
             return Color.fromHex(named ?? input);
         }
         if (Array.isArray(input))
@@ -145,7 +146,7 @@ export class Color {
     }
     static fromHex(hex) {
         let h = hex.trim().replace(/^#/, "");
-        if (h.length === 3)
+        if (h.length === 3 || /^[0-9a-f]{4}$/i.test(h))
             h = h.split("").map((c) => c + c).join("");
         const int = parseInt(h.slice(0, 6), 16);
         const r = ((int >> 16) & 255) / 255;
@@ -236,6 +237,64 @@ export class Color {
         }
         return new Color(r, g, b, a);
     }
+    /** Convert to HSL, each channel in [0, 1] (manim's `ManimColor.to_hsl`). */
+    toHsl() {
+        const { r, g, b } = this;
+        const max = Math.max(r, g, b);
+        const min = Math.min(r, g, b);
+        const d = max - min;
+        const l = (max + min) / 2;
+        if (d === 0)
+            return [0, 0, l];
+        const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+        let h;
+        if (max === r)
+            h = ((g - b) / d) % 6;
+        else if (max === g)
+            h = (b - r) / d + 2;
+        else
+            h = (r - g) / d + 4;
+        h /= 6;
+        if (h < 0)
+            h += 1;
+        return [h, s, l];
+    }
+    /** Build a Color from HSL, each channel in [0, 1] (manim's `ManimColor.from_hsl`). The hue wraps. */
+    static fromHsl(h, s, l, a = 1) {
+        if (s === 0)
+            return new Color(l, l, l, a);
+        const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+        const p = 2 * l - q;
+        const channel = (t) => {
+            t = ((t % 1) + 1) % 1;
+            if (t < 1 / 6)
+                return p + (q - p) * 6 * t;
+            if (t < 1 / 2)
+                return q;
+            if (t < 2 / 3)
+                return p + (q - p) * (2 / 3 - t) * 6;
+            return p;
+        };
+        return new Color(channel(h + 1 / 3), channel(h), channel(h - 1 / 3), a);
+    }
+    /** The RGB complement (manim's `ManimColor.invert`). Alpha is kept unless `withAlpha` is true, which inverts it too. */
+    invert(withAlpha = false) {
+        return new Color(1 - this.r, 1 - this.g, 1 - this.b, withAlpha ? 1 - this.a : this.a);
+    }
+    /** The colour as a 24-bit integer 0xRRGGBB, alpha dropped (manim's `ManimColor.to_integer`). */
+    toInteger() {
+        const to255 = (x) => Math.round(clamp01(x) * 255);
+        return (to255(this.r) << 16) | (to255(this.g) << 8) | to255(this.b);
+    }
+    /**
+     * A colour that reads on top of this one (manim's `ManimColor.contrasting`):
+     * `light` when this colour's luminance (0.2126 r + 0.7152 g + 0.0722 b) is
+     * below `threshold`, else `dark`. Defaults: threshold 0.5, white, black.
+     */
+    contrasting(threshold = 0.5, light = "#FFFFFF", dark = "#000000") {
+        const luminance = 0.2126 * this.r + 0.7152 * this.g + 0.0722 * this.b;
+        return Color.parse(luminance < threshold ? light : dark);
+    }
     // Linear interpolation in RGB space (manim's default color interpolation).
     static lerp(c1, c2, t) {
         const a = Color.parse(c1);
@@ -244,22 +303,69 @@ export class Color {
     }
     toRGBAString(alphaOverride = null) {
         const a = alphaOverride == null ? this.a : alphaOverride;
-        const to255 = (x) => Math.round(Math.max(0, Math.min(1, x)) * 255);
-        return `rgba(${to255(this.r)}, ${to255(this.g)}, ${to255(this.b)}, ${a})`;
+        const to255 = (x) => Math.round(clamp01(x) * 255);
+        return `rgba(${to255(this.r)}, ${to255(this.g)}, ${to255(this.b)}, ${Number.isNaN(a) ? 0 : a})`;
     }
-    toHex() {
-        const to255 = (x) => Math.round(Math.max(0, Math.min(1, x)) * 255);
+    /** `#rrggbb`, or `#rrggbbaa` when `withAlpha` is true (manim's `ManimColor.to_hex`). */
+    toHex(withAlpha = false) {
+        const to255 = (x) => Math.round(clamp01(x) * 255);
         const hx = (x) => to255(x).toString(16).padStart(2, "0");
-        return `#${hx(this.r)}${hx(this.g)}${hx(this.b)}`;
+        return `#${hx(this.r)}${hx(this.g)}${hx(this.b)}${withAlpha ? hx(this.a) : ""}`;
+    }
+    /** `[r, g, b]`, each channel in [0, 1] (manim's `ManimColor.to_rgb`). */
+    toRgb() {
+        return [this.r, this.g, this.b];
+    }
+    /** `[r, g, b, a]`, each channel in [0, 1] (manim's `ManimColor.to_rgba`). */
+    toRgba() {
+        return [this.r, this.g, this.b, this.a];
+    }
+    /** `[r, g, b]` as integers from 0 to 255, rounded as in `toHex()` (manim's `ManimColor.to_int_rgb` rounds down). */
+    toIntRgb() {
+        return colorToIntRgb(this);
+    }
+    /** `[r, g, b, a]` as integers from 0 to 255, alpha too (manim's `ManimColor.to_int_rgba`). */
+    toIntRgba() {
+        return [...colorToIntRgb(this), Math.round(clamp01(this.a) * 255)];
+    }
+    /** A colour from channels in [0, 1] (manim's `ManimColor.from_rgb` with floats). */
+    static fromRgb([r, g, b], a = 1) {
+        return new Color(r, g, b, a);
+    }
+    /** A colour from channels in [0, 1], alpha last (manim's `ManimColor.from_rgba` with floats). */
+    static fromRgba([r, g, b, a]) {
+        return new Color(r, g, b, a);
+    }
+    /** A colour from integers from 0 to 255; `a` is in [0, 1] (manim's `ManimColor.from_rgb` with ints). */
+    static fromIntRgb([r, g, b], a = 1) {
+        return new Color(r / 255, g / 255, b / 255, a);
+    }
+    /** A colour from integers from 0 to 255, alpha too (manim's `ManimColor.from_rgba` with ints). */
+    static fromIntRgba([r, g, b, a]) {
+        return new Color(r / 255, g / 255, b / 255, a / 255);
     }
 }
 // ---------------------------------------------------------------------------
 // Standalone color utility functions (manim's utils/color helpers).
 // ---------------------------------------------------------------------------
-const clamp01 = (x) => Math.max(0, Math.min(1, x));
+// NaN counts as 0, so that what is written is always a color.
+const clamp01 = (x) => (x > 0 ? Math.min(1, x) : 0);
 /** Interpolate between two colors in RGB space. Alias for Color.lerp. */
 export function interpolateColor(c1, c2, alpha) {
     return Color.lerp(c1, c2, alpha);
+}
+/**
+ * Interpolate between two colors in HSL space (ManimGL's
+ * `interpolate_color_by_hsl`): each of hue, saturation and lightness moves
+ * linearly, so the hue does not take the shorter way round the wheel. Alpha
+ * is interpolated linearly too.
+ */
+export function interpolateColorByHsl(c1, c2, alpha) {
+    const a = Color.parse(c1);
+    const b = Color.parse(c2);
+    const [h1, s1, l1] = a.toHsl();
+    const [h2, s2, l2] = b.toHsl();
+    return Color.fromHsl(h1 + (h2 - h1) * alpha, s1 + (s2 - s1) * alpha, l1 + (l2 - l1) * alpha, a.a + (b.a - a.a) * alpha);
 }
 /** Produce `length` colors evenly interpolated across the given color stops. */
 export function colorGradient(colors, length) {
@@ -399,4 +505,50 @@ export const GREEN_E = "#699C52";
 export const RED_C = "#FC6255";
 export const RED_E = "#CF5044";
 export const YELLOW_C = "#FFFF00";
+/** The named palette above, one entry per distinct colour, in declaration order. */
+const PALETTE_COLORS = [...new Set([
+        WHITE, BLACK, GRAY, RED, GREEN, BLUE, YELLOW, GOLD, ORANGE, PURPLE, PINK, MAROON, TEAL,
+        LIGHT_GRAY, DARK_GRAY, DARK_BLUE, LIGHT_PINK,
+        BLUE_A, BLUE_B, BLUE_D, BLUE_E, GREEN_A, GREEN_E, RED_E,
+    ])];
+/**
+ * Manim CE's `RandomColorGenerator(seed, sample_colors)`: `next()` picks a
+ * colour from a fixed list. With a `seed` the sequence is the same on every
+ * run (use it in scenes, which must render the same each time); without one
+ * it uses `Math.random()`. `sampleColors` defaults to the named palette of
+ * this module. The picks are not CE's for the same seed: CE uses Python's
+ * `random`, and its default list is longer.
+ */
+export class RandomColorGenerator {
+    /** The colours `next()` picks from. */
+    colors;
+    _random;
+    constructor(options = {}) {
+        const sample = options.sampleColors ?? PALETTE_COLORS;
+        if (sample.length === 0)
+            throw new RangeError("RandomColorGenerator: sampleColors must not be empty");
+        this.colors = sample.map((c) => Color.parse(c));
+        if (options.seed == null) {
+            this._random = Math.random;
+        }
+        else {
+            if (!Number.isFinite(options.seed))
+                throw new RangeError(`RandomColorGenerator: seed must be a finite number, got ${options.seed}`);
+            // mulberry32
+            let a = Math.floor(options.seed) >>> 0;
+            this._random = () => {
+                a = (a + 0x6d2b79f5) >>> 0;
+                let t = a;
+                t = Math.imul(t ^ (t >>> 15), t | 1);
+                t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+                return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+            };
+        }
+    }
+    /** The next colour: a new `Color` each call, so changing it does not change the list. */
+    next() {
+        const c = this.colors[Math.floor(this._random() * this.colors.length)];
+        return new Color(c.r, c.g, c.b, c.a);
+    }
+}
 //# sourceMappingURL=color.js.map

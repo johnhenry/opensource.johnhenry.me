@@ -7,12 +7,16 @@
 // THREE is injected (not imported) so this module stays out of non-WebGL builds
 // and can be unit-tested with a mock.
 import * as V from "../core/math/vector.js";
+import { backgroundAlpha, backgroundRgb } from "../core/background.js";
 import { collectBuffers } from "./geometry_util.js";
 import { makeBezierStrokeMaterial, buildStrokeGeometry } from "./bezier_shader.js";
 import { buildTextAtlas } from "./text_atlas.js";
 import { loadPostModules, buildComposer } from "./three_post.js";
 // Default scene light direction, matching the CPU shading normal.
 const LIGHT_DIR = V.normalize([-1, -1, 1]);
+// Render order of the first fixed-in-frame / fixed-orientation object; later
+// ones count up from here.
+const FIXED_RENDER_ORDER = 100000;
 export class ThreeRenderer {
     THREE;
     camera;
@@ -24,11 +28,20 @@ export class ThreeRenderer {
     strokeMode;
     strokeWidth;
     lit;
+    // Whether the canvas has an alpha channel, because the background is not opaque.
+    _clear;
     _post = null;
     _postConfig;
     // Mobjects already warned about (see _warnUnsupported() below) -- a WeakSet
     // so a long render doesn't log the same warning once per frame.
     _warnedUnsupported = new WeakSet();
+    // The 3D view syncCamera() last set: look-at point, total roll and zoom.
+    _view3D = null;
+    // The default directional + ambient pair (_addLights), and the group holding
+    // the Three lights built from light mobjects (_syncLights).
+    _defaultLights = [];
+    _lightGroup = null;
+    _warnedShaderTypes = new Set();
     constructor(THREE, opts = {}) {
         this.THREE = THREE;
         this.camera = opts.camera;
@@ -41,11 +54,23 @@ export class ThreeRenderer {
         // WebGL output matches the CPU renderer.
         if (THREE.ColorManagement)
             THREE.ColorManagement.enabled = false;
-        this.renderer = new THREE.WebGLRenderer({ canvas: opts.canvas, antialias: opts.antialias ?? true });
+        const see = backgroundAlpha(this.background);
+        this._clear = see < 1 && opts.alpha !== false;
+        this.renderer = new THREE.WebGLRenderer({ canvas: opts.canvas, antialias: opts.antialias ?? true, ...(this._clear ? { alpha: true } : {}) });
         this.renderer.setPixelRatio(1);
         this.renderer.setSize(this.camera.pixelWidth, this.camera.pixelHeight, false);
         this.scene = new THREE.Scene();
-        this.scene.background = new THREE.Color(this.background);
+        if (see < 1) {
+            // THREE.Color has no alpha, and cannot read "#rrggbbaa" or "transparent".
+            const [r, g, b] = backgroundRgb(this.background);
+            const color = new THREE.Color(r / 255, g / 255, b / 255);
+            this.scene.background = this._clear ? null : color;
+            if (this._clear)
+                this.renderer.setClearColor(color, see);
+        }
+        else {
+            this.scene.background = new THREE.Color(this.background);
+        }
         this.group = new THREE.Group();
         this.scene.add(this.group);
         if (this.lit)
@@ -60,7 +85,85 @@ export class ThreeRenderer {
         // Light points toward the origin from the LIGHT_DIR side.
         dir.position.set(LIGHT_DIR[0], LIGHT_DIR[1], LIGHT_DIR[2]);
         this.scene.add(dir);
-        this.scene.add(new THREE.AmbientLight(0xffffff, 0.35));
+        const ambient = new THREE.AmbientLight(0xffffff, 0.35);
+        this.scene.add(ambient);
+        this._defaultLights = [dir, ambient];
+    }
+    // Light mobjects (src/mobject/lights.ts) in the scene replace the default
+    // pair above for as long as there are any; with none, the default pair is
+    // used exactly as before. The Three lights are rebuilt each frame from the
+    // mobjects, so a light can be moved, recoloured and animated like any other
+    // mobject. Without `lit`, fills use an unlit material and lights can do
+    // nothing: warn once per light.
+    _syncLights(mobjects) {
+        let lights = null;
+        for (const root of mobjects) {
+            if (!root)
+                continue;
+            // Cheap for the common case: only walk a family that can hold a light.
+            if (!root._isLight && !(root.submobjects && root.submobjects.length))
+                continue;
+            const family = typeof root.getFamily === "function" ? root.getFamily() : [root];
+            for (const m of family)
+                if (m && m._isLight)
+                    (lights ??= []).push(m);
+        }
+        if (!this.lit) {
+            if (lights) {
+                for (const l of lights) {
+                    if (this._warnedUnsupported.has(l))
+                        continue;
+                    this._warnedUnsupported.add(l);
+                    console.warn(`[ecmanim] ThreeRenderer (WebGL): ${l.constructor?.name ?? "light"} has no effect because the renderer was ` +
+                        "created without `lit: true` (see docs/renderers.md).");
+                }
+            }
+            return;
+        }
+        const useDefault = !lights;
+        for (const d of this._defaultLights)
+            d.visible = useDefault;
+        if (!lights) {
+            if (this._lightGroup)
+                this._lightGroup.clear();
+            return;
+        }
+        const { THREE } = this;
+        if (!this._lightGroup) {
+            this._lightGroup = new THREE.Group();
+            this.scene.add(this._lightGroup);
+        }
+        this._lightGroup.clear();
+        for (const l of lights) {
+            const c = l.color ?? { r: 1, g: 1, b: 1 };
+            const color = new THREE.Color(c.r ?? 1, c.g ?? 1, c.b ?? 1);
+            // A light's opacity scales its brightness, so FadeIn / FadeOut work on it.
+            const intensity = l.intensity * (l.opacity ?? 1);
+            let light;
+            if (l.lightType === "ambient") {
+                light = new THREE.AmbientLight(color, intensity);
+            }
+            else if (l.lightType === "sun") {
+                light = new THREE.DirectionalLight(color, intensity);
+            }
+            else if (l.lightType === "point") {
+                light = new THREE.PointLight(color, intensity, l.distance, l.decay);
+            }
+            else if (l.lightType === "spot") {
+                light = new THREE.SpotLight(color, intensity, l.distance, l.angle, l.penumbra, l.decay);
+            }
+            else {
+                continue;
+            }
+            if (l.lightType !== "ambient")
+                light.position.set(l.position[0], l.position[1], l.position[2]);
+            if (light.target && (l.lightType === "sun" || l.lightType === "spot")) {
+                light.target.position.set(l.lookAt[0], l.lookAt[1], l.lookAt[2]);
+                // The target must be in the scene graph for its world matrix to update.
+                this._lightGroup.add(light.target);
+            }
+            this._lightGroup.add(light);
+        }
     }
     is3D() {
         return typeof this.camera.projectionDepth === "function";
@@ -100,6 +203,8 @@ export class ThreeRenderer {
             // Effect offset is a camera-space shift of eye AND target.
             if (fxOff !== undefined)
                 center = V.add(center, rot([fxOff[0], fxOff[1], 0]));
+            // Kept for the fixed-in-frame / fixed-orientation pass (_addFixed).
+            this._view3D = { center, gamma, zoom };
             const eye = V.add(center, rot([0, 0, camera.focalDistance]));
             const up = rot([0, 1, 0]);
             threeCamera.position.set(eye[0], eye[1], eye[2]);
@@ -131,7 +236,11 @@ export class ThreeRenderer {
     }
     render(mobjects, dt = 1 / 60) {
         this._warnUnsupported(mobjects);
-        const buf = collectBuffers(mobjects);
+        this._syncLights(mobjects);
+        // Under a 3D camera, mobjects flagged fixed-in-frame or fixed-orientation
+        // are left out of the scene geometry and drawn by _addFixed() below.
+        const fixed = this.is3D() ? this._collectFixed(mobjects) : null;
+        const buf = fixed ? collectBuffers(mobjects, fixed.skip) : collectBuffers(mobjects);
         this._clearGroup();
         if (buf.opaque.positions.length)
             this.group.add(this._mesh(buf.opaque, false, 1));
@@ -169,6 +278,8 @@ export class ThreeRenderer {
         for (const mesh of buf.meshes)
             this.group.add(this._mesh3D(mesh));
         this.syncCamera();
+        if (fixed)
+            this._addFixed(fixed.entries);
         if (this._post) {
             // scene/threeCamera identities are stable across frames (only `group`
             // is rebuilt above; syncCamera mutates threeCamera in place), so the
@@ -179,6 +290,115 @@ export class ThreeRenderer {
         else {
             this.renderer.render(this.scene, this.threeCamera);
         }
+    }
+    // --- fixed-in-frame / fixed-orientation (3D camera only) -------------------
+    // The same rule as CanvasRenderer.renderScene3D: a mobject is fixed when it
+    // or an ancestor in the tree carries the flag, and fixed-in-frame wins when
+    // both are set. Returns null when nothing is fixed, so the usual path runs
+    // exactly as before.
+    _collectFixed(mobjects) {
+        const entries = [];
+        const skip = new Set();
+        const walk = (m, fixedInFrame, fixedOrient) => {
+            const fif = fixedInFrame || !!m._fixedInFrame;
+            const fo = fixedOrient || !!m._fixedOrientation;
+            if ((fif || fo) && !m._isMesh3D && m.points && m.points.length) {
+                entries.push({ mob: m, fixedInFrame: fif });
+                skip.add(m);
+            }
+            for (const s of m.submobjects)
+                walk(s, fif, fo);
+        };
+        for (const m of mobjects)
+            walk(m, false, false);
+        return entries.length ? { entries, skip } : null;
+    }
+    // Draw the fixed mobjects on the plane through the look-at point that faces
+    // the camera. A point at camera-space (x, y) on that plane lands x * zoom
+    // frame units right of the screen centre, so a fixed-in-frame mobject is
+    // placed by its own frame coordinates, and a fixed-orientation mobject is
+    // drawn flat around the spot its centre projects to. They are drawn after
+    // everything else, without depth testing, in tree order, as the Canvas
+    // renderer draws them last.
+    _addFixed(entries) {
+        const view = this._view3D;
+        if (!view)
+            return;
+        const { camera } = this;
+        const { center, gamma, zoom } = view;
+        const turn = 90 * V.DEGREES;
+        const toWorld = (x, y) => V.add(center, V.rotateVector(V.rotateVector(V.rotateVector([x, y, 0], gamma, [0, 0, 1]), camera.phi, [1, 0, 0]), camera.theta + turn, [0, 0, 1]));
+        const toCamera = (p) => V.rotateVector(V.rotateVector(V.rotateVector(V.sub(p, center), -(camera.theta + turn), [0, 0, 1]), -camera.phi, [1, 0, 0]), -gamma, [0, 0, 1]);
+        const frameCenter = camera.frameCenter ?? [0, 0, 0];
+        const pieces = [];
+        const pushBuffer = (kind, alpha, b) => {
+            if (!b.positions.length)
+                return;
+            const last = pieces[pieces.length - 1];
+            if (last && last.kind === kind && last.alpha === alpha) {
+                for (const v of b.positions)
+                    last.positions.push(v);
+                for (const v of b.colors)
+                    last.colors.push(v);
+            }
+            else {
+                pieces.push({ kind, alpha, positions: b.positions.slice(), colors: b.colors.slice() });
+            }
+        };
+        for (const { mob, fixedInFrame } of entries) {
+            // Where the mobject's own (x, y) origin sits on the plane.
+            let ax = 0, ay = 0, ox = frameCenter[0], oy = frameCenter[1];
+            if (!fixedInFrame) {
+                const c = mob.getCenter ? mob.getCenter() : [0, 0, 0];
+                const [cx, cy, cz] = toCamera(c);
+                const denom = camera.focalDistance - cz;
+                const k = camera.focalDistance / (Math.abs(denom) < 1e-3 ? 1e-3 * Math.sign(denom || 1) : denom);
+                ax = cx * k;
+                ay = cy * k;
+                ox = c[0];
+                oy = c[1];
+            }
+            const place = (p) => toWorld(ax + (p[0] - ox) / zoom, ay + (p[1] - oy) / zoom);
+            if (mob._isText) {
+                const sprite = this._textSprite(mob);
+                if (sprite) {
+                    const at = place(mob.getCenter());
+                    sprite.position.set(at[0], at[1], at[2]);
+                    sprite.scale.set(sprite.scale.x / zoom, sprite.scale.y / zoom, 1);
+                    pieces.push({ kind: "object", object: sprite });
+                }
+                continue;
+            }
+            // A stand-in with the placed points; style, subpaths and image are read
+            // from the mobject itself.
+            const proxy = Object.create(mob);
+            proxy.points = mob.points.map(place);
+            proxy.submobjects = [];
+            if (mob._isImage) {
+                const quad = this._imageQuad(proxy);
+                if (quad)
+                    pieces.push({ kind: "object", object: quad });
+                continue;
+            }
+            const buf = collectBuffers([proxy]);
+            pushBuffer("fill", 1, buf.opaque);
+            for (const t of buf.transparent)
+                pushBuffer("fill", t.alpha, t);
+            pushBuffer("line", 1, buf.lines);
+        }
+        pieces.forEach((piece, i) => {
+            const object = piece.kind === "object"
+                ? piece.object
+                : piece.kind === "fill"
+                    ? this._mesh(piece, piece.alpha < 1, piece.alpha)
+                    : (this.strokeMode === "sdf" ? this._sdfStrokes(piece) : this._lines(piece));
+            // Transparent pass + render order: after all scene geometry, in order.
+            object.material.transparent = true;
+            object.material.depthTest = false;
+            object.material.depthWrite = false;
+            object.renderOrder = FIXED_RENDER_ORDER + i;
+            this.group.add(object);
+        });
     }
     /** SceneRenderer-shaped alias for render(), satisfying the shared interface
      *  in scene_renderer.ts. Purely delegating -- render() remains the
@@ -193,8 +413,8 @@ export class ThreeRenderer {
     async enablePostProcessing(config, injectedModules) {
         const cfg = config ?? this._postConfig ?? {};
         this.disablePostProcessing();
-        const modules = injectedModules ?? await loadPostModules(cfg);
-        this._post = buildComposer(this.THREE, modules, this.renderer, this.scene, this.threeCamera, cfg, { width: this.camera.pixelWidth, height: this.camera.pixelHeight });
+        const modules = injectedModules ?? await loadPostModules(cfg, this._clear);
+        this._post = buildComposer(this.THREE, modules, this.renderer, this.scene, this.threeCamera, cfg, { width: this.camera.pixelWidth, height: this.camera.pixelHeight }, this._clear);
     }
     disablePostProcessing() {
         this._post?.dispose();
@@ -383,11 +603,25 @@ export class ThreeRenderer {
                 const owner = m._isParticles ? (m._presetOwner ?? m) : m;
                 if (this._warnedUnsupported.has(owner))
                     continue;
-                if (m._isParticles) {
+                if (m._isShader) {
+                    this._warnedUnsupported.add(m);
+                    const type = m.constructor?.name ?? "ShaderMobject";
+                    if (!this._warnedShaderTypes.has(type)) {
+                        this._warnedShaderTypes.add(type);
+                        console.warn(`[ecmanim] ThreeRenderer (WebGL): ${type} is not drawn yet and will not render ` +
+                            "(the shader quad is not implemented; see docs/renderers.md).");
+                    }
+                }
+                else if (m._isParticles) {
                     this._warnedUnsupported.add(owner);
                     console.warn(`[ecmanim] ThreeRenderer (WebGL): ${owner === m ? "ParticleSystem" : owner.constructor?.name ?? "particle preset"} ` +
                         "is not supported and will not render (see docs/particles.md and docs/renderers.md). " +
                         "Use the Canvas-2D backend for particle effects.");
+                }
+                else if (m._isDotCloud) {
+                    this._warnedUnsupported.add(m);
+                    console.warn("[ecmanim] ThreeRenderer (WebGL): DotCloud is not supported yet and will not render " +
+                        "(see docs/manim-helpers.md). Use the Canvas-2D or SVG backend.");
                 }
                 else if (m.effects && m.effects.length) {
                     this._warnedUnsupported.add(m);

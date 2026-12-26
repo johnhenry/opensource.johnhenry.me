@@ -11,5 +11,7 @@ export declare class MappingCamera extends Camera {
     minNumCurves: number;
     constructor(config?: MappingCameraConfig);
     toPixel(p: number[]): [number, number];
+    /** `mappingFunc` has no known inverse, so a pixel cannot be mapped back. */
+    fromPixel(_pixel: number[]): [number, number, number] | null;
 }
 //# sourceMappingURL=mapping_camera.d.ts.map

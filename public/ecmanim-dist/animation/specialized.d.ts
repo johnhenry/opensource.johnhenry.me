@@ -15,7 +15,8 @@ export interface BroadcastConfig extends AnimationConfig {
 /**
  * Broadcast: concentric copies of `mobject` expand outward from `focalPoint`
  * while fading out, like a ripple. Built as a LaggedStart of Transforms, each
- * growing a small copy into a large faded one. Remover: all temporary copies
+ * growing a small copy into a large faded one, eased with `smooth` as in CE unless
+ * `rateFunc` is given. Remover: all temporary copies
  * are removed when the animation finishes.
  */
 export declare class Broadcast extends LaggedStart {
@@ -43,6 +44,12 @@ export declare class ChangeSpeed extends Animation {
     private _cumDist;
     private _totalDist;
     constructor(animation: any | any[], speedinfoDict: SpeedInfo, config?: ChangeSpeedConfig);
+    /** @internal */
+    _enterScene(scene: any, again?: boolean): void;
+    /** @internal */
+    get _inner(): any;
+    /** @internal */
+    _rewind(): void;
     begin(): this;
     private mapAlpha;
     interpolate(alpha: number): void;
@@ -67,5 +74,51 @@ export declare class UpdateFromAlphaFunc extends Animation {
     updateFunction: (mob: any, alpha: number) => void;
     constructor(mobject: any, updateFunction: (mob: any, alpha: number) => void, config?: any);
     interpolateMobject(alpha: number): void;
+}
+/**
+ * CE `MaintainPositionRelativeTo(mobject, tracked_mobject)`: while it plays,
+ * `mobject` keeps the offset from `trackedMobject`'s centre that it had when
+ * the animation was built, so it follows whatever moves the tracked mobject
+ * in the same `play()`. List it after the animation that moves the tracked
+ * mobject.
+ */
+export declare class MaintainPositionRelativeTo extends Animation {
+    trackedMobject: any;
+    diff: number[];
+    constructor(mobject: any, trackedMobject: any, config?: AnimationConfig);
+    interpolateMobject(_alpha: number): void;
+}
+/**
+ * CE `Wait(run_time=1)`: an animation that does nothing for `runTime` seconds.
+ * For a pause inside a `Succession` / `AnimationGroup`, or beside other
+ * animations in one `play()`; on its own, `scene.wait()` is the same thing.
+ * `new Wait(2)` and `new Wait({ runTime: 2 })` are equivalent. CE's
+ * `stop_condition` and `frozen_frame` are not taken.
+ */
+export declare class Wait extends Animation {
+    constructor(runTime?: number | AnimationConfig, config?: AnimationConfig);
+    begin(): this;
+    interpolate(_alpha: number): void;
+    finish(): this;
+}
+/**
+ * CE `Add(*mobjects, run_time=0)`: adds the mobjects to the scene without
+ * animating them, so that "now show this" can be a step in a `Succession` or
+ * sit beside other animations in one `play()`. Several mobjects go before the
+ * optional config: `new Add(a, b, { runTime: 0.5 })`.
+ *
+ * A group adds its children's mobjects to the scene when the group starts, so
+ * until this animation's own turn comes the mobjects are kept invisible
+ * (opacities at 0) and then set back to what they were.
+ */
+export declare class Add extends Animation {
+    addMobjects: Mobject[];
+    private _saved;
+    constructor(...args: Array<Mobject | AnimationConfig | undefined>);
+    getMobjectsToIntroduce(): Mobject[];
+    getMobjectsToRemove(): Mobject[];
+    begin(): this;
+    interpolate(alpha: number): void;
+    finish(): this;
 }
 //# sourceMappingURL=specialized.d.ts.map

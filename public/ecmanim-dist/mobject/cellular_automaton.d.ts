@@ -1,6 +1,7 @@
 import { VGroup } from "./VMobject.ts";
 import type { MobjectConfig } from "./Mobject.ts";
 import type { ColorLike } from "../core/types.ts";
+import type { CopyOptions } from "./Mobject.ts";
 /**
  * A cell's next-state rule: given its live-neighbor count and current
  * alive/dead state, return whether it is alive next generation. `'conway'`
@@ -84,6 +85,6 @@ export declare class CellularAutomaton extends VGroup {
     private _countNeighbors;
     private _rebuildMesh;
     private _packMesh;
-    copy(): this;
+    copy(options?: CopyOptions): this;
 }
 //# sourceMappingURL=cellular_automaton.d.ts.map

@@ -5,6 +5,8 @@ export interface Rapier3DEngineOptions {
     floor?: number;
     restitution?: number;
     friction?: number;
+    /** Seconds per simulation step once attached to a scene (e.g. 1 / 120), so the motion is the same at every fps. Default: one step per frame. */
+    fixedStep?: number;
     /** Inject an already-imported RAPIER module (tests / custom builds). */
     rapier?: any;
 }
@@ -23,6 +25,7 @@ export declare class Rapier3DEngine implements PhysicsEngineLike {
     bodies: Rapier3DBody[];
     restitution: number;
     friction: number;
+    fixedStep?: number;
     private constructor();
     /** Async factory: initializes Rapier's WASM, builds the world (+ optional floor). */
     static create(opts?: Rapier3DEngineOptions): Promise<Rapier3DEngine>;

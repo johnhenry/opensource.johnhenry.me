@@ -23,6 +23,16 @@ export function isSceneLike(v) {
         typeof proto.wait === "function";
 }
 /**
+ * The export of a scene module that `name` asks for: the one of that name, or
+ * the default export when that is a scene class of that name (`export default
+ * class Demo`). Undefined when there is none.
+ */
+export function sceneExport(mod, name) {
+    if (mod[name] != null)
+        return mod[name];
+    return isSceneLike(mod.default) && mod.default.name === name ? mod.default : undefined;
+}
+/**
  * Instantiate the user's Scene subclass with `config`, or a base Scene when
  * given a bare construct function.
  */
@@ -55,6 +65,10 @@ export async function runConstruct(sceneOrConstruct, scene, props) {
         else {
             await scene.render();
         }
+        // Every segment was shorter than a frame ("grid" rounding): the output is
+        // one frame of the final state, not nothing.
+        if (scene.frameCount === 0 && scene.playRecords.length > 0)
+            await scene.emitFrame();
     });
 }
 // Private sentinel: distinguishes "we deliberately stopped construct() at the

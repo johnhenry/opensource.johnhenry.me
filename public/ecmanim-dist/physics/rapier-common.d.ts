@@ -36,6 +36,7 @@ export declare function inferShape(mob: any, opts: RapierBodyOptions, dims: 2 | 
  *  `SimpleEngine.attach` in rigid.ts. */
 export declare function attachStepper(engine: {
     step(dt: number): void;
+    fixedStep?: number;
 }, scene: any): void;
 /**
  * Warn (once per body) when a Rapier step produces a non-finite

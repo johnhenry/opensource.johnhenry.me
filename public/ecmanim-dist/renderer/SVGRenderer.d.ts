@@ -12,6 +12,7 @@ export declare class SVGRenderer {
     background: string | null;
     private _gradientDefs;
     private _warnedParticles;
+    private _warnedShaderTypes;
     private _gradientCounter;
     private _filterDefs;
     private _filterCounter;
@@ -25,6 +26,10 @@ export declare class SVGRenderer {
      *  remains the primary, unchanged public method. */
     renderFrame(mobjects: Mobject[]): string;
     private tracePathData;
+    drawDotCloud(mob: any): string | null;
+    private _dashBudget;
+    private strokeAlpha;
+    private strokeExtras;
     drawVMobject(mob: any): string | null;
     drawText(mob: any): string | null;
     drawImage(mob: any): string | null;

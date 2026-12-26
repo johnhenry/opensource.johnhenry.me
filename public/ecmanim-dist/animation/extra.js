@@ -3,13 +3,17 @@
 // mirror the core animations in Animation.js — record initial/final state in
 // setup() (which runs after begin() captures this.startState), then rebuild the
 // mobject's points from that recorded state in interpolateMobject(alpha).
-import { Animation } from "./Animation.js";
+import { Animation, endAlpha } from "./Animation.js";
+import { forEachCopied } from "./copied_points.js";
 import { setRetargetAfterHold } from "./retarget.js";
+import { functionFingerprint } from "../scene/fingerprint.js";
 import * as V from "../core/math/vector.js";
 import * as rf from "./rate_functions.js";
+import { isNamed, numberArg, numberOptions } from "../core/number_arg.js";
 import { Line, Rectangle } from "../mobject/geometry.js";
 import { VGroup } from "../mobject/VMobject.js";
 import { X_AXIS, Z_AXIS } from "../core/constants.js";
+import { Color } from "../core/color.js";
 // --- camera-facing billboarding (issue #29) ---------------------------------
 //
 // Circumscribe/Flash/FocusOn each build a brand-new, flat highlight mobject
@@ -57,6 +61,24 @@ function billboardLocalPoints(localPoints, center, right, up) {
 function usesCameraBillboard(config, fixedInFrame, fixedOrientation) {
     return !fixedInFrame && !fixedOrientation && !!config.camera && typeof config.camera.projectionDepth === "function";
 }
+// --- partial-movie cache keys -----------------------------------------------
+//
+// The key reads an animation's own fields (scene/fingerprint.ts). A class adds
+// what those do not show, such as the values of a closure or the camera a
+// highlight is turned to, through `_hashExtra()`.
+/** What a highlight built by the animation itself looks like. */
+function highlightFingerprint(mobject, opacities) {
+    return JSON.stringify([
+        mobject.getFamily().map((m) => [
+            m.points, m.strokeColor?.toHex?.(), m.strokeWidth, m.strokeOpacity, !!m._fixedInFrame, !!m._fixedOrientation,
+        ]),
+        opacities ?? null, // the full ones, when begin() has already hidden the mobject
+    ]);
+}
+/** The camera a highlight is turned to, "" when it is not. */
+function billboardFingerprint(anim) {
+    return anim._billboard ? JSON.stringify(cameraBillboardBasis(anim._billboardCamera)) : "";
+}
 // Snapshot every family member's points (deep copy) for later reconstruction.
 function familyPoints(mobject) {
     return mobject.getFamily().map((m) => m.points.map((p) => [...p]));
@@ -87,9 +109,7 @@ export class GrowFromPoint extends Animation {
         this.targetOpacities = familyOpacities(this.mobject);
     }
     interpolateMobject(alpha) {
-        const fam = this.mobject.getFamily();
-        fam.forEach((m, i) => {
-            const final = this.finalPoints[i];
+        forEachCopied(this.mobject, this.finalPoints, (m, final, i) => {
             // p = point + (final - point) * alpha  (scale about the grow point).
             for (let j = 0; j < m.points.length; j++) {
                 m.points[j] = V.add(this.point, V.scale(V.sub(final[j], this.point), alpha));
@@ -101,7 +121,7 @@ export class GrowFromPoint extends Animation {
         });
     }
     finish() {
-        this.interpolateMobject(1);
+        this.interpolateMobject(endAlpha(this));
         this.finished = true;
         return this;
     }
@@ -112,14 +132,22 @@ export class GrowFromCenter extends GrowFromPoint {
         super(mobject, mobject.getCenter(), config);
         // The grow point is the center when the animation is built; an anchored
         // play() retakes it after its hold, where the mobject is then.
-        setRetargetAfterHold(this, () => { this.point = mobject.getCenter(); });
+        setRetargetAfterHold(this, () => { this.point = mobject.getCenter(); }, { written: true });
     }
 }
 // GrowFromPoint from a bounding-box edge point (e.g. V.UP, V.LEFT).
 export class GrowFromEdge extends GrowFromPoint {
     constructor(mobject, edge, config = {}) {
         super(mobject, mobject.getBoundaryPoint(edge), config);
-        setRetargetAfterHold(this, () => { this.point = mobject.getBoundaryPoint(edge); });
+        setRetargetAfterHold(this, () => { this.point = mobject.getBoundaryPoint(edge); }, { written: true });
+    }
+}
+// manim GrowArrow: grow an arrow (shaft and tip together) out of its start
+// point. Takes anything with getStart() (Arrow, Line, Vector, DoubleArrow).
+export class GrowArrow extends GrowFromPoint {
+    constructor(arrow, config = {}) {
+        super(arrow, [...arrow.getStart()], config);
+        setRetargetAfterHold(this, () => { this.point = [...arrow.getStart()]; }, { written: true });
     }
 }
 // Grow from center while rotating in from `angle` (default PI/2).
@@ -128,6 +156,7 @@ export class SpinInFromNothing extends GrowFromCenter {
     spinAxis;
     constructor(mobject, config = {}) {
         super(mobject, { rateFunc: config.rateFunc ?? rf.smooth, ...config });
+        numberOptions(this.constructor.name, config, "angle");
         this.spinAngle = config.angle ?? Math.PI / 2;
         this.spinAxis = config.axis ?? V.OUT;
     }
@@ -154,9 +183,7 @@ export class ShrinkToCenter extends Animation {
     }
     interpolateMobject(alpha) {
         const s = 1 - alpha; // scale 1 -> 0
-        const fam = this.mobject.getFamily();
-        fam.forEach((m, i) => {
-            const start = this.startPoints[i];
+        forEachCopied(this.mobject, this.startPoints, (m, start, i) => {
             for (let j = 0; j < m.points.length; j++) {
                 m.points[j] = V.add(this.point, V.scale(V.sub(start[j], this.point), s));
             }
@@ -166,7 +193,7 @@ export class ShrinkToCenter extends Animation {
         });
     }
     finish() {
-        this.interpolateMobject(1);
+        this.interpolateMobject(endAlpha(this));
         this.finished = true;
         return this;
     }
@@ -186,6 +213,7 @@ export class Rotating extends Animation {
             rateFunc: config.rateFunc ?? rf.linear,
             ...config,
         });
+        numberOptions(this.constructor.name, config, "angle", "radians");
         // manim parity: Rotating accepts `angle` as well as `radians`.
         if (config.angle != null && config.radians == null)
             config.radians = config.angle;
@@ -200,9 +228,7 @@ export class Rotating extends Animation {
     }
     interpolateMobject(alpha) {
         const angle = this.radians * alpha;
-        const fam = this.mobject.getFamily();
-        fam.forEach((m, i) => {
-            const start = this.startPoints[i];
+        forEachCopied(this.mobject, this.startPoints, (m, start, i) => {
             for (let j = 0; j < m.points.length; j++) {
                 m.points[j] = V.add(this.pivot, V.rotateVector(V.sub(start[j], this.pivot), angle, this.axis));
             }
@@ -217,9 +243,19 @@ export class Rotate extends Animation {
     aboutPoint;
     startPoints;
     pivot;
+    /**
+     * `new Rotate(mob, PI, { axis, aboutPoint, runTime })`, or with everything by
+     * name as `Rotate(mob, angle=PI)` in CE: `new Rotate(mob, { angle: PI, runTime: 2 })`.
+     * The angle is in radians and PI when it is not given.
+     */
     constructor(mobject, angle, config = {}) {
+        if (isNamed(angle)) {
+            config = { ...config, ...angle };
+            numberOptions("Rotate", config, "angle", "radians");
+            angle = config.angle ?? config.radians;
+        }
         super(mobject, { rateFunc: config.rateFunc ?? rf.smooth, ...config });
-        this.angle = angle ?? Math.PI;
+        this.angle = numberArg(angle ?? Math.PI, "Rotate: the angle");
         this.axis = config.axis ?? V.OUT;
         this.aboutPoint = config.aboutPoint ?? null;
     }
@@ -229,9 +265,7 @@ export class Rotate extends Animation {
     }
     interpolateMobject(alpha) {
         const angle = this.angle * alpha;
-        const fam = this.mobject.getFamily();
-        fam.forEach((m, i) => {
-            const start = this.startPoints[i];
+        forEachCopied(this.mobject, this.startPoints, (m, start, i) => {
             for (let j = 0; j < m.points.length; j++) {
                 m.points[j] = V.add(this.pivot, V.rotateVector(V.sub(start[j], this.pivot), angle, this.axis));
             }
@@ -255,6 +289,7 @@ export class MoveAlongPath extends Animation {
     _lastAngle = 0;
     constructor(mobject, path, config = {}) {
         super(mobject, config);
+        numberOptions(this.constructor.name, config, "autoRotateOffset");
         this.path = path;
         this.autoRotate = config.autoRotate ?? false;
         this.autoRotateOffset = config.autoRotateOffset ?? 0;
@@ -285,8 +320,13 @@ export class Indicate extends Animation {
     startColors;
     constructor(mobject, config = {}) {
         super(mobject, { rateFunc: config.rateFunc ?? rf.thereAndBack, ...config });
+        numberOptions(this.constructor.name, config, "scaleFactor");
         this.scaleFactor = config.scaleFactor ?? 1.2;
         this.flashColor = config.color ?? "#FFFF00";
+    }
+    /** Cache-key salt: every option. */
+    _hashExtra() {
+        return JSON.stringify([this.scaleFactor, Color.parse(this.flashColor), functionFingerprint(this.rateFunc)]);
     }
     setup() {
         this.startPoints = familyPoints(this.mobject);
@@ -300,9 +340,7 @@ export class Indicate extends Animation {
     }
     interpolateMobject(alpha) {
         const s = 1 + (this.scaleFactor - 1) * alpha;
-        const fam = this.mobject.getFamily();
-        fam.forEach((m, i) => {
-            const start = this.startPoints[i];
+        forEachCopied(this.mobject, this.startPoints, (m, start, i) => {
             for (let j = 0; j < m.points.length; j++) {
                 m.points[j] = V.add(this.center, V.scale(V.sub(start[j], this.center), s));
             }
@@ -321,9 +359,9 @@ export class Indicate extends Animation {
     }
     finish() {
         // Restore original geometry and colors.
-        const fam = this.mobject.getFamily();
-        fam.forEach((m, i) => {
-            m.points = this.startPoints[i].map((p) => [...p]);
+        forEachCopied(this.mobject, this.startPoints, (m, start, i) => {
+            if (m.points.length)
+                m.points = start.map((p) => [...p]); // a Transform into a group empties it
             const c = this.startColors[i];
             m.color = c.color;
             if (m.strokeColor != null)
@@ -336,6 +374,16 @@ export class Indicate extends Animation {
     }
 }
 // --- flash / focus ---------------------------------------------------------
+/** CE `ShowPassingFlash._get_bounds`: draw only the slice of each path, `timeWidth` long, that `alpha` has reached. */
+function setPassingFlashWindow(mobject, alpha, timeWidth) {
+    const upper = alpha * (1 + timeWidth);
+    const a = Math.max(0, Math.min(1, upper - timeWidth));
+    const b = Math.max(0, Math.min(1, upper));
+    mobject.getFamily().forEach((m) => {
+        m.strokeStart = a;
+        m.strokeEnd = b;
+    });
+}
 // Emit short lines radiating from a point, fading out over the animation.
 // Builds a temporary VGroup of Lines; introducer + remover.
 export class Flash extends Animation {
@@ -348,7 +396,10 @@ export class Flash extends Animation {
     _billboardFlashRadius;
     _billboardLineLength;
     _billboardNumLines;
+    /** Length of the passing flash along each ray, or null when the rays fade out. */
+    timeWidth;
     constructor(point, config = {}) {
+        numberOptions("Flash", config, "numLines", "lineLength", "flashRadius", "lineStrokeWidth", "timeWidth");
         const color = config.color ?? "#FFFFFF";
         const numLines = config.numLines ?? 12;
         const lineLength = config.lineLength ?? 0.2;
@@ -364,7 +415,7 @@ export class Flash extends Animation {
             const dir = [Math.cos(angle), Math.sin(angle), 0];
             const start = V.add(center, V.scale(dir, flashRadius));
             const end = V.add(center, V.scale(dir, flashRadius + lineLength));
-            const line = new Line(start, end);
+            const line = new Line(start, end, config.lineStrokeWidth != null ? { strokeWidth: config.lineStrokeWidth } : {});
             line.setColor(color);
             lines.add(line);
         }
@@ -383,6 +434,7 @@ export class Flash extends Animation {
         super(lines, { ...config, introducer: true, remover: true });
         this.point = center;
         this.lines = lines;
+        this.timeWidth = config.timeWidth ?? null;
         // Bug (issue #29): a genuinely-3D (non-fixed) point still rendered as a
         // lopsided starburst -- see "camera-facing billboarding" above.
         this._billboard = usesCameraBillboard(config, fixedInFrame, fixedOrientation);
@@ -391,6 +443,13 @@ export class Flash extends Animation {
         this._billboardFlashRadius = flashRadius;
         this._billboardLineLength = lineLength;
         this._billboardNumLines = numLines;
+    }
+    /** Cache-key salt: the rays (number, size, place, colour, stroke), the fade or flash, and its easing. */
+    _hashExtra() {
+        return [
+            highlightFingerprint(this.lines, this.startOpacities), this.timeWidth, billboardFingerprint(this),
+            this._billboardFlashRadius, this._billboardLineLength, functionFingerprint(this.rateFunc),
+        ].join("|");
     }
     setup() {
         this.startOpacities = familyOpacities(this.mobject);
@@ -409,6 +468,10 @@ export class Flash extends Animation {
                 this.lines.submobjects[i].setPointsAsCorners([start, end]);
             }
         }
+        if (this.timeWidth != null) {
+            setPassingFlashWindow(this.mobject, alpha, this.timeWidth);
+            return;
+        }
         // Fade out the rays over the animation.
         const fade = 1 - alpha;
         this.mobject.getFamily().forEach((m, i) => {
@@ -418,7 +481,7 @@ export class Flash extends Animation {
         });
     }
     finish() {
-        this.interpolateMobject(1);
+        this.interpolateMobject(endAlpha(this));
         this.finished = true;
         return this;
     }
@@ -429,14 +492,26 @@ export class Wiggle extends Animation {
     rotationAngle;
     nWiggles;
     axis;
+    scaleAboutPoint;
+    rotateAboutPoint;
     startPoints;
     center;
     constructor(mobject, config = {}) {
         super(mobject, { rateFunc: config.rateFunc ?? rf.linear, ...config });
+        numberOptions(this.constructor.name, config, "scaleValue", "rotationAngle", "nWiggles");
         this.scaleValue = config.scaleValue ?? 1.1;
         this.rotationAngle = config.rotationAngle ?? 0.01 * V.TAU;
         this.nWiggles = config.nWiggles ?? 6;
         this.axis = config.axis ?? V.OUT;
+        this.scaleAboutPoint = config.scaleAboutPoint ?? null;
+        this.rotateAboutPoint = config.rotateAboutPoint ?? null;
+    }
+    /** Cache-key salt: every option. */
+    _hashExtra() {
+        return JSON.stringify([
+            this.scaleValue, this.rotationAngle, this.nWiggles, this.axis, this.scaleAboutPoint, this.rotateAboutPoint,
+            functionFingerprint(this.rateFunc),
+        ]);
     }
     setup() {
         this.startPoints = familyPoints(this.mobject);
@@ -448,40 +523,61 @@ export class Wiggle extends Animation {
         const s = 1 + (this.scaleValue - 1) * rf.thereAndBack(alpha);
         const wiggle = rf.thereAndBack(alpha) * Math.sin(this.nWiggles * Math.PI * alpha);
         const angle = this.rotationAngle * wiggle;
-        const fam = this.mobject.getFamily();
-        fam.forEach((m, i) => {
-            const start = this.startPoints[i];
+        const scaleAbout = this.scaleAboutPoint ?? this.center;
+        const rotateAbout = this.rotateAboutPoint ?? this.center;
+        forEachCopied(this.mobject, this.startPoints, (m, start, i) => {
             for (let j = 0; j < m.points.length; j++) {
-                const scaled = V.add(this.center, V.scale(V.sub(start[j], this.center), s));
-                m.points[j] = V.add(this.center, V.rotateVector(V.sub(scaled, this.center), angle, this.axis));
+                const scaled = V.add(scaleAbout, V.scale(V.sub(start[j], scaleAbout), s));
+                m.points[j] = V.add(rotateAbout, V.rotateVector(V.sub(scaled, rotateAbout), angle, this.axis));
             }
         });
     }
     finish() {
-        const fam = this.mobject.getFamily();
-        fam.forEach((m, i) => {
-            m.points = this.startPoints[i].map((p) => [...p]);
+        forEachCopied(this.mobject, this.startPoints, (m, start, i) => {
+            if (m.points.length)
+                m.points = start.map((p) => [...p]); // a Transform into a group empties it
         });
         this.finished = true;
         return this;
     }
 }
-// Briefly draw a rectangle around the mobject's bounds, then fade.
-// introducer + remover.
+// Briefly draw a rectangle (or, with `shape: Circle`, a circle) around the
+// mobject's bounds, then fade. introducer + remover.
+//
+// CE's other looks: `timeWidth` runs a passing flash around the shape instead;
+// `fadeIn: true` fades the shape in and then undraws it from its start, or with
+// `fadeOut: true` as well fades it out again. `fadeOut` defaults to false (CE)
+// when `timeWidth` or `fadeIn` is given, and `timeWidth` is ignored with either
+// fade, as in CE.
 export class Circumscribe extends Animation {
+    /** The shape drawn: a Rectangle, or a Circle with `shape: Circle`. */
     rect;
     fadeOut;
+    fadeIn;
+    /** Length of the passing flash around the shape, or null when it is drawn. */
+    timeWidth;
     startOpacities;
     _billboard;
     _billboardCamera;
     _billboardCenter;
     _billboardLocalPoints;
     constructor(mobject, config = {}) {
+        numberOptions("Circumscribe", config, "buff", "strokeWidth", "timeWidth");
         const target = mobject;
         const buff = config.buff ?? 0.1;
         const w = target.getWidth() + 2 * buff;
         const h = target.getHeight() + 2 * buff;
-        const rect = new Rectangle({ width: Math.max(w, 1e-3), height: Math.max(h, 1e-3) });
+        const shape = config.shape ?? Rectangle;
+        if (shape !== Rectangle && shape !== _Circle)
+            throw new TypeError("Circumscribe: shape should be Rectangle or Circle.");
+        // CE's circle goes through the corners of the target's box, plus `buff`.
+        const radius = Math.hypot(target.getWidth(), target.getHeight()) / 2 + buff;
+        const build = () => shape === _Circle
+            ? new _Circle({ radius: Math.max(radius, 1e-3) })
+            : new Rectangle({ width: Math.max(w, 1e-3), height: Math.max(h, 1e-3) });
+        const rect = build();
+        if (config.strokeWidth != null)
+            rect.strokeWidth = config.strokeWidth;
         rect.setColor(config.color ?? "#FFFF00");
         rect.fillOpacity = 0;
         rect.moveTo(target.getCenter());
@@ -497,13 +593,16 @@ export class Circumscribe extends Animation {
         rect._fixedInFrame = fixedInFrame;
         rect._fixedOrientation = fixedOrientation;
         super(rect, {
-            rateFunc: config.rateFunc ?? rf.smooth,
+            // CE eases each half of the faded versions by itself (see interpolateMobject).
+            rateFunc: config.rateFunc ?? (config.fadeIn ? rf.linear : rf.smooth),
             ...config,
             introducer: true,
             remover: true,
         });
         this.rect = rect;
-        this.fadeOut = config.fadeOut ?? true;
+        this.fadeIn = config.fadeIn ?? false;
+        this.fadeOut = config.fadeOut ?? (!this.fadeIn && config.timeWidth == null);
+        this.timeWidth = this.fadeIn || this.fadeOut ? null : config.timeWidth ?? null;
         // Bug (issue #29): a genuinely-3D (non-fixed) target still rendered as a
         // skewed parallelogram -- see "camera-facing billboarding" above. The
         // rectangle's own LOCAL (origin-centered) points are captured once --
@@ -513,8 +612,15 @@ export class Circumscribe extends Animation {
         this._billboardCamera = config.camera;
         this._billboardCenter = target.getCenter();
         this._billboardLocalPoints = this._billboard
-            ? new Rectangle({ width: Math.max(w, 1e-3), height: Math.max(h, 1e-3) }).points.map((p) => [...p])
+            ? build().points.map((p) => [...p])
             : null;
+    }
+    /** Cache-key salt: the shape (kind, size, place, colour, stroke), how it comes and goes, and its easing. */
+    _hashExtra() {
+        return [
+            highlightFingerprint(this.rect, this.startOpacities), this.fadeIn, this.fadeOut, this.timeWidth,
+            billboardFingerprint(this), JSON.stringify(this._billboardLocalPoints), functionFingerprint(this.rateFunc),
+        ].join("|");
     }
     setup() {
         this.startOpacities = familyOpacities(this.mobject);
@@ -523,6 +629,20 @@ export class Circumscribe extends Animation {
         if (this._billboard) {
             const { right, up } = cameraBillboardBasis(this._billboardCamera);
             this.rect.points = billboardLocalPoints(this._billboardLocalPoints, this._billboardCenter, right, up);
+        }
+        if (this.timeWidth != null) {
+            setPassingFlashWindow(this.mobject, alpha, this.timeWidth);
+            return;
+        }
+        if (this.fadeIn) {
+            const shown = alpha <= 0.5 ? rf.smooth(alpha * 2) : 1;
+            const gone = alpha <= 0.5 ? 0 : rf.smooth((alpha - 0.5) * 2);
+            this.mobject.getFamily().forEach((m, i) => {
+                const s = this.startOpacities[i];
+                m.strokeOpacity = s.stroke * shown * (this.fadeOut ? 1 - gone : 1);
+                m.strokeStart = this.fadeOut ? 0 : gone;
+            });
+            return;
         }
         // First half: draw the outline. Second half: fade it out.
         if (alpha <= 0.5) {
@@ -541,7 +661,7 @@ export class Circumscribe extends Animation {
         }
     }
     finish() {
-        this.interpolateMobject(1);
+        this.interpolateMobject(endAlpha(this));
         this.finished = true;
         return this;
     }
@@ -557,6 +677,7 @@ export class FocusOn extends Animation {
     _billboardCamera;
     _billboardLocalPoints;
     constructor(point, config = {}) {
+        numberOptions("FocusOn", config, "startRadius", "flashRadius", "fillOpacity", "strokeWidth");
         const sourceMobject = point instanceof Object && !Array.isArray(point) && point.getCenter ? point : null;
         const target = sourceMobject ? sourceMobject.getCenter() : (point ?? V.ORIGIN);
         // Build the spotlight ring lazily via Circle-like bezier points using Line
@@ -586,6 +707,9 @@ export class FocusOn extends Animation {
         });
         this.point = target;
         this.circle = circle;
+        if (sourceMobject) {
+            setRetargetAfterHold(this, () => { this.point = sourceMobject.getCenter(); circle.moveTo(this.point); }, { key: [sourceMobject] });
+        }
         this.startRadius = startRadius;
         // Bug (issue #29): a genuinely-3D (non-fixed) point still rendered as an
         // ellipse -- see "camera-facing billboarding" above. The ring's own
@@ -598,6 +722,13 @@ export class FocusOn extends Animation {
         this._billboardLocalPoints = this._billboard
             ? new Circle({ radius: startRadius }).points.map((p) => [...p])
             : null;
+    }
+    /** Cache-key salt: the circle (size, place, colour, fill, stroke), the camera it is turned to, and its easing. */
+    _hashExtra() {
+        return [
+            highlightFingerprint(this.circle, this.startOpacities ?? familyOpacities(this.circle)), this.startRadius,
+            billboardFingerprint(this), functionFingerprint(this.rateFunc),
+        ].join("|");
     }
     static _geometry() {
         // Local require-style import to keep the top-of-file import list minimal.
@@ -619,9 +750,7 @@ export class FocusOn extends Animation {
             this.circle.strokeOpacity = o.stroke * alpha;
             return;
         }
-        const fam = this.mobject.getFamily();
-        fam.forEach((m, i) => {
-            const start = this.startPoints[i];
+        forEachCopied(this.mobject, this.startPoints, (m, start, i) => {
             for (let j = 0; j < m.points.length; j++) {
                 m.points[j] = V.add(this.point, V.scale(V.sub(start[j], this.point), s));
             }
@@ -631,7 +760,7 @@ export class FocusOn extends Animation {
         });
     }
     finish() {
-        this.interpolateMobject(1);
+        this.interpolateMobject(endAlpha(this));
         this.finished = true;
         return this;
     }

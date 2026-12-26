@@ -12,4 +12,6 @@ export { timeToPixel, pixelToTime, frameToPixel, pixelToFrame, computeSectionThu
 export { onionOffsets, onionFrames, onionTimes, speedColor, sampleMotionPath, sampleKeyframeMarkers, motionPathSegments, onionVectorGhosts, renderOnionRaster, renderMotionPath, attachOnionSkin, attachMotionPath, } from "./studio/overlays.js";
 export { rigToControls, applyRigControl, ikHandles, pickIKHandle, createIKDrag, attachIKDrag, } from "./studio/rig.js";
 export { createCorrectionSession, renderCorrectionPanel, mountCorrectionPanel } from "./studio/corrections.js";
+// Selection (click, shift-click, rectangle), its highlight boxes, and copy-as-code for a moved mobject.
+export { createSelection, screenRectOf, renderSelectionOverlay } from "./studio/selection.js";
 //# sourceMappingURL=studio.js.map

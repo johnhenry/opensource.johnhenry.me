@@ -2,30 +2,53 @@
 // mobject. Mirrors ManimCommunity's manim/mobject/geometry/shape_matchers.py:
 // SurroundingRectangle, BackgroundRectangle, Cross, Underline.
 import { VMobject } from "./VMobject.js";
+import { _registerBackgroundRectangle } from "./Mobject.js";
 import { Rectangle, Line } from "./geometry.js";
 import { RoundedRectangle } from "./polygram.js";
 import * as V from "../core/math/vector.js";
 import { YELLOW, BLACK, RED } from "../core/color.js";
-/** A Rectangle sized to enclose `mobject`'s bounds, expanded by `buff`. */
+/** Size and centre of the box around one mobject or several. */
+function boundsOf(target) {
+    if (!Array.isArray(target)) {
+        return { width: target.getWidth(), height: target.getHeight(), center: target.getCenter() };
+    }
+    if (target.length === 0)
+        return { width: 0, height: 0, center: [0, 0, 0] };
+    const boxes = target.map((m) => m.getBoundingBox());
+    const min = [0, 1, 2].map((i) => Math.min(...boxes.map((b) => b.min[i])));
+    const max = [0, 1, 2].map((i) => Math.max(...boxes.map((b) => b.max[i])));
+    return { width: max[0] - min[0], height: max[1] - min[1], center: V.midpoint(min, max) };
+}
+/**
+ * A Rectangle sized to enclose `mobject`'s bounds, expanded by `buff`. Pass an
+ * array to enclose several mobjects (CE `SurroundingRectangle(*mobjects)`).
+ */
 export class SurroundingRectangle extends Rectangle {
+    /** The buff; with `buff: [x, y]`, the x part (`buffY` has the other). */
     buff;
+    /** The buff above and below. */
+    buffY;
     constructor(mobject, config = {}) {
-        const buff = config.buff ?? 0.1;
+        const given = config.buff ?? 0.1;
+        const [buff, buffY] = Array.isArray(given) ? given : [given, given];
         const cornerRadius = config.cornerRadius ?? 0;
-        const width = mobject.getWidth() + 2 * buff;
-        const height = mobject.getHeight() + 2 * buff;
+        const target = boundsOf(mobject);
+        const width = target.width + 2 * buff;
+        const height = target.height + 2 * buffY;
         super({ color: config.color ?? YELLOW, ...config, width, height, fillOpacity: config.fillOpacity ?? 0 });
         this.buff = buff;
-        if (cornerRadius > 0) {
+        this.buffY = buffY;
+        if (Array.isArray(cornerRadius) || cornerRadius > 0) {
             // Replace the sharp corners with rounded ones in place.
             const rr = new RoundedRectangle({ width, height, cornerRadius });
             this.points = rr.points.map((p) => V.clone(p));
             this.subpathStarts = [...rr.subpathStarts];
+            this._straightPath = rr._straightPath;
         }
-        this.moveTo(mobject.getCenter());
+        this.moveTo(target.center);
     }
 }
-/** A filled rectangle placed behind `mobject` (default translucent black). */
+/** A filled rectangle placed behind `mobject`, or behind several given as an array (default translucent black). */
 export class BackgroundRectangle extends SurroundingRectangle {
     originalFillOpacity;
     constructor(mobject, config = {}) {
@@ -44,13 +67,16 @@ export class BackgroundRectangle extends SurroundingRectangle {
     setStyleForFadeIn() { this.fillOpacity = 0; return this; }
     getFillOpacity() { return this.fillOpacity; }
 }
+// Mobject.addBackgroundRectangle() builds one of these, but Mobject.ts cannot
+// import this file (it would be a cycle), so hand it the constructor.
+_registerBackgroundRectangle((mobject, config) => new BackgroundRectangle(mobject, config));
 /** An "X" (two crossing lines) sized to `mobject` (or unit size if none). */
 export class Cross extends VMobject {
     constructor(mobject, config = {}) {
         super({ color: config.color ?? RED, ...config });
         const scaleFactor = config.scaleFactor ?? 1;
         const strokeWidth = config.stroke_width ?? config.strokeWidth ?? 6;
-        const color = config.color ?? RED;
+        const color = config.strokeColor ?? config.color ?? RED;
         // Two diagonal lines across a unit square, then fit to the mobject.
         const l1 = new Line([-1, 1, 0], [1, -1, 0], { color, strokeWidth });
         const l2 = new Line([-1, -1, 0], [1, 1, 0], { color, strokeWidth });

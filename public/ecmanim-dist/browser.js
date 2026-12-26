@@ -3,7 +3,13 @@
 // reuses the exact same Scene / mobjects / renderer as the Node backend.
 import { Camera, CanvasRenderer } from "./renderer/CanvasRenderer.js";
 import { makeScene, runConstruct } from "./scene/orchestrate.js";
-import { QUALITIES } from "./index.js";
+import { qualityOrMedium } from "./core/quality.js";
+import { nextFrame as abortableFrame } from "./abortable_frame.js";
+import { drainRecorder, webmFrom } from "./recorder_drain.js";
+import { cancelWebSpeech } from "./voiceover/web-speech.js";
+import { codeFromUrl } from "./mobject/text/code_file.js";
+import { mixSounds, playSound, recordSceneWithAudio, requireAudioCodec } from "./scene_audio.js";
+import { createMp4FrameEncoder } from "./webcodecs_mp4.js";
 // GIF/MP4 encoders. These are plain, browser-safe ESM/CJS modules, so importing
 // them here does NOT run any browser-only code — the module graph loads fine in
 // Node (used by some tests that import this file). gifenc ships as CJS whose
@@ -30,13 +36,21 @@ export { loadVideo, LiveVideoProvider, PreCapturedProvider, WebCodecsProvider, w
 // Resume <manim-player> playback across a full page navigation (sessionStorage
 // + seekTime(), with an opt-in View Transitions snapshot handoff).
 export { savePlaybackPosition, restorePlaybackPosition, enablePageTransitionResume, } from "./page_transition.js";
+// Voiceover in the browser: live speech through the Web Speech API (spoken, not
+// recorded: never part of record()/recordMp4()/... output), and OpenAI or
+// ElevenLabs clips as Blob URLs, which `audio: true` puts into a recording.
+export { browserVoiceover as voiceover, webSpeechProvider, cancelWebSpeech, clearWebSpeechMeasurements, proportionalWordBoundaries } from "./voiceover/web-speech.js";
+export { openaiBlobProvider, elevenLabsBlobProvider } from "./voiceover/blob-tts.js";
+export { parseBookmarks, VoiceoverTracker } from "./voiceover/voiceover.js";
+export { registerTTSProvider, getTTSProvider, listTTSProviders } from "./voiceover/providers.js";
 // Play a scene live on a canvas element at real-time speed.
 //   await play(MyScene, { canvas, quality: "medium" })
 export async function play(sceneOrConstruct, options = {}) {
-    const { canvas, background = "#000000", loop = false } = options;
+    const { canvas, background = "#000000", loop = false, signal } = options;
     if (!canvas)
         throw new Error("browser play() requires an options.canvas element");
-    const q = QUALITIES[options.quality ?? "medium"] ?? QUALITIES.medium;
+    signal?.throwIfAborted();
+    const q = qualityOrMedium(options.quality);
     const pixelWidth = options.pixelWidth ?? canvas.width ?? q.pixelWidth;
     const pixelHeight = options.pixelHeight ?? canvas.height ?? q.pixelHeight;
     const fps = options.fps ?? q.fps;
@@ -45,44 +59,53 @@ export async function play(sceneOrConstruct, options = {}) {
     const ctx = canvas.getContext("2d");
     const camera = new Camera({ pixelWidth, pixelHeight, background, ...options.camera });
     const renderer = new CanvasRenderer(ctx, camera);
-    const nextFrame = () => new Promise((r) => requestAnimationFrame(r));
+    const audio = [];
+    signal?.addEventListener("abort", () => { for (const a of audio)
+        a.pause(); cancelWebSpeech(); }, { once: true });
     do {
         const scene = makeScene(sceneOrConstruct, { fps, camera });
-        const start = performance.now();
+        let start = performance.now();
+        // Waiting for a voiceover clip is not scene time: go on from here instead
+        // of racing the picture ahead of the clip to catch up.
+        scene.onExternalWait = (ms) => { start += ms; };
         let frame = 0;
         const played = new Set();
         scene.frameHandler = async (mobjects) => {
+            signal?.throwIfAborted();
             renderer.renderScene(mobjects);
             // Fire scheduled sounds as the animation clock reaches them.
             for (const s of scene.sounds) {
                 if (!played.has(s) && (s.time ?? 0) <= scene.time) {
                     played.add(s);
-                    playSound(s);
+                    const a = playSound(s);
+                    if (a)
+                        audio.push(a);
                 }
             }
             frame++;
             // Throttle to real-time based on target fps.
             const target = start + (frame * 1000) / fps;
             while (performance.now() < target)
-                await nextFrame();
+                await abortableFrame(signal);
         };
         await runConstruct(sceneOrConstruct, scene);
+        // Also covers a construct() that caught the rejection itself.
+        signal?.throwIfAborted();
     } while (loop);
     return { canvas };
-}
-function playSound(s) {
-    try {
-        const audio = new Audio(s.file);
-        audio.volume = Math.max(0, Math.min(1, s.gain ?? 1));
-        audio.play().catch(() => { });
-    }
-    catch { /* no audio available */ }
 }
 // Load an SVG file into an SVGMobject (browser: fetch the URL).
 export async function loadSVG(url, config = {}) {
     const { SVGMobject } = await import("./mobject/svg_mobject.js");
     const text = await fetch(url).then((r) => r.text());
     return new SVGMobject(text, config);
+}
+/**
+ * Fetch a source file into a `Code`. The language comes from the extension in
+ * the URL unless `config.language` names one. An error response throws.
+ */
+export async function loadCode(url, config = {}) {
+    return codeFromUrl(url, config, globalThis.location?.href);
 }
 // Load a bitmap for ImageMobject (browser).
 export async function loadImage(src) {
@@ -104,7 +127,7 @@ export async function loadImage(src) {
 // Record a scene to a WebM Blob (offline, as fast as the browser allows).
 //   const blob = await record(MyScene, { quality: "high" });
 export async function record(sceneOrConstruct, options = {}) {
-    const q = QUALITIES[options.quality ?? "medium"] ?? QUALITIES.medium;
+    const q = qualityOrMedium(options.quality);
     const pixelWidth = options.pixelWidth ?? q.pixelWidth;
     const pixelHeight = options.pixelHeight ?? q.pixelHeight;
     const fps = options.fps ?? q.fps;
@@ -115,6 +138,13 @@ export async function record(sceneOrConstruct, options = {}) {
     const ctx = canvas.getContext("2d");
     const camera = new Camera({ pixelWidth, pixelHeight, background, ...options.camera });
     const renderer = new CanvasRenderer(ctx, camera);
+    if (options.audio) {
+        const scene = makeScene(sceneOrConstruct, { fps, camera });
+        scene.acceptsEvents = options.liveInput === true;
+        return await recordSceneWithAudio(scene, () => runConstruct(sceneOrConstruct, scene), {
+            canvas, fps, mimeType: options.mimeType, bitrate: options.bitrate, render: (mobjects) => renderer.renderScene(mobjects),
+        });
+    }
     const stream = canvas.captureStream(0);
     const track = stream.getVideoTracks()[0];
     const mime = options.mimeType ?? (MediaRecorder.isTypeSupported("video/webm;codecs=vp9")
@@ -126,6 +156,7 @@ export async function record(sceneOrConstruct, options = {}) {
     recorder.start();
     const nextFrame = () => new Promise((r) => requestAnimationFrame(r));
     const scene = makeScene(sceneOrConstruct, { fps, camera });
+    scene.acceptsEvents = options.liveInput === true;
     // MediaRecorder timestamps captured frames by real wall-clock time (there is
     // no way to hand it a synthetic per-frame duration), so each frame must be
     // held until its real target time (`start + frame * 1000 / fps`). Without
@@ -135,19 +166,33 @@ export async function record(sceneOrConstruct, options = {}) {
     // pacing in `ecmanim/browser-three`'s `record()`.
     const start = performance.now();
     let frame = 0;
+    let firstAt = 0, lastAt = 0; // when the first and the last frame were captured
+    scene.writingFrames = true; // frames go to the recording: no scene.restoreState() here (#159)
     scene.frameHandler = async (mobjects) => {
         renderer.renderScene(mobjects);
         // Push exactly one frame into the capture stream.
         if (track.requestFrame)
             track.requestFrame();
+        lastAt = performance.now();
+        if (frame === 0)
+            firstAt = lastAt;
         frame++;
         const target = start + (frame * 1000) / fps;
-        while (performance.now() < target)
+        // Yield at least once a frame: a page that is always late would never let
+        // the browser capture the canvas, and only the first frame would be recorded.
+        do {
             await nextFrame();
+        } while (performance.now() < target);
     };
-    await runConstruct(sceneOrConstruct, scene);
+    try {
+        await runConstruct(sceneOrConstruct, scene);
+    }
+    finally {
+        scene.writingFrames = false;
+    }
+    await drainRecorder(recorder, frame, { until: Math.max(0, lastAt - firstAt - 500 / fps) });
     await new Promise((res) => { recorder.onstop = () => res(); recorder.stop(); });
-    return new Blob(chunks, { type: "video/webm" });
+    return await webmFrom(chunks, 1000 / fps);
 }
 // Convenience: trigger a browser download of a recorded scene.
 export async function downloadWebM(sceneOrConstruct, filename = "scene.webm", options = {}) {
@@ -168,7 +213,7 @@ export async function downloadWebM(sceneOrConstruct, filename = "scene.webm", op
 // resolved { pixelWidth, pixelHeight, fps }. Browser-only (needs document unless
 // a canvas is supplied).
 async function driveFrames(sceneOrConstruct, options, onFrame) {
-    const q = QUALITIES[options.quality ?? "medium"] ?? QUALITIES.medium;
+    const q = qualityOrMedium(options.quality);
     const pixelWidth = options.pixelWidth ?? q.pixelWidth;
     const pixelHeight = options.pixelHeight ?? q.pixelHeight;
     const fps = options.fps ?? q.fps;
@@ -187,13 +232,20 @@ async function driveFrames(sceneOrConstruct, options, onFrame) {
     const renderer = new CanvasRenderer(ctx, camera);
     let frame = 0;
     const scene = makeScene(sceneOrConstruct, { fps, camera });
+    scene.acceptsEvents = options.liveInput === true;
+    scene.writingFrames = true; // every frame is handed to onFrame: no scene.restoreState() here (#159)
     scene.frameHandler = async (mobjects) => {
         renderer.renderScene(mobjects);
         await onFrame(ctx, canvas, frame);
         frame++;
     };
-    await runConstruct(sceneOrConstruct, scene);
-    return { canvas, ctx, pixelWidth, pixelHeight, fps, frames: frame };
+    try {
+        await runConstruct(sceneOrConstruct, scene);
+    }
+    finally {
+        scene.writingFrames = false;
+    }
+    return { canvas, ctx, pixelWidth, pixelHeight, fps, frames: frame, sounds: scene.sounds };
 }
 // ---------------------------------------------------------------------------
 // GIF recording (gifenc)
@@ -251,11 +303,26 @@ export async function recordMp4(sceneOrConstruct, options = {}) {
     if (typeof VE !== "function" || typeof VF !== "function") {
         throw new Error("recordMp4() requires the WebCodecs API (VideoEncoder/VideoFrame) — unavailable in this environment");
     }
-    const q = QUALITIES[options.quality ?? "medium"] ?? QUALITIES.medium;
+    const q = qualityOrMedium(options.quality);
     const pixelWidth = options.pixelWidth ?? q.pixelWidth;
     const pixelHeight = options.pixelHeight ?? q.pixelHeight;
     const fps = options.fps ?? q.fps;
     const bitrate = options.bitrate ?? 8_000_000;
+    if (options.audio) {
+        const encoder = await createMp4FrameEncoder({
+            width: pixelWidth, height: pixelHeight, fps, bitrate, audio: await requireAudioCodec(), muxer: await loadMp4Muxer(),
+        });
+        try {
+            const { frames, sounds } = await driveFrames(sceneOrConstruct, { ...options, pixelWidth, pixelHeight, fps }, (_ctx, canvas) => encoder.addFrame(canvas));
+            if (frames === 0)
+                throw new Error("recordMp4() produced no frames");
+            return await encoder.finish(await mixSounds(sounds, frames / fps));
+        }
+        catch (e) {
+            encoder.abort();
+            throw e;
+        }
+    }
     // Pick a supported codec: prefer H.264, fall back to VP9.
     const avc = "avc1.42001f";
     const vp9 = "vp09.00.10.08";
@@ -323,7 +390,7 @@ async function recordWith(kind, mime, sceneOrConstruct, options) {
         throw new Error(`record${kind === "apng" ? "Apng" : "Zip"}() is browser-only: needs a document or options.canvas`);
     }
     const { createFrameEncoder } = await import("./encoders/index.js");
-    const q = QUALITIES[options.quality ?? "medium"] ?? QUALITIES.medium;
+    const q = qualityOrMedium(options.quality);
     const width = options.pixelWidth ?? q.pixelWidth;
     const height = options.pixelHeight ?? q.pixelHeight;
     const fps = options.fps ?? q.fps;

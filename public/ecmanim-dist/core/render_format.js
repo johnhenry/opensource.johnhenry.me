@@ -7,6 +7,8 @@
 const JS_ONLY_FORMATS = new Set(["apng", "zip"]);
 /** Formats that need ffmpeg (video codecs); rejected with encoder: "js". */
 const FFMPEG_ONLY_FORMATS = new Set(["mp4", "webm", "mov"]);
+/** The end of a file name that names a kind of video. */
+const VIDEO_NAME = /\.(mp4|m4v|webm|gif|apng|mkv|avi)$/i;
 /** Default format ("mp4") and the "png" -> "png-sequence" alias. */
 export function normalizeFormat(format) {
     let f = format ?? "mp4";
@@ -18,13 +20,27 @@ export function normalizeFormat(format) {
 export function partialExtension(format) {
     return format === "webm" ? "webm" : format === "mov" ? "mov" : "mp4";
 }
+/**
+ * `clear`: the background is not opaque. A gif then stays transparent, so its
+ * cached segments are lossless with alpha. h264 (mp4) has no alpha.
+ */
+export function frameEncoding(format, clear) {
+    const partialExt = partialExtension(format);
+    if (partialExt !== "mp4")
+        return { partialFormat: format, partialExt, salt: "", flatten: false };
+    if (format === "gif" && clear)
+        return { partialFormat: "rgba-mov", partialExt: "mov", salt: "-rgba", flatten: false };
+    // The segments of an opaque gif are h264 .mp4 files too, but in yuv444p and through a palette: many players cannot show them.
+    return { partialFormat: format, partialExt, salt: format === "gif" ? "-gif" : clear ? "-flat" : "", flatten: true };
+}
 /** True when frames go through src/encoders instead of ffmpeg. */
 export function isJsEncoderFormat(format, encoder) {
     return JS_ONLY_FORMATS.has(format) || (format === "gif" && encoder === "js");
 }
 /**
  * Resolve the effective { format, output }. transparent mp4 has no clean path,
- * so it falls back to a .mov/prores4444 container (manim's behaviour).
+ * so it falls back to a .mov/prores4444 container (manim's behaviour). A name
+ * for another kind of video gets the extension .mov too, any other name has it added.
  */
 export function resolveOutputFormat(input) {
     const encoder = input.encoder ?? "ffmpeg";
@@ -40,11 +56,13 @@ export function resolveOutputFormat(input) {
     let output = input.output ?? (JS_ONLY_FORMATS.has(format) ? `output.${format}` : "output.mp4");
     if (transparent && format === "mp4") {
         format = "mov";
-        output = output.replace(/\.mp4$/i, ".mov");
-        if (!/\.mov$/i.test(output))
-            output += ".mov";
+        if (!input.picture) {
+            output = output.replace(VIDEO_NAME, ".mov");
+            if (!/\.mov$/i.test(output))
+                output += ".mov";
+        }
     }
-    if (transparent && format === "mov") {
+    if (transparent && format === "mov" && !input.picture) {
         if (!/\.mov$/i.test(output))
             output = output.replace(/\.[^.]+$/, ".mov");
     }

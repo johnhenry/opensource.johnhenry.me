@@ -64,6 +64,10 @@ export class Skeleton extends VGroup {
         this._applyZ();
         this.refresh();
     }
+    /** @internal The drawing options this rig was built with (a copy); read by `rigToJSON`. */
+    _styleConfig() {
+        return { ...this._cfg, heads: this._cfg.heads?.map((h) => ({ ...h })), fills: this._cfg.fills?.map((f) => ({ ...f, joints: [...f.joints] })) };
+    }
     // --- model access -------------------------------------------------------
     getPose() { return this.model.getPose(); }
     /** Apply a (possibly partial) pose and rebuild geometry. */
@@ -219,8 +223,8 @@ export class Skeleton extends VGroup {
     }
     // --- copy / interpolate ---------------------------------------------------
     /** Deep copy: independent model, pose library and part list; the pose track is shared. */
-    copy() {
-        const c = super.copy();
+    copy(options) {
+        const c = super.copy(options);
         c.model = this.model.clone();
         c.poses = this.poses.clone();
         c._constraints = this._constraints ? this._constraints.cloneFor(c.model) : null;

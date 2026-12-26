@@ -1,6 +1,8 @@
 // The Scene orchestrates mobjects and animations and emits frames at a fixed
 // fps. It is backend-agnostic: a backend sets `frameHandler` (called with the
 // list of top-level mobjects once per frame) and awaits `render()`.
+import { numberArg } from "../core/number_arg.js";
+import { Fingerprinter, fnv1a, foreignOwner, foreignSource } from "./fingerprint.js";
 import { Mobject, Group, afterPlacementClock } from "../mobject/Mobject.js";
 import { Camera } from "../renderer/CanvasRenderer.js";
 import { TransformMatchingAuto } from "../animation/auto_matching.js";
@@ -9,6 +11,22 @@ import { MarkerTable } from "../timeline/markers.js";
 import { retargetAfterHold } from "../animation/retarget.js";
 import { inSceneRun } from "../core/noise.js";
 import { mediaClock } from "../timeline/media_clock.js";
+import { work } from "../core/work.js";
+import { running } from "../animation/rate_functions.js";
+import { warnOnce } from "../core/warn_once.js";
+import { familyWithPoints } from "../animation/Animation.js";
+import { activeSwap } from "../animation/hand_over.js";
+import { SceneState, mobjectsOf } from "./scene_state.js";
+import { config as manimConfig } from "../_config.js";
+/** play() was given a lagRatio that `a` does not use, although its mobject has several parts to spread over. */
+function warnIfNotStaggered(a) {
+    if (!(a.lagRatio > 0) || Array.isArray(a.animations) || a.usesSubmobjectStagger?.() !== false)
+        return;
+    if (typeof a.mobject?.getFamily !== "function" || familyWithPoints(a.mobject).length < 2)
+        return;
+    const name = a.constructor?.name || "this animation";
+    warnOnce(`lagRatio ${name}`, `play(): ${name} does not use lagRatio, so the submobjects move together.${name === "Transform" ? " This goes for .animate too, which makes a Transform." : ""}`);
+}
 /** Section types, mirroring manim's `PresentationSectionType`. */
 export const SectionType = {
     NORMAL: "section.normal",
@@ -28,6 +46,8 @@ const FUNCTION_TRACK_APPLIERS = {
     height: (m, v) => m.setHeight ? m.setHeight(v) : undefined,
     color: (m, v) => m.setColor(v),
 };
+// The `apply` functions given to functionTrack(): what they do cannot be read.
+const customAppliers = new WeakSet();
 // Anchors closer than this to the clock count as "now" (float noise from
 // summing per-frame dt, never a whole frame).
 const ANCHOR_TOLERANCE = 1e-6;
@@ -42,6 +62,8 @@ export class Scene {
     frameHandler;
     time;
     frameCount;
+    /** How play()/wait() lengths become frame counts; see {@link FrameRounding}. Set it before the first play(). */
+    frameRounding;
     sounds;
     /** waitUntil() duration overrides by event name (see SceneConfig.timeEvents). */
     timeEvents;
@@ -50,6 +72,14 @@ export class Scene {
     timeEventRecords;
     _tasks = [];
     _observers = [];
+    _listeners = new Map();
+    /**
+     * Whether `_emit()` delivers events to `on()` listeners. True by default.
+     * The browser recorders (`record`, `recordVideo`, `recordMp4`, ...) set it
+     * to false unless called with `liveInput: true`, so a recording does not
+     * depend on what the user happened to press while it ran.
+     */
+    acceptsEvents = true;
     /** Timing markers that play()'s `at` / `until` anchor to. */
     markers = new MarkerTable();
     /** Function-of-time tracks registered with functionTrack(), applied every frame. */
@@ -68,6 +98,10 @@ export class Scene {
      * per-segment directives:
      *   { skip: true }  — don't render this segment's frames (still advance time)
      * Used by node.ts for caching and from/upto animation ranges.
+     * `rec.uncached` is true for a segment whose frames must not come from a
+     * cache (a `wait()` with a stop condition, or one that runs code the key
+     * cannot read, see docs/cli.md); skipping it for another reason
+     * (a frame range, another worker's segment) is still fine.
      */
     onSegment;
     /**
@@ -86,6 +120,10 @@ export class Scene {
         this.frameHandler = config.frameHandler ?? (async () => { });
         this.time = 0;
         this.frameCount = 0;
+        this.frameRounding = config.frameRounding ?? manimConfig.frame_rounding ?? "segment";
+        if (this.frameRounding !== "segment" && this.frameRounding !== "grid") {
+            throw new Error(`Scene: frameRounding must be "segment" or "grid" (got ${JSON.stringify(this.frameRounding)})`);
+        }
         this.sounds = [];
         this.timeEvents = config.timeEvents ?? {};
         this.timeEventRecords = [];
@@ -136,6 +174,30 @@ export class Scene {
     // let output frames drift from the clock (and the music) anchor by anchor.
     _anchorFrames = null;
     _frameDt = 0;
+    /**
+     * Frames for the segment about to start, `duration` seconds long: the anchor
+     * count if one is set, else by {@link Scene.frameRounding}. 0 is possible in
+     * `"grid"` mode only: the segment then moves the clock without a frame.
+     * @internal
+     */
+    _segmentFrames(duration, atLeast = 0) {
+        const anchored = this._anchorFrames;
+        this._anchorFrames = null;
+        if (anchored != null)
+            return anchored;
+        if (this.frameRounding !== "grid")
+            return Math.max(1, Math.round(duration * this.fps));
+        return Math.max(atLeast, Math.round((this.time + duration) * this.fps) - this.frameCount);
+    }
+    // A segment whose frame count is not its own rounded length holds other
+    // frames than the same animation elsewhere, so it needs its own cache key.
+    // One without frames gets a key nothing else has: a frame drawn by hand right
+    // after it is stored under that key.
+    _frameSalt(hash, duration, nFrames, index) {
+        if (nFrames === Math.max(1, Math.round(duration * this.fps)))
+            return hash;
+        return fnv1a(`${hash}|frames:${nFrames || `0#${index}`}`);
+    }
     // Hold until clock time `target` (> now), ending on the frame grid.
     async _holdTo(target) {
         const gap = target - this.time;
@@ -170,6 +232,8 @@ export class Scene {
         }
         const apply = options.apply ?? FUNCTION_TRACK_APPLIERS[channel] ?? ((m, v) => { m[channel] = v; });
         const track = { target, channel, fn, apply, ...(options.ref ? { ref: options.ref } : {}) };
+        if (options.apply)
+            customAppliers.add(options.apply);
         this.functionTracks.push(track);
         apply(target, fn(this.time));
         return () => {
@@ -256,12 +320,14 @@ export class Scene {
     // the segment start, so without this the partial-movie cache could replay a
     // hold over a different part of a clip. "" (no change to the hash) when the
     // scene has neither.
-    _clockFingerprint(duration) {
+    _clockFingerprint(duration, nFrames, print) {
         const parts = [];
         if (mediaClock.count > 0) {
             const visit = (ms) => {
                 for (const m of ms) {
                     if (m._isMediaLayer) {
+                        if (m.provider && !m.source?.hash)
+                            print.cannotRead("a media layer without source.hash");
                         const untilT = m.until == null ? null : typeof m.until === "number" ? m.until : this.resolveTime(m.until);
                         parts.push(`media:${JSON.stringify(m.source)}:${m.in}:${m.out}:${m.rate}:${m.loop}:${m.afterEnd}:${m.startTime(this)}:${untilT}`);
                     }
@@ -277,14 +343,18 @@ export class Scene {
             const f = o.fingerprint?.();
             if (f)
                 parts.push(`observer:${f}`);
+            else if (o.editsGeometry)
+                print.cannotRead("an observer that edits geometry without a fingerprint()");
         }
         for (const ft of this.functionTracks) {
+            if (customAppliers.has(ft.apply))
+                print.cannotRead(`the apply() of function track "${ft.channel}"`);
             const vals = [];
-            for (let i = 0; i <= 4; i++) {
-                const v = ft.fn(this.time + (duration * i) / 4);
+            for (let i = 0; i <= Math.max(4, nFrames); i++) {
+                const v = ft.fn(this.time + (duration * i) / Math.max(4, nFrames));
                 vals.push(typeof v?.toHex === "function" ? v.toHex() : JSON.stringify(v));
             }
-            parts.push(`fn:${ft.channel}:${vals.join(";")}`);
+            parts.push(`fn:${ft.channel}:${print.mobject(ft.target)}:${vals.join(";")}`);
         }
         return parts.length ? `clock:${this.time}:${duration}:${parts.join("|")}` : "";
     }
@@ -299,6 +369,81 @@ export class Scene {
             return;
         for (const o of this._observers.slice())
             o.segmentEnd?.(record);
+    }
+    /**
+     * Listen for an input event on this scene: `pointerdown`, `pointermove`,
+     * `pointerup`, `wheel`, `keydown`, `keyup`, or a name of your own. Returns
+     * a function that removes the listener. Listeners run in the order they
+     * were added. Nothing emits these events in a Node render, so a listener
+     * there is never called and the render is unaffected.
+     */
+    on(type, handler) {
+        if (typeof handler !== "function")
+            throw new TypeError("scene.on(type, handler): handler must be a function");
+        const list = this._listeners.get(type);
+        if (list)
+            list.push(handler);
+        else
+            this._listeners.set(type, [handler]);
+        return () => { this.off(type, handler); };
+    }
+    /**
+     * Remove a listener added with `on()`. Without `handler`, removes every
+     * listener of `type`. Removing one that is not there does nothing.
+     */
+    off(type, handler) {
+        const list = this._listeners.get(type);
+        if (!list)
+            return this;
+        if (handler === undefined) {
+            this._listeners.delete(type);
+            return this;
+        }
+        const i = list.indexOf(handler);
+        if (i >= 0) {
+            // Replace, not splice: an emit in progress keeps iterating its own copy.
+            const next = list.slice(0, i).concat(list.slice(i + 1));
+            if (next.length)
+                this._listeners.set(type, next);
+            else
+                this._listeners.delete(type);
+        }
+        return this;
+    }
+    /** How many listeners `type` has. */
+    listenerCount(type) {
+        return this._listeners.get(type)?.length ?? 0;
+    }
+    /**
+     * Deliver an event to the listeners of `type`. Called by whatever turns
+     * real input into scene events (and by tests); `type`, `time` and `scene`
+     * are filled in. Returns false, delivering nothing, when there are no
+     * listeners or `acceptsEvents` is false. Every listener runs even if one
+     * throws; the first error is thrown again afterwards.
+     */
+    _emit(type, data = {}) {
+        if (!this.acceptsEvents)
+            return false;
+        const list = this._listeners.get(type);
+        if (!list || list.length === 0)
+            return false;
+        const event = { ...data, type, time: this.time, scene: this };
+        let failed = false;
+        let error;
+        for (const handler of list.slice()) {
+            try {
+                handler(event);
+            }
+            catch (e) {
+                if (!failed) {
+                    failed = true;
+                    error = e;
+                }
+            }
+        }
+        if (failed)
+            throw error;
+        return true;
     }
     /**
      * Emit a structured log event through the optional `onLog` hook. A no-op when
@@ -371,139 +516,79 @@ export class Scene {
         // untouched throughout) rather than the disposable "before" driver
         // copies, so any later code holding a reference to the originals still
         // affects what's rendered.
-        this.remove(...before.submobjects);
+        this.remove(after, ...before.submobjects);
         this.add(...after.submobjects);
         return this;
     }
     /**
-     * Compute a stable content hash for a set of animations for caching. Based on
-     * class names, target mobject ids/point counts, runTime, and the current
-     * scene mobject count (so an added mobject invalidates downstream segments).
+     * Compute a stable content hash for a set of animations, for caching: what
+     * each animation is and holds (see fingerprint.ts), the frame rate, the
+     * number of mobjects on screen, and the mobjects none of them animates.
+     * Content-addressed (like manim), NOT object identity, so the same
+     * construct() re-run produces the same hash and reuses partials.
      */
-    hashAnimations(anims, kind) {
-        // Content-addressed (like manim): fingerprint the animation classes and the
-        // structural shape/position of their targets — NOT object identity — so the
-        // same construct() re-run produces the same hash and reuses partials.
+    hashAnimations(anims, kind, print = new Fingerprinter()) {
         const parts = [kind, `mob:${this.mobjects.length}`, `fps:${this.fps}`];
-        const r = (v) => (typeof v === "number" ? Math.round(v * 1000) / 1000 : v);
-        for (const a of anims) {
-            const cls = a?.constructor?.name ?? "anon";
-            const mob = a?.mobject;
-            // Fingerprint the WHOLE family, not just the top-level mobject: container
-            // mobjects (VGroup, vector Text, diagram boards) keep their geometry in
-            // submobjects and have no own points — fingerprinting only `mob.points`
-            // made their hashes position-blind, which caused stale partial reuse when
-            // e.g. a Text moved between renders.
-            const fam = typeof mob?.getFamily === "function" ? mob.getFamily() : (mob ? [mob] : []);
-            let npts = 0;
-            let firstPt = null;
-            let lastPt = null;
-            for (const m of fam) {
-                const pts = Array.isArray(m?.points) ? m.points : [];
-                npts += pts.length;
-                if (pts.length) {
-                    if (!firstPt)
-                        firstPt = pts[0];
-                    lastPt = pts[pts.length - 1];
+        const patches = print.library();
+        if (patches)
+            parts.push(patches);
+        for (const a of anims)
+            parts.push(print.animation(a));
+        // Every mobject on screen in its draw order: by its place in `anims` when
+        // one of them animates it (it is in that animation's text), else by its
+        // own content, since moving or recolouring it changes the frames too.
+        const animated = new Map();
+        anims.forEach((a, i) => { if (a?.mobject && !animated.has(a.mobject))
+            animated.set(a.mobject, i); });
+        parts.push(`scene:${this.mobjects.map((m) => (animated.has(m) ? `a${animated.get(m)}` : print.mobject(m))).join(",")}`);
+        if (this.camera) {
+            parts.push(`cam:${print.camera(this.camera)}`);
+            // Camera-motion effects change pixels without touching any mobject, by the scene clock.
+            const fx = this.camera.effectsFingerprint?.();
+            if (fx) {
+                parts.push(`camfx:${this.time}:${fx}`);
+                for (const e of this.camera.effects ?? []) {
+                    if (typeof e.fx === "function" ? typeof e.fx.hashExtra !== "function" : !e.fx.fingerprint)
+                        print.cannotRead("a camera effect without fingerprint()");
+                    if (typeof e.fx !== "function")
+                        parts.push(foreignSource(e.fx));
                 }
             }
-            const geom = firstPt && lastPt
-                ? `${firstPt.map(r).join(",")}~${lastPt.map(r).join(",")}`
-                : "";
-            // Content the geometry can't see: tween targets, closure sources, and
-            // paint. Two equal-duration chains over the same mobject differ only
-            // here (an `end` tween vs a `fillOpacity` tween; two different
-            // tween(cb) closures) -- without this they collided and the cache
-            // replayed the wrong segment WITHIN a single fresh render.
-            const extra = typeof a?._hashExtra === "function" ? a._hashExtra() : "";
-            const paint = fam.length
-                ? `${fam[0]?.fillColor?.toHex?.() ?? ""}${fam[fam.length - 1]?.fillColor?.toHex?.() ?? ""}`
-                : "";
-            parts.push(`${cls}:${npts}:${fam.length}:${geom}:${paint}:${extra}:${a?.runTime ?? ""}`);
         }
-        // Placeholder-driven animations (tween(cb), tweenSignal) have EMPTY
-        // families — their hash would be scene-blind, so two different scenes
-        // with byte-identical callbacks collided in the shared cache (found by
-        // the D3 force ports). Fold in the scene-content fingerprint.
-        const total = anims.reduce((n, a) => {
-            const fam = typeof a?.mobject?.getFamily === "function" ? a.mobject.getFamily() : [];
-            return n + fam.reduce((m, f) => m + (f?.points?.length ?? 0), 0);
-        }, 0);
-        if (total === 0)
-            parts.push(`scene:${this._sceneContentFingerprint()}`);
-        // Confirmed bug (Campaign 9 retrospective, verified with a direct repro):
-        // a play() whose animation(s) target mobject A says NOTHING about the
-        // state of a different, unanimated top-level mobject B that happens to
-        // sit alongside it in the scene -- mutating B (moveTo/scale/color/etc)
-        // BEFORE this play() call produces the IDENTICAL hash as leaving B
-        // alone, so the partial-movie cache can replay a stale segment whose
-        // rendered frame is visibly wrong (B in the old position). Folding in
-        // `_sceneContentFingerprint()` unconditionally (like wait() already
-        // does) would fix this outright but pays an O(total scene points) cost
-        // on EVERY play() call, not just ones with an untouched mobject present
-        // -- expensive for point-heavy scenes (particle systems, cellular
-        // automata) with many play() calls. Instead, fingerprint ONLY the
-        // top-level mobjects this play() does NOT touch: in the common case
-        // (a play() animates most/all of what's currently visible) that set is
-        // empty and this is a cheap no-op; it only pays real cost exactly when
-        // there's something else on screen whose silent mutation would
-        // otherwise be invisible to the hash.
-        const untouched = this._untouchedMobjectsFingerprint(anims);
-        if (untouched)
-            parts.push(`untouched:${untouched}`);
-        // Camera-motion effects change pixels without touching any mobject.
-        const fx = this.camera?.effectsFingerprint?.();
-        if (fx)
-            parts.push(`camfx:${fx}`);
+        const own = this._stateFingerprint(print);
+        if (own)
+            parts.push(`state:${own}`);
+        // Overrides of the frame loop, and generators that run beside it.
+        for (const method of ["updateMobjects", "emitFrame"]) {
+            const owner = foreignOwner(this, method);
+            if (owner)
+                print.cannotRead(`${owner}.${method}()`);
+        }
+        if (work)
+            work.bytesHashed += print.read;
         return fnv1a(parts.join("|"));
     }
-    // Family-deep fingerprint of everything currently on the scene (used by
-    // wait-segment hashes and by play-segment hashes for geometry-less
-    // animations). Per-leaf position + fill + opacity + strokeEnd.
-    _sceneContentFingerprint() {
-        return this.mobjects.map((m) => this._mobjectFingerprint(m)).join(",");
+    /** @internal What a scene class changes from frame to frame by itself (a turning camera), as cache-key text. */
+    _stateFingerprint(_print) { return ""; }
+    // A segment whose frames cannot be told from outside (see Fingerprinter.opaque)
+    // is drawn every time: its key is its own place in the scene, and the backend
+    // is told not to look for it in the cache.
+    _uncached(hash, print, index) {
+        if (print.opaque === undefined)
+            return { hash };
+        this.log("cache", `segment ${index} is not cached: ${print.opaque}`, { index, reason: print.opaque });
+        return { hash: fnv1a(`${hash}|uncached#${index}`), uncached: true };
     }
-    // Fingerprint of only the top-level scene mobjects NOT directly targeted
-    // by any animation in `anims` (compared by identity against each
-    // animation's own `.mobject` -- matching the convention every introducer
-    // animation uses to add ITS target as a top-level scene entry, see
-    // FadeIn/Create's `getMobjectsToIntroduce()`). Empty string (cheap,
-    // common case) when every top-level mobject is touched by this play().
-    _untouchedMobjectsFingerprint(anims) {
-        if (this.mobjects.length === 0)
-            return "";
-        const touched = new Set(anims.map((a) => a?.mobject).filter(Boolean));
-        const rest = this.mobjects.filter((m) => !touched.has(m));
-        if (rest.length === 0)
-            return "";
-        return rest.map((m) => this._mobjectFingerprint(m)).join(",");
-    }
-    // Per-mobject family-deep fingerprint shared by _sceneContentFingerprint()
-    // (all mobjects, used by every wait()) and _untouchedMobjectsFingerprint()
-    // (a subset, used by play()) — same per-leaf signal either way: position +
-    // fill + opacity + strokeEnd, PLUS any opt-in updater `hashExtra()`
-    // contributions (see Mobject.addUpdater()'s JSDoc) — a fixed-step
-    // simulation's updater closure can capture tunable state (a boids flock's
-    // perceptionRadius, a spring's damping) that changes what a wait() holds
-    // on without changing anything else this fingerprint already sees.
-    _mobjectFingerprint(m) {
-        const fam = typeof m?.getFamily === "function" ? m.getFamily() : [m];
-        let npts = 0;
-        const bits = [];
-        const updaterBits = [];
-        for (const f of fam) {
-            npts += Array.isArray(f?.points) ? f.points.length : 0;
-            const c = typeof f?.getCenter === "function" && f.points?.length ? f.getCenter() : [0, 0, 0];
-            bits.push(`${Math.round(c[0] * 1000)},${Math.round(c[1] * 1000)},` +
-                `${f?.fillColor?.toHex?.() ?? ""},${Math.round((f?.opacity ?? 1) * 1000)},` +
-                `${Math.round((f?.strokeEnd ?? 1) * 1000)}`);
-            for (const u of f?.updaters ?? []) {
-                if (typeof u?.hashExtra === "function")
-                    updaterBits.push(u.hashExtra());
-            }
+    /** @internal True while a frame of a play() or wait() is drawn; a frame drawn outside them belongs to no segment. */
+    _inSegment = false;
+    async _emitSegmentFrame(repeatPrevious = false) {
+        this._inSegment = true;
+        try {
+            await this.emitFrame(repeatPrevious);
         }
-        const updaterHash = updaterBits.length ? `:${updaterBits.join(";")}` : "";
-        return `${m?.constructor?.name ?? "m"}:${npts}:${fnv1a(bits.join(";"))}${updaterHash}`;
+        finally {
+            this._inSegment = false;
+        }
     }
     // Schedule an audio clip. Defaults to the current animation time, so calling
     // it between play()/wait() lines lands the sound at that moment. The Node
@@ -584,14 +669,227 @@ export class Scene {
         this.mobjects = this.mobjects.filter((m) => !set.has(m));
         return this;
     }
-    bringToFront(mob) {
-        this.remove(mob);
-        this.mobjects.push(mob);
+    /** Move the given mobjects to the end of the draw list, in the order given, so they draw on top (manim's `bring_to_front`). */
+    bringToFront(...mobs) {
+        const list = mobs.flat().filter(Boolean);
+        this.remove(...list);
+        for (const m of list)
+            if (!this.mobjects.includes(m))
+                this.mobjects.push(m);
         return this;
+    }
+    /** Move the given mobjects to the start of the draw list, in the order given, so they draw underneath (manim's `bring_to_back`). */
+    bringToBack(...mobs) {
+        const list = [...new Set(mobs.flat().filter(Boolean))];
+        this.remove(...list);
+        this.mobjects = [...list, ...this.mobjects];
+        return this;
+    }
+    /** Remove every mobject except the given ones, which are kept (and added if absent) in the order given (ManimGL's `remove_all_except`). */
+    removeAllExcept(...mobs) {
+        this.clear();
+        return this.add(...mobs);
+    }
+    /**
+     * Put `newMobject` where `oldMobject` is, keeping its place in the draw
+     * order (manim's `Scene.replace`). Looks through the scene's mobjects and
+     * then their submobjects, and replaces the first match. Throws if
+     * `oldMobject` is not in the scene. Neither mobject is moved or restyled.
+     */
+    replace(oldMobject, newMobject) {
+        const swap = (list) => {
+            const i = list.indexOf(oldMobject);
+            if (i >= 0) {
+                list[i] = newMobject;
+                return true;
+            }
+            return list.some((m) => swap(m.submobjects));
+        };
+        if (!swap(this.mobjects))
+            throw new Error("replace(): the mobject to replace is not in the scene");
+        const fg = this._foreground.indexOf(oldMobject);
+        if (fg >= 0)
+            this._foreground[fg] = newMobject;
+        return this;
+    }
+    /** The scene's mobjects that are not also inside another scene mobject's family (manim's `get_top_level_mobjects`). */
+    getTopLevelMobjects() {
+        const nested = new Set();
+        for (const m of this.mobjects)
+            for (const f of m.getFamily())
+                if (f !== m)
+                    nested.add(f);
+        return this.mobjects.filter((m) => !nested.has(m));
+    }
+    /** Every scene mobject with all its submobjects, depth-first in draw order, each listed once (manim's `get_mobject_family_members`). */
+    getMobjectFamilyMembers() {
+        return [...new Set(this.mobjects.flatMap((m) => m.getFamily()))];
     }
     clear() {
         this.mobjects = [];
         return this;
+    }
+    // --- Scene state (ManimGL's SceneState, #159) ---
+    /**
+     * True while a backend is writing this scene's frames to an output (a video
+     * or image file). Set by the render backends; `restoreState()` refuses to
+     * run then, because frames already written cannot be taken back.
+     */
+    writingFrames = false;
+    /**
+     * Set by the real-time browser backends: called with the milliseconds the
+     * scene waited for something other than scene time (a voiceover clip being
+     * synthesized), so that playback does not hurry to make up for them.
+     */
+    onExternalWait = null;
+    _savedState = null;
+    /**
+     * Take a snapshot of the scene: a copy of every mobject, the draw order,
+     * the camera and the scene clock (ManimGL's `SceneState`). Returns the
+     * state and also remembers it as the scene's latest one.
+     *
+     * It copies every mobject, so call it where you need a checkpoint, not
+     * every frame. The copies do not use up mobject ids.
+     */
+    saveState() {
+        return (this._savedState = new SceneState(this, this._foreground));
+    }
+    /**
+     * Rewind the scene to `state` (default: the latest `saveState()`): mobjects,
+     * draw order, camera and the scene clock (`time`, `frameCount`,
+     * `playCount`, and the play / time-event / sound records made since).
+     *
+     * The ORIGINAL mobjects are kept and get their saved data back, member by
+     * member, so references held by the scene code (also to children of a
+     * group) stay valid and updaters stay attached. Mobjects added since the
+     * save leave the scene; removed ones come back.
+     *
+     * Throws while a render is writing frames (`writingFrames`): the frames
+     * already written cannot be rewound. Also during a `play()`, `wait()` or
+     * `moveCamera()` that has not ended, except from the `stopCondition` of a
+     * `wait()`. Not restored: a mobject that is not in the scene (add a
+     * `ValueTracker` to it to have it saved), sections, background
+     * tasks (`spawn`), observers, function tracks and markers.
+     *
+     * A string is the name of a {@link Scene.checkpoint}. The history of
+     * {@link Scene.undo} keeps what lies before the state; `redo()` has nothing
+     * left after this.
+     */
+    restoreState(state) {
+        if (typeof state === "string" && !this._checkpoints.has(state)) {
+            const names = [...this._checkpoints.keys()].map((n) => JSON.stringify(n)).join(", ");
+            throw new Error(`restoreState(): no checkpoint ${JSON.stringify(state)}; ${names ? `there are ${names}` : "call scene.checkpoint(name) first"}`);
+        }
+        this._mayRewind("restoreState", this._inStopCondition);
+        this._rewind(typeof state === "string" ? this._checkpoints.get(state) : state ?? this._savedState);
+        this._undoStack = this._undoStack.filter((s) => s._steps < this._steps);
+        this._redoStack = [];
+        return this;
+    }
+    _rewind(st) {
+        if (!st)
+            throw new Error("restoreState(): no saved state; call scene.saveState() first");
+        if (!(st instanceof SceneState))
+            throw new TypeError("restoreState(): expected a state returned by scene.saveState()");
+        st._restoreMobjects();
+        this.mobjects = [...st._order];
+        this._foreground = [...st._foreground];
+        st._restoreCamera(this.camera);
+        Object.assign(this, st._scene);
+        this.time = st.time;
+        this.frameCount = st.frameCount;
+        this.playCount = st.playCount;
+        this._steps = st._steps;
+        this.playRecords.length = Math.min(this.playRecords.length, st._lengths.playRecords);
+        this.timeEventRecords.length = Math.min(this.timeEventRecords.length, st._lengths.timeEventRecords);
+        this.sounds.length = Math.min(this.sounds.length, st._lengths.sounds);
+        this._anchorFrames = null;
+    }
+    _mayRewind(method, betweenFrames = false) {
+        if (this._running > (betweenFrames ? 1 : 0))
+            throw new Error(`${method}(): a play(), wait() or moveCamera() of this scene is still running; await it first.`);
+        if (this.writingFrames) {
+            throw new Error(method + "(): this scene's frames are being written to an output, and frames already written cannot be rewound. " +
+                "Use restoreState() in a preview or the Studio, or use mobject.saveState() / mobject.restore() to put single mobjects back during a render.");
+        }
+    }
+    /**
+     * How many steps `undo()` can go back. Default 0: nothing is remembered,
+     * since every `play()`, `wait()` and `moveCamera()` would copy every mobject
+     * of the scene. With a lower number the older steps are dropped at the next
+     * step, `undo()` or `redo()`. While frames are written to a file nothing is
+     * remembered either. A subclass can set it as a field: `undoDepth = 20`.
+     */
+    undoDepth = 0;
+    _undoStack = [];
+    _redoStack = [];
+    _checkpoints = new Map();
+    /** Steps taken so far: every play(), wait() and moveCamera(). */
+    /** @internal */ _steps = 0;
+    _running = 0;
+    /** A wait() is asking its stopCondition, which may call restoreState(): no frame is half done then. */
+    _inStopCondition = false;
+    /** @internal Before every step, with its animations: what they change may be outside the scene, such as a ValueTracker. */
+    _remember(animations = []) {
+        if (this.undoDepth >= 1 && !this.writingFrames) {
+            this._redoStack = [];
+            this._undoStack.push(new SceneState(this, this._foreground, mobjectsOf(animations)));
+        }
+        this._trimHistory();
+        this._steps++;
+    }
+    /** Drop the steps beyond `undoDepth`, the ones farthest from the current state first. */
+    _trimHistory() {
+        const depth = this.undoDepth >= 1 ? Math.floor(this.undoDepth) : 0;
+        for (const stack of [this._undoStack, this._redoStack])
+            stack.splice(0, Math.max(0, stack.length - depth));
+    }
+    /** @internal Run a step; until it is over the scene cannot be rewound. */
+    async _step(run) {
+        this._running++;
+        try {
+            return await run();
+        }
+        finally {
+            this._running--;
+        }
+    }
+    /**
+     * ManimGL `undo()`: rewind the scene to where the last `play()`, `wait()` or
+     * `moveCamera()` started, as `restoreState()` does. The mobjects its
+     * animations changed go back too when they are not in the scene, such as a
+     * `ValueTracker`. Returns false when there is nothing to undo. Set
+     * {@link Scene.undoDepth} first. Throws during a `play()` and while a render
+     * is writing frames.
+     */
+    undo() {
+        return this._moveInHistory("undo", this._undoStack, this._redoStack);
+    }
+    /** ManimGL `redo()`: take back the last `undo()`. Returns false when there is none, also after a new step. */
+    redo() {
+        return this._moveInHistory("redo", this._redoStack, this._undoStack);
+    }
+    _moveInHistory(method, from, to) {
+        this._mayRewind(method);
+        this._trimHistory();
+        const state = from.pop();
+        if (!state)
+            return false;
+        to.push(new SceneState(this, this._foreground, state._entries.map((e) => e.mobject)));
+        this._rewind(state);
+        return true;
+    }
+    /**
+     * Take a snapshot under a name, for `restoreState(name)`; the same name
+     * again replaces it. It leaves the state that `restoreState()` without a
+     * name goes back to as it is.
+     */
+    checkpoint(name) {
+        if (typeof name !== "string" || name === "")
+            throw new TypeError("checkpoint(): the name must be a string that is not empty");
+        const state = new SceneState(this, this._foreground);
+        this._checkpoints.set(name, state);
+        return state;
     }
     // Override in subclasses (or pass config.construct) to define the animation.
     async construct() { }
@@ -616,8 +914,29 @@ export class Scene {
     hasUpdaters() {
         return this.mobjects.some((m) => m.hasUpdaters());
     }
-    // Play one or more animations in parallel for max(runTime).
+    /**
+     * Play one or more animations in parallel for max(runTime). A plain object as
+     * the last argument sets options for this play: `runTime`, `rateFunc` (a
+     * function or a registered name), `lagRatio`, and the anchors `at`, `offset`
+     * and `until`.
+     *
+     * As in CE, the first three are set on every animation given here, in
+     * place of its own, and stay set on it. A group (`AnimationGroup`,
+     * `Succession`, `LaggedStart`, a matching transform) gets them as a whole:
+     * its parts keep their own rate functions, which run inside the group's. An
+     * animation that plays backwards (`Uncreate`, `Unwrite`) still does.
+     *
+     * `lagRatio` spreads one animation over the submobjects of its mobject; it does
+     * not make the animations given here start one after the other. The ones that
+     * use it are `Create`, `Uncreate`, `Write`, `Unwrite`, `FadeIn` and
+     * `FadeInFromPoint`; `.animate`, `Transform` and `FadeOut` ignore it for now
+     * (with a warning), where CE does not. A group works out its timing when it is built, so it
+     * keeps its own `lagRatio`, as in CE.
+     */
     async play(...animations) {
+        return this._step(() => this._play(animations));
+    }
+    async _play(animations) {
         let config = {};
         const last = animations[animations.length - 1];
         // A trailing config object is recognized either by the internal
@@ -647,6 +966,12 @@ export class Scene {
         // re-derives its target from the mobject's current state: the play then
         // behaves as if every animation passed to it was built when it starts.
         let runTimeOverride = config.runTime;
+        const rateFunc = config.rateFunc != null ? running(config.rateFunc) : undefined;
+        const lagRatio = config.lagRatio ?? undefined;
+        if (lagRatio !== undefined && !Number.isFinite(lagRatio))
+            throw new TypeError(`play(): lagRatio must be a number, got ${typeof lagRatio === "object" ? "an object" : String(lagRatio)}`);
+        if (runTimeOverride != null)
+            numberArg(runTimeOverride, "play(): runTime");
         if (config.at != null || config.offset != null || config.until != null) {
             const before = this.time;
             runTimeOverride = await this._applyAnchors(config, runTimeOverride);
@@ -654,11 +979,31 @@ export class Scene {
                 for (const a of given)
                     retargetAfterHold(a);
         }
+        this._remember(given);
         const anims = given.map((a) => a && a._isAnimateBuilder ? a.build() : a);
         const playIndex = this.playCount++;
+        for (const a of anims)
+            a._enterScene?.(this);
         for (const a of anims) {
             if (runTimeOverride != null)
                 a.runTime = runTimeOverride;
+            if (rateFunc) {
+                if (typeof a.setRateFunc === "function")
+                    a.setRateFunc(rateFunc);
+                else
+                    a.rateFunc = rateFunc;
+            }
+            if (lagRatio !== undefined) {
+                a.lagRatio = lagRatio;
+                warnIfNotStaggered(a);
+            }
+            // A timeSpan window is never cut short (ManimGL: run time = max(run_time, time_span[1])).
+            if (a.timeSpan) {
+                if (config.until != null && a.timeSpan[1] > (runTimeOverride ?? 0) + ANCHOR_TOLERANCE) {
+                    throw new Error(`play(): until ${JSON.stringify(config.until)} leaves ${(runTimeOverride ?? 0).toFixed(4)}s, less than an animation's timeSpan end (${a.timeSpan[1]}s)`);
+                }
+                a.runTime = Math.max(a.runTime, a.timeSpan[1]);
+            }
             // Suspend the target's updaters while the animation runs so an updater and
             // the animation don't fight over the same mobject (manim's default).
             if (a.suspendMobjectUpdating !== false)
@@ -669,15 +1014,18 @@ export class Scene {
         }
         // Notify a backend that a play() segment is starting (for caching / ranges).
         const startFrame = this.frameCount;
-        let hash = this.hashAnimations(anims, "play");
-        const clock = this._clockFingerprint(Math.max(...anims.map((a) => a.runTime)));
-        if (clock)
-            hash = fnv1a(`${hash}|${clock}`);
-        const directive = this.onSegment?.({ index: playIndex, kind: "play", hash, startFrame });
-        const skip = !!directive?.skip;
         const totalTime = Math.max(...anims.map((a) => a.runTime));
-        const nFrames = this._anchorFrames ?? Math.max(1, Math.round(totalTime * this.fps));
-        this._anchorFrames = null;
+        const nFrames = this._segmentFrames(totalTime);
+        const print = new Fingerprinter();
+        if (this._tasks.some((t) => !t.done))
+            print.cannotRead("a task started with spawn()");
+        let key = this.hashAnimations(anims, "play", print);
+        const clock = this._clockFingerprint(totalTime, nFrames, print);
+        if (clock)
+            key = fnv1a(`${key}|${clock}`);
+        const { hash, uncached } = this._uncached(this._frameSalt(key, totalTime, nFrames, playIndex), print, playIndex);
+        const directive = this.onSegment?.({ index: playIndex, kind: "play", hash, startFrame, ...(uncached ? { uncached } : {}) });
+        const skip = !!directive?.skip;
         const dt = totalTime / nFrames;
         this.log("play", `play: ${anims.length} animation(s)`, {
             index: playIndex, count: anims.length, runTime: totalTime, nFrames, startFrame,
@@ -700,9 +1048,18 @@ export class Scene {
                 this.frameCount++;
             }
             else
-                await this.emitFrame();
+                await this._emitSegmentFrame();
+        }
+        if (nFrames === 0) {
+            // Too short to reach the next frame: finish() below lands the
+            // animations; the clock and the updaters still get the whole time.
+            this.updateMobjects(totalTime);
+            this._tickTasks(totalTime);
+            this.time += totalTime;
         }
         const playRecord = { index: playIndex, kind: "play", hash, startFrame, endFrame: this.frameCount };
+        if (uncached)
+            playRecord.uncached = true;
         this.playRecords.push(playRecord);
         this._notifySegmentEnd(playRecord);
         for (const a of anims) {
@@ -715,7 +1072,7 @@ export class Scene {
             for (const m of a.getMobjectsToRemove())
                 this.remove(m);
             // ReplacementTransform introduces its target explicitly.
-            if (a.introduced)
+            if (a.introduced && !activeSwap(a)?.own)
                 this.add(a.introduced);
         }
         this._settle();
@@ -761,53 +1118,105 @@ export class Scene {
             m.updaters.length === 0 && m.submobjects.every(staticFamily);
         return this.mobjects.every(staticFamily);
     }
-    // Hold the current frame for `duration` seconds (runs updaters each frame).
-    async wait(duration = 1) {
-        const nFrames = this._anchorFrames ?? Math.max(1, Math.round(duration * this.fps));
-        this._anchorFrames = null;
+    /**
+     * Hold for `duration` seconds, running updaters each frame.
+     *
+     * `options.stopCondition` (Manim's `wait(stop_condition=...)`): called after
+     * each frame; the hold ends as soon as it returns true, and after `duration`
+     * at the latest. At least one frame is always held. Such a hold is never
+     * taken from the partial-movie cache, because its length is only known by
+     * running it: it is rendered every time, and `onSegment` gets
+     * `uncached: true` for it. On a skipped pass (a frame range, a parallel
+     * worker's unassigned segments, a seek) the condition is still evaluated,
+     * so the hold has the same length there.
+     *
+     * `options.frozenFrame: true` (Manim CE's `frozen_frame`): hold the picture
+     * as it is, without running updaters or background tasks; the scene clock
+     * still advances. Ignored when a `stopCondition` is given, as in Manim.
+     *
+     * `wait({ duration, stopCondition, frozenFrame })` is the same call with
+     * the duration inside the options.
+     */
+    async wait(duration = 1, options = {}) {
+        return this._step(() => this._wait(duration, options));
+    }
+    async _wait(duration, options) {
+        if (typeof duration === "object" && duration !== null) {
+            options = duration;
+            duration = options.duration ?? 1;
+        }
+        numberArg(duration, "wait(): the duration");
+        const stopCondition = typeof options.stopCondition === "function" ? options.stopCondition : null;
+        const frozen = !stopCondition && options.frozenFrame === true;
+        const nFrames = this._segmentFrames(duration, stopCondition ? 1 : 0);
         const dt = duration / nFrames;
+        this._remember();
         const playIndex = this.playCount++;
         const startFrame = this.frameCount;
-        // A wait's content depends on the visible mobjects + duration. The
-        // fingerprint must be FAMILY-DEEP: containers (Group/VGroup/Code/
-        // MathTex) hold all drawable state in submobjects and have no own
-        // points, so a top-level-only fingerprint hashed every hold over them
-        // identically -- later holds replayed the first hold's cached frames
-        // within a single render. Include per-leaf position + paint + opacity.
-        const fp = this._sceneContentFingerprint();
-        const clock = this._clockFingerprint(duration);
-        const hash = this.hashAnimations([{ constructor: { name: "Wait" }, runTime: duration, mobject: { points: [], submobjects: [] } }], `wait:${duration}:${fp}${clock ? `:${clock}` : ""}`);
-        const directive = this.onSegment?.({ index: playIndex, kind: "wait", hash, startFrame });
+        // A wait's frames depend on what is on screen (hashAnimations() reads every
+        // mobject with its family), the updaters and the duration.
+        const print = new Fingerprinter({ frozen });
+        if (!frozen && this._tasks.some((t) => !t.done))
+            print.cannotRead("a task started with spawn()");
+        const clock = this._clockFingerprint(duration, nFrames, print);
+        // A stop-condition hold is keyed by its place in the scene as well: two of
+        // them over the same picture can run for different lengths, so they must
+        // not share a partial. A frozen hold differs from a live one over the
+        // same picture.
+        const variant = stopCondition ? `:until#${playIndex}` : frozen ? ":frozen" : "";
+        const { hash, uncached } = this._uncached(this._frameSalt(this.hashAnimations([], `wait:${duration}${clock ? `:${clock}` : ""}${variant}`, print), duration, nFrames, playIndex), print, playIndex);
+        const segment = { index: playIndex, kind: "wait", hash, startFrame };
+        if (stopCondition || uncached)
+            segment.uncached = true;
+        const directive = this.onSegment?.(segment);
         const skip = !!directive?.skip;
         this.log("wait", `wait: ${duration}s`, { index: playIndex, duration, nFrames, startFrame });
-        const repeat = !skip && this.canRepeatWaitFrame();
+        const repeat = !skip && !stopCondition && this.canRepeatWaitFrame();
         this._notifySegmentStart({
             index: playIndex, kind: "wait", startFrame, time: this.time, runTime: duration,
-            animations: [], config: {}, skipped: skip,
+            animations: [], config: stopCondition ? { stopCondition: true } : frozen ? { frozenFrame: true } : {}, skipped: skip,
         });
         for (let f = 0; f < nFrames; f++) {
-            this.updateMobjects(dt);
-            this._tickTasks(dt);
+            if (!frozen) {
+                this.updateMobjects(dt);
+                this._tickTasks(dt);
+            }
             this.time += dt;
             if (skip) {
                 this._clockTick(true);
                 this.frameCount++;
             }
             else
-                await this.emitFrame(repeat && f > 0);
+                await this._emitSegmentFrame(repeat && f > 0);
+            if (stopCondition) {
+                this._inStopCondition = true;
+                try {
+                    if (stopCondition())
+                        break;
+                }
+                finally {
+                    this._inStopCondition = false;
+                }
+            }
+        }
+        if (nFrames === 0) {
+            if (!frozen) {
+                this.updateMobjects(duration);
+                this._tickTasks(duration);
+            }
+            this.time += duration;
         }
         const waitRecord = { index: playIndex, kind: "wait", hash, startFrame, endFrame: this.frameCount };
+        if (segment.uncached)
+            waitRecord.uncached = true;
         this.playRecords.push(waitRecord);
         this._notifySegmentEnd(waitRecord);
         return this;
     }
-    /**
-     * Hold at a NAMED time event (Motion Canvas's `waitUntil`). The hold
-     * duration is `timeEvents[name]` from SceneConfig when present, else
-     * `fallbackDuration` — the config map is the editor-less equivalent of
-     * MC's draggable events: retime a scene without touching construct().
-     */
-    async waitUntil(name, fallbackDuration = 1) {
+    async waitUntil(name, fallbackDuration) {
+        if (typeof name === "function")
+            return this.wait(fallbackDuration ?? 60, { stopCondition: name });
+        fallbackDuration ??= 1;
         const duration = this.timeEvents[name] ?? fallbackDuration;
         this.timeEventRecords.push({ name, time: this.time, duration });
         this.log("waitUntil", `waitUntil: ${name} (${duration}s)`, { name, duration });
@@ -964,6 +1373,7 @@ export class Scene {
                         }
                         else if (step && typeof step.begin === "function") {
                             const anim = step._isAnimateBuilder ? step.build() : step;
+                            anim._enterScene?.(this);
                             anim.begin();
                             for (const m of anim.getMobjectsToIntroduce?.() ?? [])
                                 this.add(m);
@@ -971,6 +1381,7 @@ export class Scene {
                         }
                         else if (step && step._isAnimateBuilder) {
                             const anim = step.build();
+                            anim._enterScene?.(this);
                             anim.begin();
                             for (const m of anim.getMobjectsToIntroduce?.() ?? [])
                                 this.add(m);
@@ -1049,17 +1460,7 @@ export async function runAndDispose(scene, fn) {
     }
     scene.dispose();
 }
-/** FNV-1a 32-bit hash, returned as an 8-char hex string. Deterministic + fast.
- *  Exported so callers outside Scene (e.g. node.ts's render-config cache-key
- *  fingerprint) can reuse the same algorithm instead of duplicating it. */
-export function fnv1a(str) {
-    let h = 0x811c9dc5;
-    for (let i = 0; i < str.length; i++) {
-        h ^= str.charCodeAt(i);
-        h = (h + ((h << 1) + (h << 4) + (h << 7) + (h << 8) + (h << 24))) >>> 0;
-    }
-    return h.toString(16).padStart(8, "0");
-}
+export { fnv1a };
 /**
  * Fingerprint the render-time config that affects final pixel output but is
  * invisible to hashAnimations() above (which only looks at animation/mobject
@@ -1080,9 +1481,8 @@ export function fnv1a(str) {
  * existing "single source of truth" convention for their partial files
  * (see node-parallel.ts's own header comment).
  *
- * Does NOT cover camera state that changes mid-scene (ambient rotation,
- * moveCamera) -- that would require per-segment camera fingerprinting inside
- * hashAnimations() itself, a separate, harder problem left alone here.
+ * Camera state that changes during the scene is in each segment's own key
+ * (hashAnimations()).
  */
 export function computeRenderConfigHash(config) {
     const parts = [config.pixelWidth, config.pixelHeight, config.background, config.fps, !!config.transparent];

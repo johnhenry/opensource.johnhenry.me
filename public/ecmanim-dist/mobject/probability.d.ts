@@ -4,6 +4,7 @@ import { Axes } from "./coordinate_systems.ts";
 import type { AxesConfig } from "./coordinate_systems.ts";
 import { Text } from "./text/Text.ts";
 import type { ColorLike } from "../core/types.ts";
+import type { CopyOptions } from "./Mobject.ts";
 export interface BarChartConfig extends AxesConfig {
     barNames?: string[];
     yRange?: number[];
@@ -26,14 +27,26 @@ export declare class BarChart extends Axes {
     constructor(values: number[], config?: BarChartConfig);
     private _unitWidth;
     private _colorFor;
+    private _makeBar;
     private _addBars;
+    copy(options?: CopyOptions): this;
     getBars(): VGroup;
     getBarLabels(config?: {
         fontSize?: number;
         color?: ColorLike;
         buff?: number;
     }): VGroup;
-    changeBarValues(values: number[]): this;
+    /**
+     * CE `change_bar_values(values, update_colors=True)`: give the bars new
+     * values. With the same number of values the existing bar mobjects are
+     * reshaped in place (so references to them stay valid and
+     * `chart.animate.changeBarValues(...)` interpolates the heights);
+     * `updateColors` (default true) re-applies `barColors`. A different number
+     * of values rebuilds the bar group.
+     */
+    changeBarValues(values: number[], opts?: {
+        updateColors?: boolean;
+    }): this;
 }
 export interface SampleSpaceConfig {
     height?: number;

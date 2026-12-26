@@ -1,6 +1,7 @@
 // Poses and pose tweening (epic #61, child #64). The `Pose` value type and the
 // pure `lerpPose` live in mobject/skeleton_model.ts (so the pure model has no
 // dependency on the animation layer) and are re-exported here.
+import { Fingerprinter } from "../scene/fingerprint.js";
 import { Animation } from "./Animation.js";
 import { KeyframeTrack } from "./keyframe_track.js";
 import { lerpPose } from "../mobject/skeleton_model.js";
@@ -59,9 +60,9 @@ export class PoseTween extends Animation {
         this.ik = config.ik === undefined ? [] : Array.isArray(config.ik) ? config.ik : [config.ik];
     }
     /** Cache-key salt: the tween's target pose and any IK it drives. */
-    _hashExtra() {
+    _hashExtra(print = new Fingerprinter()) {
         const cs = this.mobject?.constraints;
-        const rig = cs && cs.size > 0 ? `rig[${cs.fingerprint()}]` : "";
+        const rig = cs && cs.size > 0 ? `rig[${cs.fingerprint(print)}]` : "";
         return JSON.stringify(this.target) + this.ik.map((c) => c.ikFingerprint?.() ?? "ik").join("|") + rig;
     }
     begin() {

@@ -61,14 +61,16 @@ export interface BuiltComposer {
     dispose(): void;
 }
 /** Dynamically import exactly the postprocessing modules `config` needs.
- *  Throws a clear error if three isn't installed (it's an optionalDependency). */
-export declare function loadPostModules(config: PostProcessingConfig): Promise<PostModules>;
+ *  Throws a clear error if three isn't installed (it's an optionalDependency).
+ *  `clear`: the background is not opaque, see buildComposer(). */
+export declare function loadPostModules(config: PostProcessingConfig, clear?: boolean): Promise<PostModules>;
 /** Wire an EffectComposer from already-loaded (or fake) modules. Pure and
  *  synchronous -- everything async (module/LUT loading) happened in
  *  loadPostModules. Pass order: RenderPass, bloom, custom shader passes,
- *  film, glitch, LUT, SMAA, then OutputPass (only when opted in). */
+ *  film, glitch, LUT, SMAA, then OutputPass (only when opted in).
+ *  `clear`: the background is not opaque, so the passes get premultiplied colours. */
 export declare function buildComposer(THREE: any, modules: PostModules, glRenderer: any, scene: any, camera: any, config: PostProcessingConfig, size: {
     width: number;
     height: number;
-}): BuiltComposer;
+}, clear?: boolean): BuiltComposer;
 //# sourceMappingURL=three_post.d.ts.map

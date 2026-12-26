@@ -1,6 +1,7 @@
 // Polygram family: shapes built from one or more closed loops of vertices, plus
 // star polygrams, rounded rectangles, cutouts, and convex hulls. Mirrors
 // ManimCommunity's manim/mobject/geometry/polygram.py.
+import { byName } from "../core/number_arg.js";
 import { VMobject } from "./VMobject.js";
 import { Polygon } from "./geometry.js";
 import * as V from "../core/math/vector.js";
@@ -75,8 +76,18 @@ export class Polygram extends VMobject {
      * Round the corners of every loop with the given radius, replacing sharp
      * corners with short arcs (approximated by straight bevels — sufficient for
      * bounds/geometry parity without a true arc join).
+     *
+     * An array of radii, one per corner, draws true arcs: see
+     * {@link VMobject.roundCorners}, which also gives the order.
      */
-    roundCorners(radius = 0.5) {
+    roundCorners(given = 0.5) {
+        const radius = byName(given, "radius");
+        if (Array.isArray(radius)) {
+            super.roundCorners(radius);
+            this.vertexGroups = this.getVertexGroups();
+            return this;
+        }
+        this._checkNumber(radius, "roundCorners(): the radius");
         const groups = this.getVertexGroups();
         const newGroups = [];
         for (const verts of groups) {
@@ -181,6 +192,7 @@ export class Star extends Polygram {
 export class RoundedRectangle extends Polygram {
     width;
     height;
+    /** The radius given; the largest one when `cornerRadius` was an array (see `cornerRadii`). */
     cornerRadius;
     constructor(config = {}) {
         const w = config.width ?? 4;
@@ -194,9 +206,17 @@ export class RoundedRectangle extends Polygram {
         super([verts], config);
         this.width = w;
         this.height = h;
-        this.cornerRadius = config.cornerRadius ?? 0.5;
-        if (this.cornerRadius > 0)
-            this.roundCorners(this.cornerRadius);
+        const cornerRadius = config.cornerRadius ?? 0.5;
+        if (Array.isArray(cornerRadius)) {
+            this.cornerRadii = [...cornerRadius];
+            this.cornerRadius = Math.max(0, ...cornerRadius);
+            this.roundCorners(cornerRadius);
+        }
+        else {
+            this.cornerRadius = cornerRadius;
+            if (cornerRadius > 0)
+                this.roundCorners(cornerRadius);
+        }
         // Parity with Circle/Text: `point` places the shape's center.
         if (config.point)
             this.moveTo(config.point);

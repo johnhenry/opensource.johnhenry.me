@@ -9,6 +9,7 @@ export * from "./inspect.js";
 export * from "./placement.js";
 export * from "./reflow.js";
 export * from "./motion.js";
+export * from "./before_after.js";
 export * from "./overlaps.js";
 export * from "./sources.js";
 export * from "./report_text.js";

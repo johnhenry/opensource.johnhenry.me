@@ -3,6 +3,7 @@
 // identical bits — body option typing, bbox → collider-shape inference, and the
 // carrier-updater that steps an engine each frame — live here to avoid drift.
 import { Mobject } from "../mobject/Mobject.js";
+import { fixedStepper } from "./rigid.js";
 // Round mobject types collide better as a ball; everything else as a cuboid.
 // A bounding box alone can't distinguish a sphere from a cube, so we peek at the
 // constructor name for the common round primitives and default to cuboid.
@@ -39,7 +40,8 @@ export function inferShape(mob, opts, dims) {
  *  `SimpleEngine.attach` in rigid.ts. */
 export function attachStepper(engine, scene) {
     const carrier = new Mobject();
-    carrier.addUpdater((_m, dt) => engine.step(dt));
+    const advance = fixedStepper((dt) => engine.step(dt), engine.fixedStep);
+    carrier.addUpdater((_m, dt) => advance(dt));
     scene.add(carrier);
 }
 // Bodies that already warned about a non-finite solver output, so a stuck

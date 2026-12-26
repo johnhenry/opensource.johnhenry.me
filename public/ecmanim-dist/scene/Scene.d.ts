@@ -1,3 +1,4 @@
+import { Fingerprinter, fnv1a } from "./fingerprint.ts";
 import { Mobject } from "../mobject/Mobject.ts";
 import { Camera } from "../renderer/CanvasRenderer.ts";
 import type { AutoMatchingConfig } from "../animation/auto_matching.ts";
@@ -5,6 +6,7 @@ import { PlayableKeyframeTrack } from "../reactive/keyframes.ts";
 import type { Keyframe, KeyframeTrackOptions } from "../animation/keyframe_track.ts";
 import { MarkerTable } from "../timeline/markers.ts";
 import type { Marker, MarkerSidecar, TimeRef } from "../timeline/markers.ts";
+import { SceneState } from "./scene_state.ts";
 /** A frame callback invoked once per frame with the top-level mobjects. */
 export type FrameHandler = ((mobjects: Mobject[], frameCount: number, time: number) => void | Promise<void>) & {
     /** Optional backend fast path for subsequent frames of a static wait.
@@ -48,10 +50,34 @@ export interface PlayRecord {
     hash: string;
     startFrame: number;
     endFrame: number;
+    /** True for a segment that must be rendered every time (a `wait()` with a stop condition, or frames that depend on code the key cannot read): never reuse a cached partial for it. */
+    uncached?: boolean;
 }
+/** Options of {@link Scene.wait}. */
+export interface WaitOptions {
+    /** Seconds to hold (the maximum, when `stopCondition` is given). Only read in the `wait({ ... })` form. Default 1. */
+    duration?: number;
+    /** Checked after each frame: the hold ends once it returns true. The hold is then not cached. */
+    stopCondition?: () => boolean;
+    /** true: hold the picture without running updaters or background tasks. Ignored with `stopCondition`. */
+    frozenFrame?: boolean;
+}
+/**
+ * How play()/wait() turn a length in seconds into a number of frames.
+ *
+ * - `"segment"`: every segment rounds its own length (at least one frame), so
+ *   the rounding errors of a scene add up and the video drifts from
+ *   `scene.time`, where sounds and voiceovers are placed.
+ * - `"grid"`: every segment ends on frame `round(t * fps)` for the scene time
+ *   `t` it ends at, so the video never is more than half a frame away from
+ *   `scene.time`. A segment too short to reach the next frame draws none.
+ */
+export type FrameRounding = "segment" | "grid";
 /** Configuration accepted by the Scene constructor. */
 export interface SceneConfig {
     fps?: number;
+    /** See {@link FrameRounding}. Default: the config key `frame_rounding`, else `"segment"`. */
+    frameRounding?: FrameRounding;
     camera?: Camera | null;
     frameHandler?: FrameHandler;
     /** Schema-validated scene params (Remotion-style) — see scene_params.ts. */
@@ -130,6 +156,39 @@ export interface SceneFrameInfo {
     skipped: boolean;
 }
 /**
+ * An input event delivered to `scene.on()` listeners. `type` uses the DOM
+ * names (`pointerdown`, `pointermove`, `pointerup`, `wheel`, `keydown`,
+ * `keyup`); any other string works for events of your own. The fields that
+ * apply to an event are set by whoever emits it.
+ */
+export interface SceneEvent {
+    type: string;
+    /** Scene time in seconds when the event was delivered. */
+    time: number;
+    /** The scene the event was emitted on. */
+    scene: Scene;
+    /** Pointer position in scene coordinates, or null where the camera has no inverse. */
+    point?: number[] | null;
+    /** Pointer position in canvas pixels. */
+    pixel?: [number, number];
+    button?: number;
+    buttons?: number;
+    deltaX?: number;
+    deltaY?: number;
+    key?: string;
+    code?: string;
+    altKey?: boolean;
+    ctrlKey?: boolean;
+    metaKey?: boolean;
+    shiftKey?: boolean;
+    repeat?: boolean;
+    /** The DOM event this came from, when there is one. */
+    originalEvent?: unknown;
+    [key: string]: unknown;
+}
+export type SceneEventType = "pointerdown" | "pointermove" | "pointerup" | "wheel" | "keydown" | "keyup" | (string & {});
+export type SceneEventHandler = (event: SceneEvent) => void;
+/**
  * A listener on the scene clock, attached with Scene.observe(). Used by seek
  * recording (src/scene/seek.ts) and the timeline recorder
  * (src/timeline/recorder.ts). Observers are read-only, with ONE documented
@@ -180,6 +239,8 @@ export declare class Scene {
     frameHandler: FrameHandler;
     time: number;
     frameCount: number;
+    /** How play()/wait() lengths become frame counts; see {@link FrameRounding}. Set it before the first play(). */
+    frameRounding: FrameRounding;
     sounds: SceneSound[];
     /** waitUntil() duration overrides by event name (see SceneConfig.timeEvents). */
     timeEvents: Record<string, number>;
@@ -192,6 +253,14 @@ export declare class Scene {
     }>;
     private _tasks;
     private _observers;
+    private _listeners;
+    /**
+     * Whether `_emit()` delivers events to `on()` listeners. True by default.
+     * The browser recorders (`record`, `recordVideo`, `recordMp4`, ...) set it
+     * to false unless called with `liveInput: true`, so a recording does not
+     * depend on what the user happened to press while it ran.
+     */
+    acceptsEvents: boolean;
     /** Timing markers that play()'s `at` / `until` anchor to. */
     markers: MarkerTable;
     /** Function-of-time tracks registered with functionTrack(), applied every frame. */
@@ -208,12 +277,17 @@ export declare class Scene {
      * per-segment directives:
      *   { skip: true }  — don't render this segment's frames (still advance time)
      * Used by node.ts for caching and from/upto animation ranges.
+     * `rec.uncached` is true for a segment whose frames must not come from a
+     * cache (a `wait()` with a stop condition, or one that runs code the key
+     * cannot read, see docs/cli.md); skipping it for another reason
+     * (a frame range, another worker's segment) is still fine.
      */
     onSegment?: (rec: {
         index: number;
         kind: string;
         hash: string;
         startFrame: number;
+        uncached?: boolean;
     }) => {
         skip?: boolean;
     } | undefined;
@@ -242,6 +316,14 @@ export declare class Scene {
     waitUntilMarker(at: TimeRef, offset?: number): Promise<this>;
     private _anchorFrames;
     private _frameDt;
+    /**
+     * Frames for the segment about to start, `duration` seconds long: the anchor
+     * count if one is set, else by {@link Scene.frameRounding}. 0 is possible in
+     * `"grid"` mode only: the segment then moves the clock without a frame.
+     * @internal
+     */
+    protected _segmentFrames(duration: number, atLeast?: number): number;
+    private _frameSalt;
     private _holdTo;
     /**
      * Drive one channel of `target` from a pure function of scene time,
@@ -273,6 +355,29 @@ export declare class Scene {
     private _notifySegmentStart;
     private _notifySegmentEnd;
     /**
+     * Listen for an input event on this scene: `pointerdown`, `pointermove`,
+     * `pointerup`, `wheel`, `keydown`, `keyup`, or a name of your own. Returns
+     * a function that removes the listener. Listeners run in the order they
+     * were added. Nothing emits these events in a Node render, so a listener
+     * there is never called and the render is unaffected.
+     */
+    on(type: SceneEventType, handler: SceneEventHandler): () => void;
+    /**
+     * Remove a listener added with `on()`. Without `handler`, removes every
+     * listener of `type`. Removing one that is not there does nothing.
+     */
+    off(type: SceneEventType, handler?: SceneEventHandler): this;
+    /** How many listeners `type` has. */
+    listenerCount(type: SceneEventType): number;
+    /**
+     * Deliver an event to the listeners of `type`. Called by whatever turns
+     * real input into scene events (and by tests); `type`, `time` and `scene`
+     * are filled in. Returns false, delivering nothing, when there are no
+     * listeners or `acceptsEvents` is false. Every listener runs even if one
+     * throws; the first error is thrown again afterwards.
+     */
+    _emit(type: SceneEventType, data?: Record<string, unknown>): boolean;
+    /**
      * Emit a structured log event through the optional `onLog` hook. A no-op when
      * `onLog` is unset (default), so this is safe to sprinkle through the engine
      * without any behavior or performance cost in the common case.
@@ -303,14 +408,19 @@ export declare class Scene {
         skipAnimations?: boolean;
     }): Promise<this>;
     /**
-     * Compute a stable content hash for a set of animations for caching. Based on
-     * class names, target mobject ids/point counts, runTime, and the current
-     * scene mobject count (so an added mobject invalidates downstream segments).
+     * Compute a stable content hash for a set of animations, for caching: what
+     * each animation is and holds (see fingerprint.ts), the frame rate, the
+     * number of mobjects on screen, and the mobjects none of them animates.
+     * Content-addressed (like manim), NOT object identity, so the same
+     * construct() re-run produces the same hash and reuses partials.
      */
-    hashAnimations(anims: any[], kind: string): string;
-    private _sceneContentFingerprint;
-    private _untouchedMobjectsFingerprint;
-    private _mobjectFingerprint;
+    hashAnimations(anims: any[], kind: string, print?: Fingerprinter): string;
+    /** @internal What a scene class changes from frame to frame by itself (a turning camera), as cache-key text. */
+    protected _stateFingerprint(_print: Fingerprinter): string;
+    private _uncached;
+    /** @internal True while a frame of a play() or wait() is drawn; a frame drawn outside them belongs to no segment. */
+    _inSegment: boolean;
+    private _emitSegmentFrame;
     addSound(file: string, { timeOffset, gain }?: {
         timeOffset?: number;
         gain?: number;
@@ -340,16 +450,158 @@ export declare class Scene {
     private _foreground;
     private _restackForeground;
     remove(...mobs: (Mobject | Mobject[])[]): this;
-    bringToFront(mob: Mobject): this;
+    /** Move the given mobjects to the end of the draw list, in the order given, so they draw on top (manim's `bring_to_front`). */
+    bringToFront(...mobs: (Mobject | Mobject[])[]): this;
+    /** Move the given mobjects to the start of the draw list, in the order given, so they draw underneath (manim's `bring_to_back`). */
+    bringToBack(...mobs: (Mobject | Mobject[])[]): this;
+    /** Remove every mobject except the given ones, which are kept (and added if absent) in the order given (ManimGL's `remove_all_except`). */
+    removeAllExcept(...mobs: (Mobject | Mobject[])[]): this;
+    /**
+     * Put `newMobject` where `oldMobject` is, keeping its place in the draw
+     * order (manim's `Scene.replace`). Looks through the scene's mobjects and
+     * then their submobjects, and replaces the first match. Throws if
+     * `oldMobject` is not in the scene. Neither mobject is moved or restyled.
+     */
+    replace(oldMobject: Mobject, newMobject: Mobject): this;
+    /** The scene's mobjects that are not also inside another scene mobject's family (manim's `get_top_level_mobjects`). */
+    getTopLevelMobjects(): Mobject[];
+    /** Every scene mobject with all its submobjects, depth-first in draw order, each listed once (manim's `get_mobject_family_members`). */
+    getMobjectFamilyMembers(): Mobject[];
     clear(): this;
+    /**
+     * True while a backend is writing this scene's frames to an output (a video
+     * or image file). Set by the render backends; `restoreState()` refuses to
+     * run then, because frames already written cannot be taken back.
+     */
+    writingFrames: boolean;
+    /**
+     * Set by the real-time browser backends: called with the milliseconds the
+     * scene waited for something other than scene time (a voiceover clip being
+     * synthesized), so that playback does not hurry to make up for them.
+     */
+    onExternalWait: ((ms: number) => void) | null;
+    private _savedState;
+    /**
+     * Take a snapshot of the scene: a copy of every mobject, the draw order,
+     * the camera and the scene clock (ManimGL's `SceneState`). Returns the
+     * state and also remembers it as the scene's latest one.
+     *
+     * It copies every mobject, so call it where you need a checkpoint, not
+     * every frame. The copies do not use up mobject ids.
+     */
+    saveState(): SceneState;
+    /**
+     * Rewind the scene to `state` (default: the latest `saveState()`): mobjects,
+     * draw order, camera and the scene clock (`time`, `frameCount`,
+     * `playCount`, and the play / time-event / sound records made since).
+     *
+     * The ORIGINAL mobjects are kept and get their saved data back, member by
+     * member, so references held by the scene code (also to children of a
+     * group) stay valid and updaters stay attached. Mobjects added since the
+     * save leave the scene; removed ones come back.
+     *
+     * Throws while a render is writing frames (`writingFrames`): the frames
+     * already written cannot be rewound. Also during a `play()`, `wait()` or
+     * `moveCamera()` that has not ended, except from the `stopCondition` of a
+     * `wait()`. Not restored: a mobject that is not in the scene (add a
+     * `ValueTracker` to it to have it saved), sections, background
+     * tasks (`spawn`), observers, function tracks and markers.
+     *
+     * A string is the name of a {@link Scene.checkpoint}. The history of
+     * {@link Scene.undo} keeps what lies before the state; `redo()` has nothing
+     * left after this.
+     */
+    restoreState(state?: SceneState | string): this;
+    private _rewind;
+    private _mayRewind;
+    /**
+     * How many steps `undo()` can go back. Default 0: nothing is remembered,
+     * since every `play()`, `wait()` and `moveCamera()` would copy every mobject
+     * of the scene. With a lower number the older steps are dropped at the next
+     * step, `undo()` or `redo()`. While frames are written to a file nothing is
+     * remembered either. A subclass can set it as a field: `undoDepth = 20`.
+     */
+    undoDepth: number;
+    private _undoStack;
+    private _redoStack;
+    private _checkpoints;
+    /** Steps taken so far: every play(), wait() and moveCamera(). */
+    /** @internal */ _steps: number;
+    private _running;
+    /** A wait() is asking its stopCondition, which may call restoreState(): no frame is half done then. */
+    private _inStopCondition;
+    /** @internal Before every step, with its animations: what they change may be outside the scene, such as a ValueTracker. */
+    _remember(animations?: unknown[]): void;
+    /** Drop the steps beyond `undoDepth`, the ones farthest from the current state first. */
+    private _trimHistory;
+    /** @internal Run a step; until it is over the scene cannot be rewound. */
+    _step<T>(run: () => Promise<T>): Promise<T>;
+    /**
+     * ManimGL `undo()`: rewind the scene to where the last `play()`, `wait()` or
+     * `moveCamera()` started, as `restoreState()` does. The mobjects its
+     * animations changed go back too when they are not in the scene, such as a
+     * `ValueTracker`. Returns false when there is nothing to undo. Set
+     * {@link Scene.undoDepth} first. Throws during a `play()` and while a render
+     * is writing frames.
+     */
+    undo(): boolean;
+    /** ManimGL `redo()`: take back the last `undo()`. Returns false when there is none, also after a new step. */
+    redo(): boolean;
+    private _moveInHistory;
+    /**
+     * Take a snapshot under a name, for `restoreState(name)`; the same name
+     * again replaces it. It leaves the state that `restoreState()` without a
+     * name goes back to as it is.
+     */
+    checkpoint(name: string): SceneState;
     construct(): Promise<void>;
     emitFrame(repeatPrevious?: boolean): Promise<void>;
     updateMobjects(dt: number): void;
     hasUpdaters(): boolean;
+    /**
+     * Play one or more animations in parallel for max(runTime). A plain object as
+     * the last argument sets options for this play: `runTime`, `rateFunc` (a
+     * function or a registered name), `lagRatio`, and the anchors `at`, `offset`
+     * and `until`.
+     *
+     * As in CE, the first three are set on every animation given here, in
+     * place of its own, and stay set on it. A group (`AnimationGroup`,
+     * `Succession`, `LaggedStart`, a matching transform) gets them as a whole:
+     * its parts keep their own rate functions, which run inside the group's. An
+     * animation that plays backwards (`Uncreate`, `Unwrite`) still does.
+     *
+     * `lagRatio` spreads one animation over the submobjects of its mobject; it does
+     * not make the animations given here start one after the other. The ones that
+     * use it are `Create`, `Uncreate`, `Write`, `Unwrite`, `FadeIn` and
+     * `FadeInFromPoint`; `.animate`, `Transform` and `FadeOut` ignore it for now
+     * (with a warning), where CE does not. A group works out its timing when it is built, so it
+     * keeps its own `lagRatio`, as in CE.
+     */
     play(...animations: any[]): Promise<this>;
+    private _play;
     private _applyAnchors;
     private canRepeatWaitFrame;
-    wait(duration?: number): Promise<this>;
+    /**
+     * Hold for `duration` seconds, running updaters each frame.
+     *
+     * `options.stopCondition` (Manim's `wait(stop_condition=...)`): called after
+     * each frame; the hold ends as soon as it returns true, and after `duration`
+     * at the latest. At least one frame is always held. Such a hold is never
+     * taken from the partial-movie cache, because its length is only known by
+     * running it: it is rendered every time, and `onSegment` gets
+     * `uncached: true` for it. On a skipped pass (a frame range, a parallel
+     * worker's unassigned segments, a seek) the condition is still evaluated,
+     * so the hold has the same length there.
+     *
+     * `options.frozenFrame: true` (Manim CE's `frozen_frame`): hold the picture
+     * as it is, without running updaters or background tasks; the scene clock
+     * still advances. Ignored when a `stopCondition` is given, as in Manim.
+     *
+     * `wait({ duration, stopCondition, frozenFrame })` is the same call with
+     * the duration inside the options.
+     */
+    wait(duration?: number | WaitOptions, options?: WaitOptions): Promise<this>;
+    private _wait;
     /**
      * Hold at a NAMED time event (Motion Canvas's `waitUntil`). The hold
      * duration is `timeEvents[name]` from SceneConfig when present, else
@@ -357,6 +609,13 @@ export declare class Scene {
      * MC's draggable events: retime a scene without touching construct().
      */
     waitUntil(name: string, fallbackDuration?: number): Promise<this>;
+    /**
+     * Hold until `stopCondition()` returns true, checked after each frame, and
+     * for `maxTime` seconds at the latest (ManimGL's `wait_until`; default 60).
+     * The same as `wait(maxTime, { stopCondition })`: see {@link Scene.wait}
+     * for how such a hold is cached (it is not) and skipped.
+     */
+    waitUntil(stopCondition: () => boolean, maxTime?: number): Promise<this>;
     /**
      * Start a BACKGROUND task (Motion Canvas's `spawn`): a generator yielding
      * animation steps that advance alongside the foreground play()/wait()
@@ -396,10 +655,7 @@ export declare class Scene {
  * error wins over any error from a `finally`.
  */
 export declare function runAndDispose(scene: Scene, fn: () => Promise<void>): Promise<void>;
-/** FNV-1a 32-bit hash, returned as an 8-char hex string. Deterministic + fast.
- *  Exported so callers outside Scene (e.g. node.ts's render-config cache-key
- *  fingerprint) can reuse the same algorithm instead of duplicating it. */
-export declare function fnv1a(str: string): string;
+export { fnv1a };
 /**
  * Fingerprint the render-time config that affects final pixel output but is
  * invisible to hashAnimations() above (which only looks at animation/mobject
@@ -420,9 +676,8 @@ export declare function fnv1a(str: string): string;
  * existing "single source of truth" convention for their partial files
  * (see node-parallel.ts's own header comment).
  *
- * Does NOT cover camera state that changes mid-scene (ambient rotation,
- * moveCamera) -- that would require per-segment camera fingerprinting inside
- * hashAnimations() itself, a separate, harder problem left alone here.
+ * Camera state that changes during the scene is in each segment's own key
+ * (hashAnimations()).
  */
 export declare function computeRenderConfigHash(config: {
     pixelWidth: number;

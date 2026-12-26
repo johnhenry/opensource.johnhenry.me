@@ -15,6 +15,13 @@ export interface SurfaceConfig extends VMobjectConfig {
     lightDirection?: number[];
     shade?: boolean;
     smooth?: boolean;
+    /**
+     * Style of each face (Manim CE's `surface_piece_config`), on top of the
+     * surface's own: `strokeColor`, `strokeWidth`, `strokeOpacity`,
+     * `fillOpacity`, `lineJoin`, ... The fill color is the surface's
+     * (`fillColor`, `checkerboardColors` or `colorFunc`).
+     */
+    surfacePieceConfig?: VMobjectConfig;
     point?: number[];
     radius?: number;
     majorRadius?: number;
@@ -37,6 +44,8 @@ export declare class Surface extends VGroup {
     shade: boolean;
     smooth: boolean;
     _faceConfig: VMobjectConfig;
+    /** Where the constructor put the middle of the surface, if it was told to. */
+    protected _placedAt: number[] | null;
     constructor(func: SurfaceFunc, config?: SurfaceConfig);
     _normalAt(u: number, v: number): number[];
     /**
@@ -51,6 +60,18 @@ export declare class Surface extends VGroup {
      * shading/checkerboard reapply exactly as at construction.
      */
     setFunc(func: (u: number, v: number) => number[], ranges?: {
+        uRange?: [number, number];
+        vRange?: [number, number];
+    }): this;
+    /**
+     * Show another range of u: rebuilds the faces from the surface's function,
+     * like {@link setFunc}, so a move, turn or scale made since is undone. A
+     * `point` given to the constructor is kept: the middle of the part shown goes there.
+     */
+    setURange(uRange: [number, number]): this;
+    /** Show another range of v; see {@link setURange}. */
+    setVRange(vRange: [number, number]): this;
+    protected _setRanges(ranges: {
         uRange?: [number, number];
         vRange?: [number, number];
     }): this;
@@ -78,9 +99,22 @@ export declare class Surface extends VGroup {
     }): this;
 }
 export declare const ParametricSurface: typeof Surface;
+export interface SphereConfig extends SurfaceConfig {
+    /**
+     * Where the middle of the full sphere goes (Manim CE's `center`). `point`
+     * moves the middle of the part that is shown there instead; the two differ
+     * for a sphere with a `uRange` or `vRange`.
+     */
+    center?: number[];
+}
 export declare class Sphere extends Surface {
     radius: number;
-    constructor(config?: SurfaceConfig);
+    private _middle;
+    constructor(config?: SphereConfig);
+    protected _setRanges(ranges: {
+        uRange?: [number, number];
+        vRange?: [number, number];
+    }): this;
 }
 export declare class Torus extends Surface {
     constructor(config?: SurfaceConfig);
@@ -94,9 +128,20 @@ export declare class Cylinder extends Surface {
     cylHeight: number;
     showEnds: boolean;
     axisDirection: number[];
+    /** Halfway between the two ends, along the axis before it is turned. */
+    private _endsMiddle;
+    /** The range of v of the whole cylinder, from the `height` given. */
+    private _fullV;
     constructor(config?: CylinderConfig);
+    private _readEnds;
+    private _placeAlong;
+    protected _setRanges(ranges: {
+        uRange?: [number, number];
+        vRange?: [number, number];
+    }): this;
     addBases(): this;
     setDirection(direction: number[]): this;
+    private _turnTo;
     getCylinderDirection(): number[];
     get3dDirection(): number[];
     getDirection3d(): number[];
@@ -112,9 +157,20 @@ export declare class Cone extends Surface {
     coneHeight: number;
     showBase: boolean;
     axisDirection: number[];
+    /** The radius and z of the wide end, before the cone is turned. */
+    private _wideEnd;
+    /** The range of v of the whole cone. */
+    private _fullV;
     constructor(config?: ConeConfig);
+    private _readEnds;
+    private _placeAlong;
+    protected _setRanges(ranges: {
+        uRange?: [number, number];
+        vRange?: [number, number];
+    }): this;
     addBase(): this;
     setDirection(direction: number[]): this;
+    private _turnTo;
     get3dDirection(): number[];
     getConeDirection(): number[];
     getDirection3d(): number[];

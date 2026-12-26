@@ -13,16 +13,40 @@ import * as V from "../core/math/vector.js";
 // Bodies that already warned about a non-finite velocity, so a corrupted
 // body doesn't spam a warning every single frame thereafter.
 const warnedNonFinite = new WeakSet();
+/**
+ * Turn per-frame `dt`s into steps of exactly `fixedStep` seconds, keeping the
+ * remainder for the next call. A simulation stepped this way gives the same
+ * states at every frame rate; it lags the clock by less than one step.
+ * Without `fixedStep` the function is called once with `dt`, as is.
+ */
+export function fixedStepper(step, fixedStep) {
+    if (fixedStep == null)
+        return step;
+    if (!(fixedStep > 0 && Number.isFinite(fixedStep))) {
+        throw new RangeError(`fixedStep must be a positive number of seconds (got ${fixedStep})`);
+    }
+    let pending = 0;
+    return (dt) => {
+        pending += dt;
+        // The slack absorbs float noise: 2 frames of 1/60 s are 1 step of 1/30 s.
+        const n = Math.floor(pending / fixedStep + 1e-6);
+        for (let i = 0; i < n; i++)
+            step(fixedStep);
+        pending -= n * fixedStep;
+    };
+}
 /** Dependency-free semi-implicit Euler engine. */
 export class SimpleEngine {
     bodies = [];
     gravity;
     floor;
     restitution;
+    fixedStep;
     constructor(opts = {}) {
         this.gravity = opts.gravity ?? [0, -9.8, 0];
         this.floor = opts.floor;
         this.restitution = opts.restitution ?? 0.6;
+        this.fixedStep = opts.fixedStep;
     }
     addBody(mob, opts = {}) {
         const body = {
@@ -88,7 +112,8 @@ export class SimpleEngine {
     /** Attach this engine to a scene: adds an invisible carrier that steps it each frame. */
     attach(scene) {
         const carrier = new Mobject();
-        carrier.addUpdater((_m, dt) => this.step(dt));
+        const advance = fixedStepper((dt) => this.step(dt), this.fixedStep);
+        carrier.addUpdater((_m, dt) => advance(dt));
         scene.add(carrier);
         return this;
     }
@@ -116,7 +141,8 @@ export class Pendulum extends VGroup {
         this.bob = new Dot({ point: this._bobPos(), radius: config.bobRadius ?? 0.2, color: config.color ?? "#FC6255" });
         this.add(this.rod);
         this.add(this.bob);
-        this.addUpdater((_m, dt) => this._step(dt));
+        const advance = fixedStepper((dt) => this._step(dt), config.fixedStep);
+        this.addUpdater((_m, dt) => advance(dt));
     }
     _bobPos() {
         return [this.pivot[0] + this.length * Math.sin(this.theta), this.pivot[1] - this.length * Math.cos(this.theta), 0];

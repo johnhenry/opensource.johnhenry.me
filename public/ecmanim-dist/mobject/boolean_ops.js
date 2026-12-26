@@ -3,8 +3,12 @@
 // input VMobjects' outlines to 2D polygon rings, runs a polygon-clipping
 // operation (union / intersection / difference / xor), then rebuilds this
 // VMobject's points/subpaths from the resulting MultiPolygon.
+//
+// A trailing `{ curves: true }` keeps curves as curves instead (see
+// boolean_curves.ts); without it the result is made of straight segments.
 import { VMobject } from "./VMobject.js";
 import { flattenMobject } from "../renderer/geometry_util.js";
+import { booleanCurves } from "./boolean_curves.js";
 // polygon-clipping is loaded via a caught top-level dynamic import so this module
 // (and thus the whole library) still LOADS in an unbundled browser where the bare
 // "polygon-clipping" specifier can't resolve without an import map. In Node it
@@ -96,6 +100,8 @@ function copyStyle(target, source) {
     // feature in isolation, never together).
     if (source.gradientColors)
         target.gradientColors = source.gradientColors;
+    if (source.gradientShape)
+        target.gradientShape = source.gradientShape;
     target.sheenDirection = source.sheenDirection;
 }
 // Shared base for the boolean operations. Holds the flattened input rings and
@@ -111,6 +117,22 @@ export class _BooleanOps extends VMobject {
     // Rebuild this VMobject's outline from a MultiPolygon result.
     _applyResult(multipolygon) {
         outlineFromMultipolygon(this, multipolygon ?? []);
+    }
+    // Build the outline of `op` over `mobs`, as straight segments or, with
+    // `curves`, from pieces of the inputs' own curves.
+    _build(op, mobs, curves) {
+        const pc = requirePC();
+        if (!curves) {
+            const [first, ...rest] = mobs.map((m) => this._convertVmobjectToPolygon(m));
+            this._applyResult(pc[op](first, ...rest));
+            return;
+        }
+        const { subpaths, straight } = booleanCurves(op, mobs, pc);
+        this.points = [];
+        this.subpathStarts = [];
+        for (const sp of subpaths)
+            this.appendBezierPoints(sp);
+        this._straightPath = straight;
     }
 }
 // manim parity: boolean ops accept a trailing style config
@@ -146,10 +168,7 @@ export class Union extends _BooleanOps {
         if (vmobjects.length < 2) {
             throw new Error("At least 2 mobjects are needed for a Union.");
         }
-        const polys = vmobjects.map((v) => this._convertVmobjectToPolygon(v));
-        const [first, ...rest] = polys;
-        const result = requirePC().union(first, ...rest);
-        this._applyResult(result);
+        this._build("union", vmobjects, style?.curves === true);
         copyStyle(this, vmobjects[0]);
         applyStyleConfig(this, style);
     }
@@ -162,10 +181,7 @@ export class Intersection extends _BooleanOps {
         if (vmobjects.length < 2) {
             throw new Error("At least 2 mobjects are needed for an Intersection.");
         }
-        const polys = vmobjects.map((v) => this._convertVmobjectToPolygon(v));
-        const [first, ...rest] = polys;
-        const result = requirePC().intersection(first, ...rest);
-        this._applyResult(result);
+        this._build("intersection", vmobjects, style?.curves === true);
         copyStyle(this, vmobjects[0]);
         applyStyleConfig(this, style);
     }
@@ -178,10 +194,7 @@ export class Difference extends _BooleanOps {
         if (clips.length < 1) {
             throw new Error("At least 2 mobjects are needed for a Difference.");
         }
-        const subjectPoly = this._convertVmobjectToPolygon(subject);
-        const clipPolys = clips.map((v) => this._convertVmobjectToPolygon(v));
-        const result = requirePC().difference(subjectPoly, ...clipPolys);
-        this._applyResult(result);
+        this._build("difference", [subject, ...clips], style?.curves === true);
         copyStyle(this, subject);
         applyStyleConfig(this, style);
     }
@@ -194,10 +207,7 @@ export class Exclusion extends _BooleanOps {
         if (vmobjects.length < 2) {
             throw new Error("At least 2 mobjects are needed for an Exclusion.");
         }
-        const polys = vmobjects.map((v) => this._convertVmobjectToPolygon(v));
-        const [first, ...rest] = polys;
-        const result = requirePC().xor(first, ...rest);
-        this._applyResult(result);
+        this._build("xor", vmobjects, style?.curves === true);
         copyStyle(this, vmobjects[0]);
         applyStyleConfig(this, style);
     }

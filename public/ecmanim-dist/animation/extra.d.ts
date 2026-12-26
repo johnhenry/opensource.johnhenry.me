@@ -1,5 +1,6 @@
 import { Animation } from "./Animation.ts";
 import type { AnimationConfig } from "./Animation.ts";
+import { Rectangle } from "../mobject/geometry.ts";
 import type { Mobject } from "../mobject/Mobject.ts";
 import type { Vec3, ColorLike } from "../core/types.ts";
 interface ExtraConfig extends AnimationConfig {
@@ -21,6 +22,19 @@ interface ExtraConfig extends AnimationConfig {
     startRadius?: number;
     fillOpacity?: number;
     strokeWidth?: number;
+    /** Flash: stroke width of the rays (CE `line_stroke_width`). Default: `Line`'s, 4. */
+    lineStrokeWidth?: number;
+    /** Flash and Circumscribe: run a flash of this length along each line, as a
+     *  fraction of it, instead of fading (CE `time_width`). Null or absent: no flash. */
+    timeWidth?: number | null;
+    /** Wiggle: the point the scaling is about (CE `scale_about_point`). Default the centre. */
+    scaleAboutPoint?: Vec3 | number[] | null;
+    /** Wiggle: the point the rotation is about (CE `rotate_about_point`). Default the centre. */
+    rotateAboutPoint?: Vec3 | number[] | null;
+    /** Circumscribe: the class to draw, `Rectangle` (default) or `Circle`. */
+    shape?: typeof Rectangle | typeof _Circle;
+    /** Circumscribe: fade the shape in instead of drawing it (CE `fade_in`). */
+    fadeIn?: boolean;
     /** MoveAlongPath: rotate the mobject to track the path's tangent direction
      *  as it travels (GSAP MotionPathPlugin's `autoRotate`, default false). */
     autoRotate?: boolean;
@@ -65,6 +79,9 @@ export declare class GrowFromCenter extends GrowFromPoint {
 export declare class GrowFromEdge extends GrowFromPoint {
     constructor(mobject: any, edge: any, config?: ExtraConfig);
 }
+export declare class GrowArrow extends GrowFromPoint {
+    constructor(arrow: any, config?: ExtraConfig);
+}
 export declare class SpinInFromNothing extends GrowFromCenter {
     spinAngle: number;
     spinAxis: any;
@@ -100,7 +117,14 @@ export declare class Rotate extends Animation {
     aboutPoint: any;
     startPoints: number[][][];
     pivot: any;
-    constructor(mobject: any, angle: number, config?: ExtraConfig);
+    /**
+     * `new Rotate(mob, PI, { axis, aboutPoint, runTime })`, or with everything by
+     * name as `Rotate(mob, angle=PI)` in CE: `new Rotate(mob, { angle: PI, runTime: 2 })`.
+     * The angle is in radians and PI when it is not given.
+     */
+    constructor(mobject: any, angle?: number | (ExtraConfig & {
+        angle?: number;
+    }), config?: ExtraConfig);
     setup(): void;
     interpolateMobject(alpha: number): void;
 }
@@ -124,6 +148,8 @@ export declare class Indicate extends Animation {
         fillColor: any;
     }>;
     constructor(mobject: any, config?: ExtraConfig);
+    /** Cache-key salt: every option. */
+    _hashExtra(): string;
     setup(): void;
     interpolateMobject(alpha: number): void;
     finish(): this;
@@ -142,7 +168,11 @@ export declare class Flash extends Animation {
     _billboardFlashRadius: number;
     _billboardLineLength: number;
     _billboardNumLines: number;
+    /** Length of the passing flash along each ray, or null when the rays fade out. */
+    timeWidth: number | null;
     constructor(point: any, config?: ExtraConfig);
+    /** Cache-key salt: the rays (number, size, place, colour, stroke), the fade or flash, and its easing. */
+    _hashExtra(): string;
     setup(): void;
     interpolateMobject(alpha: number): void;
     finish(): this;
@@ -152,16 +182,24 @@ export declare class Wiggle extends Animation {
     rotationAngle: number;
     nWiggles: number;
     axis: any;
+    scaleAboutPoint: any;
+    rotateAboutPoint: any;
     startPoints: number[][][];
     center: any;
     constructor(mobject: any, config?: ExtraConfig);
+    /** Cache-key salt: every option. */
+    _hashExtra(): string;
     setup(): void;
     interpolateMobject(alpha: number): void;
     finish(): this;
 }
 export declare class Circumscribe extends Animation {
+    /** The shape drawn: a Rectangle, or a Circle with `shape: Circle`. */
     rect: any;
     fadeOut: boolean;
+    fadeIn: boolean;
+    /** Length of the passing flash around the shape, or null when it is drawn. */
+    timeWidth: number | null;
     startOpacities: Array<{
         fill: number;
         stroke: number;
@@ -172,6 +210,8 @@ export declare class Circumscribe extends Animation {
     _billboardCenter: number[];
     _billboardLocalPoints: number[][] | null;
     constructor(mobject: any, config?: ExtraConfig);
+    /** Cache-key salt: the shape (kind, size, place, colour, stroke), how it comes and goes, and its easing. */
+    _hashExtra(): string;
     setup(): void;
     interpolateMobject(alpha: number): void;
     finish(): this;
@@ -190,6 +230,8 @@ export declare class FocusOn extends Animation {
     _billboardCamera: any;
     _billboardLocalPoints: number[][] | null;
     constructor(point: any, config?: ExtraConfig);
+    /** Cache-key salt: the circle (size, place, colour, fill, stroke), the camera it is turned to, and its easing. */
+    _hashExtra(): string;
     static _geometry(): {
         Circle: typeof _Circle;
     };

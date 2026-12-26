@@ -21,7 +21,14 @@ export declare class ValueTracker extends Mobject {
     incrementValue(dv: number): this;
     interpolate(start: ValueTracker, target: ValueTracker, alpha: number): this;
 }
-export declare class DecimalNumber extends RasterText {
+/**
+ * A live number drawn as canvas text: one mobject, with no outline per digit,
+ * so it is the cheap choice for scenes with many changing numbers.
+ * {@link VectorDecimalNumber} draws glyph outlines instead. `DecimalNumber` is
+ * this class today; use this name to ask for canvas text whatever
+ * `DecimalNumber` is.
+ */
+export declare class RasterDecimalNumber extends RasterText {
     numDecimalPlaces: number;
     unit: string;
     includeSign: boolean;
@@ -32,7 +39,17 @@ export declare class DecimalNumber extends RasterText {
     constructor(value?: number, config?: DecimalNumberConfig);
     _format(value: number): string;
     getValue(): number;
+    /** The number as displayed, sign, commas and unit included (ManimGL's `get_tex()`). */
+    getTex(): string;
     incrementValue(delta?: number): this;
+    setValue(value: number): this;
+}
+/** A live number (see {@link RasterDecimalNumber}, which it is built on). */
+export declare class DecimalNumber extends RasterDecimalNumber {
+}
+/** {@link RasterDecimalNumber} without decimals: values are rounded. */
+export declare class RasterInteger extends RasterDecimalNumber {
+    constructor(value?: number, config?: DecimalNumberConfig);
     setValue(value: number): this;
 }
 export declare class Integer extends DecimalNumber {

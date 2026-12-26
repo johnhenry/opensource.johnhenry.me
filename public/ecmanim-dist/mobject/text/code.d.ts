@@ -1,19 +1,45 @@
 import { VGroup } from "../VMobject.ts";
+import type { VMobjectConfig } from "../VMobject.ts";
 import type { TextConfig } from "./Text.ts";
 import { Animation } from "../../animation/Animation.ts";
 import type { AnimationConfig } from "../../animation/Animation.ts";
 import { AnimationGroup } from "../../animation/composition.ts";
 import type { AutoMatchingConfig } from "../../animation/auto_matching.ts";
 export interface CodeConfig extends TextConfig {
+    /**
+     * `js`, `ts`, `python`, `json`, `bash` (`sh`, `shell`, `zsh`), `rust` (`rs`),
+     * `c`, `cpp` (`c++`), `go` (`golang`), `java`, `sql`, `html` (`htm`), `xml`
+     * (`svg`) or `css`. Any other name is colored as `js`. Default `js`.
+     */
     language?: string;
     tabWidth?: number;
     lineNumbers?: boolean;
+    /** Number shown beside the first line (manim's `line_numbers_from`). Default 1. */
+    lineNumbersFrom?: number;
     lineSpacing?: number;
+    /**
+     * A named set of colors, background included: one of {@link Code.themes}, such
+     * as `"github-dark"` or `"solarized-light"` (manim's `formatter_style`).
+     * `style`, `backgroundColor` and `backgroundConfig.fillColor` win over it.
+     */
+    theme?: string;
+    /** Colors by kind of token: `keyword`, `string`, `comment`, `number`, `default`, and `lineNumber` (default: the comment color). */
     style?: Record<string, string>;
     background?: "rectangle" | "window";
+    /** Options of the background's `Rectangle` (manim's `background_config`), and `buff`, the room around the code (default 0.3). */
+    backgroundConfig?: VMobjectConfig & {
+        buff?: number;
+        cornerRadius?: number;
+    };
+    /** `Text` options for the code and the line numbers that win over the ones given directly (manim's `paragraph_config`). `lineSpacing` is the gap between lines; a color is ignored. */
+    paragraphConfig?: TextConfig & {
+        lineSpacing?: number;
+    };
     backgroundColor?: string;
     cornerRadius?: number;
 }
+/** The language a file name or URL stands for, for `Code`'s `language` option: `"main.rs"` is `rust`. `undefined` for an unknown extension. */
+export declare function codeLanguageOf(fileName: string): string | undefined;
 /** A half-open-ish source range in EXPANDED (tab -> spaces) coordinates:
  *  lines are 0-based, cols count characters; end is inclusive of the line,
  *  exclusive of endCol. */
@@ -63,8 +89,11 @@ export declare class Code extends VGroup {
     background: any;
     private _tokenLoc;
     private _config;
+    /** The names `theme` takes. */
+    static readonly themes: readonly string[];
     constructor(codeOrConfig?: string | CodeConfig, config?: CodeConfig);
     private _seedMatchIds;
+    private _takeOver;
     /**
      * Morph this Code's tokens into `other`'s via TransformMatchingAuto (the
      * Reveal.js Auto-Animate / Framer Motion layoutId idea), reusing the
@@ -79,16 +108,16 @@ export declare class Code extends VGroup {
      * not a bug to fix here; a true diff/patience-alignment algorithm would be
      * a separate, larger feature.
      *
-     * Cleanup gotcha (confirmed via a real end-to-end scene render, not just
-     * this file's own unit tests): tokens present ONLY in `other` (e.g. a
-     * newly-inserted argument) are real children of `other`, individually
-     * `FadeIn`-ed by the underlying `TransformMatchingAuto` -- `Scene.play()`
-     * auto-adds any animation's introduced mobjects directly to the scene,
-     * even though `other` itself was never explicitly added. Fading out only
-     * `this` afterward leaves those new-token mobjects behind as permanent,
-     * untracked scene members. Fade out `other` too (in addition to `this`)
-     * to fully clear the diff's result -- same pattern real manim's
-     * `TransformMatchingTex` callers already have to follow.
+     * When `this` is in the scene it is the code of `other` once the animation is
+     * over: it has the tokens (its own where they matched, copies of the new
+     * ones), the lines, the source and the style of `other`, and the next
+     * `diffTo()` starts from there. Make that one after this one was played.
+     * `other` is not in the scene then, and what is done to one of the two does
+     * not reach the other. The line numbers stay those of `this`.
+     *
+     * In one `Succession` with another diff that goes on from `other`
+     * (`a.diffTo(b)`, `b.diffTo(c)`), each target takes the place of its source
+     * in the scene, and the last one is there at the end.
      *
      * FadeOut-vs-nested-token bug (found via extracted golden-parity frames,
      * showcase-parity/01-hackreels -- was mistaken at first glance for a pure

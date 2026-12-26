@@ -1,3 +1,4 @@
+import type { Fingerprinter } from "../scene/fingerprint.ts";
 import type { SkeletonModel } from "./skeleton_model.ts";
 export declare const MAX_WEIGHTED_ANCHORS = 16;
 interface Base {
@@ -103,8 +104,8 @@ export declare class ConstraintSet {
     apply(): ConstraintApplyResult;
     /** Copy of this set bound to another model with the same bones (used by `Skeleton.copy()`). */
     cloneFor(model: SkeletonModel): ConstraintSet;
-    /** Hidden state for cache keys (updater / wait fingerprints). */
-    fingerprint(): string;
+    /** Hidden state for cache keys (updater / wait fingerprints). A `slide` function can change during a segment: `print` reads it, or notes that it cannot. */
+    fingerprint(print?: Pick<Fingerprinter, "value">): string;
     private _bind;
     private _depends;
     /** Stable topological order (Kahn; insertion order among ready nodes). */

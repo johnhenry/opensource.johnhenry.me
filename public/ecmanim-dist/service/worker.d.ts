@@ -18,6 +18,9 @@ export interface WorkerOptions {
     pollWaitSec?: number;
     /** Heartbeat interval ms (default 15s — well under the 60s lease). */
     heartbeatMs?: number;
+    /** Give up on one progress report after this many ms (default 30s), so a
+     *  request that never settles cannot stall the job. */
+    progressTimeoutMs?: number;
     /** Process one job (or one empty poll) then return — for tests/cron. */
     once?: boolean;
     /** Stable per-worker render cache root (default: <tmpdir>/ecmanim-worker-

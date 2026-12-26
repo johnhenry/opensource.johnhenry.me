@@ -1,6 +1,7 @@
 import { ImageMobject } from "./image_mobject.ts";
 import type { ImageMobjectConfig } from "./image_mobject.ts";
 import type { Chapter } from "../metadata.ts";
+import type { CopyOptions } from "./Mobject.ts";
 /** A backend-agnostic source of decoded video frames. */
 export interface VideoFrameProvider {
     /** Clip duration in seconds. */
@@ -61,6 +62,6 @@ export declare class VideoMobject extends ImageMobject {
     /** Total playing duration of the selected span at the current rate (seconds). */
     get playDuration(): number;
     dispose(): void;
-    copy(): this;
+    copy(options?: CopyOptions): this;
 }
 //# sourceMappingURL=video_mobject.d.ts.map

@@ -22,10 +22,17 @@ export declare class Mesh3D extends Mobject {
      *  local AABB + current transform -- called after every transform op. */
     _syncBoundsPoints(): void;
     shift(...vectors: number[][]): this;
-    scale(factor: number, { aboutPoint }?: {
+    scale(factor: number | {
+        scaleFactor: number;
+        aboutPoint?: number[];
+    }, opts?: {
         aboutPoint?: number[];
     }): this;
-    rotate(angle: number, { axis, aboutPoint }?: {
+    rotate(angle: number | {
+        angle: number;
+        axis?: number[];
+        aboutPoint?: number[];
+    }, opts?: {
         axis?: number[];
         aboutPoint?: number[];
     }): this;

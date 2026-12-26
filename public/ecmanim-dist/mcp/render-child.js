@@ -12,14 +12,14 @@ var __rewriteRelativeImportExtension = (this && this.__rewriteRelativeImportExte
 // another scene. Imports nothing from the MCP SDK.
 import { pathToFileURL } from "node:url";
 import { render } from "../node.js";
-import { isSceneLike } from "../scene/orchestrate.js";
+import { isSceneLike, sceneExport } from "../scene/orchestrate.js";
 const [file, sceneName, optionsJson] = process.argv.slice(2);
 const o = JSON.parse(optionsJson);
 const mod = await import(__rewriteRelativeImportExtension(pathToFileURL(file).href));
 const exported = Object.entries(mod).filter(([, v]) => isSceneLike(v)).map(([k]) => k);
 let target;
 if (sceneName) {
-    target = mod[sceneName];
+    target = sceneExport(mod, sceneName);
     if (!target) {
         console.error(`No scene named ${sceneName} in ${file}` + (exported.length ? ` (found: ${exported.join(", ")})` : " (the file exports no scene)"));
         process.exit(2);

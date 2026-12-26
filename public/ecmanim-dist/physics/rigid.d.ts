@@ -12,16 +12,26 @@ export interface PhysicsEngineOptions {
     gravity?: number[];
     floor?: number;
     restitution?: number;
+    /** Seconds per simulation step once attached to a scene (e.g. 1 / 240), so the motion is the same at every fps. Default: one step per frame. */
+    fixedStep?: number;
 }
 export interface PhysicsEngineLike {
     step(dt: number): void;
 }
+/**
+ * Turn per-frame `dt`s into steps of exactly `fixedStep` seconds, keeping the
+ * remainder for the next call. A simulation stepped this way gives the same
+ * states at every frame rate; it lags the clock by less than one step.
+ * Without `fixedStep` the function is called once with `dt`, as is.
+ */
+export declare function fixedStepper(step: (dt: number) => void, fixedStep?: number): (dt: number) => void;
 /** Dependency-free semi-implicit Euler engine. */
 export declare class SimpleEngine implements PhysicsEngineLike {
     bodies: PhysicsBody[];
     gravity: number[];
     floor?: number;
     restitution: number;
+    fixedStep?: number;
     constructor(opts?: PhysicsEngineOptions);
     addBody(mob: any, opts?: Partial<PhysicsBody>): PhysicsBody;
     step(dt: number): void;
@@ -37,6 +47,8 @@ export interface PendulumConfig {
     pivot?: number[];
     color?: string;
     bobRadius?: number;
+    /** Seconds per integration step (e.g. 1 / 240), so the motion is the same at every fps. Default: sub-steps of at most 0.01 s per frame. */
+    fixedStep?: number;
 }
 /** A simple pendulum whose angle is integrated (θ'' = −(g/L)·sinθ) each frame. */
 export declare class Pendulum extends VGroup {

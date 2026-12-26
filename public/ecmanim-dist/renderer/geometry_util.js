@@ -34,7 +34,9 @@ const avg = (pts) => {
 // Collect GPU-ready buffers from the mobject tree. Colors are 0..1 RGB.
 //   { opaque:{positions,colors}, transparent:[{alpha,positions,colors}],
 //     lines:{positions,colors}, texts:[mob,...] }
-export function collectBuffers(mobjects) {
+// `skip`: mobjects whose own geometry the caller draws some other way (their
+// submobjects are still visited). Omitted, every mobject is collected.
+export function collectBuffers(mobjects, skip) {
     const opaque = { positions: [], colors: [] };
     const tBuckets = new Map(); // alpha(rounded) -> {alpha, positions, colors}
     const lines = { positions: [], colors: [] };
@@ -46,13 +48,26 @@ export function collectBuffers(mobjects) {
         target.colors.push(ca[0], ca[1], ca[2], cb[0], cb[1], cb[2], cc[0], cc[1], cc[2]);
     };
     const walk = (m) => {
-        if (m._isMesh3D) {
+        if (skip && skip.has(m)) {
+            // drawn by the caller
+        }
+        else if (m._isMesh3D) {
             // Mesh3D's own `points` is only a cheap 8-corner bounding-box proxy
             // (src/mobject/mesh3d.ts), not real face geometry -- route it to its
             // own bucket instead of falling into the generic VMobject
             // fan-triangulation path below, which would otherwise draw that proxy
             // box as if it were the actual mesh.
             meshes.push(m);
+        }
+        else if (m._isDotCloud) {
+            // A DotCloud's points are dot centres, not a path. The Three backend
+            // does not draw it yet (ThreeRenderer warns); skip it here so the
+            // centres are not triangulated as if they were an outline.
+        }
+        else if (m._isShader) {
+            // ShaderMobject (src/mobject/shader_mobject.ts): its `points` are the
+            // rectangle's corners, not a path. Its quad is not built yet (#161), so
+            // nothing is collected; ThreeRenderer warns about it.
         }
         else if (m.points && m.points.length) {
             if (m._isText) {
