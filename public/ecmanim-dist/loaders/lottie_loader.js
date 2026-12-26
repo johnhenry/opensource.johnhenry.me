@@ -153,6 +153,8 @@ function kfStart(kfs, i) {
 /** End value of keyframe `i`: its `e`, else the next keyframe's `s`. */
 function kfEnd(kfs, i) {
     const kf = kfs[i];
+    if (!kf)
+        return null;
     if (kf.e != null)
         return Array.isArray(kf.e) ? kf.e : [kf.e];
     if (i + 1 < kfs.length && kfs[i + 1].s != null) {
@@ -252,9 +254,9 @@ export function evalVector(prop, frame) {
 // Shape-path (v/i/o/c) property evaluation
 // ---------------------------------------------------------------------------
 const clonePath = (p) => ({
-    v: (p.v ?? []).map((q) => [Number(q[0]) || 0, Number(q[1]) || 0]),
-    i: (p.i ?? []).map((q) => [Number(q[0]) || 0, Number(q[1]) || 0]),
-    o: (p.o ?? []).map((q) => [Number(q[0]) || 0, Number(q[1]) || 0]),
+    v: (p.v ?? []).map((q) => [Number(q?.[0]) || 0, Number(q?.[1]) || 0]),
+    i: (p.i ?? []).map((q) => [Number(q?.[0]) || 0, Number(q?.[1]) || 0]),
+    o: (p.o ?? []).map((q) => [Number(q?.[0]) || 0, Number(q?.[1]) || 0]),
     c: !!p.c,
 });
 const lerpPath = (a, b, t) => {
@@ -549,11 +551,13 @@ export function rectPath(p, s, r = 0) {
         c: true,
     };
 }
+/** The most points of a star or polygon, as in After Effects. */
+const MAX_STAR_POINTS = 10_000;
 /** Polystar (sr) → closed path, following lottie-web's vertex/tangent
  *  construction (roundness = fraction of the circumscribed arc segment). */
 export function polystarPath(v) {
     const star = v.type !== 2;
-    const sides = Math.max(1, Math.floor(v.points));
+    const sides = Math.min(MAX_STAR_POINTS, Math.max(1, Math.floor(v.points)));
     const numPts = star ? sides * 2 : sides;
     const angleStep = (2 * Math.PI) / numPts;
     const rotRad = (((v.rotation ?? 0) - 90) * Math.PI) / 180;

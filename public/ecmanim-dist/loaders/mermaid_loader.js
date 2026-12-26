@@ -2,7 +2,7 @@
 // headlessly (mermaid@11 + jsdom + a DOM/SVG measurement shim — no browser, no
 // GPU), post-processes it on the live DOM (inlines the <style> CSS into
 // presentation attributes so mermaid's palette survives SVGMobject's
-// attribute-only styling; normalizes implicit stroke-widths; crops geometry
+// simple selector matching; normalizes implicit stroke-widths; crops geometry
 // outside the declared viewBox), then feeds the SVG through SVGMobject's
 // id-preserving loader so every node/edge is addressable and animatable.
 // <text>/<tspan> runs — which SVGMobject skips — are rebuilt as Text label
@@ -76,7 +76,7 @@ async function loadDeps() {
         if (!jsdomMod || !mermaidResolves) {
             depsPromise = null; // allow retry after the user installs
             throw new Error("loadMermaid/renderMermaidSvg require the optional packages 'mermaid' and 'jsdom'. " +
-                "Install them with: npm i -D mermaid jsdom  (plus @napi-rs/canvas for mindmap diagrams).");
+                "Install them with: npm i -D mermaid@11 jsdom  (plus @napi-rs/canvas for mindmap diagrams).");
         }
         let createCanvas = null;
         try {
@@ -352,7 +352,7 @@ function bboxOf(el) {
 // ---------------------------------------------------------------------------
 // SVG post-processing (on the live jsdom DOM, before serialization):
 //   1. inlineSvgStyles — mermaid styles everything through a <style> block;
-//      SVGMobject reads only presentation attributes, so without inlining
+//      SVGMobject matches only tag, id and class selectors, so without inlining
 //      every class-styled shape renders with the SVG default (black fill).
 //   2. cropSvgToViewBox — drop elements lying entirely outside the declared
 //      viewBox (gantt's "today" line lands ~96000px right of a ~1200px chart
@@ -669,6 +669,24 @@ function seedFor(source, config) {
     }
     return h >>> 0;
 }
+let warnedNewMermaid = false;
+/**
+ * @internal mermaid 13 rewrote its SVG output (ids in `data-id`, colours as CSS
+ * variables), which this loader does not read yet: node and edge ids are
+ * missing and colours are wrong (#194). Say so once. Returns whether `svg` is
+ * from such a version; mermaid 11 and 12 output carries no version mark.
+ */
+export function _warnIfNewMermaid(svg) {
+    const version = /<svg\b[^>]*\sdata-mermaid-version="(\d+)[^"]*"/.exec(svg);
+    if (!version || Number(version[1]) < 13)
+        return false;
+    if (!warnedNewMermaid) {
+        warnedNewMermaid = true;
+        console.warn(`[ecmanim] mermaid ${version[1]} is installed; loadMermaid supports mermaid 11. ` +
+            "Node and edge ids will be missing and colours wrong. Install the supported version with: npm i -D mermaid@11");
+    }
+    return true;
+}
 async function renderMermaidInternal(source, config) {
     const { JSDOM, VirtualConsole, createCanvas } = await loadDeps();
     return enqueue(async () => {
@@ -709,8 +727,9 @@ async function renderMermaidInternal(source, config) {
                 Math.random = realRandom;
             }
             // Post-process on the live DOM: inline the <style> CSS into
-            // presentation attributes (SVGMobject reads attributes only) and crop
+            // presentation attributes (SVGMobject skips selectors with combinators) and crop
             // geometry that lies entirely outside the declared viewBox.
+            _warnIfNewMermaid(svg);
             let processed = svg;
             try {
                 const host = sharedDom.window.document.createElement("div");

@@ -34,14 +34,16 @@ class StopMotion extends Error {
 class Aggregator {
     map = new Map();
     lastIndex;
-    constructor(lastIndex) { this.lastIndex = lastIndex; }
+    keepAll;
+    constructor(lastIndex, keepAll = false) { this.lastIndex = lastIndex; this.keepAll = keepAll; }
     add(p, idx, occ) {
         const cur = this.map.get(p.key);
         if (!cur) {
-            this.map.set(p.key, { ...p, first: occ, last: occ, worst: occ, samples: 1, occurrences: 1, transient: false, _lastIdx: idx });
+            this.map.set(p.key, { ...p, first: occ, last: occ, worst: occ, samples: 1, occurrences: 1, transient: false, ...(this.keepAll ? { all: [occ] } : {}), _lastIdx: idx });
             return;
         }
         cur.last = occ;
+        cur.all?.push(occ);
         cur.samples++;
         if (idx !== cur._lastIdx + 1 && idx !== cur._lastIdx)
             cur.occurrences++;
@@ -102,7 +104,7 @@ export function analyzeMotion(samplesIn, opts) {
     const n = samples.length;
     const framesInRange = opts.framesInRange ?? n;
     const notes = [];
-    const agg = new Aggregator(n - 1);
+    const agg = new Aggregator(n - 1, opts.allOccurrences === true);
     const suppressedMap = new Map();
     const suppress = (key, check, reason, objects) => {
         const k = `${key}|${reason}`;
@@ -450,6 +452,95 @@ export async function inspectMotion(sceneOrConstruct, opts = {}) {
         ...opts, fps, framesInRange, ...(capture ? { segments: capture.segments } : {}),
         ...(sceneDuration != null ? { sceneDuration } : {}), unreached: [...pending],
     });
+}
+/**
+ * The end of every captured segment. A captured segment records where it
+ * starts; it ends where the next one starts, and the last one ends with the
+ * scene (`sceneDuration`, from the same report). Without a duration the last
+ * segment is left out, because its end is not known. `lastFrame` is the index
+ * of the scene's final frame when you have it; it only fills in the last
+ * segment's `frame` and `frames`.
+ */
+export function segmentEnds(segments, sceneDuration, lastFrame) {
+    const out = [];
+    for (let i = 0; i < segments.length; i++) {
+        const s = segments[i];
+        const next = segments[i + 1];
+        if (!next && sceneDuration == null)
+            break;
+        const endFrame = next ? next.startFrame - 1 : lastFrame ?? null;
+        const frames = endFrame == null ? null : Math.max(0, endFrame - s.startFrame + 1);
+        out.push({
+            index: s.index, kind: s.kind, time: next ? next.time : sceneDuration,
+            frame: frames ? endFrame : null, frames,
+            source: s.source, animations: [...s.animations],
+        });
+    }
+    return out;
+}
+/**
+ * The frames a storyboard of `report` shows. With `times` sampling (`-t`) it
+ * is the sampled frames, as asked for (`explicit: true`). Otherwise it is the
+ * last frame of every play() and wait() segment, which needs the report's
+ * `segments` (`sources` on, the default). A state that has no frame of its own
+ * (something add()ed after the last play/wait, reported as a `final` sample)
+ * cannot be drawn and is left out. `window` keeps only the frames whose time
+ * is inside `[from, to]` (either end may be left out).
+ */
+export function storyboardFrames(report, window) {
+    if (window && (window.from != null || window.to != null)) {
+        // A time window (`inspect --from/--to`): only the frames whose time is inside it, ends included.
+        const all = storyboardFrames(report);
+        const from = window.from ?? -Infinity, to = window.to ?? Infinity;
+        return { explicit: all.explicit, frames: all.frames.filter((f) => f.time >= from - 1e-9 && f.time <= to + 1e-9) };
+    }
+    const segments = report.segments ?? [];
+    const drawn = report.samples.filter((s) => !s.final);
+    const containing = (frame) => {
+        let hit;
+        for (const s of segments) {
+            if (s.startFrame <= frame)
+                hit = s;
+            else
+                break;
+        }
+        return hit;
+    };
+    if (report.sampling.mode === "times" || segments.length === 0) {
+        return {
+            explicit: report.sampling.mode === "times",
+            frames: drawn.map((s) => {
+                const seg = containing(s.frame);
+                return { index: seg ? seg.index : -1, frame: s.frame, time: s.time, source: seg?.source ?? null };
+            }),
+        };
+    }
+    // The scene's final frame is the last drawn sample when the scene ran to its end.
+    const last = report.sceneDuration != null && drawn.length ? drawn[drawn.length - 1] : null;
+    const frames = [];
+    for (const end of segmentEnds(segments, report.sceneDuration, last?.frame)) {
+        if (end.frame == null)
+            continue;
+        // The clock time of the frame itself: the sample's when it was measured, else the segment's end.
+        const sample = drawn.find((s) => s.frame === end.frame);
+        frames.push({ index: end.index, frame: end.frame, time: sample ? sample.time : end.time, source: end.source });
+    }
+    return { explicit: false, frames };
+}
+/**
+ * The problems a report saw at one frame, each with its number (its place in
+ * `report.problems`, from 1). Take the report with `allOccurrences: true` to
+ * know every frame a problem was seen at; without it only its `first`, `last`
+ * and `worst` frames are known.
+ */
+export function problemsAtFrame(report, frame) {
+    const out = [];
+    report.problems.forEach((p, i) => {
+        const seen = (p.all ?? [p.worst, p.first, p.last]).find((o) => o.frame === frame);
+        if (seen)
+            out.push({ number: i + 1, key: p.key, check: p.check, severity: p.severity, bounds: seen.bounds.map((b) => ({ ...b })) });
+    });
+    return out;
 }
 /**
  * Diagnostic overlay for a report: a red outline for the bounds of each

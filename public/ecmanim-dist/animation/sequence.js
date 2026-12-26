@@ -15,6 +15,7 @@
 // own rate function as a belt-and-suspenders windowing so the child reports its
 // start value before the window and its end value after it, independent of how
 // the outer alpha is driven.
+import { numberOptions } from "../core/number_arg.js";
 import { AnimationGroup } from "./composition.js";
 import { squishRateFunc } from "./rate_functions.js";
 /**
@@ -34,6 +35,7 @@ export class SequenceAnimation extends AnimationGroup {
     windowStart;
     windowEnd;
     constructor(animation, config = {}) {
+        numberOptions("SequenceAnimation", config, "from", "durationInFrames", "fps");
         const child = animation && animation._isAnimateBuilder ? animation.build() : animation;
         const fps = config.fps ?? 30;
         const from = config.from ?? 0;
@@ -68,9 +70,10 @@ export class SequenceAnimation extends AnimationGroup {
     // its start state before the window and at its end state after it. We bypass
     // the group's per-window local-alpha remap (which would clamp to [0,1] over the
     // child's timing entry) and hand the child the raw timeline alpha; the squish
-    // does the windowing.
+    // does the windowing. The Sequence's own rate function is linear unless one is
+    // set by setRateFunc(), scene.play() or a Timeline's defaults (#325).
     interpolate(alpha) {
-        const t = Math.max(0, Math.min(1, alpha));
+        const t = this.rateFunc(Math.max(0, Math.min(1, alpha)));
         // Single child; feed the whole-timeline alpha so squishRateFunc windows it.
         this.animations[0].interpolate(t);
     }

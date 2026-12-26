@@ -106,8 +106,8 @@ export async function zoomInTransition(scene, area, incoming, config = {}) {
         grow.runTime = runTime;
         out.runTime = runTime;
         if (config.rateFunc) {
-            grow.rateFunc = config.rateFunc;
-            out.rateFunc = config.rateFunc;
+            grow.setRateFunc(config.rateFunc);
+            out.setRateFunc(config.rateFunc);
         }
         return new AnimationGroup([out, grow], { runTime });
     });

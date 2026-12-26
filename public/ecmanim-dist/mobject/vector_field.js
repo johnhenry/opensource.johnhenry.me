@@ -5,11 +5,13 @@
 // arrow field samples the function on a grid, drawing one arrow per sample,
 // scaled and colored by magnitude. Stream lines integrate the field from seed
 // points to trace flow paths.
+import { Fingerprinter } from "../scene/fingerprint.js";
 import { VMobject, VGroup } from "./VMobject.js";
 import * as V from "../core/math/vector.js";
 import { Arrow } from "./geometry.js";
 import { Vector } from "./vectors.js";
 import { Color, BLUE_E, GREEN, YELLOW, RED } from "../core/color.js";
+import { FRAME_WIDTH, FRAME_HEIGHT } from "../core/constants.js";
 import { Animation, Create } from "../animation/Animation.js";
 import { AnimationGroup } from "../animation/composition.js";
 import { ShowPassingFlash } from "../animation/indication_extra.js";
@@ -27,6 +29,46 @@ function colorFromRamp(colors, alpha) {
     const lo = Math.floor(scaled);
     const hi = Math.min(colors.length - 1, lo + 1);
     return Color.lerp(colors[lo], colors[hi], scaled - lo);
+}
+/**
+ * Sample the solution of the autonomous system `dstate/dt = func(state)`
+ * starting from `state0` (ManimGL's `ode_solution_points`). Returns the state
+ * at t = 0, dt, 2dt, ... for every t < `time`, so the first entry is a copy
+ * of `state0` and there are ceil(time / dt) entries.
+ *
+ * The state may have any length (a 3D point, or a longer phase-space vector).
+ * Integration is fixed-step 4th-order Runge-Kutta with step `dt`; ManimGL
+ * uses SciPy's adaptive RK45, so results agree to the solver's accuracy, not
+ * bit for bit. A pure function: the same inputs give the same points.
+ */
+export function odeSolutionPoints(func, state0, time, dt = 0.01) {
+    if (!(dt > 0) || !Number.isFinite(dt))
+        throw new RangeError(`odeSolutionPoints: dt must be a positive number, got ${dt}`);
+    if (!Number.isFinite(time))
+        throw new RangeError(`odeSolutionPoints: time must be finite, got ${time}`);
+    const count = Math.max(0, Math.ceil(time / dt - 1e-9));
+    const n = state0.length;
+    const axpy = (y, k, h) => {
+        const out = new Array(n);
+        for (let i = 0; i < n; i++)
+            out[i] = y[i] + h * (k[i] ?? 0);
+        return out;
+    };
+    const out = [];
+    let y = state0.slice();
+    for (let step = 0; step < count; step++) {
+        out.push(y.slice());
+        const k1 = func(y);
+        const k2 = func(axpy(y, k1, dt / 2));
+        const k3 = func(axpy(y, k2, dt / 2));
+        const k4 = func(axpy(y, k3, dt));
+        const next = new Array(n);
+        for (let i = 0; i < n; i++) {
+            next[i] = y[i] + (dt / 6) * ((k1[i] ?? 0) + 2 * (k2[i] ?? 0) + 2 * (k3[i] ?? 0) + (k4[i] ?? 0));
+        }
+        y = next;
+    }
+    return out;
 }
 export class VectorField extends VGroup {
     func;
@@ -103,34 +145,150 @@ export class ArrowVectorField extends VectorField {
         const eps = 1e-9;
         for (let x = x0; x <= x1 + eps; x += dx) {
             for (let y = y0; y <= y1 + eps; y += dy) {
-                const point = [x, y, 0];
-                const v = this.func(point);
-                const norm = V.length(v);
-                const color = this.colorForPoint(point).toHex();
-                // Scale the drawn vector length via the saturating length function.
-                let drawn;
-                if (norm < eps) {
-                    drawn = [0, 0, 0];
-                }
-                else {
-                    const targetLen = this.lengthFunc(norm);
-                    drawn = V.scale(V.normalize(v), targetLen);
-                }
-                const end = [x + drawn[0], y + drawn[1], drawn[2]];
-                const arrow = new Arrow(point, end, {
-                    color,
-                    strokeColor: color,
-                    buff: 0,
-                    strokeWidth: config.strokeWidth ?? 2,
-                    tipLength: Math.min(0.2, this.step * 0.4),
-                    ...(config.vectorConfig ?? {}),
-                });
-                arrow.fieldPoint = point;
-                arrow.fieldVector = v;
-                this.add(arrow);
+                this.add(this._arrowAt([x, y, 0], config));
             }
         }
     }
+    /** Build the arrow for one grid point from the field's current function. */
+    _arrowAt(point, config) {
+        const eps = 1e-9;
+        const [x, y] = point;
+        const v = this.func(point);
+        const norm = V.length(v);
+        const color = this.colorForPoint(point).toHex();
+        // Scale the drawn vector length via the saturating length function.
+        let drawn;
+        if (norm < eps) {
+            drawn = [0, 0, 0];
+        }
+        else {
+            const targetLen = this.lengthFunc(norm);
+            drawn = V.scale(V.normalize(v), targetLen);
+        }
+        const end = [x + drawn[0], y + drawn[1], drawn[2]];
+        const arrow = new Arrow(point, end, {
+            color,
+            strokeColor: color,
+            buff: 0,
+            strokeWidth: config.strokeWidth ?? 2,
+            tipLength: Math.min(0.2, this.step * 0.4),
+            ...(config.vectorConfig ?? {}),
+        });
+        arrow.fieldPoint = point;
+        arrow.fieldVector = v;
+        return arrow;
+    }
+}
+/**
+ * An arrow field whose function also takes a time: `func(point, time)`
+ * (ManimGL's `TimeVaryingVectorField`). The arrows are redrawn in place when
+ * the time changes; each arrow keeps its place in `submobjects`.
+ */
+export class TimeVaryingVectorField extends ArrowVectorField {
+    /** The field function, `(point, time) => vector`. */
+    timeFunc;
+    /** True when the field reads a clock passed as `time` (the pure, seek-safe mode). */
+    usesClock;
+    _clock;
+    _source;
+    _clockSource;
+    _arrowConfig;
+    constructor(timeFunc, config = {}) {
+        if (typeof timeFunc !== "function")
+            throw new TypeError("TimeVaryingVectorField: expected a function (point, time) => vector");
+        const { time: source, ...arrowConfig } = config;
+        let read = null;
+        if (source !== undefined && source !== null) {
+            if (typeof source === "function")
+                read = source;
+            else if (typeof source.getValue === "function")
+                read = () => source.getValue();
+            else
+                throw new TypeError("TimeVaryingVectorField: `time` must be a ValueTracker (an object with getValue()) or a function returning a number");
+        }
+        // The arrows are built inside super(), before `this` exists, so the time
+        // the field function reads lives in a holder created first.
+        const clock = { t: read ? finiteTime(read()) : 0 };
+        super((p) => timeFunc(p, clock.t), arrowConfig);
+        this.timeFunc = timeFunc;
+        this._clock = clock;
+        this._source = read;
+        this._clockSource = source;
+        this._arrowConfig = arrowConfig;
+        this.usesClock = read !== null;
+        this._installTimeUpdater();
+    }
+    _installTimeUpdater(index) {
+        const read = this._source;
+        // Pure mode: the drawn state is a function of the clock alone.
+        // ManimGL mode: accumulate dt; hashExtra keeps a cached hold from being
+        // reused for a different accumulated time.
+        const fn = read
+            ? () => { this.setTime(read()); }
+            : (_m, dt) => { this.incrementTime(dt); };
+        timeUpdaters.add(fn);
+        this.addUpdater(fn, {
+            // The field's function and a function as clock are read by their own `hashExtra`; without one a hold is drawn every time.
+            hashExtra: (print = new Fingerprinter()) => `tvvf:${read ? `${read()}:${print.value(this._clockSource, "time")}` : this._clock.t}:${print.value(this.timeFunc, "timeFunc")}:${print.value(this._arrowConfig)}`,
+            index,
+        });
+    }
+    /**
+     * A copy has its own time (starting at this field's current time) and its
+     * own time updater. Other updaters are copied only with `keepUpdaters`, as
+     * for any mobject.
+     */
+    copy(options) {
+        const c = super.copy(options);
+        // A kept time updater would drive the original: replace it in place.
+        const at = c.updaters.findIndex((fn) => timeUpdaters.has(fn));
+        if (at >= 0)
+            c.updaters.splice(at, 1);
+        const clock = { t: this._clock.t };
+        const timeFunc = this.timeFunc;
+        c._clock = clock;
+        c.func = (point) => {
+            const out = timeFunc([point[0], point[1] ?? 0, point[2] ?? 0], clock.t);
+            return [out[0] ?? 0, out[1] ?? 0, out[2] ?? 0];
+        };
+        // The default colour scheme reads the field function; point it at the copy's.
+        if (this._arrowConfig.colorScheme === undefined)
+            c.colorScheme = (p) => V.length(c.func(p));
+        c._installTimeUpdater(at >= 0 ? at : undefined);
+        return c;
+    }
+    /** The time the arrows are currently drawn at. */
+    get time() { return this._clock.t; }
+    set time(t) { this.setTime(t); }
+    /** Draw the field at time `t`. In clock mode the next frame reads the clock again. */
+    setTime(t) {
+        const next = finiteTime(t);
+        if (next === this._clock.t)
+            return this;
+        this._clock.t = next;
+        return this.updateVectors();
+    }
+    /** Advance the field's time by `dt` (ManimGL's `increment_time`). */
+    incrementTime(dt) {
+        return this.setTime(this._clock.t + dt);
+    }
+    /** Redraw every arrow from the field function at the current time. */
+    updateVectors() {
+        for (const arrow of this.submobjects) {
+            const point = arrow.fieldPoint;
+            if (!point)
+                continue;
+            arrow.become(this._arrowAt(point, this._arrowConfig));
+        }
+        return this;
+    }
+}
+/** The updaters TimeVaryingVectorField installs itself. */
+const timeUpdaters = new WeakSet();
+function finiteTime(t) {
+    if (typeof t !== "number" || !Number.isFinite(t))
+        throw new TypeError(`TimeVaryingVectorField: time must be a finite number (got ${String(t)})`);
+    return t;
 }
 export class StreamLines extends VectorField {
     xRange;
@@ -141,9 +299,48 @@ export class StreamLines extends VectorField {
     virtualTime;
     nRepeats;
     streamLines;
+    /** `"rk4"` (default) or `"euler"` (Manim CE's stepping). Set at construction. */
+    integrator;
+    /** Euler only: CE `noise_factor`. */
+    noiseFactor;
+    /** Euler only: CE `padding`. */
+    padding;
+    /** Euler only: CE `z_range` as `[min, max, step]`. */
+    zRange;
     constructor(func, config = {}) {
         super(func, config);
         this.step = config.step ?? 0.5;
+        this.integrator = config.integrator ?? "rk4";
+        if (this.integrator !== "rk4" && this.integrator !== "euler") {
+            throw new RangeError(`StreamLines: integrator must be "rk4" or "euler", got ${JSON.stringify(config.integrator)}`);
+        }
+        if (this.integrator === "euler") {
+            // CE defaults: the frame, rounded outwards to whole units.
+            this.xRange = (config.xRange ?? [Math.floor(-FRAME_WIDTH / 2), Math.ceil(FRAME_WIDTH / 2)]).slice();
+            this.yRange = (config.yRange ?? [Math.floor(-FRAME_HEIGHT / 2), Math.ceil(FRAME_HEIGHT / 2)]).slice();
+            if (this.xRange[2] == null)
+                this.xRange[2] = this.step;
+            if (this.yRange[2] == null)
+                this.yRange[2] = this.step;
+            this.zRange = config.zRange ? config.zRange.slice() : config.threeDimensions ? this.yRange.slice() : [0, 0];
+            if (this.zRange[2] == null)
+                this.zRange[2] = this.step;
+            for (const [name, r] of [["xRange", this.xRange], ["yRange", this.yRange], ["zRange", this.zRange]]) {
+                if (!(r[2] > 0) || !Number.isFinite(r[0]) || !Number.isFinite(r[1])) {
+                    throw new RangeError(`StreamLines: ${name} must be [min, max, step > 0], got ${JSON.stringify(r)}`);
+                }
+            }
+            this.strokeWidth = config.strokeWidth ?? 1;
+            this.maxAnchorsPerLine = config.maxAnchorsPerLine ?? 100;
+            this.dt = config.dt ?? 0.05;
+            this.virtualTime = config.virtualTime ?? 3;
+            this.nRepeats = config.nRepeats ?? 1;
+            this.noiseFactor = config.noiseFactor ?? this.yRange[2] / 2;
+            this.padding = config.padding ?? 3;
+            this.streamLines = [];
+            this._buildLinesEuler();
+            return;
+        }
         this.xRange = config.xRange ?? [-3, 3, this.step];
         this.yRange = config.yRange ?? [-3, 3, this.step];
         if (this.xRange[2] == null)
@@ -207,6 +404,65 @@ export class StreamLines extends VectorField {
                     line.duration = (Math.ceil(this.virtualTime / this.dt) + 1) * this.dt;
                     this.streamLines.push(line);
                     this.add(line);
+                }
+            }
+        }
+    }
+    /**
+     * Manim CE's construction (`vector_field.py`, `StreamLines.__init__`):
+     * start points on the grid `arange(min, max + step, step)` per axis, each
+     * moved by `noiseFactor * (random - 0.5)` per coordinate from NumPy's
+     * generator seeded with 0; forward Euler steps `p + dt * func(p)` for at
+     * most `ceil(virtualTime / dt) + 1` steps, stopping before the first point
+     * outside the ranges grown by `padding`; every k-th point kept so that at
+     * most about `maxAnchorsPerLine` remain; a smooth curve through those.
+     */
+    _buildLinesEuler() {
+        const noise = this.noiseFactor;
+        const padding = this.padding;
+        const dt = this.dt;
+        // CE grows each range's upper end by one step, then samples it half-open.
+        const ranges = [this.xRange, this.yRange, this.zRange].map(([lo, hi, st]) => [lo, hi + st, st]);
+        const [xs, ys, zs] = ranges.map(([lo, hi, st]) => {
+            const n = Math.max(0, Math.ceil((hi - lo) / st));
+            return Array.from({ length: n }, (_, i) => lo + i * st);
+        });
+        const outsideBox = (p) => p[0] < ranges[0][0] - padding || p[0] > ranges[0][1] + padding - ranges[0][2] ||
+            p[1] < ranges[1][0] - padding || p[1] > ranges[1][1] + padding - ranges[1][2] ||
+            p[2] < ranges[2][0] - padding || p[2] > ranges[2][1] + padding - ranges[2][2];
+        const halfNoise = noise / 2;
+        const random = numpyRandom(0);
+        const maxSteps = Math.ceil(this.virtualTime / dt) + 1;
+        for (let rep = 0; rep < this.nRepeats; rep++) {
+            for (const x of xs) {
+                for (const y of ys) {
+                    for (const z of zs) {
+                        const start = [
+                            x - halfNoise + noise * random(),
+                            y - halfNoise + noise * random(),
+                            z - halfNoise + noise * random(),
+                        ];
+                        const points = [start];
+                        for (let s = 0; s < maxSteps; s++) {
+                            const last = points[points.length - 1];
+                            const v = this.func(last);
+                            const next = [last[0] + dt * v[0], last[1] + dt * v[1], last[2] + dt * v[2]];
+                            // A non-finite point compares false with every bound; stop there too.
+                            if (outsideBox(next) || !Number.isFinite(next[0] + next[1] + next[2]))
+                                break;
+                            points.push(next);
+                        }
+                        const every = Math.max(1, Math.trunc(points.length / this.maxAnchorsPerLine));
+                        const anchors = points.filter((_, i) => i % every === 0);
+                        const line = new VMobject({ strokeWidth: this.strokeWidth });
+                        line.setPointsSmoothly(anchors);
+                        line.fillOpacity = 0;
+                        this._colorLineByLength(line, anchors);
+                        line.seedPoint = [x, y, z];
+                        line.duration = maxSteps * dt;
+                        this.streamLines.push(line);
+                        this.add(line);
+                    }
                 }
             }
         }
@@ -296,7 +552,10 @@ export class StreamLines extends VectorField {
             },
         };
         this._flow = flow;
-        this.addUpdater(flow.updater, { hashExtra: () => `${flow.elapsed}:${flow.speed}` });
+        this.addUpdater(flow.updater, {
+            // Each line's animation holds the whole line; on screen is only the part that flows.
+            hashExtra: (print = new Fingerprinter()) => `${flow.elapsed}:${flow.speed}:${this.virtualTime}:${print.value(this.streamLines.map((line) => [flow.t0.get(line), line.duration, line.anim]))}`,
+        });
         this.flowSpeed = flowSpeed;
         this.timeWidth = timeWidth;
         return this;
@@ -332,6 +591,135 @@ export class StreamLines extends VectorField {
         return new AnimationGroup(anims);
     }
 }
+/** The updaters AnimatedStreamLines installs itself. */
+const flowUpdaters = new WeakSet();
+/**
+ * AnimatedStreamLines (ManimGL): the lines of a `StreamLines`, each with a
+ * flash that runs along it again and again for as long as this is in the scene.
+ * Add this, not the `StreamLines`: it shows the same line objects. The waits
+ * come from a seeded generator, so every run gives the same picture.
+ */
+export class AnimatedStreamLines extends VGroup {
+    /** The `StreamLines` the lines are from. */
+    streamLines;
+    lagRange;
+    rateMultiple;
+    /** Seconds this has been flowing. */
+    elapsed;
+    _lineAnimConfig;
+    _flowing;
+    constructor(streamLines, config = {}) {
+        const { lagRange = 4, rateMultiple = 1, lineAnimConfig = {} } = config;
+        if (!(lagRange >= 0) || !Number.isFinite(lagRange))
+            throw new RangeError(`AnimatedStreamLines: lagRange must be 0 or more, got ${lagRange}`);
+        if (!(rateMultiple > 0) || !Number.isFinite(rateMultiple))
+            throw new RangeError(`AnimatedStreamLines: rateMultiple must be more than 0, got ${rateMultiple}`);
+        super(...streamLines.getLines());
+        this.streamLines = streamLines;
+        this.lagRange = lagRange;
+        this.rateMultiple = rateMultiple;
+        this.elapsed = 0;
+        this._lineAnimConfig = { rateFunc: linear, timeWidth: 1, ...lineAnimConfig };
+        const rand = mulberry32(0);
+        this._flowing = [];
+        this._flow(streamLines.getLines().map(() => -lagRange * rand()));
+    }
+    /** Give each line its flash, and add the updater. */
+    _flow(phases, index) {
+        const runTime = this.streamLines.virtualTime / this.rateMultiple;
+        this._flowing = phases.map((phase, i) => {
+            const anim = new ShowPassingFlash(this.submobjects[i], { ...this._lineAnimConfig, runTime });
+            anim.begin();
+            return { anim, phase };
+        });
+        this._draw();
+        const fn = (_m, dt) => { this.elapsed += dt; this._draw(); };
+        flowUpdaters.add(fn);
+        this.addUpdater(fn, {
+            // Each line's animation holds the whole line; on screen is only the part that flows.
+            hashExtra: (print = new Fingerprinter()) => `asl:${this.elapsed}:${print.value(this._flowing.map((f) => [f.phase, f.anim.runTime, f.anim]))}`,
+            index,
+        });
+    }
+    /** The picture is a function of `elapsed` alone. */
+    _draw() {
+        for (const { anim, phase } of this._flowing) {
+            anim.interpolate((Math.max(0, phase + this.elapsed) % anim.runTime) / anim.runTime);
+        }
+    }
+    /** A copy flows on by itself from where this one is. */
+    copy(options) {
+        const c = super.copy(options);
+        // A kept flow updater would drive the original's lines: replace it in place.
+        const at = c.updaters.findIndex((fn) => flowUpdaters.has(fn));
+        if (at >= 0)
+            c.updaters.splice(at, 1);
+        c._flow(this._flowing.map((f) => f.phase), at >= 0 ? at : undefined);
+        return c;
+    }
+}
+/** `func(point) * dt`; no step where the field has no finite value. */
+function fieldStep(func, point, dt) {
+    const v = func(point);
+    const step = [(v[0] ?? 0) * dt, (v[1] ?? 0) * dt, (v[2] ?? 0) * dt];
+    return Number.isFinite(step[0] + step[1] + step[2]) ? step : null;
+}
+/** Add `nudge` as an updater. What it does is told by `parts`; where the mobject is, is in every key already. */
+function addFieldUpdater(mobject, kind, parts, nudge) {
+    mobject.addUpdater(nudge, {
+        hashExtra: (print = new Fingerprinter()) => `${kind}:${parts.map((part, i) => print.value(part, i === 0 ? "func" : undefined)).join(":")}`,
+    });
+    return mobject;
+}
+/**
+ * ManimGL's `move_along_vector_field(mobject, func)`: from now on the mobject
+ * moves with velocity `func(center)`. Adds an updater and returns the mobject.
+ * The place depends on every earlier frame, so this is not seek-safe.
+ */
+export function moveAlongVectorField(mobject, func) {
+    return addFieldUpdater(mobject, "along-field", [func], (m, dt) => {
+        const step = fieldStep(func, m.getCenter(), dt);
+        if (step)
+            m.shift(step);
+    });
+}
+/**
+ * ManimGL's `move_submobjects_along_vector_field(mobject, func)`: each direct
+ * child moves with velocity `func(its center)`, until it is a frame width or
+ * height away from the origin. See {@link moveAlongVectorField}.
+ */
+export function moveSubmobjectsAlongVectorField(mobject, func) {
+    return addFieldUpdater(mobject, "submobjects-along-field", [func], (m, dt) => {
+        for (const child of m.submobjects) {
+            const center = child.getCenter();
+            if (!(Math.abs(center[0]) < FRAME_WIDTH && Math.abs(center[1]) < FRAME_HEIGHT))
+                continue;
+            const step = fieldStep(func, center, dt);
+            if (step)
+                child.shift(step);
+        }
+    });
+}
+/**
+ * ManimGL's `move_points_along_vector_field(mobject, func, coordinate_system)`:
+ * every point of the mobject flows, so its shape changes. `func` takes and
+ * returns coordinates of `coordinateSystem`: `(x, y) => [dx, dy]`. See
+ * {@link moveAlongVectorField}.
+ */
+export function movePointsAlongVectorField(mobject, func, coordinateSystem) {
+    const cs = coordinateSystem;
+    return addFieldUpdater(mobject, "points-along-field", [func, cs], (m, dt) => {
+        const origin = cs.coordsToPoint(0, 0, 0);
+        const velocity = (p) => {
+            const [x, y, z] = func(...cs.pointToCoords(p));
+            return V.sub(cs.coordsToPoint(x, y, z ?? 0), origin);
+        };
+        m.applyFunction((p) => {
+            const step = fieldStep(velocity, p, dt);
+            return step ? V.add(p, step) : p;
+        });
+    });
+}
 /** Seeded PRNG (mulberry32): CE uses Python's `random`; ecmanim must be deterministic. */
 function mulberry32(seed) {
     let a = seed >>> 0;
@@ -341,6 +729,63 @@ function mulberry32(seed) {
         t = Math.imul(t ^ (t >>> 15), t | 1);
         t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
         return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+}
+/**
+ * NumPy's `np.random.default_rng(seed).random()` stream: a PCG64 generator
+ * (128-bit LCG, XSL-RR output) whose state comes from `SeedSequence(seed)`,
+ * one 53-bit double per 64-bit output. CE seeds it with 0 for the stream-line
+ * start points; reproducing it is what makes the Euler lines start where
+ * CE's do. `seed` is one unsigned 32-bit integer.
+ */
+function numpyRandom(seed) {
+    // SeedSequence: mix the entropy into a pool of four 32-bit words...
+    let hashConst = 0x43b0d7e5;
+    const hashmix = (value) => {
+        value = (value ^ hashConst) >>> 0;
+        hashConst = Math.imul(hashConst, 0x931e8875) >>> 0;
+        value = Math.imul(value, hashConst) >>> 0;
+        return (value ^ (value >>> 16)) >>> 0;
+    };
+    const mix = (x, y) => {
+        const r = (Math.imul(0xca01f9dd, x) - Math.imul(0x4973f715, y)) >>> 0;
+        return (r ^ (r >>> 16)) >>> 0;
+    };
+    const entropy = [seed >>> 0];
+    const pool = [0, 0, 0, 0];
+    for (let i = 0; i < 4; i++)
+        pool[i] = hashmix(entropy[i] ?? 0);
+    for (let src = 0; src < 4; src++) {
+        for (let dst = 0; dst < 4; dst++) {
+            if (src !== dst)
+                pool[dst] = mix(pool[dst], hashmix(pool[src]));
+        }
+    }
+    // ...then draw eight words from it: four 64-bit values, low word first.
+    hashConst = 0x8b51f9dd;
+    const words = [];
+    for (let i = 0; i < 8; i++) {
+        let v = (pool[i % 4] ^ hashConst) >>> 0;
+        hashConst = Math.imul(hashConst, 0x58f38ded) >>> 0;
+        v = Math.imul(v, hashConst) >>> 0;
+        words.push(BigInt((v ^ (v >>> 16)) >>> 0));
+    }
+    const u64 = (i) => (words[2 * i + 1] << 32n) | words[2 * i];
+    const MASK128 = (1n << 128n) - 1n;
+    const MASK64 = (1n << 64n) - 1n;
+    const MULT = 0x2360ed051fc65da44385df649fccf645n;
+    const inc = ((((u64(2) << 64n) | u64(3)) << 1n) | 1n) & MASK128;
+    let state = 0n;
+    const step = () => { state = (state * MULT + inc) & MASK128; };
+    step();
+    state = (state + ((u64(0) << 64n) | u64(1))) & MASK128;
+    step();
+    return () => {
+        step();
+        const x = ((state >> 64n) ^ state) & MASK64;
+        const rot = state >> 122n;
+        const out = rot === 0n ? x : ((x >> rot) | (x << (64n - rot))) & MASK64;
+        return Number(out >> 11n) / 9007199254740992;
     };
 }
 /**
@@ -362,6 +807,8 @@ class StreamLineSettle extends Animation {
         this.create = new Create(line, { runTime: cfg.creationRunTime, rateFunc: easeOutSine });
         this.origOpacity = line.strokeOpacity ?? 1;
     }
+    /** Cache-key text: the line's own animation is a field of the line, not of this. */
+    _hashExtra(print) { return print.value(this.mobject.anim); }
     begin() {
         this.started = true;
         this.create.setup();

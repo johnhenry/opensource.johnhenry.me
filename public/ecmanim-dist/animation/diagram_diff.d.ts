@@ -1,6 +1,7 @@
 import type { AnimationConfig } from "./Animation.ts";
 import { Animation } from "./Animation.ts";
 import { AnimationGroup } from "./composition.ts";
+import type { Swap } from "./hand_over.ts";
 import type { Mobject } from "../mobject/Mobject.ts";
 import type { DiagramMobject } from "../loaders/mermaid_loader.ts";
 export interface DiagramDiffConfig extends AnimationConfig {
@@ -27,6 +28,8 @@ export declare class DiagramDiff extends AnimationGroup {
         added: string[];
         removed: string[];
     }, config?: AnimationConfig);
+    /** @internal What it does to the scene at its end, in a group too (hand_over.ts). */
+    get _swap(): Swap;
     /** matchTex's cleanup contract: the old diagram, the loose FadeIn wrappers
      *  introduced during the play, and everything the children flagged for
      *  removal all leave the scene at finish; `this.introduced` (newDiagram)

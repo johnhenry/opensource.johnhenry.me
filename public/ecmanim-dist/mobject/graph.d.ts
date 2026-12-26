@@ -4,11 +4,21 @@ export type VertexId = any;
 export type EdgeTuple = [VertexId, VertexId];
 export type LayoutName = "spring" | "circular" | "random" | "planar" | "shell";
 export interface GraphConfig {
-    /** Layout algorithm name, or an explicit { id: [x, y, z] } position dict. */
+    /**
+     * Layout algorithm name, or an explicit { id: [x, y, z] } position dict.
+     * `"planar"` is an alias of `"spring"` (no planar embedding is computed) and
+     * `"shell"` without `layout_config.nlist` is `"circular"`.
+     */
     layout?: LayoutName | Record<string, number[]>;
     /** Uniform scale applied to the computed layout. Default 2. */
     layout_scale?: number;
-    /** Extra parameters forwarded to the layout function. */
+    /**
+     * Extra parameters forwarded to the layout function: `seed` (spring, random),
+     * `iterations` and `k` (spring), and for `"shell"` `nlist` (an array of
+     * arrays of vertex ids, one per ring, innermost first) with an optional
+     * `rotate` (radians each ring is turned from the one inside it; default
+     * pi / number of rings). Without `nlist`, `"shell"` is the circular layout.
+     */
     layout_config?: Record<string, any>;
     /** Constructor used for each vertex mobject. Default Dot. */
     vertex_type?: new (...args: any[]) => Mobject;

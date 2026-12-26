@@ -10,6 +10,7 @@
 // builds one real indexed THREE.BufferGeometry+Mesh from the raw data once,
 // applying `transform` as the THREE.Mesh's own matrix -- CanvasRenderer has
 // no CPU path for this tier (see its renderScene3D()'s explicit skip).
+import { isNamed } from "../core/number_arg.js";
 import { Mobject } from "./Mobject.js";
 import * as V from "../core/math/vector.js";
 import { Color } from "../core/color.js";
@@ -105,13 +106,20 @@ export class Mesh3D extends Mobject {
         this._syncBoundsPoints();
         return this;
     }
-    scale(factor, { aboutPoint } = {}) {
-        const center = aboutPoint ?? this.getCenter();
+    scale(factor, opts = {}) {
+        if (isNamed(factor) && factor.scaleFactor !== undefined)
+            return this.scale(factor.scaleFactor, { ...factor, ...opts });
+        this._checkNumber(factor, "scale(): the factor");
+        const center = opts.aboutPoint ?? this.getCenter();
         this.transform = multiply4(aboutPoint4(scale4(factor), center), this.transform);
         this._syncBoundsPoints();
         return this;
     }
-    rotate(angle, { axis = V.OUT, aboutPoint } = {}) {
+    rotate(angle, opts = {}) {
+        if (isNamed(angle) && angle.angle !== undefined)
+            return this.rotate(angle.angle, { ...angle, ...opts });
+        this._checkNumber(angle, "rotate(): the angle");
+        const { axis = V.OUT, aboutPoint } = opts;
         const center = aboutPoint ?? this.getCenter();
         const r = rotation4From3x3(V.rotationMatrix(angle, axis));
         this.transform = multiply4(aboutPoint4(r, center), this.transform);

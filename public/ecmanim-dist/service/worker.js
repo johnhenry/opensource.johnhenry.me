@@ -43,7 +43,8 @@ const defaultRenderImpl = async (job, ctx) => {
     const { pathToFileURL } = await import("node:url");
     const mod = await import(__rewriteRelativeImportExtension(pathToFileURL(ctx.scenePath).href));
     const exportName = spec.exportName ?? "default";
-    const target = mod[exportName] ?? (exportName === "default" ? mod.default : undefined);
+    const { sceneExport } = await import("../scene/orchestrate.js");
+    const target = sceneExport(mod, exportName);
     if (target == null)
         throw new Error(`scene export "${exportName}" not found in ${spec.scene}`);
     const res = await render(target, {
@@ -98,6 +99,7 @@ export class ServiceWorker {
                 method: "POST",
                 headers: { "content-type": "application/json" },
                 body: JSON.stringify(lastProgress ? { progress: lastProgress } : {}),
+                signal: AbortSignal.timeout(this.opts.progressTimeoutMs ?? 30_000),
             }).then(() => { }, () => { });
             pendingReports.add(request);
             void request.then(() => pendingReports.delete(request));

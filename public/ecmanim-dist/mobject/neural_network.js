@@ -24,6 +24,8 @@ class FillRamp extends Animation {
         this.target = Math.max(0, Math.min(1, target));
         this.from = 0;
     }
+    /** Cache-key text: this class is not exported, and its fields say all it does. */
+    _hashExtra() { return ""; }
     setup() {
         this.from = this.mobject.fillOpacity ?? 0;
     }

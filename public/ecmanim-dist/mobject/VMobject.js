@@ -3,11 +3,56 @@
 // subpath. Subpaths (for holes / disjoint strokes / glyphs) are tracked by the
 // indices at which a new "moveTo" begins.
 import { Mobject } from "./Mobject.js";
+import { roundedSubpath } from "./round_corners.js";
 import { Color } from "../core/color.js";
 import { lerpEffects } from "../core/effects.js";
 import * as V from "../core/math/vector.js";
+import { byName, isNamed } from "../core/number_arg.js";
 import { bezier, straightControlPoints, partialBezier, subdivideBezier, getSmoothCubicBezierHandlePoints, } from "../core/math/bezier.js";
+import { bestTurn, closedUp, isClosed, turned } from "../core/math/outline_start.js";
+import { MAX_DASHES, dashCount, isDashPattern, lerpStrokeDash, makeStrokeDash, outlineLength } from "../core/stroke_dash.js";
 import { shoelaceDirection } from "../core/math/vector.js";
+/** @internal Checked and put in order: a focus on or outside the rim moves just inside, as in SVG 1.1. */
+export function radialGradientShape(matrix, focus, offsets) {
+    const far = Math.hypot(focus[0], focus[1]);
+    const keep = far > 0.99 ? 0.99 / far : 1;
+    let last = 0;
+    return {
+        matrix, focus: [focus[0] * keep, focus[1] * keep],
+        offsets: offsets.map((o) => (last = Math.max(last, Math.min(1, Number.isFinite(o) ? o : 0)))),
+    };
+}
+/** @internal The matrix of `shape` in pixels, on a bounding box in pixels (y down). */
+export function radialGradientMatrix(shape, minX, minY, maxX, maxY) {
+    const w = maxX - minX || 1, h = maxY - minY || 1;
+    const [a, b, c, d, e, f] = shape.matrix;
+    return [a * w, -b * h, c * w, -d * h, minX + e * w, maxY - f * h];
+}
+/** The gradient `alpha` of the way from that of `a` to that of `b`, or undefined for a flat color. One of them has one. */
+function lerpGradient(a, b, alpha) {
+    const of = (m) => (m.gradientColors?.length ? { colors: m.gradientColors, direction: m.sheenDirection, shape: m.gradientShape } : undefined);
+    const from = of(a), to = of(b);
+    if (alpha <= 0 || alpha >= 1)
+        return alpha <= 0 ? from : to;
+    const flat = (like, color) => ({ ...like, colors: like.colors.map(() => color) });
+    if (from && to && (from.colors.length !== to.colors.length || !from.shape !== !to.shape)) {
+        // Not to be mixed stop by stop: through one color in the middle.
+        const middle = Color.lerp(mean(from.colors), mean(to.colors), 0.5);
+        return alpha < 0.5 ? mix(from, flat(from, middle), alpha * 2) : mix(flat(to, middle), to, alpha * 2 - 1);
+    }
+    return mix(from ?? flat(to, a.fillColor), to ?? flat(from, b.fillColor), alpha);
+}
+const mean = (colors) => colors.reduce((sum, c, i) => Color.lerp(sum, c, 1 / (i + 1)));
+function mix(a, b, t) {
+    const numbers = (p, q) => p.map((v, i) => v + ((q[i] ?? 0) - v) * t);
+    const direction = numbers(a.direction, b.direction);
+    return {
+        colors: a.colors.map((c, i) => Color.lerp(c, b.colors[i], t)),
+        // Opposite directions have no middle.
+        direction: Math.hypot(...direction) > 1e-9 ? direction : a.direction,
+        shape: a.shape && b.shape && radialGradientShape(numbers(a.shape.matrix, b.shape.matrix), numbers(a.shape.focus, b.shape.focus), numbers(a.shape.offsets, b.shape.offsets)),
+    };
+}
 export class VMobject extends Mobject {
     subpathStarts;
     strokeColor;
@@ -40,6 +85,14 @@ export class VMobject extends Mobject {
         this.fillOpacity = config.fillOpacity ?? 0;
         this.lineJoin = config.lineJoin ?? "round";
         this.lineCap = config.lineCap ?? "round";
+        if (config.fillRule)
+            this.fillRule = config.fillRule;
+        if (config.miterLimit !== undefined && config.miterLimit !== null) {
+            if (!(config.miterLimit >= 1 && Number.isFinite(config.miterLimit))) {
+                throw new RangeError(`miterLimit must be a finite number from 1 up, not ${config.miterLimit}.`);
+            }
+            this.miterLimit = config.miterLimit;
+        }
         // Fraction of the path drawn — used by Create/Write/ShowPartial.
         this.strokeStart = 0;
         this.strokeEnd = 1;
@@ -85,6 +138,8 @@ export class VMobject extends Mobject {
     // bezier segments. This is how Line / Polygon / Rectangle are defined.
     setPointsAsCorners(corners) {
         this.points = [];
+        if (this._closed)
+            this._closed = undefined;
         this.subpathStarts = [0];
         this._straightPath = true; // segments are straight -> cheap to flatten (z-buffer)
         if (corners.length === 0)
@@ -118,6 +173,8 @@ export class VMobject extends Mobject {
     // Build a smooth cubic spline passing through the given anchor points.
     setPointsSmoothly(anchors) {
         this.points = [];
+        if (this._closed)
+            this._closed = undefined;
         this.subpathStarts = [0];
         this._straightPath = false;
         if (anchors.length === 0)
@@ -179,6 +236,36 @@ export class VMobject extends Mobject {
             this._straightPath = true;
         else
             this._straightPath = false;
+        return this;
+    }
+    /**
+     * Round this mobject's own corners with circular arcs of the given radius,
+     * tangent to both edges (Manim CE `Polygram.round_corners`, on any path). A
+     * corner is an anchor between two straight segments; curved segments and the
+     * ends of an open path are left alone. The arc is cut back so it uses at most
+     * half of each edge.
+     *
+     * An array gives one radius per corner, repeated as needed. As in CE the
+     * first entry of a closed path goes to its second vertex, so for a
+     * `Rectangle` the order is upper left, lower left, lower right, upper right.
+     * 0 leaves a corner sharp and a negative radius bends it inwards.
+     */
+    roundCorners(radius = 0.5) {
+        radius = byName(radius, "radius");
+        const radii = Array.isArray(radius) ? radius : [radius];
+        if (radii.every((r) => !r))
+            return this;
+        for (const r of radii)
+            this._checkNumber(r, "roundCorners(): the radius");
+        const points = [];
+        const starts = [];
+        for (const sp of this.getSubpaths()) {
+            starts.push(points.length);
+            points.push(...roundedSubpath(sp, radii));
+        }
+        this.points = points;
+        this.subpathStarts = starts;
+        this._straightPath = false;
         return this;
     }
     // --- curve construction -------------------------------------------------
@@ -654,6 +741,43 @@ export class VMobject extends Mobject {
             this.strokeOpacity = strokeOpacity;
         return this;
     }
+    // --- style getters (CE vectorized_mobject.py get_fill_color ... get_style) --
+    // Each reads this mobject only (not the family) and returns a copy of the colour.
+    /** CE `get_fill_color()`. */
+    getFillColor() { return Color.parse(this.fillColor); }
+    /** CE `get_fill_opacity()`. */
+    getFillOpacity() { return this.fillOpacity; }
+    /** CE `get_stroke_color(background=False)`. */
+    getStrokeColor(background = false) {
+        return Color.parse(background ? this.backgroundStrokeColor : this.strokeColor);
+    }
+    /** CE `get_stroke_width(background=False)`: never negative. */
+    getStrokeWidth(background = false) {
+        return Math.max(0, background ? this.backgroundStrokeWidth : this.strokeWidth);
+    }
+    /** CE `get_stroke_opacity(background=False)`. */
+    getStrokeOpacity(background = false) {
+        return background ? this.backgroundStrokeOpacity : this.strokeOpacity;
+    }
+    /**
+     * CE `get_style()`: this mobject's own style as a plain object. The first
+     * five keys are the ones `setStyle` takes, so
+     * `b.setStyle({ ...a.getStyle(), family: false })` copies fill and stroke.
+     */
+    getStyle() {
+        return {
+            fillColor: this.getFillColor(),
+            fillOpacity: this.getFillOpacity(),
+            strokeColor: this.getStrokeColor(),
+            strokeWidth: this.getStrokeWidth(),
+            strokeOpacity: this.getStrokeOpacity(),
+            backgroundStrokeColor: this.getStrokeColor(true),
+            backgroundStrokeWidth: this.getStrokeWidth(true),
+            backgroundStrokeOpacity: this.getStrokeOpacity(true),
+            sheenFactor: this.sheenFactor,
+            sheenDirection: [...this.sheenDirection],
+        };
+    }
     setOpacity(o) {
         this.fillOpacity = o;
         this.strokeOpacity = o;
@@ -679,6 +803,96 @@ export class VMobject extends Mobject {
             this.backgroundStrokeOpacity = opacity;
         return this;
     }
+    /** ManimGL `set_backstroke(color=BLACK, width=3)`: {@link setBackgroundStroke} with GL's defaults, on the whole family. */
+    setBackstroke(color = "#000000", width = 3) {
+        return this.setBackgroundStroke({ color, width });
+    }
+    /** CE `set_cap_style(cap_style)`: how this mobject's own stroke ends are drawn (`"butt"`, `"round"` or `"square"`; the default is `"round"`). */
+    setCapStyle(capStyle) {
+        this.lineCap = capStyle;
+        return this;
+    }
+    /** CE `get_cap_style()` (`cap_style`). */
+    getCapStyle() {
+        return this.lineCap;
+    }
+    /**
+     * Draw the stroke as dashes. `lengths` is what SVG's `stroke-dasharray`
+     * takes: dash, gap, dash, gap and so on, in scene units (one number is used
+     * for both). `offset` is how far into that pattern the outline starts, so
+     * animating it makes the dashes run: `mob.animate.setDash([0.2], 1)`.
+     *
+     * The lengths are measured on the mobject as it is now and grow with it when
+     * it is scaled. `null`, or lengths that are all 0, make the stroke solid.
+     * Applies to the whole family unless `family` is false. Drawn by the Canvas
+     * and SVG renderers, which draw dashes that are too fine to be seen, or take
+     * too long to draw, as a fainter solid line;
+     * the 3D camera's depth buffer and the Three.js renderer
+     * draw a solid line. For dashes that are mobjects of their own, use
+     * `DashedVMobject`.
+     */
+    setDash(lengths, offset = 0, family = true) {
+        if (family) {
+            for (const m of this.submobjects)
+                if (m instanceof VMobject)
+                    m.setDash(lengths, offset, family);
+        }
+        const list = lengths === null ? [] : Array.isArray(lengths) ? lengths : [lengths];
+        if (!Number.isFinite(offset) || !list.every((v) => Number.isFinite(v) && v >= 0)) {
+            throw new RangeError("setDash: the lengths must be finite numbers from 0 up, and the offset finite.");
+        }
+        if (!isDashPattern(list)) {
+            if (this.strokeDash)
+                this.strokeDash = undefined;
+            return this;
+        }
+        const dash = makeStrokeDash(list, offset, outlineLength(this.getSubpaths()));
+        if (dash && dashCount(dash) > MAX_DASHES)
+            throw new RangeError(`setDash: that would be more than ${MAX_DASHES} dashes.`);
+        if (dash)
+            this.strokeDash = dash;
+        return this;
+    }
+    /**
+     * CE `match_style(vmobject, family=True)`: copy `vmobject`'s fill, stroke,
+     * background stroke and sheen onto this mobject. With `family`, the direct
+     * submobjects are then paired up with `vmobject`'s (the shorter list is
+     * stretched to the longer, CE's `make_even`; a `vmobject` without
+     * submobjects pairs with every one) and matched the same way, recursively.
+     */
+    matchStyle(vmobject, family = true) {
+        const src = vmobject;
+        if (typeof src.getStyle === "function") {
+            const st = src.getStyle();
+            this.setStyle({
+                fillColor: st.fillColor, fillOpacity: st.fillOpacity,
+                strokeColor: st.strokeColor, strokeWidth: st.strokeWidth, strokeOpacity: st.strokeOpacity,
+                family: false,
+            });
+            this.setBackgroundStroke({
+                color: st.backgroundStrokeColor, width: st.backgroundStrokeWidth, opacity: st.backgroundStrokeOpacity, family: false,
+            });
+            this.sheenFactor = st.sheenFactor;
+            this.sheenDirection = [...st.sheenDirection];
+            this.gradientColors = src.gradientColors ? src.gradientColors.map((g) => Color.parse(g)) : undefined;
+            if (src.gradientShape || this.gradientShape)
+                this.gradientShape = src.gradientShape;
+        }
+        if (family) {
+            const mine = this.submobjects;
+            if (mine.length === 0)
+                return this;
+            const theirs = vmobject.submobjects.length === 0 ? [vmobject] : vmobject.submobjects;
+            const length = Math.max(mine.length, theirs.length);
+            for (let n = 0; n < length; n++) {
+                const a = mine[Math.floor((n * mine.length) / length)];
+                const b = theirs[Math.floor((n * theirs.length) / length)];
+                if (typeof a.matchStyle === "function")
+                    a.matchStyle(b);
+            }
+        }
+        return this;
+    }
     // Add a linear sheen (gradient) from the base color toward a lightened tint.
     setSheen(factor, direction, family = true) {
         if (family) {
@@ -688,6 +902,8 @@ export class VMobject extends Mobject {
             }
         }
         this.sheenFactor = factor;
+        if (this.gradientShape)
+            this.gradientShape = undefined;
         if (direction != null)
             this.sheenDirection = direction;
         if (factor === 0) {
@@ -712,6 +928,8 @@ export class VMobject extends Mobject {
     }
     // Fill/stroke with a gradient across the mobject; stored for the renderer.
     setColorByGradient(...colors) {
+        if (this.gradientShape)
+            this.gradientShape = undefined;
         this.gradientColors = colors.map((c) => Color.parse(c));
         if (colors.length > 0) {
             this.fillColor = Color.parse(colors[0]);
@@ -719,8 +937,36 @@ export class VMobject extends Mobject {
         }
         return this;
     }
+    /**
+     * Fill this mobject with colors that spread out from a point, the first one
+     * innermost. The numbers are parts of the bounding box, `[0, 0]` its lower
+     * left corner, so in a box that is not square the rings are ellipses.
+     * `offsets` places the colors between 0 (the focus) and 1 (the rim); without
+     * it they are evenly spaced. The alpha of a color counts. The fill has to be
+     * visible (`fillOpacity`). For Canvas and SVG output, not for Three.js.
+     */
+    setRadialGradient(colors, { center = [0.5, 0.5], radius = 0.5, focus = center, offsets } = {}) {
+        if (colors.length === 0)
+            throw new RangeError("setRadialGradient needs at least one color.");
+        if (!(radius > 0 && Number.isFinite(radius)))
+            throw new RangeError(`setRadialGradient: radius must be a positive number, got ${radius}.`);
+        for (const [name, at] of [["center", center], ["focus", focus]]) {
+            if (!Array.isArray(at) || !Number.isFinite(at[0]) || !Number.isFinite(at[1]))
+                throw new RangeError(`setRadialGradient: ${name} must be [x, y], got ${JSON.stringify(at)}.`);
+        }
+        if (offsets && !offsets.every((o) => Number.isFinite(o)))
+            throw new RangeError("setRadialGradient: offsets must be numbers from 0 to 1.");
+        if (offsets && offsets.length !== colors.length)
+            throw new RangeError(`setRadialGradient: ${colors.length} colors need as many offsets, got ${offsets.length}.`);
+        this.gradientColors = colors.map((c) => Color.parse(c));
+        this.fillColor = Color.parse(colors[0]);
+        this.gradientShape = radialGradientShape([radius, 0, 0, radius, center[0], center[1]], [(focus[0] - center[0]) / radius, (focus[1] - center[1]) / radius], offsets ?? colors.map((_, i) => (colors.length === 1 ? 0 : i / (colors.length - 1))));
+        return this;
+    }
     // Scale, optionally scaling the stroke width alongside the geometry.
     scale(factor, opts = {}) {
+        if (isNamed(factor) && factor.scaleFactor !== undefined)
+            return this.scale(factor.scaleFactor, { ...factor, ...opts });
         super.scale(factor, opts);
         if (opts.scaleStroke) {
             this.strokeWidth *= Math.abs(factor);
@@ -794,6 +1040,119 @@ export class VMobject extends Mobject {
         this.points = newPoints;
         this.subpathStarts = newStarts;
         return this;
+    }
+    /**
+     * @internal Give this and `other` the same outlines, curve for curve, for a morph
+     * by index. Both sides use one order: that of the outlines here, with
+     * the other's put in the order that fits them. (With `alignPointsWith` on each side in turn, each one
+     * keeps its own order, and the wrong outlines would meet.)
+     *
+     * With `matchStarts`, the closed outlines of `other` also start where that
+     * brings their points nearest to those here. Returned are then the points of
+     * both, here and there, as they are without that: as many, and starting where
+     * they did. Null when nothing was changed for it.
+     */
+    _alignBoth(other, matchStarts = false) {
+        const pathsA = this.getSubpaths(), raw = other.getSubpaths(), count = Math.max(pathsA.length, raw.length);
+        for (const paths of [pathsA, raw]) {
+            const end = paths.at(-1)?.at(-1) ?? [0, 0, 0];
+            while (paths.length < count)
+                paths.push([end]);
+        }
+        const pathsB = count > 1 ? VMobject._pairOutlines(pathsA, raw) : raw;
+        const asGiven = [[...pathsA], [...pathsB]], closed = pathsA.map(() => false);
+        let changed = false;
+        const stroked = (m) => m.strokeWidth * m.strokeOpacity > 0 || m.backgroundStrokeWidth * m.backgroundStrokeOpacity > 0;
+        // Dashes and a stroke drawn in part show where an outline starts, so it stays there.
+        const showsStart = (stroked(this) || stroked(other)) && [this, other].some((m) => m.strokeDash || m.strokeStart > 0 || m.strokeEnd < 1);
+        if (matchStarts && !showsStart) {
+            // A fill goes back to the start by itself, and glyphs leave that line out.
+            // With a stroke it would be seen, so such an outline stays open.
+            const canClose = (m, path) => path.length > 3 && (isClosed(path) || (m.fillOpacity > 0 && !stroked(m)));
+            pathsA.forEach((path, i) => {
+                if (!canClose(this, path) || !canClose(other, pathsB[i]))
+                    return;
+                closed[i] = true;
+                pathsA[i] = closedUp(path);
+                pathsB[i] = closedUp(pathsB[i]);
+                changed ||= pathsA[i] !== asGiven[0][i] || pathsB[i] !== asGiven[1][i];
+            });
+        }
+        const curves = pathsA.map((p, i) => Math.max(1, Math.floor((p.length - 1) / 3), Math.floor((pathsB[i].length - 1) / 3)));
+        closed.forEach((yes, i) => {
+            if (!yes)
+                return;
+            pathsA[i] = VMobject._growSubpath(pathsA[i], curves[i]);
+            pathsB[i] = VMobject._growSubpath(pathsB[i], curves[i]);
+            const turn = bestTurn(pathsA[i], pathsB[i]);
+            if (turn === 0)
+                return;
+            pathsB[i] = turned(pathsB[i], turn);
+            changed = true;
+        });
+        for (const [mob, paths] of [[this, pathsA], [other, pathsB]]) {
+            const points = [], starts = [];
+            paths.forEach((path, i) => {
+                starts.push(points.length);
+                for (const p of VMobject._growSubpath(path, curves[i]))
+                    points.push(p);
+            });
+            mob.points = points;
+            mob.subpathStarts = starts;
+        }
+        const without = (paths) => paths.flatMap((path, i) => VMobject._growSubpath(path, curves[i]));
+        return changed ? [without(asGiven[0]), without(asGiven[1])] : null;
+    }
+    /**
+     * `b` in the order in which its outlines should meet those of `a`: the order
+     * they have, unless that lets a hole meet an outside. (A hole and the outside
+     * around it share a centre and run in opposite directions, so a morph from
+     * the one to the other passes through nothing.) The order turned by some
+     * places is taken when it halves the way the outlines go.
+     */
+    static _pairOutlines(a, b) {
+        const outside = (paths) => {
+            const normals = paths.map((path) => {
+                const n = [0, 0, 0], o = path[0] ?? n;
+                for (let i = 1; i < path.length; i++)
+                    V.cross(V.sub(path[i - 1], o), V.sub(path[i], o)).forEach((v, k) => { n[k] += v; });
+                return n;
+            });
+            const main = normals.reduce((m, n) => (V.length(n) > V.length(m) ? n : m), [0, 0, 0]), size = V.dot(main, main);
+            return normals.map((n) => { const d = V.dot(n, main); return Math.abs(d) <= 1e-9 * size ? null : d > 0; });
+        };
+        const kindA = outside(a), kindB = outside(b);
+        const clashes = (order) => order.reduce((sum, j, i) => sum + (kindA[i] !== null && kindB[j] !== null && kindA[i] !== kindB[j] ? 1 : 0), 0);
+        let order = b.map((_, j) => j);
+        if (clashes(order) > 0) {
+            // Each outline takes the first that is left of its kind; then what is left over.
+            const left = new Set(order);
+            const take = (fits) => {
+                for (const j of left)
+                    if (fits(j)) {
+                        left.delete(j);
+                        return j;
+                    }
+                return -1;
+            };
+            const taken = kindA.map((kind) => (kind === null ? -1 : take((j) => kindB[j] === kind)));
+            const none = taken.map((j, i) => (j < 0 && kindA[i] !== null ? take((k) => kindB[k] === null) : j));
+            order = none.map((j) => (j < 0 ? take(() => true) : j));
+        }
+        if (b.length <= 32) {
+            const centresA = a.map((path) => V.centerOfMass(path)), centresB = b.map((path) => V.centerOfMass(path));
+            const way = (o) => o.reduce((sum, j, i) => sum + V.length(V.sub(centresA[i], centresB[j])), 0);
+            const most = clashes(order);
+            let best = way(order) / 2;
+            for (let turn = 1; turn < b.length; turn++) {
+                const turned = b.map((_, i) => (i + turn) % b.length), length = way(turned);
+                if (length < best && clashes(turned) <= most) {
+                    best = length;
+                    order = turned;
+                }
+            }
+        }
+        return order.map((j) => b[j]);
     }
     // Try each of the nSub cyclic rotations of `b`'s subpath order, scoring by
     // total centroid-to-centroid travel distance against `a`'s order, and keep
@@ -872,16 +1231,44 @@ export class VMobject extends Mobject {
         this.fillOpacity = start.fillOpacity + (target.fillOpacity - start.fillOpacity) * alpha;
         this.strokeOpacity = start.strokeOpacity + (target.strokeOpacity - start.strokeOpacity) * alpha;
         this.strokeWidth = start.strokeWidth + (target.strokeWidth - start.strokeWidth) * alpha;
+        if (start.strokeDash || target.strokeDash) {
+            this.strokeDash = lerpStrokeDash(start.strokeDash, target.strokeDash, alpha);
+        }
+        if (start.gradientColors?.length || target.gradientColors?.length) {
+            const gradient = lerpGradient(start, target, alpha);
+            this.gradientColors = gradient?.colors.map((c) => Color.parse(c));
+            this.sheenDirection = [...(gradient?.direction ?? target.sheenDirection)];
+            if (gradient?.shape || this.gradientShape)
+                this.gradientShape = gradient?.shape;
+        }
         if (start.effects || target.effects) {
             this.effects = lerpEffects(start.effects, target.effects, alpha);
         }
+        const closed = (alpha < 1 ? start : target)._closed;
+        if (closed)
+            this._closed = closed;
+        else if (this._closed)
+            this._closed = undefined;
         const sn = Math.min(this.submobjects.length, start.submobjects.length, target.submobjects.length);
         for (let i = 0; i < sn; i++)
             this.submobjects[i].interpolate(start.submobjects[i], target.submobjects[i], alpha);
         return this;
     }
-    copy() {
-        const c = super.copy();
+    _repeatOwnPoints(count) {
+        const n = this.points.length;
+        const starts = this.subpathStarts.length ? this.subpathStarts : [0];
+        super._repeatOwnPoints(count);
+        const out = [];
+        for (let k = 0; k < count; k++)
+            for (const s of starts)
+                out.push(s + k * n);
+        this.subpathStarts = out;
+    }
+    _makeGroup(mobs) {
+        return mobs.every((m) => m instanceof VMobject) ? new VGroup(...mobs) : super._makeGroup(mobs);
+    }
+    copy(options) {
+        const c = super.copy(options);
         c.strokeColor = Color.parse(this.strokeColor);
         c.fillColor = Color.parse(this.fillColor);
         c.backgroundStrokeColor = Color.parse(this.backgroundStrokeColor);

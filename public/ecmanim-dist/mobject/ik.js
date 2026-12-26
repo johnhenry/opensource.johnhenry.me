@@ -27,6 +27,7 @@
 // mobject, so IK freezes under a PoseTween unless the tween gets `{ ik: chain }`
 // (it re-solves after every pose write -- recommended) or
 // `suspendMobjectUpdating: false`.
+import { Fingerprinter } from "../scene/fingerprint.js";
 import { wrapAngle } from "./skeleton_model.js";
 const EPS = 1e-12;
 const LIM_EPS = 1e-9;
@@ -193,6 +194,13 @@ export function solveFABRIK(points, lengths, target, opts = {}) {
  * caller-supplied time (e.g. `() => scene.time`).
  */
 export function ikTarget(src) {
+    const target = readTarget(src);
+    sources.set(target, src);
+    return target;
+}
+// What each getter of ikTarget() reads, for the cache key.
+const sources = new WeakMap();
+function readTarget(src) {
     const s = src;
     if (typeof s === "function")
         return () => pt2(s());
@@ -209,7 +217,9 @@ export function ikTarget(src) {
 }
 /** Target from two scalar `ValueTracker`s (anything with `getValue()`). */
 export function ikTargetXY(x, y) {
-    return () => [x.getValue(), y.getValue()];
+    const target = () => [x.getValue(), y.getValue()];
+    sources.set(target, [x, y]);
+    return target;
 }
 function pt2(p) {
     const x = p?.[0], y = p?.[1];
@@ -376,7 +386,12 @@ export class IKChain {
         if (this._updater)
             return this;
         this._updater = () => { this.solve(); };
-        this._skeleton.addUpdater(this._updater, { hashExtra: () => this.ikFingerprint() });
+        this._skeleton.addUpdater(this._updater, {
+            // Where the targets are now, and what moves them: a mobject is read, a function only if it has a `hashExtra`.
+            hashExtra: (print = new Fingerprinter()) => [this.ikFingerprint(), this._skeleton?.constraints?.fingerprint(print) ?? "",
+                this._pin ? "" : print.value(sources.get(this.target) ?? this.target, "target"),
+                this.pole ? print.value(sources.get(this.pole) ?? this.pole, "pole") : "", print.value(this.effectorAngle, "effectorAngle")].join(":"),
+        });
         return this;
     }
     detach() {
