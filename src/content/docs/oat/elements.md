@@ -37,7 +37,7 @@ sender.source = file;
 
 `source` accepts a `Blob` or `File`, a `Uint8Array` or `ArrayBuffer`, a `ReadableStream` or async iterable, or a string. **A string that looks like a URL is fetched, not sent as text**: one with a scheme followed by `//`, or one starting with `/`, `./` or `../`. To send such a string as text, wrap it: `new Blob([text], { type: 'text/plain' })`.
 
-Call `pause()` before assigning a new `source` to a sender that is already transmitting; otherwise the earlier frame timer keeps running and the frame rate goes up with each change.
+You can assign a new `source` to a sender that is already transmitting: it goes on with the new artifact. If you set `source` twice, the last one is sent, even when the first takes longer to load.
 
 ### Attributes
 
@@ -56,7 +56,9 @@ Set these before assigning `source`, except where noted.
 | `title` | `Optical transfer` | Title of a UI proposal |
 | `summary` | | Summary of a UI proposal |
 | `origin-id` | the page's origin | Sender identity named in a UI proposal |
-| `ui-mode` | `safe-html` | Profile a UI proposal asks for |
+| `session-id` | | Binds the artifact to a session. A receiver with a `session-id` accepts only artifacts with the same one |
+| `ttl-ms` | one hour | Lifetime of the artifact, in milliseconds |
+| `ui-mode` | `safe-html` | Profile a UI proposal asks for. `sandboxed-html` also sends the proposal as a `sandboxed-html` view |
 | `ui-sanitize` | `forms` | Sanitization profile named in the proposal |
 | `verify="signature"` | off | Fail unless `signingKey` is set |
 | `loop-limit` | `0` (endless) | Stop after this many sweeps of about 1.3 frames per source block |
@@ -72,9 +74,9 @@ Set these before assigning `source`, except where noted.
 | `prepare()` | Rebuild the artifact from `source` |
 | `sendArtifact(artifact)` | Transmit an artifact you built yourself |
 | `start()`, `pause()`, `toggle()` | Start or resume, and pause |
-| `stop()` | Stop the timer. Also runs when the element leaves the page |
+| `stop()` | The same as `pause()`: the state becomes `paused`, and `start()` carries on |
 
-`stop()` leaves `state` as it was, so `start()` does nothing right after it. That includes moving a transmitting sender elsewhere in the page: call `pause()` and then `start()` to resume.
+A sender that you move elsewhere in the page while it transmits carries on there.
 
 ### Events
 
@@ -84,18 +86,17 @@ Set these before assigning `source`, except where noted.
 | `oat-manifest-ready` | The artifact is built and ready to transmit | `{ artifact }` |
 | `oat-progress` | A frame was sent | `{ framesSent }` |
 | `oat-complete` | `loop-limit` was reached | `{ framesSent }` |
-| `oat-error` | Anything failed | `{ error }` |
+| `oat-error` | Anything failed, including a payload that is [too large for a receiver](/oat/#size-and-speed-limits) | `{ error }` |
 
 ### Expiry and long-running senders
 
-An artifact expires one hour after it is built, and the element has no setting for the lifetime. For a sender that stays on screen, rebuild it from time to time:
+An artifact expires one hour after it is built. The `ttl-ms` attribute changes that. For a sender that stays on screen, rebuild the artifact from time to time:
 
 ```ts
-setInterval(async () => {
-  sender.pause();
-  await sender.prepare(); // new expiry and nonce; `autostart` resumes
-}, 30 * 60_000);
+setInterval(() => sender.prepare(), 30 * 60_000); // new expiry and nonce
 ```
+
+A sender that is transmitting goes on with the new artifact.
 
 ## `<optical-receive>`
 
@@ -109,7 +110,7 @@ receiver.stop();        // releases it
 receiver.reset();       // forget the current transfer
 ```
 
-The receiver takes one artifact at a time. After a transfer completes it ignores further frames until you call `reset()`. To start the camera again after `stop()`, call `reset()` first, then `start()`. When a result is `rejected` and the camera is still running, use `reset()`, not `start()`.
+The receiver takes one artifact at a time. After a transfer completes it ignores further frames until you call `reset()`. `stop()` while it is scanning, or while it waits for the camera permission, returns to the state `idle`, and `start()` works again. After a finished transfer, call `reset()` first, then `start()`. When a result is `rejected` and the camera is still running, use `reset()`, not `start()`.
 
 ### Attributes
 

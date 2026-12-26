@@ -42,8 +42,8 @@ renders into an open shadow root, so page selectors don't reach inside it: theme
   nowhere else. A function's source is in its tooltip and also shown as a block when the node is opened; an error's
   stack is shown when the error is opened. An error at the depth limit of the stateless `serialize()` has nothing to
   open, so its stack is not shown; use a larger `depth`.
-- **Register before you assign.** Import `/global` (or call `defineValueInspector()`) before setting `value`, `expand`
-  or `renderValue`: a property set on an element that isn't defined yet is not picked up when it is.
+- **You can assign before the element is defined.** `value`, `expand` and `renderValue` set earlier are picked up when
+  `/global` loads (since 0.2.0).
 - **Registering needs a DOM.** `@johnhenry/inspectable/global` throws in Node or a Worker. Import the root entry (or
   `/serialize`) there, and `/global` only on the page.
 

@@ -15,21 +15,24 @@ inspectable sits on a boundary: it reads values produced by code you may not tru
   test).
 - **Previews are plain data.** The output contains only strings, finite numbers, booleans, arrays and plain objects, so
   it is safe to `structuredClone`, `JSON.stringify` and `postMessage`.
-- **Own getters on plain objects and class instances are not invoked.** Those accessor properties are reported as
-  `getter` without calling them (example 02).
+- **Own getters are not invoked.** Accessor properties of objects, arrays and errors are reported as `getter` without
+  calling them (example 02), and `toTable()` doesn't call them either. Before 0.2.0 this held for plain objects and class
+  instances only.
 - **A throwing value can't sink `serialize()`.** An exception while reading a value (a revoked Proxy, a throwing trap)
-  becomes an `unreadable` node. This does not extend to `toTable()`, which can throw.
+  becomes an `unreadable` node, and `toTable()` returns `undefined`.
+- **Each text in a preview is cut to a limit.** `maxString`, `maxSource` and `maxBytes` cover strings, names, keys, error
+  messages, function source and bytes. A cut text ends in `…`.
 
 ## What is still yours
 
 - **Serializing can run the value's own code.** Treat every call to `serialize()`, `expand()` or `toTable()` that way:
-  getters on values other than plain objects and class instances may run. Proxy traps (`ownKeys`,
+  Proxy traps (`ownKeys`,
   `getOwnPropertyDescriptor`, `getPrototypeOf`) run when a Proxy is previewed, a prototype's `constructor` getter (if
   someone defined one) runs when the class name is read, and `Function.prototype.toString` runs on functions. Serialize
   inside the realm that already runs the untrusted code (the Worker or iframe), never by pulling the value into your
   page first.
 - **Output size is not capped as a whole.** `depth`, `maxEntries`, `maxString`, `maxSource` and `maxBytes` limit
-  levels, children, string values, function source and bytes, but some text in a preview is not truncated. Check the
+  each level and each text, and the total grows with the number of values shown. Check the
   size yourself before storing or forwarding previews of untrusted values.
 - **Handles keep values alive** until `release()`. A long-lived inspector that never releases is a memory leak by
   design; scope handles per cell or per result.

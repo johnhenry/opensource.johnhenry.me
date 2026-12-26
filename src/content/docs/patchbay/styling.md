@@ -33,7 +33,7 @@ import "@johnhenry/patchbay/patchbay.css";
 Without one, link it from `node_modules`, or from a CDN:
 
 ```html
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@johnhenry/patchbay@0.1/src/patchbay.css" />
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@johnhenry/patchbay@0.2/src/patchbay.css" />
 ```
 
 ## Things to know

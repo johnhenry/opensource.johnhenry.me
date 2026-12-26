@@ -8,7 +8,7 @@ sidebar:
 ## State and math: `createViewport()`
 
 `createViewport({ x = 0, y = 0, zoom = 1, minZoom = 0.1, maxZoom = 4 })` is pure state, no DOM. It throws a
-`RangeError` unless `0 < minZoom <= maxZoom`.
+`RangeError` unless `0 < minZoom <= maxZoom` and `x`, `y` and `zoom` are finite.
 
 | Member | Does |
 | --- | --- |
@@ -47,6 +47,8 @@ Details the table leaves out:
   modest zoom step (about 1.35×) so it doesn't jump.
 - **drag** pans when `panOnDrag(event)` returns true; by default the middle button, a drag with Space held, or a primary
   drag that starts on empty canvas: the stage, the world element or the wire layer (not on your content).
+  A drag with the middle button or Space also pans when it starts over your content, which then doesn't get the
+  `pointerdown`. With your own `panOnDrag`, the content still gets it.
 - **touch**: two fingers pinch-zoom about their midpoint and pan with it (`0.1.0`). A second finger cancels a one-finger
   pan, and the remaining finger does not resume it: lift both and start again. A third finger is ignored, and there is no
   rotation. Touches that start inside `data-patchbay-ignore` content are left alone, and mouse and pen never pinch. One
@@ -78,21 +80,7 @@ its own touch scrolling.
 - **Space is tracked on the whole document**, outside inputs, text areas, selects and contenteditable. While it is held
   the container gets `data-patchbay-space`; while a pan drag is active it gets `data-patchbay-panning` (the stylesheet
   uses both for a grabbing cursor).
-- **Space still does what the page does with it.** patchbay doesn't `preventDefault()` it, so holding Space with the stage
-  focused also scrolls a scrollable page. Cancel it yourself:
-
-  ```js
-  container.addEventListener("keydown", (event) => {
-    if (event.key === " " && event.target === container) event.preventDefault();
-  });
-  ```
-
-- **Space-drag over your content reaches your content first.** Its own `pointerdown` handlers run before the stage's, so
-  a draggable card moves while the canvas pans. Either ignore the press while the container has `data-patchbay-space`, or
-  switch the content's pointer events off for as long as it does:
-
-  ```css
-  #stage[data-patchbay-space] .card { pointer-events: none; }
-  ```
+- **Space scrolls the page unless the stage itself has focus.** patchbay cancels the key only for a focused stage. A press on
+  a card with Space held pans in either case.
 - **`detach()` removes the listeners and the subscription**, but leaves the last transform on `world` and the custom
   properties on the container.

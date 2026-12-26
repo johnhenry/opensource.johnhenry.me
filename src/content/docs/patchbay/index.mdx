@@ -27,8 +27,8 @@ wire helpers need a DOM.
   `wheel: "zoom"` (plain wheel zooms), the pan-instead modifier is ⌘.
 - **Keyboard zoom and pan only work while the stage element itself has focus.** Give it `tabindex="0"`. Keys pressed
   while a card or a field inside the stage is focused are ignored.
-- **Space-drag is document-wide.** Holding Space anywhere outside a text field arms drag-to-pan, even over your content,
-  and patchbay doesn't `preventDefault()` the Space key, so the page may scroll. See
+- **Space-drag is document-wide.** Holding Space anywhere outside a text field arms drag-to-pan, even over your content.
+  While the stage itself has focus, Space doesn't scroll the page; elsewhere it still does. See
   [Traps in the gestures](/patchbay/viewport/#traps-in-the-gestures).
 - **Zoom methods take screen points, not client points.** `zoomAt`, `zoomTo`, `toWorld` and `toScreen` on the viewport
   are relative to the stage's top-left. Convert pointer positions with `coordinates.toLocal()` (or go straight to world
@@ -41,7 +41,18 @@ wire helpers need a DOM.
 <Install pkg="@johnhenry/patchbay" />
 
 **Provenance:** a new package, never published under another name. Under npm's caret rules `^0.0.0` matches only
-`0.0.0`; it has since reached `0.1.0`, where `^0.1.0` follows the `0.1.x` releases. `0.1.0` added two-finger touch pinch and pan.
+`0.0.0`, and `^0.1.0` only the `0.1.x` releases.
+
+### Upgrading from 0.1.0
+
+`^0.1.0` doesn't reach `0.2.0`, so change the range. Three changes can need a change in your code:
+
+- A Space or middle-button drag that starts over your content only pans: the content no longer gets that `pointerdown`.
+  If it has its own middle-button or Space drag, mark it `data-patchbay-ignore`, or pass your own `panOnDrag`.
+- `createViewport()` and `set()` throw a `RangeError` for any `x`, `y` or `zoom` that is not finite. For the largest zoom,
+  use `viewport.maxZoom` instead of `Infinity`.
+- In TypeScript, each subpath declares only what it exports. Import wire types from `/wires` and viewport types from
+  `/viewport`, or both from the root.
 
 ## Quick start
 
@@ -97,9 +108,7 @@ With a bundler, `import "@johnhenry/patchbay/patchbay.css"` instead of the `<lin
 | `@johnhenry/patchbay/patchbay.css` | Optional base styles (see [Styling](/patchbay/styling/)). |
 
 TypeScript declarations ship with the package (`Point`, `Rect`, `Size`, `ViewportState`, `Viewport`, `Coordinates`,
-`Direction`, `WireShape`, `Wires<E>`; `createWires<E>` and `connectDrag<T>` are generic). The declarations of the
-`/viewport` and `/wires` subpaths currently list every export, so TypeScript accepts a name the subpath doesn't have:
-follow the table above, or import from the root.
+`Direction`, `WireShape`, `Wires<E>`; `createWires<E>` and `connectDrag<T>` are generic).
 
 ## The pages here
 

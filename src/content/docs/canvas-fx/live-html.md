@@ -53,9 +53,9 @@ element)`, not the explainer's argument order.
   `wave` or `glitch`, clicks still go where the content really is.
 - **It's never an image.** With `html` the element's role is its content's
   (no `role="img"`), with or without the API.
-- **To save the result, use the `canvas` property.** In 0.1.0, the element's
-  `toBlob()` and `toDataURL()` don't return it with `html`;
-  `element.canvas.toDataURL()` does, as does `toGIF()`.
+- **Saving works as for an image.** `toBlob()`, `toDataURL()` and `toGIF()`
+  return the result (the first two since 0.2.0; before, they returned `null`
+  and `"data:,"`).
 - **Pixels read back are privacy-filtered.** The proposal paints a
   privacy-preserving version for readback (no visited-link colors, no
   cross-origin content), and the CPU effects read pixels back, so that's

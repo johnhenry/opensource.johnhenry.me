@@ -166,7 +166,8 @@ image (2 to 256, default 8). `dither` is `none`, `ordered` or
   interpolating numbers or cross-fading to a different list.
 - **Chaining:** a `<pixel-canvas>` can be another's source.
 - **Saving:** `toBlob()`, `toGIF()` (an animated GIF, exact colors for pixel
-  art), `record()` (video), and `captureStream()`.
+  art), `record()` (video; `until: "ended"` records a whole `<video>`), and
+  `captureStream()`.
 - **As text:** `glyphs()` draws the image in characters, and `toText()`
   gives the result back as a string, one line per row.
 - **Live HTML (experimental):** `<pixel-canvas html>` draws its own HTML
@@ -243,10 +244,7 @@ animation waits for `play()` and transitions apply at once.
   colors; beyond that the chain runs on the CPU.
 - `record()` needs `MediaRecorder`.
 - `html` needs HTML-in-canvas, which in Chromium is behind
-  `chrome://flags/#canvas-draw-element` or an origin trial. With `html`,
-  the element's `toBlob()` and `toDataURL()` don't return the result in 0.1.0;
-  call those of its `canvas` property instead (a standard canvas, whose
-  `toBlob()` takes a callback), or use `toGIF()`.
+  `chrome://flags/#canvas-draw-element` or an origin trial.
 - The package is for browsers: importing it in Node throws, because there is
   no `HTMLElement`.
 - A cross-origin image can only be read if its server allows it (see below).

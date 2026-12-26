@@ -102,8 +102,14 @@ and prints `mport: <specifier>: <from> -> <to>` per moved entry. Notes:
 - A lockfile with `files` (graph hashes) gets its graph re-walked and **all** its file
   hashes re-recorded, not only the selected packages': the files of one entry cannot be told
   from another's.
-- `update` takes HTML module roots from the config's `html` field, not from an earlier
-  `--html` flag. If you use `update`, list your roots in the config.
+- The HTML module graphs are walked again from the roots that `build --html` recorded in the
+  lockfile, or from the config's `html` if the lockfile records none, and their hashes are
+  recorded again too. The JavaScript graph is added only if the lockfile had one or the config
+  sets `graph`. A lockfile written by 0.0.1 can have hashes of `.html` files but no roots. If the
+  config has none either, `update` stops with an error and leaves the lockfile as it is: run
+  `mport build --html <url>` once.
+- Pass the same `--html` flags to the `build` that follows, or set `html` in the config: a `build`
+  without them writes no HTML hashes.
 - `--relock` is an error (it is what `update` without names does); a prebuilt-router
   config is an error, as for `build`.
 - `--json` prints `{ "updated": [{ key, specifier, name, from, to }], "checked": N, "lockfile", "written": bool }`.

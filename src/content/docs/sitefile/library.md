@@ -66,6 +66,32 @@ const out = await buildToDirectory({ contextDir: './team-site', outDir: './site.
 console.log(out.format, out.outDir, out.bytes, out.fileDigest);
 ```
 
+## `buildFromContext()`: without a file system
+
+`@johnhenry/sitefile/build-core` (since 0.0.11) builds a recipe from files you pass in. It imports no `node:` module, so a
+web page or a service worker can run the build.
+
+```js
+import { buildFromContext, ociImage } from '@johnhenry/sitefile/build-core';
+
+const text = new TextEncoder();
+const result = await buildFromContext({
+  context: {
+    Sitefile: text.encode('COPY ./index.html /\nEXPORT / AS directory\n'),
+    'index.html': text.encode('<h1>hi</h1>'),
+  },
+});
+for (const [path, file] of result.output.entries()) console.log(path, file.bytes.length); // /index.html 11
+
+const image = await ociImage(result); // the image that --format oci writes
+console.log(image.manifestDigest);
+```
+
+`buildArgs`, `target` and `sitefile` work as for `build()`. `IMPORT` reads files, directories and data from `context`. An `IMPORT`
+from the network, `PLUGIN`, `TOOL` and an OCI `BASE` fail with `E_UNSUPPORTED`. So do `FROM <image>`,
+`CHECKLINKS --external` and, in a browser, `PRECOMPRESS br`, unless you pass the hooks `fromImage`, `checkExternal` and
+`brotli`.
+
 ## Errors
 
 A failed build throws a `SitefileError` with a stable [`code`](/sitefile/errors/), a `detail` message, a `span`

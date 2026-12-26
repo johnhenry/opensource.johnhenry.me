@@ -40,9 +40,9 @@ Years and ids are numbers that are really categories:
 </data-plot>
 ```
 
-In 0.2.0, axis ticks and legend ends print numbers with `toLocaleString()`,
-so these years read `2,024` and `2,025` in an English locale
-([issue 9](https://github.com/johnhenry/data-plot/issues/9)).
+On a banded scale, ticks print the categories as written (`2024`). Ticks on a
+linear scale and legend ends print numbers with `toLocaleString()`, so a year
+on a linear axis reads `2,024` in an English locale.
 
 ## Color
 

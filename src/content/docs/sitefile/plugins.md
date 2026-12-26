@@ -92,8 +92,8 @@ is the same object as UTF-8 JSON with `input.bytes` base64-encoded; the result i
 (base64), `{"files"}` or `{"error"}`. Each call gets a fresh instance, so nothing carries over and results are always
 cacheable.
 
-On main, in the next release: a module may have one memory and at most four tables (one that declares more is refused
-when the build starts), and the Rust binary moves to wasmtime 36.
+A module may have one memory and at most four tables (since 0.0.11); one that declares more is refused when the build
+starts.
 
 ## The image plugin
 

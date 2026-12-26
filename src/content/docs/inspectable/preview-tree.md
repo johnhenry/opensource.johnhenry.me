@@ -51,9 +51,10 @@ fetched later.
 
 **Limits.** `maxEntries` (default 100) caps children per level, with the rest counted in `more`. `maxString` (default
 2000) truncates strings: `value` and `text` end in `…`, `size` is the original length, and `more` is the number of
-characters cut (the ellipsis is not counted). `maxSource` (default 400) truncates function source and element markup;
+characters cut (the ellipsis is not counted). It also cuts error messages and names, symbols, bigints, object keys, URLs,
+regexps and function names. `maxSource` (default 400) truncates function source, parameter lists and element markup;
 error stacks get four times that. `maxBytes` (default 256, `0` omits them) caps the bytes copied from a binary value.
-These limits don't cover every text field, so they are not a cap on the total size of a preview. There is no paging:
+Each limit is for one text or one level, so together they are not a cap on the total size of a preview. There is no paging:
 to see more than `maxEntries` children, expand the handle again with a larger `maxEntries`.
 
 **Functions** show `text` like `ƒ add(a, b)`, `async (x) => …` or `class Foo`, with `kind` and truncated `source`. A
@@ -66,8 +67,9 @@ as entries; the stack is in `source`.
 **Promises** preview as `{ type: "promise", text: "Promise" }` with no state: serialization is synchronous and can't
 observe it. Use [`promiseState()`](/inspectable/api/#promisestatepromise--wait--0-) first.
 
-**Getters.** Own accessor properties of plain objects and class instances appear as `{ type: "getter", text: "(…)" }`
-and are not invoked. Don't rely on that for other kinds of value. Getters on a
+**Getters.** Own accessor properties of objects, arrays and errors appear as `{ type: "getter", text: "(…)" }`
+and are not invoked. An error with an own `name`, `message` or `stack` getter is previewed without its stack, because
+building the stack could call them. Getters on a
 prototype (a class's `get` members) don't appear at all, because only own properties are listed.
 
 **Hidden properties.** Non-enumerable own properties are skipped (except on module namespaces). Enumerable symbol keys

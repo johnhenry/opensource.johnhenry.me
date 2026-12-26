@@ -37,7 +37,14 @@ Anyone who can see the sender's screen can record the frames and show them again
 | Replay guard | Each artifact has a random `nonce`. The element remembers the ones it has accepted, up to 1024, and keeps them across `reset()`. A page reload clears them. | `replayed`, `nonce-missing` |
 | Session binding | Set `session-id` on the receiver; it then accepts only artifacts built with the same `sessionId`. | `session-mismatch` |
 
-`<optical-send>` cannot set `sessionId` or a lifetime. For session binding, build the artifact with `buildArtifact` and pass it to `sender.sendArtifact()`:
+On `<optical-send>`, the attributes `session-id` and `ttl-ms` set the session and the lifetime:
+
+```html
+<optical-send session-id="room-42" ttl-ms="300000"></optical-send>
+<optical-receive session-id="room-42"></optical-receive>
+```
+
+If you build the artifact yourself, pass both to `buildArtifact`:
 
 ```ts
 import { buildArtifact } from '@johnhenry/oat-protocol';

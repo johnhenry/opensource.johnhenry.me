@@ -20,7 +20,7 @@ serves a files map or a Web Bundle's own exchanges.
 
 ## What works today
 
-The npm releases on 2026-12-14 are `@johnhenry/sitefile` 0.0.10, `@johnhenry/fileable` 0.2.1 and
+The npm releases on 2026-12-26 are `@johnhenry/sitefile` 0.0.11, `@johnhenry/fileable` 0.2.1 and
 `@johnhenry/packfile` 0.2.2. Every row was built with both tools on 2026-11-07 against 0.0.0, 0.1.1 and 0.2.0. The
 fixes that were waiting for a release then have all shipped, and the table below gives the version each one arrived
 in, from the three changelogs and test suites. The rows between sitefile and packfile were run again by hand with

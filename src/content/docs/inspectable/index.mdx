@@ -32,7 +32,7 @@ Zero dependencies. ESM. The serializer touches no DOM, so it runs in Workers, if
   [`promiseState()`](/inspectable/api/#promisestatepromise--wait--0-) first, then serialize what it returns.
 - **`text` is a description, not a parser-grade representation.** Don't `eval` or re-parse it.
 - **Only own, enumerable properties appear.** Getters defined on a class prototype, and non-enumerable own properties,
-  are not in the preview; own accessors on plain objects and class instances show as `getter` without being called.
+  are not in the preview; own accessors show as `getter` without being called.
 
 The [Security model](/inspectable/security/) has the full split between what inspectable guarantees and what is still
 yours.
@@ -42,8 +42,16 @@ yours.
 <Install pkg="@johnhenry/inspectable" />
 
 **Provenance:** a new package, never published under another name. Under npm's caret rules `^0.0.0` matches only
-`0.0.0`; it has since reached `0.1.0`, where `^0.1.0` follows the `0.1.x` releases. `0.1.0` added the bytes of binary
-values (`maxBytes`), `hexDump()` and the `renderValue` hook.
+`0.0.0`, and `^0.1.0` only the `0.1.x` releases.
+
+### Upgrading from 0.1.0
+
+`^0.1.0` doesn't reach `0.2.0`, so change the range. The API is the same, but some results differ:
+
+- An own getter on an array or an error, or in a `toTable()` cell, shows as `(…)`. Before, it was called and its value shown.
+- Error messages, bigints, regexps, URLs, symbols and object keys longer than `maxString` (default 2000) are cut. Raise
+  `maxString` to see them whole.
+- `toTable()` returns `undefined` for data it can't read, where it used to throw.
 
 ## Quick start
 
