@@ -41,6 +41,7 @@ Three behaviors to internalize:
 ```ts
 import {
   BusinessCalendar, Holidays, usFederalHolidays,
+  ukBankHolidays, canadaFederalHolidays,
   fixedHoliday, nthWeekdayHoliday, easterHoliday,
 } from "@johnhenry/temporals/business";
 
@@ -55,6 +56,18 @@ combinators that reuse the RRULE nth-weekday logic — Thanksgiving *is*
 `nthWeekdayHoliday(11, "TH", 4)`, and `easterHoliday(-2)` is Good Friday
 (computus included). `observed` supports `"us"` and `"uk"` weekend-shift
 styles, so July 4th on a Saturday lands where HR says it does.
+
+Three sets are ready to use:
+
+| Set | Days |
+| --- | --- |
+| `usFederalHolidays()` | The 11 US federal holidays |
+| `ukBankHolidays(region?)` | Bank holidays of `"england-wales"` (default), `"scotland"`, or `"northern-ireland"`, with substitute days |
+| `canadaFederalHolidays()` | The 10 general holidays of the Canada Labour Code. One on a weekend moves to the next working day |
+
+They follow rules, and the rules of today apply to every year. One-off days, such
+as Scotland's bank holiday on 15 June 2026, are not included, and neither are
+provincial holidays in Canada.
 
 A `Holidays` value is a set of rules. Build your own with `Holidays.of`, and
 set the weekend if it isn't Saturday and Sunday:
@@ -179,9 +192,52 @@ slots.sort((a, b) => a.latestLocalHour - b.latestLocalHour); // "not too late fo
 
 </details>
 
-The deliberate limit: **`meetingSlots` finds availability, not the optimal
-time.** Scoring by preference, fairness, or fragmentation is a solver concern
-the library hands to you — with the inputs pre-computed.
+### Ranked meeting times
+
+By default you get whole free windows. Two options turn them into ranked
+candidates:
+
+- `step` cuts each window into meetings of exactly `duration`, one starting every
+  `step`. Each slot then has a `window`, the free window it was cut from.
+- `scorers` orders the slots by the weighted sum of scores, highest first. `limit`
+  then keeps the best ones.
+
+```ts
+import "temporal-polyfill/global"; // only where there is no native Temporal
+import { Interval } from "@johnhenry/temporals";
+import {
+  WorkingHours, meetingSlots, timezoneFairness, preferMornings,
+} from "@johnhenry/temporals/business";
+
+const nineToFive = new WorkingHours({ windows: [["09:00", "17:00"]] });
+
+const best = meetingSlots({
+  participants: [
+    { hours: nineToFive, timeZone: "America/New_York" },
+    { hours: nineToFive, timeZone: "Europe/London" },
+  ],
+  within: new Interval(
+    Temporal.ZonedDateTime.from("2026-01-05T00:00[America/New_York]"),
+    Temporal.ZonedDateTime.from("2026-01-06T00:00[America/New_York]"),
+  ),
+  duration: { minutes: 30 },
+  step: { minutes: 30 },
+  scorers: [{ score: timezoneFairness, weight: 2 }, { score: preferMornings }],
+  limit: 3,
+});
+best.map((s) => s.localStarts.join(" / "));
+// ["09:30:00 / 14:30:00", "09:00:00 / 14:00:00", "10:00:00 / 15:00:00"]
+```
+
+| Score | Prefers |
+| --- | --- |
+| `preferMornings` | Early starts, averaged over the participants |
+| `timezoneFairness` | Slots where the person furthest from midday is closest to it |
+| `minimizeFragmentation` | Slots at an end of their free window. Needs `step` |
+
+A score is a function from a slot to a number, so you can add your own. Each
+candidate is scored by itself: `meetingSlots` does not place several meetings at
+once.
 
 For the worked version, see
 [`examples/availability.mjs`](https://github.com/johnhenry/temporals/blob/main/examples/availability.mjs)

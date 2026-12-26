@@ -109,8 +109,19 @@ s.between(start, end); // occurrences in [start, end) — half-open, like everyt
 
 `Schedule` is pure — it computes *when*, never executes. The repo ships a
 [minimal reference scheduler](https://github.com/johnhenry/temporals/tree/main/examples/scheduler)
-showing the *when* vs *do it* boundary. Note `Schedule` itself is an opaque
-occurrence function — persist the cron **string**, not the object.
+showing the *when* vs *do it* boundary.
+
+To store a schedule, keep the cron string, or use `JSON.stringify(schedule)` and
+rebuild it with `scheduleFromJSON` from this subpath:
+
+```ts
+import { cronSchedule, scheduleFromJSON } from "@johnhenry/temporals/cron";
+
+const text = JSON.stringify(cronSchedule("0 9 * * 1-5", { timeZone: "America/New_York" }));
+scheduleFromJSON(JSON.parse(text))
+  .next(Temporal.ZonedDateTime.from("2026-01-02T10:00[America/New_York]"))
+  ?.toString(); // "2026-01-05T09:00:00-05:00[America/New_York]"
+```
 
 ## Scope
 

@@ -1,43 +1,29 @@
 ---
 title: "Limitations"
-description: "What signalle does not do, and the behaviour to work around: error handling, createEffect cleanup, DOM bindings, broadcast signals and types."
+description: "What signalle does not do, and the behaviour to work around: error handling, nested effects, DOM bindings, broadcast signals and types."
 sidebar:
   order: 3
 ---
 
 These apply to the current release.
 
-## Errors are not isolated
+## Errors
 
-A compute function or effect callback that throws during an update surfaces as
-an unhandled rejection, not as an exception from the write. Node ends the
-process on one by default. Other effects in the same update may not run. Catch
-errors inside your own functions.
+A compute function or effect that throws during an update surfaces as an
+unhandled rejection, not as an exception from the write. Node ends the process
+on one by default. Catch errors inside your own functions, or make the write in
+`await batch(...)`, which rejects with the error. See
+[Timing](/signalle/timing/#errors).
 
 ## Effects
 
-- **A disposed `createEffect` can come back.** If a re-run is already
-  scheduled when you call the cleanup function (or `scope.dispose()`), it
-  still runs and subscribes again. Check a flag of your own at the top of
-  the effect:
-
-  ```javascript
-  import { signal, createEffect } from '@johnhenry/signalle';
-
-  const count = signal(0);
-  let stopped = false;
-  const stop = createEffect(() => {
-    if (stopped) return; // reads nothing, so it subscribes to nothing
-    console.log(count.value);
-  });
-
-  count.value = 1;
-  stopped = true;
-  stop();
-  ```
-
-- **Nesting does not work.** After an inner `createEffect` is created, later
-  reads in the outer effect are not tracked.
+- **An effect created inside another ends with it**, also when it is created
+  indirectly, for example in an event listener that the outer effect triggers.
+  See [Nested effects](/signalle/api/#nested-effects).
+- `effect(signal, fn)` and the DOM bindings are plain subscriptions. An outer
+  effect does not stop them.
+- Scopes are independent: an effect of one scope is not stopped by an effect of
+  another, nor by a top-level one.
 
 ## Computeds
 
@@ -50,16 +36,9 @@ errors inside your own functions.
 
 ## DOM bindings
 
-- `bind()` replaces the element's existing content with the new signal's empty
-  value. Set the value after binding. Server-rendered text is not read back.
-- With a boolean property such as `checked`, pass a `render` that returns a
-  boolean.
+- `bind()` does not read the element. Its signal is `undefined` until you set it,
+  also when the element already has text from the server.
 - No binding function returns an unsubscribe.
-
-## Streams
-
-The `transform` of `toSSEResponse` and `toReadableStream` must return a single
-line.
 
 ## Broadcast signals
 
@@ -82,13 +61,8 @@ shared.dispose();
 
 ## Types
 
-The shipped declarations are stricter than the runtime in places:
-
-- `bind`'s `property` option rejects `'value'` and `'checked'`.
-- `bindClass` rejects a real element, because it asks for `classList.has`.
-- `Signal` has no `version` or `dispose()`.
-- `@johnhenry/signalle/broadcast` declares a `BroadcastSignal` class that is
-  not exported at runtime. Use `createBroadcastSignal()`.
+The declarations need TypeScript 5.2 or later. `BroadcastSignal` is a type only;
+create one with `createBroadcastSignal()`.
 
 ## Node version
 

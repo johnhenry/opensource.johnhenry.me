@@ -42,18 +42,45 @@ A row with `y = NaN` is a gap: do not draw between its neighbours. `runsOf(sampl
 | Curves | `sampleUniform`, `sampleAdaptive`, `runsOf`, `findDiscontinuities`, `findCrossings`, `findRoots`, `findIntersections`, `toPoints` |
 | Viewport | `toScreenX`/`toScreenY`, `toDataX`/`toDataY`, `panViewport`, `zoomViewport`, `fitViewport`, `backingStoreSize` |
 | Ticks and SVG | `niceTicks`, `tickStep`, `formatTick`, `samplesToSvgPath`, `axesToSvg`, `svgDocument` |
-| Implicit and fields | `sampleImplicit`, `sampleContours`, `sampleGradient`, `sampleSlopeField`, `samplePhasePortrait` |
-| 3D | `sampleSurface`, `sampleParametricSurface`, `sampleSpaceCurve`, `sampleVectorField3` |
+| Implicit and fields | `sampleImplicit`, `sampleImplicitRobust` (in `/expr`), `sampleContours`, `joinSegments`, `sampleGradient`, `sampleSlopeField`, `samplePhasePortrait` |
+| 3D | `sampleSurface`, `sampleSurfaceAdaptive`, `sampleParametricSurface`, `sampleSpaceCurve`, `sampleVectorField3` |
 | Complex | `sampleComplexRaster`, `conformalGrid`, `findZerosAndPoles` |
 | ODEs and series | `integrateRk4`, `integrateAdaptive`, `sampleSolutionCurve`, `sampleTaylorPartialSums`, `sampleSeriesPartialSums`, `fourierCoefficients` |
 
 Samplers accept an `AbortSignal` or an `isCancelled` function for stale work. The grid and field samplers also accept a budget (`maxCells`, `maxMillis`) and return what they have, with `progress.complete` set to `false`, when it runs out.
 
+Curves and fields come back as `Float64Array`. Meshes, 3D vector fields and complex rasters are `Float32Array`, ready for a GPU buffer.
+
+## More detail where it is needed
+
+```js
+import { sampleImplicit, joinSegments, sampleSurfaceAdaptive } from '@johnhenry/math-sample';
+import { sampleImplicitRobust } from '@johnhenry/math-sample/expr'; // needs @johnhenry/math
+
+const d = { min: -2, max: 2 };
+
+// The grid gives loose segments. Join them into polylines
+const circle = sampleImplicit((x, y) => x * x + y * y - 1, d, d);
+joinSegments(circle.segments).polylineCount; // 1
+
+// Small triangles where the surface bends, large ones where it is flat
+const mesh = sampleSurfaceAdaptive((x, y) => Math.exp(-4 * (x * x + y * y)), d, d);
+mesh.indices; // Uint32Array
+
+// Finds what a grid steps over, such as this single point
+const point = sampleImplicitRobust('x^2 + y^2', d, d);
+point.dots.x; // Float64Array [ 0 ], the point (0, 0) with point.dots.y
+```
+
+- `sampleSpaceCurve` takes `adaptive: true` to add samples where the curve bends.
+- `sampleSurface` takes `gradient`, and `sampleParametricSurface` takes `normal`, for exact normals. Without them, normals are finite differences.
+- `sampleImplicitRobust` works from an expression, not from a JavaScript function. A dot means "a zero could not be ruled out here"; raise `depth` to tell a zero from a near miss.
+
 ## Limits
 
 - Implicit multiplication is opt-in: write `2*x`, or pass `{ implicitMultiplication: true }`.
 - `findRoots` looks for sign changes, so it misses double and tangent roots.
-- `sampleImplicit` is a plain grid; features narrower than a cell can be missed.
+- `sampleImplicit` is a plain grid; features narrower than a cell can be missed. Use `sampleImplicitRobust` for an expression.
 - Jump detection is a heuristic. A function that oscillates faster than the grid resolves can read as a jump; raise the resolution or set `jumpFraction: Infinity`.
 
 The full option reference is the [package README](https://github.com/johnhenry/math/tree/main/packages/math-sample#readme).

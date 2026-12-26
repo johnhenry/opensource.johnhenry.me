@@ -1,6 +1,6 @@
 ---
 title: "Timing"
-description: "When subscribers, computeds and effects run: synchronous notification, propagation waves, batching and createEffect's scheduled re-runs."
+description: "When subscribers, computeds and effects run: synchronous notification, propagation waves, batching, createEffect's scheduled re-runs and errors."
 sidebar:
   order: 2
 ---
@@ -54,7 +54,18 @@ nothing.
 ## `createEffect`
 
 The first run is synchronous. Later runs are scheduled with `setTimeout(0)`,
-so several changes made before then produce one run.
+so several changes made before then produce one run. An effect created inside
+another is stopped before the outer one runs again; see
+[Nested effects](/signalle/api/#nested-effects).
+
+## Errors
+
+A compute function or effect that throws does not stop the others: the rest of
+the wave completes, and a failed computed keeps its last value. The error comes
+afterwards. `await batch(...)` rejects with it (with an `AggregateError` if
+several functions threw). After a plain write it is an unhandled rejection,
+which ends a Node process by default, so catch errors inside functions that can
+fail.
 
 ## `batch`
 

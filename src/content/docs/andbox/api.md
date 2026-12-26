@@ -38,6 +38,7 @@ Creates a new runtime in its own execution context. Returns a promise (Worker, w
 | `network` | `{ allowedHosts, fetch?, credentials? }` | unset | `worker`, `node-worker`, `iframe` (0.1.3): install a global `fetch` in the sandbox that sends every request through the host function (the gated `fetch` capability). `allowedHosts` is required since 0.2.0: a hostname list, a `(url: URL) => boolean \| Promise<boolean>` function, or `'*'`; without it `createSandbox()` throws. **Unset: no `fetch` in worker modes.** Throws in other modes, or with a capability named `fetch`. See [Mediated network](/andbox/network/). |
 | `workerFactory` | `(source: string) => WorkerLike` | -- | Supply the Worker implementation yourself; overrides automatic selection. See `createNodeWorkerFactory()`. |
 | `nodeWorker` | `NodeWorkerOptions` | -- | Node `worker_threads` options and opt-in hardening (below). Throws with a browser Worker or a custom `workerFactory`. |
+| `signal` | `AbortSignal` | -- | `worker`, `node-worker`, `wasm`, `iframe` (0.4.0): cancels a sandbox that is still starting. `createSandbox()` rejects with an `AbortError`, and the Worker or frame is removed. Aborting later does nothing; use `dispose()`. Throws in other modes. |
 | `unref` | `boolean` | `false` | Node only. Unref the thread while the sandbox is idle so it does not keep the process alive; it stays ref'd during startup, `evaluate()` and `defineModule()`. Ignored with a browser Worker. |
 
 **Returns (Worker mode):** `Promise<{ evaluate, defineModule, dispose, stats, isDisposed }>`. `mode: 'iframe'` adds `iframe`, the live `HTMLIFrameElement` (`null` after `dispose()`, replaced after a restart), and a non-enumerable `frameWindow`, the window the code runs in (see [`mode: 'iframe'`](/andbox/iframe-mode/)). In `mode: 'wasm'`, `stats()` also reports `fuelUsed`, `peakMemoryBytes` and `totalFuelUsed`.
@@ -74,7 +75,7 @@ Evaluates JavaScript code in the sandbox. The code is wrapped in an async IIFE -
 - `console.log/warn/error/info` -- Forwarded to host `onConsole`
 - `fetch(url, init)` -- Only with the [`network`](/andbox/network/) option: the host-backed shim
 
-**Capabilities** are called with `this = { signal, name }` (0.0.10): `signal` aborts when the Worker (or frame) is terminated by a timeout, an aborted `evaluate()`, `dispose()` or a crash, and a late result is dropped. Write effectful capabilities as `function`s, not arrows, to receive it.
+**Capabilities** are called with `this = { signal, name }` (0.0.10): `signal` aborts when the Worker (or frame) is terminated by a timeout, an aborted `evaluate()`, `dispose()` or a crash, and a late result is dropped. In `mode: 'wasm'` it also aborts when the evaluation that made the call fails and the Worker lives on (0.4.0). Write effectful capabilities as `function`s, not arrows, to receive it.
 
 #### Console attribution
 
@@ -140,7 +141,7 @@ Returns `{ disposed, pendingEvaluations, virtualModules, gate }`, where `gate` i
 - **`inline`** runs the code as an async function body, so `return` sets `returnValue`.
 - **`data-uri`** runs the code as an ES module, so `returnValue` is the module's `export default`.
 
-The bundled types do not describe these two modes, so TypeScript rejects `mode: 'inline'` and `'data-uri'`.
+The types are `InlineSandboxOptions`, `InlineSandbox` and `InlineExecuteResult` (0.4.0; before that, TypeScript rejected both modes).
 
 ### `gateCapabilities(capabilities, policy?)`
 

@@ -46,8 +46,18 @@ last in both directions. `fn.count()` counts nulls; `sum`/`mean` skip them;
   both sides read all columns regardless of downstream `select`.
 - Timestamps: exact bigint epochs via `toRows()`/`Series.toArray()`, but
   *inside expression evaluation* they pass through epoch-milliseconds — a
-  `timestamp[us]` predicate silently loses sub-ms precision. `fn.month()`
+  `timestamp[us]` or `[ns]` predicate silently loses sub-ms precision. `fn.month()`
   uses the UTC calendar.
+- `select`, `drop` and `rename` throw for a column that does not exist and list
+  the ones that do. Two columns never share a name: a second join that would add
+  `id_right` again throws, so pass another `suffix`.
+- `concat` pairs columns by name and throws when the frames do not have the same
+  columns with the same types.
+- Dates (`date32`) read as day counts, `timestamp_*` and `uint64` as `bigint`,
+  `decimal128` as exact text such as `"1.10"`, and a `map` as an array of
+  `[key, value]` pairs. Arithmetic on a decimal column throws.
+- For a CSV file whose header repeats a name, pass your own names:
+  `Frame.fromCSV(text, { header: ["a", "b"] })`.
 - Arithmetic on a non-numeric column throws instead of writing NaN; bare
   aggregates outside `groupBy`/`.overAll()` throw — but only at collect
   time.
@@ -73,12 +83,15 @@ write path is verified against actual pyarrow, not just self-round-trip.
   whole file and swamps the pushdown savings.
 - `scanParquet` is **eager**; `scanParquetLazy` is lazy for row data but
   still reads every matched file's footer up front, and type-maps *every*
-  column — one INT96/MAP column anywhere fails the lazy scan immediately,
+  column — one INT96 column anywhere fails the lazy scan immediately,
   while the eager path can `select()` around it. Neither does file-level or
   Hive-partition skipping.
 - Timestamps read back as raw bigints (deliberately overriding hyparquet's
   lossy `Date` parsers); dictionary columns write as plain STRING and read
   back `utf8`.
+- A `filter` is checked against the file. An unknown column, struct field or
+  operator throws, as do filters on DECIMAL and MAP columns; read those and use
+  the Frame's own `filter`. A `Date` works for date and timestamp columns only.
 - Filters are hyparquet's Mongo-style shapes (`{ value: { $gt: 5 } }`) —
   **not** the same vocabulary as the Python side's pyarrow tuples; the two
   pushdown APIs are different by design (see

@@ -49,8 +49,21 @@ humanizeDuration(d, { precision: "millisecond" }); // "1 second, 500 millisecond
 ### What `parseDuration` accepts
 
 Whole numbers with the units `y`, `mo`, `w`, `d`, `h`, `m` (minutes), `s`, and
-`ms`. It is not a validator: text it doesn't recognise is skipped, so `"1h30"`
-parses as one hour. Check the input yourself if that matters.
+`ms`, or the English words. Separate the parts with spaces, commas, or `and`.
+The whole string must be understood. Anything else throws a `RangeError`:
+
+```ts
+import "temporal-polyfill/global"; // only where there is no native Temporal
+import { parseDuration } from "@johnhenry/temporals/humanize";
+
+parseDuration("2 hours and 3 minutes").toString(); // "PT2H3M"
+parseDuration("1h30"); // throws RangeError: temporals: could not parse duration "1h30"
+parseDuration("1.5h"); // throws RangeError: temporals: duration values must be whole numbers ("1.5h")
+```
+
+ISO 8601 strings such as `"PT1H"` are not part of this format. Read them with
+`Temporal.Duration.from`. Before 0.4.0, text that was not understood was skipped,
+so `"1h30"` gave one hour.
 
 ### `humanizeDuration` reads units as-is — it does not balance
 
@@ -65,10 +78,6 @@ Passing `locale` uses `Intl.DurationFormat` **when the runtime has it**
 (Node 24+, modern browsers) and silently falls back to the built-in English
 rendering otherwise. Same-version output can differ across runtimes — don't
 snapshot-test localized strings across Node versions.
-
-In 0.3.0, passing `locale` with a zero or sub-second duration throws a
-`TypeError` on runtimes that have `Intl.DurationFormat`. Omit `locale` for that
-case.
 
 `formatRelative`/`fromNow` pick the largest sensible unit via
 `Intl.RelativeTimeFormat`; zero-difference inputs render as "now"-equivalents
@@ -128,18 +137,24 @@ shows three (01-01, 01-15, 01-22).
 ### Scope
 
 This is an event-recurrence codec, not a full iCalendar suite — no VTODO,
-VALARM, VTIMEZONE generation, or free/busy publishing. It covers the subset
+VTIMEZONE generation, or free/busy publishing. It covers the subset
 where Temporal values and RRULEs need to enter or leave `.ics` files; zone
 names ride on `TZID` and resolve through Temporal's own IANA handling.
 
-Limits of 0.3.0 to check before you import or publish a real calendar:
+What `toICS` writes and `fromICS` reads:
 
-- A `VALARM` block inside an event is not skipped. Its `UID` and `SUMMARY`
-  replace the event's. Remove alarm blocks before calling `fromICS`.
-- When an event has several `EXDATE` (or `RDATE`) lines, only the last one is
-  kept. Many calendar apps write one line per excluded date.
-- `toICS` writes `UID` only when you give one, and never writes `DTSTAMP`. RFC
-  5545 requires both, so some importers may refuse the file.
+- `toICS` gives every event the `UID` and `DTSTAMP` that RFC 5545 requires. An
+  event without a `uid` gets a random one, so pass `uid` when the output must
+  stay the same. `DTSTAMP` is the time of the call.
+- `fromICS` reads `UID`, `SUMMARY`, `DTSTART`, `DTEND`, `RRULE`, `EXDATE`, and
+  `RDATE` of each `VEVENT`. It collects every `EXDATE` and `RDATE` line, and
+  skips alarms (`VALARM`) and other parts inside an event.
+- An `EXDATE` in UTC or in another time zone removes the occurrence at that
+  moment.
+- Dates in another calendar are written as ISO dates. For a rule by month or
+  year that starts in a calendar with other months, such as the Hebrew one,
+  `toICS` throws a `RangeError`, because the rules in a file repeat in Gregorian
+  months.
 
 Worked examples:
 [`examples/humanize.mjs`](https://github.com/johnhenry/temporals/blob/main/examples/humanize.mjs) ·

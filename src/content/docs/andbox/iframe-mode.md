@@ -70,7 +70,8 @@ The returned sandbox adds `iframe`, the live `HTMLIFrameElement` (replaced after
   everything the old document held is gone. Use `onFrame(iframe)` for setup you need on every frame.
 - **Do not move the element in the DOM.** Re-parenting an iframe reloads its document. andbox notices (the pending call
   rejects with `Sandbox iframe unloaded ...`) and the next call gets a fresh frame, but state is lost. Pass `container`
-  (or place the frame in `onFrame`) instead.
+  (or place the frame in `onFrame`) instead. `Element.moveBefore()`, where the browser has it, moves a started frame
+  without a reload.
 - **Remote modules are cross-origin requests.** The frame's origin is `null`, so a module URL must be served with
   `Access-Control-Allow-Origin` (CDNs such as esm.sh do). A relative `sandboxImport('./x.js')` resolves against
   `baseURL` (default: your page URL) and needs the same header.
@@ -86,7 +87,7 @@ The returned sandbox adds `iframe`, the live `HTMLIFrameElement` (replaced after
 - **Browser only.** Without a DOM (Node, a Worker) `createSandbox({ mode: 'iframe' })` rejects. `workerFactory`,
   `nodeWorker` and the wasm limits do not apply; `untrusted: true` still means `mode: 'wasm'`.
 - **Startup is bounded** by `defaultTimeoutMs`: a frame that never completes its handshake (for example a `container`
-  that is not in a document) rejects `createSandbox()` and is removed.
+  that is not in a document) rejects `createSandbox()` and is removed. Pass `signal` to cancel a start yourself.
 
 ## `frameSrc`: where the frame may navigate
 

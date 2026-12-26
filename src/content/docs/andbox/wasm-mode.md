@@ -112,7 +112,8 @@ itself is reported as `EngineError` / `ERR_ANDBOX_ENGINE`, and the engine is rel
   memory, but a bug in the browser's WebAssembly implementation is a browser sandbox escape. Keep browsers and Node
   updated.
 - **What your capabilities do.** `host.call` is the whole attack surface. Validate arguments host-side, and keep
-  side-effecting capabilities idempotent: a deadline does not undo a host call already in flight
+  side-effecting capabilities idempotent: a deadline does not undo a host call already in flight. It does abort the
+  `this.signal` of that call since 0.4.0, as any other failure of the evaluation does, so pass the signal on
   ([andbox#35](https://github.com/johnhenry/andbox/issues/35)).
 - **Timing and side channels.** `Date.now()` and `performance.now()` come from the host clock; andbox does not coarsen
   them.

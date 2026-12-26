@@ -17,8 +17,7 @@ re-runs, not entire components — with a simple, intuitive API.
 - **Framework agnostic**: works anywhere JavaScript runs
 - **Optional DOM integration**: direct DOM bindings when you need them
 - **Small footprint**, linked-list-based dependency tracking
-- **TypeScript support**: type definitions included (with
-  [some gaps](/signalle/limitations/#types))
+- **TypeScript support**: type definitions included (TypeScript 5.2 or later)
 
 ## Install
 
@@ -64,6 +63,18 @@ The repository's
 hold a todo app, DOM bindings and cross-context broadcast pages. Changes per
 release are in the
 [changelog](https://github.com/johnhenry/signalle/blob/main/CHANGELOG.md).
+
+## Upgrading from 0.1
+
+`^0.1.x` does not reach these versions, so change the range.
+
+- **0.3.0**: an effect created inside a `createEffect` is stopped when the outer
+  one runs again. Create an effect that should go on outside of it. See
+  [Nested effects](/signalle/api/#nested-effects).
+- **0.2.0**: `bind` and `bindAll` no longer empty the element. If you relied on
+  that, set the signal to `""` after binding.
+- **0.2.0**: a boolean property gets the boolean, not a string, so you can drop a
+  `render` that only converted it.
 
 ## Architecture
 
