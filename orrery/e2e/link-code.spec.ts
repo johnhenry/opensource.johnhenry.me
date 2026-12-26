@@ -141,6 +141,23 @@ test('text from a handoff is escaped in the banner', async ({ page }) => {
   await expect(page.locator('.handoff-banner')).toContainText('<img');
 });
 
+const SHORT = '<img src=x: onerror=__linkCodeRan=1>'; // fits in the 40 characters of a document that Hashish shows
+
+test('#/hashish: documents from a handoff are shown as text', async ({ page }) => {
+  await handOff(page, 'hashish', 'spintax-variants', { variants: ['a', 'b', 'c'].map((w) => `${SHORT} ${w}`), total: 3, stride: 1 }, 'spintax');
+  await expect(page.locator('.pg-hashish .row-label', { hasText: '<img src=x:' }).first()).toBeVisible();
+  await expect(page.locator('.pg-hashish img')).toHaveCount(0);
+  expect(await flag(page)).toBeUndefined();
+});
+
+test('#/spintax to #/hashish: a template in the link stays text after Send to Hashish', async ({ page }) => {
+  await open(page, 'spintax', { p: '-1', tpl: `{${SHORT}|${SHORT} b} c` });
+  await page.locator('button.handoff', { hasText: 'to Hashish' }).click();
+  await expect(page.locator('.pg-hashish .row-label', { hasText: '<img src=x:' }).first()).toBeVisible();
+  await page.waitForTimeout(500);
+  expect(await flag(page)).toBeUndefined();
+});
+
 /* ---- the Node companion ---- */
 
 /** A stand-in companion that says every demo is up, and records what the page asks of it. */
