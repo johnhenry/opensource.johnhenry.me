@@ -157,6 +157,22 @@ includes it. `between` excludes the end unless you pass
 `{ inclusiveEnd: true }`. For cron, use
 [`cronSchedule`](/temporals/cron/#next--previous-occurrences-bridge-into-schedule).
 
+### Store a schedule as JSON
+
+`JSON.stringify` writes a schedule made from a rule, a range, or a cron
+expression, and `Schedule.fromJSON` rebuilds the first two:
+
+```ts
+import { Schedule } from "@johnhenry/temporals";
+
+const text = JSON.stringify(Schedule.rule({ start: D("2026-01-01"), freq: "weekly" }));
+Schedule.fromJSON(JSON.parse(text)).next(D("2026-01-01"))?.toString(); // "2026-01-08"
+```
+
+For a cron schedule, use `scheduleFromJSON` from `@johnhenry/temporals/cron`,
+which reads all three. A `Schedule.of(fn)` schedule is a function, so
+`JSON.stringify` throws a `TypeError` for it.
+
 ## Calendar rounding
 
 ```ts
@@ -173,10 +189,15 @@ quarterOf(D("2026-11-15"));              // 4
 fiscalQuarterOf(D("2026-11-15"), 10);    // 1, for a year that starts in October
 fiscalYearOf(D("2026-11-15"), 10);       // 2027
 isoWeekOf(D("2027-01-01"));              // { year: 2026, week: 53 }
+
+// The fiscal year and quarter around a date, for a year that starts in October
+startOf(D("2026-05-17"), "fiscalYear", { fiscalStartMonth: 10 }).toString();    // "2025-10-01"
+endOf(D("2026-05-17"), "fiscalYear", { fiscalStartMonth: 10 }).toString();      // "2026-10-01"
+startOf(D("2026-05-17"), "fiscalQuarter", { fiscalStartMonth: 10 }).toString(); // "2026-04-01"
 ```
 
-The units are `year`, `quarter`, `month`, `week`, `day`, `hour`, `minute`, and
-`second`. `endOf` is the exclusive end: the start of the next unit. `truncate`
+The units are `year`, `fiscalYear`, `quarter`, `fiscalQuarter`, `month`, `week`,
+`day`, `hour`, `minute`, and `second`. `endOf` is the exclusive end: the start of the next unit. `truncate`
 is another name for `startOf`.
 
 ## `backoff`
