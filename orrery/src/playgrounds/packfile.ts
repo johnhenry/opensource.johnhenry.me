@@ -205,6 +205,8 @@ const playground: Playground = {
     let sel = '';
     let pngSeed = 8;
     let handoffHtml = '';
+    /** The files came from another planet, not from the presets or the editor here: the preview shows them without running their scripts. */
+    let handedOff = false;
 
     const h = receive<{ files: { path: string; content: string; encoding?: 'utf8' | 'base64' }[]; droppedSymlinks?: number }>('packfile');
     if (h && h.kind === 'fileable-tree' && h.payload?.files?.length) {
@@ -215,12 +217,13 @@ const playground: Playground = {
         }),
       );
       state.preset = '';
+      handedOff = true;
       const htmlFile = h.payload.files.find((f) => /\.html?$/.test(f.path));
       state.alias = htmlFile?.path ?? h.payload.files[0].path;
       const dropped = Number(h.payload.droppedSymlinks) || 0;
       handoffHtml = handoffBanner(
         h,
-        `Received ${h.payload.files.length} file${h.payload.files.length === 1 ? '' : 's'} from the fileable tree — packed below.` +
+        `Received ${h.payload.files.length} file${h.payload.files.length === 1 ? '' : 's'} from the fileable tree — packed below. The preview does not run scripts in them.` +
           (dropped > 0 ? ` ${dropped} symlink${dropped === 1 ? '' : 's'} ${dropped === 1 ? "wasn't" : "weren't"} carried (packfile has no symlink representation).` : ''),
       ).outerHTML;
     } else {
@@ -372,6 +375,7 @@ const playground: Playground = {
       if (!p) return;
       files = new Map(p.make().map((f) => [f.path, f] as const));
       state.preset = id;
+      handedOff = false;
       state.alias = p.root;
       sel = p.root;
       aliasIn.value = state.alias;
@@ -545,6 +549,8 @@ const playground: Playground = {
             if (h) iframe.style.height = `${Math.min(480, Math.max(160, h + 8))}px`;
           } catch { /* cross-origin or already disposed -- keep the default height */ }
         }, { once: true });
+        // A blob: page has this site's origin, so a script in it could do all that this page can.
+        iframe.setAttribute('sandbox', handedOff ? 'allow-same-origin' : 'allow-scripts allow-same-origin');
         iframe.src = preview.entryUrl;
       } catch (e) {
         iframe.removeAttribute('src');

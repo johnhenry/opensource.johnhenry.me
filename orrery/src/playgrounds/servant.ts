@@ -754,7 +754,7 @@ const playground: Playground = {
         if (isLive) {
           const res = await fetch(`${liveBase}${path}`, { method, headers, body });
           const text = await res.text();
-          respStatusEl.innerHTML = `<span class="${statusClass(res.status)}">${res.status} ${res.statusText}</span>`;
+          respStatusEl.innerHTML = `<span class="${statusClass(res.status)}">${res.status} ${escapeHtml(res.statusText)}</span>`;
           respBodyEl.textContent = text || '(empty body)';
         } else {
           const url = new URL(path, 'http://servant.local');

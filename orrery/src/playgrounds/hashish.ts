@@ -1,7 +1,7 @@
 import type { Playground } from '../registry';
 import { Hashish, estimateSimilarity, type DocumentId, type StorageAdapter, type HashishExport } from '@johnhenry/hashish';
 import { mapConcurrentAsync } from '@johnhenry/iteration';
-import { receive, handoffBanner, sendToTab, onTabHandoff } from '../bus';
+import { receive, handoffBanner, escapeHtml, sendToTab, onTabHandoff } from '../bus';
 import { readState, writeState, copyLink } from '../state';
 import './hashish.css';
 
@@ -162,6 +162,8 @@ function snippet(text: string, n = 46): string {
   const t = text.trim().replace(/\s+/g, ' ');
   return t.length > n ? t.slice(0, n) + '…' : t;
 }
+/** The same, for a template that ends in innerHTML: the text comes from the visitor, a link, a handoff or a snapshot file. */
+const snippetHtml = (text: string, n?: number) => escapeHtml(snippet(text, n));
 
 export default {
   id: 'hashish',
@@ -533,7 +535,7 @@ export default {
     // ---------- stream indexing ----------
     function renderCells() {
       docCells.innerHTML = docs
-        .map((d) => `<span class="doc-cell q" data-id="${d.id}" title="#${d.id} ${snippet(d.text, 60).replace(/"/g, '&quot;')}"></span>`)
+        .map((d) => `<span class="doc-cell q" data-id="${d.id}" title="#${d.id} ${snippetHtml(d.text, 60)}"></span>`)
         .join('');
     }
     function cell(id: number) {
@@ -689,7 +691,7 @@ export default {
       groupStrip.innerHTML = groups.length
         ? groups
             .slice(0, 24)
-            .map((g, i) => `<button class="group-chip" data-group="${i}" style="--cl:${clusterColor(i)}" title="${snippet(textOfDoc.get(g[0]) ?? '', 80).replace(/"/g, '&quot;')}"><b>${g.length}</b> ${snippet(textOfDoc.get(g[0]) ?? '', 28).replace(/</g, '&lt;')}</button>`)
+            .map((g, i) => `<button class="group-chip" data-group="${i}" style="--cl:${clusterColor(i)}" title="${snippetHtml(textOfDoc.get(g[0]) ?? '', 80)}"><b>${g.length}</b> ${snippetHtml(textOfDoc.get(g[0]) ?? '', 28)}</button>`)
             .join('') + (groups.length > 24 ? `<span class="chip">+${groups.length - 24} groups</span>` : '')
         : '<span class="empty-note">No pair shares that many buckets — lower the threshold.</span>';
       groupStrip.querySelectorAll<HTMLButtonElement>('.group-chip').forEach((btn) => {
@@ -809,8 +811,8 @@ export default {
         item.className = 'corpus-item' + (doc.indexed ? '' : ' invalid');
         item.dataset.id = String(doc.id);
         item.innerHTML = `
-          <div class="doc-view" title="Click to edit">${doc.text.replace(/</g, '&lt;')}</div>
-          <textarea rows="2" hidden>${doc.text.replace(/</g, '&lt;')}</textarea>
+          <div class="doc-view" title="Click to edit">${escapeHtml(doc.text)}</div>
+          <textarea rows="2" hidden>${escapeHtml(doc.text)}</textarea>
           <button class="remove-btn" title="remove">✕</button>
           <button class="use-btn" title="Copy this document into the query box">use as query</button>
           <div class="corpus-id"><span class="group-dot" title="near-duplicate group (corpus vs corpus)"></span>#${doc.id}${doc.indexed ? '' : ' — <span class="warn-inline"></span>'}</div>
@@ -891,7 +893,7 @@ export default {
 
       queryShingles.innerHTML = displayShingles(text, shingleSize, shingleUnit)
         .slice(0, 200)
-        .map((s) => `<span class="chip">${s.replace(/</g, '&lt;').replace(/ /g, '·')}</span>`)
+        .map((s) => `<span class="chip">${escapeHtml(s).replace(/ /g, '·')}</span>`)
         .join('');
 
       // The signature comes from a scratch instance with the same settings, so a query never writes to the index
@@ -924,7 +926,7 @@ export default {
       const exactSimById = new Map(results.map((r) => [r.id, r.similarity ?? 0]));
       const textById = new Map(docs.map((d) => [d.id, d.text]));
       resultsList.innerHTML = limited.length
-        ? limited.map((r) => `<div><span class="chip">#${Number(r.id)}</span> <b>${(r.similarity ?? 0).toFixed(3)}</b> ${snippet(textById.get(Number(r.id)) ?? '', 60).replace(/&/g, '&amp;').replace(/</g, '&lt;')}</div>`).join('')
+        ? limited.map((r) => `<div><span class="chip">#${Number(r.id)}</span> <b>${(r.similarity ?? 0).toFixed(3)}</b> ${snippetHtml(textById.get(Number(r.id)) ?? '', 60)}</div>`).join('')
         : 'No results.';
 
       vizEmpty.style.display = 'none';
@@ -987,7 +989,7 @@ export default {
         if (!r) {
           item.style.setProperty('--sim', '0');
           item.classList.remove('cand', 'has-query');
-          view.innerHTML = doc.text.replace(/</g, '&lt;');
+          view.textContent = doc.text;
           line.textContent = lastRows.length ? 'not indexed' : 'type a query to compare';
           continue;
         }
@@ -1114,7 +1116,7 @@ export default {
         rowEl.className = 'sig-row';
         const g = groupOf.get(r.doc.id);
         if (g !== undefined) rowEl.style.setProperty('--cl', clusterColor(g));
-        rowEl.innerHTML = `<span class="row-label" title="${r.doc.text.replace(/"/g, '&quot;')}">#${r.doc.id} ${snippet(r.doc.text, 26)}</span>${bandGroupsHtml(r.sig!, new Set(r.matchedBands))}`;
+        rowEl.innerHTML = `<span class="row-label" title="${escapeHtml(r.doc.text)}">#${r.doc.id} ${snippetHtml(r.doc.text, 26)}</span>${bandGroupsHtml(r.sig!, new Set(r.matchedBands))}`;
         sigGrid.appendChild(rowEl);
         docRowEls.push({ row: rowEl, matchedBands: r.matchedBands });
       }
@@ -1167,7 +1169,7 @@ export default {
         ? candidateRows
             .map((r) => {
               const bandChips = r.matchedBands.map((b) => `<span class="chip band-chip" style="border-color:${bandPalette(b)};color:${bandPalette(b)}">band ${b}</span>`).join(' ');
-              return `<div><span class="chip">#${r.doc.id}</span> ${snippet(r.doc.text)} — shares ${r.matchedBands.length} band${r.matchedBands.length === 1 ? '' : 's'}: ${bandChips}</div>`;
+              return `<div><span class="chip">#${r.doc.id}</span> ${snippetHtml(r.doc.text)} — shares ${r.matchedBands.length} band${r.matchedBands.length === 1 ? '' : 's'}: ${bandChips}</div>`;
             })
             .join('')
         : '<div class="empty-note" style="padding:2px 0">No candidates in any bucket at these settings — try fewer rows per band, or more of them.</div>';
@@ -1178,7 +1180,7 @@ export default {
       const nonCandidates = rows.filter((r) => !candidateIds.has(r.doc.id));
       dimList.innerHTML = nonCandidates.length
         ? `<span style="font-size:11px;color:var(--ink-3);align-self:center">not in any shared bucket:</span>` +
-          nonCandidates.slice(0, 40).map((r) => `<span class="chip">#${r.doc.id} ${snippet(r.doc.text, 24)}</span>`).join('') +
+          nonCandidates.slice(0, 40).map((r) => `<span class="chip">#${r.doc.id} ${snippetHtml(r.doc.text, 24)}</span>`).join('') +
           (nonCandidates.length > 40 ? `<span class="chip">+${nonCandidates.length - 40} more</span>` : '')
         : '';
     }
@@ -1200,7 +1202,7 @@ export default {
           const isCand = candidateIds.has(r.doc.id);
           const bar = (v: number) => `<span class="bar" style="width:${Math.max(2, Math.round(v * 60))}px"></span>${v.toFixed(3)}`;
           return `<tr class="${isCand ? 'is-candidate' : ''}">
-            <td>#${r.doc.id} ${snippet(r.doc.text, 40)}</td>
+            <td>#${r.doc.id} ${snippetHtml(r.doc.text, 40)}</td>
             <td>${isCand ? '✓' : '–'}</td>
             <td class="num">${bar(r.est)}</td>
             <td class="num">${bar(r.exact)}</td>
@@ -1416,13 +1418,13 @@ export default {
         shingleUnit = data.options.shingleUnit === 'word' ? 'word' : 'char';
         shingleSize = Number(data.options.shingleSize) || 5;
         showShingleControls();
-        if (data.options.numberOfHashFunctions) {
-          numberOfHashFunctions = data.options.numberOfHashFunctions;
+        if (Number(data.options.numberOfHashFunctions) > 0) {
+          numberOfHashFunctions = Number(data.options.numberOfHashFunctions);
           hfSlider.value = String(Math.min(150, Math.max(10, numberOfHashFunctions)));
           hfVal.textContent = hfLabel.textContent = hfSlider.value;
         }
-        if (data.options.bucketSize) {
-          bucketSize = data.options.bucketSize;
+        if (Number(data.options.bucketSize) > 0) {
+          bucketSize = Number(data.options.bucketSize);
           bwSlider.value = String(Math.min(10, Math.max(1, bucketSize)));
           bwVal.textContent = bwSlider.value;
         }

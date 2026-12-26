@@ -241,7 +241,9 @@ function sanitize(root: Node): { scripts: number; handlers: number } {
       for (const a of [...el.attributes]) {
         const n = a.name.toLowerCase();
         // A URL's scheme is read after dropping leading control characters and any tab or newline inside it.
-        if (n.startsWith('on') || (/(href|src|action|formaction)$/.test(n) && /^javascript:/i.test(a.value.replace(/[\u0000-\u0020]/g, '')))) {
+        // An SVG animation (<animate>, <set>) can give its parent another href later on: without attributeName it does nothing.
+        const animatesUrl = n === 'attributename' && /href/i.test(a.value);
+        if (n.startsWith('on') || animatesUrl || (/(href|src|action|formaction)$/.test(n) && /^javascript:/i.test(a.value.replace(/[\u0000-\u0020]/g, '')))) {
           el.removeAttribute(a.name);
           handlers++;
         }

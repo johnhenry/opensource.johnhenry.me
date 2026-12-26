@@ -868,15 +868,21 @@ function reactToHtml(n: unknown): string {
 
 const pascal = (s: string) => s.replace(/[^A-Za-z0-9]+(.)?/g, (_m, c: string | undefined) => (c ? c.toUpperCase() : '')).replace(/^./, (c) => c.toUpperCase()).replace(/^(\d)/, 'C$1') || 'Part';
 
+/**
+ * Text of a tree as fileable must get it. fileable writes a string child into the file as it is, so text with `<` or `&` in it
+ * has to be escaped here to stay text. A stylesheet has no entities: there, a `<` that could start a tag becomes a CSS escape.
+ */
+const fileText = (t: string, inStyle: boolean) => (inStyle ? t.replace(/<(?![\s=\d(])/g, '\\3c ') : t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'));
+
 /** Render React-shaped nodes as JSX source text (class= attributes: fileable serializes props verbatim). */
-function reactToJsx(n: unknown, ind: string, refs: Map<unknown, string>): string {
+function reactToJsx(n: unknown, ind: string, refs: Map<unknown, string>, inStyle = false): string {
   if (n == null || typeof n === 'boolean') return '';
   if (typeof n === 'string' || typeof n === 'number') {
     const t = String(n);
     if (!t.trim()) return t.includes('\n') ? '' : `${ind}{" "}`;
-    return /^[^{}<>\n]*$/.test(t) && t === t.trim() ? ind + t : `${ind}{${JSON.stringify(t)}}`;
+    return /^[^{}<>&\n]*$/.test(t) && t === t.trim() ? ind + t : `${ind}{${JSON.stringify(fileText(t, inStyle))}}`;
   }
-  if (Array.isArray(n)) return n.map((c) => reactToJsx(c, ind, refs)).filter(Boolean).join('\n');
+  if (Array.isArray(n)) return n.map((c) => reactToJsx(c, ind, refs, inStyle)).filter(Boolean).join('\n');
   if (!isEl(n)) return '';
   const ref = refs.get(n);
   if (ref) return `${ind}<${ref} />`;
@@ -887,9 +893,9 @@ function reactToJsx(n: unknown, ind: string, refs: Map<unknown, string>): string
   if (!ch.length) return tag ? `${ind}<${tag}${attrs} />` : '';
   if (tag && VOID.has(tag)) return `${ind}<${tag}${attrs} />`;
   if (ch.length === 1 && (typeof ch[0] === 'string' || typeof ch[0] === 'number') && String(ch[0]).length < 60) {
-    return `${ind}<${tag}${attrs}>${reactToJsx(ch[0], '', refs)}</${tag}>`;
+    return `${ind}<${tag}${attrs}>${reactToJsx(ch[0], '', refs, /^style$/i.test(tag))}</${tag}>`;
   }
-  const inner = ch.map((c) => reactToJsx(c, ind + '  ', refs)).filter(Boolean).join('\n');
+  const inner = ch.map((c) => reactToJsx(c, ind + '  ', refs, /^style$/i.test(tag))).filter(Boolean).join('\n');
   return `${ind}<${tag}${attrs}>\n${inner}\n${ind}</${tag}>`;
 }
 
