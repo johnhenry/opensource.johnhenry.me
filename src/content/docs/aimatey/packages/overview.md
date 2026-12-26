@@ -298,6 +298,10 @@ A failed answer, or one that is cut in the middle of an event, calls `onError` a
 text up to the failure stays, unless `useChat` has `keepLastMessageOnError: false`. If the
 body ends between two events, the hooks cannot tell and take it as the end.
 
+`stop()` ends a request without `onFinish`. When the component unmounts, its requests end
+too, and neither `onFinish` nor `onError` is called. Save an answer on the server if it has
+to be kept after the user leaves the page.
+
 `useChat({ direct: { backend } })` calls a backend without a server. With
 `autoExecuteTools` it runs tools for up to 10 rounds; `maxToolRounds` changes that.
 
