@@ -559,37 +559,37 @@
       "entries": [
         "./global.mjs"
       ],
-      "npm": "0.1.0",
+      "npm": "0.2.1",
       "jsr": null,
       "importMap": {
         "imports": {
-          "@johnhenry/canvas-fx/global.mjs": "https://cdn.jsdelivr.net/npm/@johnhenry/canvas-fx@0.1.0/src/global.mjs"
+          "@johnhenry/canvas-fx/global.mjs": "https://cdn.jsdelivr.net/npm/@johnhenry/canvas-fx@0.2.1/src/global.mjs"
         }
       },
       "esmSh": {
-        "./global.mjs": "https://esm.sh/@johnhenry/canvas-fx@0.1.0/global.mjs"
+        "./global.mjs": "https://esm.sh/@johnhenry/canvas-fx@0.2.1/global.mjs"
       }
     },
     "@johnhenry/combinatorics": {
       "section": "combinatorics",
       "status": "ready",
       "summary": "Plain ESM, no dependencies.",
-      "npm": "0.1.2",
+      "npm": "0.1.3",
       "jsr": null,
       "importMap": {
         "imports": {
-          "@johnhenry/combinatorics": "https://cdn.jsdelivr.net/npm/@johnhenry/combinatorics@0.1.2/dist/index.js"
+          "@johnhenry/combinatorics": "https://cdn.jsdelivr.net/npm/@johnhenry/combinatorics@0.1.3/dist/index.js"
         }
       },
       "esmSh": {
-        ".": "https://esm.sh/@johnhenry/combinatorics@0.1.2"
+        ".": "https://esm.sh/@johnhenry/combinatorics@0.1.3"
       }
     },
     "@johnhenry/constrain": {
       "section": "constrain",
       "status": "partial",
       "summary": "Plain ESM; the core and the pure entries (./core, ./recording, ./commands, ./sync, ./recipes) and the structural adapters (./ecmanim, ./window-algebra) run in a browser. The optional worker solvers under ./extensions need a worker-aware bundler.",
-      "npm": "0.3.1",
+      "npm": "0.3.2",
       "jsr": null,
       "entries": [
         ".",
@@ -610,26 +610,26 @@
       ],
       "importMap": {
         "imports": {
-          "@johnhenry/constrain": "https://cdn.jsdelivr.net/npm/@johnhenry/constrain@0.3.1/model/index.mjs",
-          "@johnhenry/constrain/commands": "https://cdn.jsdelivr.net/npm/@johnhenry/constrain@0.3.1/model/commands.mjs",
-          "@johnhenry/constrain/core": "https://cdn.jsdelivr.net/npm/@johnhenry/constrain@0.3.1/model/core.mjs",
-          "@johnhenry/constrain/ecmanim": "https://cdn.jsdelivr.net/npm/@johnhenry/constrain@0.3.1/extensions/ecmanim.mjs",
-          "@johnhenry/constrain/recipes": "https://cdn.jsdelivr.net/npm/@johnhenry/constrain@0.3.1/model/recipes.mjs",
-          "@johnhenry/constrain/recording": "https://cdn.jsdelivr.net/npm/@johnhenry/constrain@0.3.1/model/recording.mjs",
-          "@johnhenry/constrain/sync": "https://cdn.jsdelivr.net/npm/@johnhenry/constrain@0.3.1/model/sync.mjs",
-          "@johnhenry/constrain/window-algebra": "https://cdn.jsdelivr.net/npm/@johnhenry/constrain@0.3.1/extensions/window-algebra.mjs",
+          "@johnhenry/constrain": "https://cdn.jsdelivr.net/npm/@johnhenry/constrain@0.3.2/model/index.mjs",
+          "@johnhenry/constrain/commands": "https://cdn.jsdelivr.net/npm/@johnhenry/constrain@0.3.2/model/commands.mjs",
+          "@johnhenry/constrain/core": "https://cdn.jsdelivr.net/npm/@johnhenry/constrain@0.3.2/model/core.mjs",
+          "@johnhenry/constrain/ecmanim": "https://cdn.jsdelivr.net/npm/@johnhenry/constrain@0.3.2/extensions/ecmanim.mjs",
+          "@johnhenry/constrain/recipes": "https://cdn.jsdelivr.net/npm/@johnhenry/constrain@0.3.2/model/recipes.mjs",
+          "@johnhenry/constrain/recording": "https://cdn.jsdelivr.net/npm/@johnhenry/constrain@0.3.2/model/recording.mjs",
+          "@johnhenry/constrain/sync": "https://cdn.jsdelivr.net/npm/@johnhenry/constrain@0.3.2/model/sync.mjs",
+          "@johnhenry/constrain/window-algebra": "https://cdn.jsdelivr.net/npm/@johnhenry/constrain@0.3.2/extensions/window-algebra.mjs",
           "@lume/kiwi": "https://cdn.jsdelivr.net/npm/@lume/kiwi@0.4.4/dist/kiwi.js"
         }
       },
       "esmSh": {
-        ".": "https://esm.sh/@johnhenry/constrain@0.3.1",
-        "./core": "https://esm.sh/@johnhenry/constrain@0.3.1/core",
-        "./recording": "https://esm.sh/@johnhenry/constrain@0.3.1/recording",
-        "./commands": "https://esm.sh/@johnhenry/constrain@0.3.1/commands",
-        "./sync": "https://esm.sh/@johnhenry/constrain@0.3.1/sync",
-        "./recipes": "https://esm.sh/@johnhenry/constrain@0.3.1/recipes",
-        "./ecmanim": "https://esm.sh/@johnhenry/constrain@0.3.1/ecmanim",
-        "./window-algebra": "https://esm.sh/@johnhenry/constrain@0.3.1/window-algebra"
+        ".": "https://esm.sh/@johnhenry/constrain@0.3.2",
+        "./core": "https://esm.sh/@johnhenry/constrain@0.3.2/core",
+        "./recording": "https://esm.sh/@johnhenry/constrain@0.3.2/recording",
+        "./commands": "https://esm.sh/@johnhenry/constrain@0.3.2/commands",
+        "./sync": "https://esm.sh/@johnhenry/constrain@0.3.2/sync",
+        "./recipes": "https://esm.sh/@johnhenry/constrain@0.3.2/recipes",
+        "./ecmanim": "https://esm.sh/@johnhenry/constrain@0.3.2/ecmanim",
+        "./window-algebra": "https://esm.sh/@johnhenry/constrain@0.3.2/window-algebra"
       }
     },
     "@johnhenry/css-signals": {
@@ -654,15 +654,15 @@
       "entries": [
         "./global.mjs"
       ],
-      "npm": "0.2.0",
+      "npm": "0.2.2",
       "jsr": null,
       "importMap": {
         "imports": {
-          "@johnhenry/data-plot/global.mjs": "https://cdn.jsdelivr.net/npm/@johnhenry/data-plot@0.2.0/src/global.mjs"
+          "@johnhenry/data-plot/global.mjs": "https://cdn.jsdelivr.net/npm/@johnhenry/data-plot@0.2.2/src/global.mjs"
         }
       },
       "esmSh": {
-        "./global.mjs": "https://esm.sh/@johnhenry/data-plot@0.2.0/global.mjs"
+        "./global.mjs": "https://esm.sh/@johnhenry/data-plot@0.2.2/global.mjs"
       }
     },
     "@johnhenry/dataflow": {
@@ -942,21 +942,21 @@
         "./element",
         "./global"
       ],
-      "npm": "0.1.0",
+      "npm": "0.2.0",
       "jsr": null,
       "importMap": {
         "imports": {
-          "@johnhenry/inspectable": "https://cdn.jsdelivr.net/npm/@johnhenry/inspectable@0.1.0/src/index.mjs",
-          "@johnhenry/inspectable/element": "https://cdn.jsdelivr.net/npm/@johnhenry/inspectable@0.1.0/src/element.mjs",
-          "@johnhenry/inspectable/global": "https://cdn.jsdelivr.net/npm/@johnhenry/inspectable@0.1.0/src/global.mjs",
-          "@johnhenry/inspectable/serialize": "https://cdn.jsdelivr.net/npm/@johnhenry/inspectable@0.1.0/src/serialize.mjs"
+          "@johnhenry/inspectable": "https://cdn.jsdelivr.net/npm/@johnhenry/inspectable@0.2.0/src/index.mjs",
+          "@johnhenry/inspectable/element": "https://cdn.jsdelivr.net/npm/@johnhenry/inspectable@0.2.0/src/element.mjs",
+          "@johnhenry/inspectable/global": "https://cdn.jsdelivr.net/npm/@johnhenry/inspectable@0.2.0/src/global.mjs",
+          "@johnhenry/inspectable/serialize": "https://cdn.jsdelivr.net/npm/@johnhenry/inspectable@0.2.0/src/serialize.mjs"
         }
       },
       "esmSh": {
-        ".": "https://esm.sh/@johnhenry/inspectable@0.1.0",
-        "./serialize": "https://esm.sh/@johnhenry/inspectable@0.1.0/serialize",
-        "./element": "https://esm.sh/@johnhenry/inspectable@0.1.0/element",
-        "./global": "https://esm.sh/@johnhenry/inspectable@0.1.0/global"
+        ".": "https://esm.sh/@johnhenry/inspectable@0.2.0",
+        "./serialize": "https://esm.sh/@johnhenry/inspectable@0.2.0/serialize",
+        "./element": "https://esm.sh/@johnhenry/inspectable@0.2.0/element",
+        "./global": "https://esm.sh/@johnhenry/inspectable@0.2.0/global"
       }
     },
     "@johnhenry/isomorphic-jj": {
@@ -996,15 +996,15 @@
       "section": "iteration",
       "status": "ready",
       "summary": "Plain ESM, no dependencies.",
-      "npm": "0.3.0",
+      "npm": "0.4.0",
       "jsr": "0.3.0",
       "importMap": {
         "imports": {
-          "@johnhenry/iteration": "https://cdn.jsdelivr.net/npm/@johnhenry/iteration@0.3.0/dist/index.js"
+          "@johnhenry/iteration": "https://cdn.jsdelivr.net/npm/@johnhenry/iteration@0.4.0/dist/index.js"
         }
       },
       "esmSh": {
-        ".": "https://esm.sh/@johnhenry/iteration@0.3.0"
+        ".": "https://esm.sh/@johnhenry/iteration@0.4.0"
       }
     },
     "@johnhenry/jth": {
@@ -1668,58 +1668,58 @@
         "./vite",
         "./rollup"
       ],
-      "npm": "0.0.1",
+      "npm": "0.0.2",
       "jsr": null,
       "importMap": {
         "imports": {
-          "@johnhenry/mport": "https://cdn.jsdelivr.net/npm/@johnhenry/mport@0.0.1/src/index.mjs"
+          "@johnhenry/mport": "https://cdn.jsdelivr.net/npm/@johnhenry/mport@0.0.2/src/index.mjs"
         }
       },
       "esmSh": {
-        ".": "https://esm.sh/@johnhenry/mport@0.0.1"
+        ".": "https://esm.sh/@johnhenry/mport@0.0.2"
       }
     },
     "@johnhenry/oat-bootstrap": {
       "section": "oat",
       "status": "ready",
       "summary": "Plain ESM.",
-      "npm": "0.1.2",
+      "npm": "0.1.3",
       "jsr": null,
       "importMap": {
         "imports": {
-          "@johnhenry/oat-bootstrap": "https://cdn.jsdelivr.net/npm/@johnhenry/oat-bootstrap@0.1.2/dist/index.js",
-          "@johnhenry/oat-protocol": "https://cdn.jsdelivr.net/npm/@johnhenry/oat-protocol@0.2.0/dist/index.js",
+          "@johnhenry/oat-bootstrap": "https://cdn.jsdelivr.net/npm/@johnhenry/oat-bootstrap@0.1.3/dist/index.js",
+          "@johnhenry/oat-protocol": "https://cdn.jsdelivr.net/npm/@johnhenry/oat-protocol@0.2.1/dist/index.js",
           "@noble/curves/ed25519": "https://cdn.jsdelivr.net/npm/@noble/curves@1.9.8/esm/ed25519.js",
           "@noble/hashes/crypto": "https://cdn.jsdelivr.net/npm/@noble/hashes@1.8.2/esm/crypto.js",
           "@noble/hashes/sha2": "https://cdn.jsdelivr.net/npm/@noble/hashes@1.8.2/esm/sha2.js",
           "@noble/hashes/sha256": "https://cdn.jsdelivr.net/npm/@noble/hashes@1.8.2/esm/sha256.js",
           "@noble/hashes/utils": "https://cdn.jsdelivr.net/npm/@noble/hashes@1.8.2/esm/utils.js",
-          "cbor-x": "https://cdn.jsdelivr.net/npm/cbor-x@1.6.10/index.js"
+          "cbor-x": "https://cdn.jsdelivr.net/npm/cbor-x@1.6.12/index.js"
         }
       },
       "esmSh": {
-        ".": "https://esm.sh/@johnhenry/oat-bootstrap@0.1.2"
+        ".": "https://esm.sh/@johnhenry/oat-bootstrap@0.1.3"
       }
     },
     "@johnhenry/oat-protocol": {
       "section": "oat",
       "status": "ready",
       "summary": "Plain ESM; cbor-x and @noble/* come in through the import map.",
-      "npm": "0.2.0",
+      "npm": "0.2.1",
       "jsr": null,
       "importMap": {
         "imports": {
-          "@johnhenry/oat-protocol": "https://cdn.jsdelivr.net/npm/@johnhenry/oat-protocol@0.2.0/dist/index.js",
+          "@johnhenry/oat-protocol": "https://cdn.jsdelivr.net/npm/@johnhenry/oat-protocol@0.2.1/dist/index.js",
           "@noble/curves/ed25519": "https://cdn.jsdelivr.net/npm/@noble/curves@1.9.8/esm/ed25519.js",
           "@noble/hashes/crypto": "https://cdn.jsdelivr.net/npm/@noble/hashes@1.8.2/esm/crypto.js",
           "@noble/hashes/sha2": "https://cdn.jsdelivr.net/npm/@noble/hashes@1.8.2/esm/sha2.js",
           "@noble/hashes/sha256": "https://cdn.jsdelivr.net/npm/@noble/hashes@1.8.2/esm/sha256.js",
           "@noble/hashes/utils": "https://cdn.jsdelivr.net/npm/@noble/hashes@1.8.2/esm/utils.js",
-          "cbor-x": "https://cdn.jsdelivr.net/npm/cbor-x@1.6.10/index.js"
+          "cbor-x": "https://cdn.jsdelivr.net/npm/cbor-x@1.6.12/index.js"
         }
       },
       "esmSh": {
-        ".": "https://esm.sh/@johnhenry/oat-protocol@0.2.0"
+        ".": "https://esm.sh/@johnhenry/oat-protocol@0.2.1"
       }
     },
     "@johnhenry/oat-qr-fountain": {
@@ -1743,50 +1743,50 @@
       "section": "oat",
       "status": "ready",
       "summary": "Plain ESM; jsqr (CommonJS) comes in through jsDelivr's /+esm build.",
-      "npm": "0.2.0",
+      "npm": "0.2.2",
       "jsr": null,
       "importMap": {
         "imports": {
-          "@johnhenry/oat-protocol": "https://cdn.jsdelivr.net/npm/@johnhenry/oat-protocol@0.2.0/dist/index.js",
+          "@johnhenry/oat-protocol": "https://cdn.jsdelivr.net/npm/@johnhenry/oat-protocol@0.2.1/dist/index.js",
           "@johnhenry/oat-qr-fountain/decode": "https://cdn.jsdelivr.net/npm/@johnhenry/oat-qr-fountain@0.1.1/dist/qr-decode.js",
           "@johnhenry/oat-qr-fountain/fountain": "https://cdn.jsdelivr.net/npm/@johnhenry/oat-qr-fountain@0.1.1/dist/fountain.js",
-          "@johnhenry/oat-receiver": "https://cdn.jsdelivr.net/npm/@johnhenry/oat-receiver@0.2.0/dist/index.js",
+          "@johnhenry/oat-receiver": "https://cdn.jsdelivr.net/npm/@johnhenry/oat-receiver@0.2.2/dist/index.js",
           "@noble/curves/ed25519": "https://cdn.jsdelivr.net/npm/@noble/curves@1.9.8/esm/ed25519.js",
           "@noble/hashes/crypto": "https://cdn.jsdelivr.net/npm/@noble/hashes@1.8.2/esm/crypto.js",
           "@noble/hashes/sha2": "https://cdn.jsdelivr.net/npm/@noble/hashes@1.8.2/esm/sha2.js",
           "@noble/hashes/sha256": "https://cdn.jsdelivr.net/npm/@noble/hashes@1.8.2/esm/sha256.js",
           "@noble/hashes/utils": "https://cdn.jsdelivr.net/npm/@noble/hashes@1.8.2/esm/utils.js",
-          "cbor-x": "https://cdn.jsdelivr.net/npm/cbor-x@1.6.10/index.js",
+          "cbor-x": "https://cdn.jsdelivr.net/npm/cbor-x@1.6.12/index.js",
           "jsqr": "https://cdn.jsdelivr.net/npm/jsqr@1.4.0/+esm"
         }
       },
       "esmSh": {
-        ".": "https://esm.sh/@johnhenry/oat-receiver@0.2.0"
+        ".": "https://esm.sh/@johnhenry/oat-receiver@0.2.2"
       }
     },
     "@johnhenry/oat-sender": {
       "section": "oat",
       "status": "ready",
       "summary": "Plain ESM; qrcode (CommonJS) comes in through jsDelivr's /+esm build.",
-      "npm": "0.1.2",
+      "npm": "0.2.1",
       "jsr": null,
       "importMap": {
         "imports": {
-          "@johnhenry/oat-protocol": "https://cdn.jsdelivr.net/npm/@johnhenry/oat-protocol@0.2.0/dist/index.js",
+          "@johnhenry/oat-protocol": "https://cdn.jsdelivr.net/npm/@johnhenry/oat-protocol@0.2.1/dist/index.js",
           "@johnhenry/oat-qr-fountain/encode": "https://cdn.jsdelivr.net/npm/@johnhenry/oat-qr-fountain@0.1.1/dist/qr-encode.js",
           "@johnhenry/oat-qr-fountain/fountain": "https://cdn.jsdelivr.net/npm/@johnhenry/oat-qr-fountain@0.1.1/dist/fountain.js",
-          "@johnhenry/oat-sender": "https://cdn.jsdelivr.net/npm/@johnhenry/oat-sender@0.1.2/dist/index.js",
+          "@johnhenry/oat-sender": "https://cdn.jsdelivr.net/npm/@johnhenry/oat-sender@0.2.1/dist/index.js",
           "@noble/curves/ed25519": "https://cdn.jsdelivr.net/npm/@noble/curves@1.9.8/esm/ed25519.js",
           "@noble/hashes/crypto": "https://cdn.jsdelivr.net/npm/@noble/hashes@1.8.2/esm/crypto.js",
           "@noble/hashes/sha2": "https://cdn.jsdelivr.net/npm/@noble/hashes@1.8.2/esm/sha2.js",
           "@noble/hashes/sha256": "https://cdn.jsdelivr.net/npm/@noble/hashes@1.8.2/esm/sha256.js",
           "@noble/hashes/utils": "https://cdn.jsdelivr.net/npm/@noble/hashes@1.8.2/esm/utils.js",
-          "cbor-x": "https://cdn.jsdelivr.net/npm/cbor-x@1.6.10/index.js",
+          "cbor-x": "https://cdn.jsdelivr.net/npm/cbor-x@1.6.12/index.js",
           "qrcode": "https://cdn.jsdelivr.net/npm/qrcode@1.5.4/+esm"
         }
       },
       "esmSh": {
-        ".": "https://esm.sh/@johnhenry/oat-sender@0.1.2"
+        ".": "https://esm.sh/@johnhenry/oat-sender@0.2.1"
       }
     },
     "@johnhenry/oat-sim": {
@@ -1856,7 +1856,7 @@
       "section": "objectify",
       "status": "node",
       "summary": "The TypeScript adapter: it stores objects with better-sqlite3 (a native addon). The objectify command is a separate package, @johnhenry/objectify-cli.",
-      "npm": "0.0.2",
+      "npm": "0.1.1",
       "jsr": null
     },
     "@johnhenry/objectify-cli": {
@@ -1917,19 +1917,19 @@
         "./viewport",
         "./wires"
       ],
-      "npm": "0.1.0",
+      "npm": "0.2.0",
       "jsr": null,
       "importMap": {
         "imports": {
-          "@johnhenry/patchbay": "https://cdn.jsdelivr.net/npm/@johnhenry/patchbay@0.1.0/src/index.mjs",
-          "@johnhenry/patchbay/viewport": "https://cdn.jsdelivr.net/npm/@johnhenry/patchbay@0.1.0/src/viewport.mjs",
-          "@johnhenry/patchbay/wires": "https://cdn.jsdelivr.net/npm/@johnhenry/patchbay@0.1.0/src/wires.mjs"
+          "@johnhenry/patchbay": "https://cdn.jsdelivr.net/npm/@johnhenry/patchbay@0.2.0/src/index.mjs",
+          "@johnhenry/patchbay/viewport": "https://cdn.jsdelivr.net/npm/@johnhenry/patchbay@0.2.0/src/viewport.mjs",
+          "@johnhenry/patchbay/wires": "https://cdn.jsdelivr.net/npm/@johnhenry/patchbay@0.2.0/src/wires.mjs"
         }
       },
       "esmSh": {
-        ".": "https://esm.sh/@johnhenry/patchbay@0.1.0",
-        "./viewport": "https://esm.sh/@johnhenry/patchbay@0.1.0/viewport",
-        "./wires": "https://esm.sh/@johnhenry/patchbay@0.1.0/wires"
+        ".": "https://esm.sh/@johnhenry/patchbay@0.2.0",
+        "./viewport": "https://esm.sh/@johnhenry/patchbay@0.2.0/viewport",
+        "./wires": "https://esm.sh/@johnhenry/patchbay@0.2.0/wires"
       }
     },
     "@johnhenry/raijin-consensus": {
@@ -2142,7 +2142,7 @@
       "section": "sitefile",
       "status": "node",
       "summary": "A CLI and Node library: the root imports node:fs, node:path and other built-ins. ./site-handler (createSiteHandler) imports no node: built-ins and runs anywhere with Request and Response.",
-      "npm": "0.0.10",
+      "npm": "0.0.11",
       "jsr": null
     },
     "@johnhenry/spintax": {
@@ -2521,24 +2521,24 @@
       "jsdelivr": true,
       "esmsh": true
     },
-    "@johnhenry/canvas-fx@0.1.0": {
-      "date": "2026-12-24",
+    "@johnhenry/canvas-fx@0.2.1": {
+      "date": "2026-12-26",
       "browsers": [
         "chromium"
       ],
       "jsdelivr": true,
       "esmsh": true
     },
-    "@johnhenry/combinatorics@0.1.2": {
-      "date": "2026-12-24",
+    "@johnhenry/combinatorics@0.1.3": {
+      "date": "2026-12-26",
       "browsers": [
         "chromium"
       ],
       "jsdelivr": true,
       "esmsh": true
     },
-    "@johnhenry/constrain@0.3.1": {
-      "date": "2026-12-24",
+    "@johnhenry/constrain@0.3.2": {
+      "date": "2026-12-26",
       "browsers": [
         "chromium"
       ],
@@ -2553,8 +2553,8 @@
       "jsdelivr": true,
       "esmsh": true
     },
-    "@johnhenry/data-plot@0.2.0": {
-      "date": "2026-12-24",
+    "@johnhenry/data-plot@0.2.2": {
+      "date": "2026-12-26",
       "browsers": [
         "chromium"
       ],
@@ -2633,8 +2633,8 @@
       "jsdelivr": true,
       "esmsh": true
     },
-    "@johnhenry/inspectable@0.1.0": {
-      "date": "2026-12-24",
+    "@johnhenry/inspectable@0.2.0": {
+      "date": "2026-12-26",
       "browsers": [
         "chromium"
       ],
@@ -2649,8 +2649,8 @@
       "jsdelivr": true,
       "esmsh": true
     },
-    "@johnhenry/iteration@0.3.0": {
-      "date": "2026-12-24",
+    "@johnhenry/iteration@0.4.0": {
+      "date": "2026-12-26",
       "browsers": [
         "chromium"
       ],
@@ -2876,32 +2876,32 @@
       "jsdelivr": true,
       "esmsh": true
     },
-    "@johnhenry/mport@0.0.1": {
-      "date": "2026-12-24",
+    "@johnhenry/mport@0.0.2": {
+      "date": "2026-12-26",
       "browsers": [
         "chromium"
       ],
       "jsdelivr": true,
       "esmsh": true
     },
-    "@johnhenry/oat-bootstrap@0.1.2": {
-      "date": "2026-12-24",
+    "@johnhenry/oat-bootstrap@0.1.3": {
+      "date": "2026-12-26",
       "browsers": [
         "chromium"
       ],
       "jsdelivr": true,
       "esmsh": true
     },
-    "@johnhenry/oat-protocol@0.2.0": {
-      "date": "2026-12-24",
+    "@johnhenry/oat-protocol@0.2.1": {
+      "date": "2026-12-26",
       "browsers": [
         "chromium"
       ],
       "jsdelivr": true,
       "esmsh": true
     },
-    "@johnhenry/oat-protocol@0.2.0 @johnhenry/oat-receiver@0.2.0 @johnhenry/oat-sender@0.1.2": {
-      "date": "2026-12-24",
+    "@johnhenry/oat-protocol@0.2.1 @johnhenry/oat-receiver@0.2.2 @johnhenry/oat-sender@0.2.1": {
+      "date": "2026-12-26",
       "browsers": [
         "chromium"
       ],
@@ -2916,16 +2916,16 @@
       "jsdelivr": true,
       "esmsh": true
     },
-    "@johnhenry/oat-receiver@0.2.0": {
-      "date": "2026-12-24",
+    "@johnhenry/oat-receiver@0.2.2": {
+      "date": "2026-12-26",
       "browsers": [
         "chromium"
       ],
       "jsdelivr": true,
       "esmsh": true
     },
-    "@johnhenry/oat-sender@0.1.2": {
-      "date": "2026-12-24",
+    "@johnhenry/oat-sender@0.2.1": {
+      "date": "2026-12-26",
       "browsers": [
         "chromium"
       ],
@@ -2964,8 +2964,8 @@
       "jsdelivr": true,
       "esmsh": true
     },
-    "@johnhenry/patchbay@0.1.0": {
-      "date": "2026-12-24",
+    "@johnhenry/patchbay@0.2.0": {
+      "date": "2026-12-26",
       "browsers": [
         "chromium"
       ],

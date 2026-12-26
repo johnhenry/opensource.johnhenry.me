@@ -79,12 +79,22 @@ sim/                   @johnhenry/oat-sim            transport simulator (loss/d
 Plan around these before you build a UI that assumes transfers finish in seconds.
 
 - **Speed.** At the sender's defaults (200-byte blocks, 12 frames per second) expect about **133 KB per minute** at best. That is the simulator's figure with no frame loss; a real screen and camera can only be slower. 100 KB takes about 45 seconds, 1 MB about 8 minutes.
-- **Block count.** Receivers reject a transfer of more than 65,536 source blocks, about 13 MB at the default block size. `<optical-send>` raises no error for a larger payload: it keeps transmitting frames that no receiver accepts. Check the size before you set `source`.
+- **Block count.** Receivers reject a transfer of more than 65,536 source blocks, about 13 MB at the default block size. `<optical-send>` fires `oat-error` for a larger payload and does not transmit it.
 - **Total size.** The encoded artifact may not exceed 100 MiB, and decompressing a payload stops at 100 MiB.
-- **Lifetime.** An artifact expires one hour after it is built. A sender left on screen longer than that is showing an expired artifact (see [Elements](/oat/elements/#expiry-and-long-running-senders)).
+- **Lifetime.** An artifact expires one hour after it is built, unless you set `ttl-ms`. A sender left on screen longer than that is showing an expired artifact (see [Elements](/oat/elements/#expiry-and-long-running-senders)).
 - **Buffering.** A stream or async-iterable source is read completely before the first frame.
 - **Compression** is `none` or `gzip`.
 - The envelope has an `encryption` field, but the packages contain no encryption or decryption.
+
+## Upgrading
+
+`oat-sender` 0.2.0 changes what `<optical-send>` does in three cases:
+
+- A payload that no receiver would accept now fires `oat-error`. Before, it transmitted without ever arriving.
+- `stop()` leaves the state `paused`, where it used to stay `transmitting`.
+- `ui-mode="sandboxed-html"` now sends a `sandboxed-html` view. If you relied on the `safe-html` view it used to send, remove the attribute.
+
+`oat-receiver` 0.2.1 reports the state `idle` after `stop()`, and 0.2.2 also turns the camera off when `stop()` comes before the camera has started. `oat-bootstrap` has no code change. In `oat-protocol`, the type `CapabilityGrant` is deprecated: nothing reads its `lifetime`, `expiresAt` or `audience`.
 
 ## Status
 

@@ -44,21 +44,22 @@ transition animates updates.
 ## Keys
 
 `key` names the field that identifies a row, so a row keeps its element when
-rows are added, removed, or reordered. The values must be unique: of two rows
-with the same key, only the first gets a mark, with no warning. Without
-`key`, rows are matched by position, which is what you want when no field is
-unique (a row per city and month, say).
+rows are added, removed, or reordered. Use a field with unique values: rows
+that share a value each get their own mark, but are matched among themselves
+by order. (Before 0.2.1, only the first of them got a mark.) Without `key`,
+rows are matched by position.
 
 ## Changing a plot after it has drawn
 
-Marks are kept and updated, which has two consequences in 0.2.0:
+Marks are kept and updated:
 
-- Removing a channel attribute (`color`, `size`, and so on) leaves the custom
-  properties it set on existing marks.
-- Adding or replacing the `<template>` doesn't re-stamp existing marks.
+- Removing a channel attribute (`color`, `size`, and so on) removes the custom
+  properties it set on the marks (since 0.2.1).
+- Adding, replacing, or removing the `<template>` rebuilds the marks (since
+  0.2.1). Editing the content of a template already in place does not.
 
-Both are fixed by rebuilding the marks. Assigning `mark` removes them all, so
-with a template:
+To rebuild the marks after editing a template, assign `mark`, which removes
+them all:
 
 ```js
 marks.mark = () => null; // drop the old marks

@@ -225,7 +225,7 @@ One element per row, from a template, placed with CSS custom properties. [Guide]
 | `y2` | `y2` | `string` | Field for the other end of a vertical range. Sets `--y2`, `--y-start`, and `--y-length`. |
 | `color` | `color` | `string` | Field for color. Sets `--color`. |
 | `size` | `size` | `string` | Field for size. Sets `--size` (0 … 1). |
-| `key` | `key` | `string` | Field that identifies a row across updates. Default: its position. |
+| `key` | `key` | `string` | Field that identifies a row across updates. Default: its position. Rows that share a value each keep their own mark, matched in order. |
 | `repeat` | `repeat` | `string` | Field with a count: the row is stamped that many times (a unit or waffle chart). Each copy gets `--index` and `--count`. |
 | `src` | `src` | `string` | `#id` of a `<table>`, `<datalist>`, or JSON `<script>` with this layer's own rows. Default: one inside it, else its plot's rows. |
 | `column-field` | `columnField` | `string` | Reads a grid table, as on `<data-plot>`. |

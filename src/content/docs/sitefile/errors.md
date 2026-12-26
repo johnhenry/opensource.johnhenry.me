@@ -86,6 +86,7 @@ exits with `1`. A usage error (`E_USAGE`) exits with `2`. With `--json`, the fai
 | `E_STORE` | A problem in the local image store, or with an image |
 | `E_REGISTRY` | A registry request or response failed |
 | `E_AUTH` | Registry authentication failed |
+| `E_ATTACHMENT` | A `serve` [attachment](/sitefile/serve/#attachments) was refused or failed |
 | `E_SERVER` | A detached server operation failed |
 | `E_BAKE` | One or more `bake` targets failed |
 | `E_USAGE` | The command line or an option is wrong |

@@ -44,7 +44,7 @@ and for a published package whose *installed* version must be the one served.
 
 | Method | Answer |
 |---|---|
-| `version({ registry, name, range })` | the installed `version`. A dist-tag (`latest`) or no range means "whatever is installed"; a range the installed version does not satisfy is a `ResolutionError` (`react@18.3.1 is installed … does not satisfy "^19"`). Only npm: JSR and GitHub requests go to `fallback` or fail. |
+| `version({ registry, name, range })` | the installed `version`. A dist-tag (`latest`) or no range means "whatever is installed"; a range the installed version does not satisfy is a `ResolutionError` (`react@18.3.1 is installed … does not satisfy "^19"`). `v2`, `v2.x`, `v2.0.0` and `x` count as versions (since 0.0.2; before, any installed version was accepted for them). Only npm: JSR and GitHub requests go to `fallback` or fail. |
 | `info(registry, name)` | `{ versions: [installed], tags: { latest: installed }, deprecated: Set{} }` |
 | `manifest(name, version)` | the installed `package.json`; asking for another version (a lockfile pin that no longer matches what is installed) is a `ResolutionError`, or goes to `fallback` |
 | `entryInfo(name, version, subpath?)`, `entry(...)` | [`entryInfo()`](/mport/api/registry-and-semver/#entryinfo) of that manifest: `exports` → `module` → `main`, with the same CommonJS judgement |

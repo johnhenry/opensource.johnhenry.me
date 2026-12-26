@@ -37,7 +37,7 @@ sender.source = 'network: guest';
 - `data-optical-capability` names a capability. Every one in the proposal is added to the list the sender requests.
 - The fallback is read as markup source and shown as text, so keep it to plain words.
 
-The element always puts the proposal in a `safe-html` view, whatever `ui-mode` says. For a declarative form, a media view or a `sandboxed-html` view, build the envelope yourself and pass it to `buildArtifact({ uiProposal })`, then `sender.sendArtifact(artifact)`.
+The element puts the proposal in a `safe-html` view. With `ui-mode="sandboxed-html"` it sends a `sandboxed-html` view instead, which a receiver shows only from a trusted, signed sender and with [its own opt-in](/oat/security/#m6-the-unsafe-html-break-glass-path); everybody else sees the fallback. For a declarative form or a media view, build the envelope yourself and pass it to `buildArtifact({ uiProposal })`, then `sender.sendArtifact(artifact)`.
 
 ## Render it on the receiver
 

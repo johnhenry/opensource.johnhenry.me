@@ -27,6 +27,15 @@ the other modules below. From a CDN, use the same `src/` directory as
 <pixel-canvas effects="invert"><img src="photo.jpg" alt="A negative"></pixel-canvas>
 ```
 
+From esm.sh, leave out `src/`: `…/canvas-fx@VERSION/global.mjs` and
+`…/canvas-fx@VERSION/effects.mjs` share one registry (since 0.2.0), while a
+`src/` path is a separate copy.
+
+If a page can't fetch modules, for example a sandboxed frame that allows only
+`blob:` scripts, see
+[Loading without network access](https://github.com/johnhenry/canvas-fx#loading-without-network-access)
+in the README.
+
 ## A JavaScript effect
 
 `definePixelEffect(name, apply, options)` registers `name(…)` for the
