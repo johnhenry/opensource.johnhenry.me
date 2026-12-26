@@ -25,19 +25,21 @@
     "orrery:node": "npm --prefix orrery run node",
     "sync:versions": "node scripts/sync-package-versions.mjs",
     "status:publish": "gh workflow run deploy.yml --ref main",
-    "verify:cdn": "node scripts/verify-cdn-snippets.mjs"
+    "verify:cdn": "node scripts/verify-cdn-snippets.mjs",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@astrojs/starlight": "^0.41.7",
     "@erisera-code/circuit": "^0.1.0",
     "@johnhenry/ecmanim": "^0.24.0",
+    "@johnhenry/temporals": "^0.4.2",
     "astro": "^7.2.4",
     "serve": "^14.2.4",
-    "sharp": "^0.35.6"
+    "sharp": "^0.35.6",
+    "temporal-polyfill": "^1.0.9"
   },
   "devDependencies": {
-    "@johnhenry/temporals": "^0.4.2",
-    "es-module-lexer": "^2.3.2",
-    "temporal-polyfill": "^1.0.9"
+    "@playwright/test": "^1.63.0",
+    "es-module-lexer": "^2.3.2"
   }
 }
