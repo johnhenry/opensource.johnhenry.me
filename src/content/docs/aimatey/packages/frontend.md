@@ -280,7 +280,9 @@ const response = await bridge.chat({
 A stream gives complete server-sent events as strings, `data: {...}` with a blank
 line, and ends with `data: [DONE]`. A stream that fails ends with an error event
 instead: `data: {"object":"error","message":...}`. The HTTP handlers send these
-events as they are.
+events as they are, and so does `createChatHandler()` for Next.js from
+`aimatey-react-nextjs` 0.3.2. A subclass whose `fromIRStream()` yields raw text has to
+set `yieldsFramedEvents` to `false`.
 
 ## Other Frontend Adapters
 
