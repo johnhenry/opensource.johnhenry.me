@@ -26,9 +26,13 @@ is not retried unless your `shouldRetry` allows it.
 
 ## Stream errors depend on the frontend format
 
-With the OpenAI and Anthropic frontends, a failed stream can arrive as an error
-value in the stream instead of a thrown exception. Check for it as well as
-using `try`/`catch`.
+With the OpenAI, Anthropic, Gemini and Ollama frontends, a failed stream ends with
+an error value (`{ error: … }`) instead of a thrown exception. Check for it as well
+as using `try`/`catch`.
+
+With the Mistral frontend, check that the stream ended with `data: [DONE]`. When a
+provider fails in the middle of an answer, the stream just stops
+([issue 422](https://github.com/johnhenry/aimatey/issues/422)).
 
 ## Caching
 

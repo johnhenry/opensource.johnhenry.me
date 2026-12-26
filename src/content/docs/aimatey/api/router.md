@@ -355,6 +355,10 @@ router.isCircuitBreakerOpen('openai');       // boolean
 direction: a value longer than the configured timeout is honoured, not capped by
 it. It applies only to that open.
 
+A request that the caller cancels with its `signal` doesn't count as a failure, and
+no other backend is tried. A timeout does count, also one that the caller set with
+`AbortSignal.timeout()`.
+
 #### Per-backend circuit breaker
 
 `enableCircuitBreaker`, `circuitBreakerThreshold`, `circuitBreakerTimeout` and

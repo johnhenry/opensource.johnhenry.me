@@ -188,6 +188,9 @@ const response = await bridge.chat({
 - Configuration in `generationConfig` object
 - System instructions separate parameter
 
+`bridge.chatStream()` yields each part of the answer as an object. To send it to a client, write
+`data: ${JSON.stringify(chunk)}\n\n`.
+
 ### Supported Features
 
 - ✅ Chat completions
@@ -230,6 +233,9 @@ const response = await bridge.chat({
   stream: false
 });
 ```
+
+`bridge.chatStream()` yields each line of the answer as an object. To send it to a client, write
+`JSON.stringify(chunk) + '\n'`.
 
 ### Supported Features
 

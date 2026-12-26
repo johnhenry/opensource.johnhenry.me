@@ -352,7 +352,8 @@ const backend = new TogetherAIBackendAdapter({
 `backend.estimateCost(request)` gives US dollars for the input and the expected
 output, or `null` when the price of the model is not known. Ollama gives 0.
 `overrideModelPricing()` from `@johnhenry/aimatey-utils` sets the price of a
-model.
+model. If a class of yours extends `OpenAIBackendAdapter` for another provider, set
+the prices that way or give the class its own `estimateCost()`.
 
 ## When a Stream Fails
 

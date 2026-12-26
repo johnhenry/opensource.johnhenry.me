@@ -68,15 +68,27 @@ NodeHTTPListener(bridge, { allowedHosts: [] }); // only localhost and IP address
 
 Add the names under which you reach the server, without scheme and port.
 
+## Errors and clients that leave
+
+`onError(error, req, res)` sends your own answer for a failed request. If it throws,
+the Node.js, Hono and Deno handlers log the error and answer with a general text;
+the Express, Fastify and Koa handlers pass it to the error handling of the framework.
+
+When a client disconnects, the request to the provider is stopped, and `onError` is
+not called (since `aimatey-http-core` 0.6.0). To finish and store an answer for a
+client that has left, call the bridge yourself.
+
 ## WebSocket and Next.js
 
 These handlers refuse pages of other origins too. List them in `allowedOrigins`:
 
 ```typescript
+import { WebSocketServer } from 'ws';
 import { attachWebSocketServer } from '@johnhenry/aimatey-http/websocket';
 import { createChatHandler } from '@johnhenry/aimatey-react-nextjs/server';
 
-attachWebSocketServer(server, bridge, { allowedOrigins: ['https://app.example.com'] });
+const wss = new WebSocketServer({ port: 3001, host: 'localhost' });
+attachWebSocketServer(wss, bridge, { allowedOrigins: ['https://app.example.com'] });
 createChatHandler({ bridge, allowedOrigins: ['https://app.example.com'] });
 ```
 
