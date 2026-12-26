@@ -28,8 +28,9 @@ export function mount(box) {
     out.innerHTML = html;
     for (const b of form.querySelectorAll('[data-relation]')) b.setAttribute('aria-pressed', String(b.dataset.relation === pressed));
     for (const [key, field] of Object.entries(FIELDS[name])) {
+      if (field.needs) form.elements[key].disabled = !values[field.needs].length;
       if (field.type !== 'int') continue;
-      const shown = values[key] + field.unit;
+      const shown = field.text(values[key]);
       form.elements[key].setAttribute('aria-valuetext', shown);
       form.elements[key].nextElementSibling.textContent = shown;
     }

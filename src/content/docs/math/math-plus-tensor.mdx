@@ -162,6 +162,14 @@ layer.forward(constant(random.normal([1, 3, 8], { rng: random.seed(2) }))).value
 - Step functions (`floor`/`round`/`sign`/...) and comparisons have zero
   gradient — correct, and a classic "why isn't my parameter moving" trap.
 
+## Load the WASM kernels
+
+<Install pkg="@johnhenry/math-plus-tensor-wasm" />
+
+`Kernels.load()` finds its `.wasm` files next to the module. Since 0.1.3 that
+also works when the module comes from a URL, as in a browser or from JSR in Deno:
+it fetches them from there. Before, it could only read them from disk.
+
 ## wasm traps
 
 - **Trap poisoning:** the first Rust panic (WASM trap) permanently poisons

@@ -295,6 +295,22 @@ test.describe('shortcuts and cleanup', () => {
     await page.keyboard.press('Escape');
   });
 
+  test('the orrery palette takes keys from the moment it opens', async ({ page }) => {
+    // Circuit's palette focuses its field in a timer of 10 ms. Make that timer late, as on a busy machine.
+    await page.addInitScript(() => {
+      const real = window.setTimeout;
+      (window as any).setTimeout = (fn: TimerHandler, ms?: number, ...rest: unknown[]) => real(fn, ms === 10 ? 3000 : ms, ...rest);
+    });
+    await openDesk(page);
+    const orreryPalette = page.locator('.c-palette-backdrop.open');
+    await page.keyboard.press('ControlOrMeta+k');
+    await expect(orreryPalette).toBeVisible();
+    await page.keyboard.type('spin');
+    await expect(orreryPalette.locator('input')).toHaveValue('spin');
+    await page.keyboard.press('Escape');
+    await expect(orreryPalette).toHaveCount(0, { timeout: 1500 });
+  });
+
   test('leaving the planet removes its handlers, timers and styles', async ({ page }) => {
     const errors = watch(page);
     await openDesk(page);
