@@ -73,6 +73,16 @@ limit". The default is 512. An answer that is cut off has the finish reason `len
 
 ### Upgrading to 0.1.15
 
+:::caution[Security]
+Up to 0.1.14, all requests to one backend shared a conversation, so one user could
+see what another had written. Upgrade every server that answers for more than one
+person. The package under its old name, `ai.matey.native.node-llamacpp`, gets no fix:
+move to this one. See the advisory
+[GHSA-3rq6-g8hj-8j3j](https://github.com/johnhenry/aimatey/security/advisories/GHSA-3rq6-g8hj-8j3j).
+:::
+
+When you upgrade:
+
 - Send the whole conversation, if your code sent only the new message.
 - Remove a `maxTokens` of 0 or less that meant "no limit".
 - Expect other answers: messages now use the chat template of the model.
