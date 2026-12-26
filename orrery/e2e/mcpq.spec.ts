@@ -1,5 +1,8 @@
 import { test, expect } from '@playwright/test';
 
+// In WebKit, a request that the site's service worker answers does not reach page.route().
+test.use({ serviceWorkers: 'block' });
+
 /** Agent Query (#/mcpq) against the real math server: `@johnhenry/math-plus-mcp`, bundled for the browser. */
 test('the real math server loads in the page and answers', async ({ page }) => {
   const errors: string[] = [];
