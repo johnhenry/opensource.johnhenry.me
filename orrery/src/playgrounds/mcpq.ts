@@ -994,6 +994,8 @@ const playground: Playground = {
         out.textContent = 'loading @johnhenry/math-plus-mcp… (dynamic import — pulls in math + tensor-core, so it only loads now, on request)';
         try {
           mathMod ??= await import('@johnhenry/math-plus-mcp');
+          // main.ts handles vite:preloadError, after which a failed import() gives undefined instead of rejecting.
+          if (!mathMod) throw new Error('the module could not be fetched');
         } catch (e) {
           throw new MathLoadError(`failed to load @johnhenry/math-plus-mcp: ${(e as Error).message}`);
         }

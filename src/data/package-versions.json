@@ -1344,7 +1344,27 @@
       "status": "partial",
       "summary": "The package has a \"browser\" export condition: the same sixteen tools, without the time and memory limits and without the skills. The MCP SDK and zod come in through the import map. The math-plus-mcp CLI is Node.",
       "npm": "0.5.0",
-      "jsr": "0.4.0"
+      "jsr": "0.5.0",
+      "esmShDeps": [
+        "zod@4.6.5"
+      ],
+      "importMap": {
+        "imports": {
+          "@johnhenry/math": "https://cdn.jsdelivr.net/npm/@johnhenry/math@0.6.0/dist/index.js",
+          "@johnhenry/math-plus-mcp": "https://cdn.jsdelivr.net/npm/@johnhenry/math-plus-mcp@0.5.0/dist/browser.js",
+          "@johnhenry/math-plus-special": "https://cdn.jsdelivr.net/npm/@johnhenry/math-plus-special@0.1.1/dist/index.js",
+          "@johnhenry/math-plus-tensor-core": "https://cdn.jsdelivr.net/npm/@johnhenry/math-plus-tensor-core@0.2.2/dist/index.js",
+          "@modelcontextprotocol/core/internal": "https://cdn.jsdelivr.net/npm/@modelcontextprotocol/core@2.6.0/dist/internal.mjs",
+          "@modelcontextprotocol/server": "https://cdn.jsdelivr.net/npm/@modelcontextprotocol/server@2.6.0/dist/index.mjs",
+          "@modelcontextprotocol/server/_shims": "https://cdn.jsdelivr.net/npm/@modelcontextprotocol/server@2.6.0/dist/shimsBrowser.mjs",
+          "@opentelemetry/api": "https://cdn.jsdelivr.net/npm/@opentelemetry/api@1.9.1/+esm",
+          "zod": "https://cdn.jsdelivr.net/npm/zod@4.6.7/index.js",
+          "zod/v4": "https://cdn.jsdelivr.net/npm/zod@4.6.7/v4/index.js"
+        }
+      },
+      "esmSh": {
+        ".": "https://esm.sh/@johnhenry/math-plus-mcp@0.5.0?deps=zod@4.6.5"
+      }
     },
     "@johnhenry/math-plus-signal": {
       "section": "math",
@@ -2766,6 +2786,14 @@
     },
     "@johnhenry/math-plus-image@0.0.4": {
       "date": "2026-12-24",
+      "browsers": [
+        "chromium"
+      ],
+      "jsdelivr": true,
+      "esmsh": true
+    },
+    "@johnhenry/math-plus-mcp@0.5.0": {
+      "date": "2026-12-26",
       "browsers": [
         "chromium"
       ],

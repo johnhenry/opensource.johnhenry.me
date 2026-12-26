@@ -66,6 +66,8 @@ test('a click on "demo" while the math server loads is served afterwards', async
 });
 
 test('when the math server does not load, the demo comes back and the error is shown', async ({ page }) => {
+  // The page reloads once for a missing chunk; as if that had just happened
+  await page.addInitScript(() => sessionStorage.setItem('orrery-stale-chunk-reload-at', String(Date.now())));
   await page.goto('./#/mcpq');
   await expect(page.locator('.mq-out')).not.toHaveClass(/busy/);
   await expect(page.locator('.mq-tool option[value="echo"]')).toHaveCount(1);
