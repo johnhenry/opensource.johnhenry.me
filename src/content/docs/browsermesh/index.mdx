@@ -54,13 +54,52 @@ A package that needs another package of this family declares it as a **peer depe
 | `sync` | `primitives` `>=0.2.0` | | |
 | `discovery` | `primitives` `>=0.3.1` | | depends on `shamir-secret-sharing` |
 | `realm` | `primitives` `>=0.8.0` | | |
-| `apps` | `primitives` `>=0.5.0`, `pod` `>=0.2.0`, `sync` | `transport` `>=0.13.1`, `core` `>=0.5.0`, `discovery`, `kernel`, `netway`, `realm`, `@johnhenry/andbox` | |
+| `apps` | `primitives` `>=0.5.0`, `pod` `>=0.2.0`, `sync` | `transport` `>=0.16.0`, `core` `>=0.5.0`, `discovery`, `kernel`, `netway`, `realm`, `@johnhenry/andbox` | |
 | `objects`, `mcp` | `apps` `>=0.21.0`, `@johnhenry/wsh` `>=0.49.0` | | |
 | `ingress` | `apps` `>=0.21.0` | | `core`, `discovery`, `pod`, `primitives`, `transport` and `node-datachannel` are optional dependencies, used by the command |
-| `egress` | `apps` `>=0.21.0`, `netway` `>=0.3.0` | `@johnhenry/wsh` `>=0.55.0` (the Node provider) | the same optional dependencies as `ingress` |
+| `egress` | `apps` `>=0.21.0`, `netway` `>=0.3.0` | `@johnhenry/wsh` `>=0.70.0` (the Node provider) | the same optional dependencies as `ingress` |
 | `meshctl` | `primitives`, `pod` `>=0.1.0`, `core` `>=0.5.0`, `apps` `>=0.18.0` | `transport` `>=0.11.0`, `@johnhenry/wsh` `>=0.55.0`, `realm` `>=0.1.0` | depends on `@johnhenry/keyvault` |
 
 Two things follow. The `<1.0.0` upper bound means a future 1.x of a peer is flagged as a conflict instead of accepted silently. And the lower bounds are real: they are the release that carries what the dependent calls, so an older peer fails at install time and not at run time. Keep the family at current versions together.
+
+## Upgrading
+
+**Security: update every peer to `apps` `>=0.33.0` and `transport` `>=0.16.0`.** Two faults are fixed:
+
+- **A WebRTC connection could be taken over** after its peer had proven its key, by somebody who controls the signalling ([GHSA-v3fv-vvw3-f2fm](https://github.com/johnhenry/browsermesh/security/advisories/GHSA-v3fv-vvw3-f2fm), `transport` `>=0.6.0 <0.16.0`). Each peer is protected by its own version, and the new version works with older peers.
+- **A peer with `write` could keep a key of a `CloudStorage` bucket or `MeshKv` store from being changed**, also after its access was revoked ([GHSA-39xj-54g4-5f2v](https://github.com/johnhenry/browsermesh/security/advisories/GHSA-39xj-54g4-5f2v), `apps` `>=0.3.0 <0.33.0`). If this happened to you: update every peer, revoke the peer's `write`, wait until `revoke()` reports the others as confirmed, then write the key again.
+
+This `apps` needs that `transport` for WebRTC. If you use `ingress` or `egress`, update them in the same step, to `ingress` `>=0.9.5` and `egress` `>=0.6.2`: earlier ones keep an affected `transport` of their own.
+
+```sh
+npm install @johnhenry/browsermesh-apps@latest @johnhenry/browsermesh-transport@latest
+```
+
+New in `apps` 0.33: a session says whether its peer has proven its key.
+
+```js
+node.onIncomingData((from, data, { identityProven }) => {
+  if (!identityProven) return // only signalling names this peer
+})
+```
+
+`identityProven` is `true` for a wsh link and for a WebRTC connection whose peer has signed for it. `getSession()` and `listSessions()` have it too. It only informs: the node refuses nothing because of it.
+
+If you come from `apps` 0.30 or `transport` 0.13, these also changed:
+
+| Before | Now |
+| --- | --- |
+| The earlier debug key in `localStorage` | Removed. Set `browsermesh_debug` to `'true'` |
+| `CloudStorage` and `MeshKv` followed the oldest founder they heard of | Pass `founder`, the pod id of the peer that created the bucket or store. The creator passes its own |
+| `CloudStorage` and other functions with an optional peer threw in a browser | Import `@johnhenry/browsermesh-apps/peers/netway` or `.../peers/discovery` once before you use them. See [the application layer](/browsermesh/apps/) |
+| `revoke()` rejected when a peer could not be reached | It resolves with `{ confirmed, unconfirmed }` and tells the others when they connect |
+| `durability: 'replicated'` when a replica had the data | Only when the replica can find the object too. A replica on `apps` 0.31 or earlier always gives `'local-only'` |
+| `PexStrategy` forgot a peer after 30 seconds | Call `removePeer(id)` when a connection closes |
+| `SharedWorkerRelayStrategy` needed `worker-src blob:` in a Content-Security-Policy | `worker-src data:` |
+| `egress` accepted `@johnhenry/wsh` `>=0.55.0` | `>=0.70.0`. A provider with Wisp and its own `dial` also passes `wispCore` |
+| `WispTransport` of `transport` | Deprecated. It never spoke the standard Wisp protocol; [`egress`](/browsermesh/egress/) does |
+
+Older changes are under [Upgrading](/browsermesh/upgrading/). That page does not have these yet, and what it says about the earlier debug key is out of date.
 
 ## browsermesh and wsh
 
@@ -77,7 +116,8 @@ Two things follow. The `<1.0.0` upper bound means a future 1.x of a peer is flag
 ## Known limits
 
 - **A revoked peer can still read what it already decrypted.** `CloudStorage` hands a bucket's AES-256-GCM key to each granted peer. Revoking a grant stops future key distribution and replication; there is no key rotation on revoke.
-- **Concurrent writes to one key resolve silently.** `CloudStorage`'s manifest and `MeshKv` are last-writer-wins maps: a caller-supplied timestamp decides, a tie goes to the greater node id, and nothing reports the conflict.
+- **Concurrent writes to one key resolve silently.** `CloudStorage`'s manifest and `MeshKv` are last-writer-wins maps: a timestamp decides, a tie goes to the greater node id, and nothing reports the conflict. A peer that has `write` can set a time ahead of the clocks, and its entry then wins until you revoke its access.
+- **In Firefox, a WebRTC connection can fail or go silent after a renegotiation**, such as an ICE restart or a new track ([issue 629](https://github.com/johnhenry/browsermesh/issues/629)). Chromium and WebKit did not show it in the tests.
 - **`ingress` and `egress` need a direct link to the pod they name.** Routed (multi-hop) delivery does not carry either protocol.
 
 What each package protects and does not, written from the source: [`docs/security.md`](/browsermesh/security/).
@@ -90,7 +130,7 @@ Start here:
 
 - [Getting started](/browsermesh/getting-started/) and [Concepts](/browsermesh/concepts/): install, the first program, and the vocabulary (pod, link, grant, realm, and the rest)
 - [Tutorial: two peers, one message](/browsermesh/tutorial/): the smallest real program, in Node, in five minutes
-- [Upgrading](/browsermesh/upgrading/): what changed between releases and how to move
+- [Upgrading](/browsermesh/upgrading/): what changed in earlier releases and how to move
 
 Guides, one per package group:
 
