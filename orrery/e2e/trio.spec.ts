@@ -232,11 +232,14 @@ test('scenes pause when their window is off screen, and leaving the planet stops
   const errors = errorsOf(page);
   await open(page);
   // the orbit animates (capped); after scrolling the stage out of view every scene is paused
-  const d1 = await raw(page, 'orbit', 'draws');
-  await page.waitForTimeout(700);
-  const d2 = await raw(page, 'orbit', 'draws');
-  expect(d2).toBeGreaterThan(d1);
-  expect((d2 - d1) / 0.7).toBeLessThan(26); // capped near 20 fps, not one draw per display frame
+  const rate = await status(page, 'orbit').evaluate(async (el) => {
+    // Count and clock are both read in the page: a slow round trip to the browser would otherwise add draws, but no time.
+    const start = performance.now(), before = Number((el as HTMLElement).dataset.draws);
+    await new Promise((r) => setTimeout(r, 1000));
+    return (Number((el as HTMLElement).dataset.draws) - before) / ((performance.now() - start) / 1000);
+  });
+  expect(rate).toBeGreaterThan(0);
+  expect(rate).toBeLessThan(26); // capped near 20 fps, not one draw per display frame
   await page.locator('.tr-explain').evaluate((el) => el.scrollIntoView({ block: 'end' }));
   await page.locator('wa-stage').evaluate((el) => window.scrollTo(0, el.getBoundingClientRect().bottom + window.scrollY + 400));
   await expect(page.locator('[data-pipeline]')).toHaveAttribute('data-running', '0');
