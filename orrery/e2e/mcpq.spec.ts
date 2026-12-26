@@ -82,17 +82,21 @@ test('when the math server does not load, the demo comes back and the error is s
 });
 
 test('after the reload for a missing chunk, the page says that the math server did not load', async ({ page }) => {
+  // Only chunks that the click asks for are missing. The page needs the others to start again after the reload.
+  const loaded = new Set<string>();
+  page.on('request', (request) => loaded.add(request.url()));
   await page.goto('./#/mcpq');
   await expect(page.locator('.mq-tool option[value="echo"]')).toHaveCount(1);
   await expect(page.locator('.mq-out')).not.toHaveClass(/busy/);
-  let missing = true;
-  page.on('request', (request) => { if (request.isNavigationRequest()) missing = false; });
-  await page.route('**/*.js', (route) => (missing ? route.abort() : route.continue()));
+  const there = new Set(loaded);
+  const missing = (url: URL) => url.pathname.endsWith('.js') && !there.has(url.href);
+  await page.route(missing, (route) => route.abort());
   const reloaded = page.waitForEvent('load');
   await page.locator('.mq-tab[data-kind="math"]').click();
   await reloaded;
   await expect(page.locator('.mq-out')).toContainText('failed to load @johnhenry/math-plus-mcp. The page has reloaded');
   await expect(page.locator('.mq-tab.on')).toHaveAttribute('data-kind', 'demo');
+  await page.unroute(missing);
   // Said once
   await page.reload();
   await expect(page.locator('.mq-out')).toContainText('Pick a tool');
