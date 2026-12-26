@@ -78,6 +78,14 @@ When a client disconnects, the request to the provider is stopped, and `onError`
 not called (since `aimatey-http-core` 0.6.0). To finish and store an answer for a
 client that has left, call the bridge yourself.
 
+When a stream fails after its first part, most frontends send an error event, and the
+response then ends normally. If the stream throws instead, as with the Chrome AI
+frontend or one of your own, the connection breaks off, so reading the body fails and
+the client does not take a part of the answer for all of it. Text that a slow client has
+not taken yet, or that is still in the buffer of a `compression` middleware, can be lost
+at the break. Before `aimatey-http` 0.5.2, the Node.js, Express, Fastify and Koa handlers
+ended such a response normally.
+
 ## WebSocket and Next.js
 
 These handlers refuse pages of other origins too. List them in `allowedOrigins`:
