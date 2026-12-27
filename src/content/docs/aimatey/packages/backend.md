@@ -132,6 +132,19 @@ names a model.
 The newer Claude models reject `temperature`, `top_p` and `top_k`. The adapter
 leaves them out for those models and adds a warning to the response.
 
+### Thinking
+
+The answers of Claude can have thinking, which the API wants back in the next request. The adapter keeps it in `metadata.anthropic` of the message, so keep the whole message in a history, not only its text. Set it up with `parameters.custom.thinking`, or `thinking` in a request of the Anthropic format.
+
+On newer models, thinking is [bound to what came before it](https://platform.claude.com/docs/en/build-with-claude/preserved-thinking/prefix-checks): the system prompt, the tools and all earlier messages. The API can answer 400 when any of it changed. So the adapter records what each answer was made with, and leaves out thinking that no longer fits, with a `content-redacted` warning. Claude goes on without that reasoning, which can cost quality and output tokens, and the prompt cache starts anew. To avoid it:
+
+- Keep the system prompt and the tools the same in a conversation. A `systemPrompt` function with the time in it changes them each time.
+- Limit a history rarely and in large steps. When `historyLimit` of `createChat()` or `maxHistorySize` of the history middleware is reached, each new turn cuts again.
+
+A client of the Anthropic format keeps its own history. Its thinking is sent as it is, and it gets the error of the API when it changed something. The one exception is a system message after the start: the adapter moves it to `system`, so the thinking before it is left out.
+
+The PII, sanitizing and transform middleware do not look at thinking. It can repeat a text that they removed, also in the encrypted part, which nobody but Claude can read. To be sure, delete `metadata.anthropic` of the messages after such a text.
+
 ### Features
 
 - ✅ Chat completions
@@ -323,6 +336,22 @@ const backend = new MistralBackendAdapter({
 
 **Models:** `mistral-large-latest`, `mistral-medium-latest`, `mistral-small-latest`
 
+### Replicate
+
+```typescript
+import { ReplicateBackendAdapter } from '@johnhenry/aimatey-backend/replicate';
+
+const backend = new ReplicateBackendAdapter({
+  apiKey: process.env.REPLICATE_API_TOKEN,
+  maxWaitMs: 5 * 60_000, // Default: 60_000
+});
+```
+
+The adapter creates a prediction and polls it until it has ended. After `maxWaitMs` the
+request fails and the prediction is canceled. A model that is not warm is started first,
+which can take minutes. If it is still starting when the time is up, the error is
+`MODEL_LOADING`. Before `aimatey-backend` 0.14.0, the time was always one minute.
+
 ### Perplexity
 
 ```typescript
@@ -354,6 +383,32 @@ output, or `null` when the price of the model is not known. Ollama gives 0.
 `overrideModelPricing()` from `@johnhenry/aimatey-utils` sets the price of a
 model. If a class of yours extends `OpenAIBackendAdapter` for another provider, set
 the prices that way or give the class its own `estimateCost()`.
+
+## Images and Files
+
+A message can have images, documents, audio and video. When a provider does not take one, the
+model gets a note in its place, such as `[Document: a.pdf (application/pdf)]`, and the response
+has a `content-type-unsupported` warning in `metadata.warnings`. In a stream the warning is in
+the `start` chunk.
+
+| Backend | Sends |
+|---------|-------|
+| Anthropic | Images, documents |
+| Gemini | Images, documents, audio and video, as base64 |
+| OpenAI, and those built on it, such as DeepSeek, Groq, LM Studio and NVIDIA | Images; audio as base64 |
+| AWS Bedrock | Images as base64 |
+| Ollama, Mistral, AI21, Hugging Face, Replicate | None |
+| The other chat backends | Images |
+
+This is what the adapter sends. Whether the model takes it depends on the model.
+
+The result of a tool can have images and documents too. Only the Anthropic backend sends them;
+the others write a note. `toolResultText()` from `@johnhenry/aimatey-utils` gives the text of a
+result.
+
+Before `aimatey-core` 0.12.0, a bridge refused messages with documents, audio or video. Before
+`aimatey-backend` 0.14.0, some backends left out what they do not send without a warning, or wrote
+it into the prompt as JSON.
 
 ## When a Stream Fails
 
@@ -412,7 +467,13 @@ the format of your frontend; see
 | Gemini | ✅ | ✅ | ✅ | 2M | Fast |
 | Groq | ✅ | ⚠️ | ❌ | 32K | **Very Fast** |
 | DeepSeek | ✅ | ✅ | ❌ | 64K | Medium |
-| Ollama | ✅ | ⚠️ | ⚠️ | Varies | Slow |
+| Ollama | ✅ | ⚠️ | ❌ | Varies | Slow |
+
+Tools also work with Azure OpenAI, Cloudflare and AWS Bedrock. Some models there have no
+tools, and the provider then answers with an error. Perplexity and Replicate have no tools:
+the calls and results of a conversation are sent as text, and the response has a warning of
+the category `tool-unsupported`. Before `aimatey-backend` 0.14.0, Azure OpenAI, Cloudflare and
+Bedrock did not send tools.
 
 ## Switching Providers
 

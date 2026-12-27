@@ -105,7 +105,7 @@ interface ToolUseContent {
 interface ToolResultContent {
   type: 'tool_result';
   toolUseId: string;
-  content: string | TextContent[];
+  content: string | Array<TextContent | ImageContent | DocumentContent>;
   isError?: boolean;
 }
 ```

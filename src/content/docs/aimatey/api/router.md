@@ -65,7 +65,7 @@ signature.
 
 ## Methods
 
-### `execute(request, signal?)`
+### `execute(request, signal?, options?)`
 
 Execute an IR request with automatic backend selection and fallback. This is the
 `BackendAdapter` entry point - normally you call `bridge.chat()` and the bridge
@@ -75,12 +75,15 @@ calls this for you.
 
 - `request: IRChatRequest` - Request in Intermediate Representation form
 - `signal?: AbortSignal` - Cancellation signal
+- `options?: BackendCallOptions` - `onBackendEvent(event)` is called for each backend that is
+  tried, with the same events that the bridge emits as
+  [`backend:selected` and `backend:failover`](/aimatey/api/bridge)
 
 **Returns:** `Promise<IRChatResponse>`
 
 ---
 
-### `executeStream(request, signal?)`
+### `executeStream(request, signal?, options?)`
 
 Execute a streaming IR request. It is an async generator method, so the stream is
 returned synchronously - there is nothing to `await` before iterating.
@@ -89,6 +92,7 @@ returned synchronously - there is nothing to `await` before iterating.
 
 - `request: IRChatRequest`
 - `signal?: AbortSignal`
+- `options?: BackendCallOptions` - as for `execute()`
 
 **Returns:** `IRChatStream` (`AsyncGenerator<IRStreamChunk>`)
 
@@ -422,7 +426,8 @@ failure. No threshold or timeout says so; a *signal* does:
   `ProviderError`). The default `countAsFailure` predicate does not count it toward the
   breaker, though it still appears in `failedRequests`. The shipped Ollama adapter (a 503
   "loading model", or a deadline that expired while `/api/ps` shows the model not
-  resident), `native-model-runner` (a request while `start()` is waiting for the process)
+  resident), the Replicate adapter (the model still starts when `maxWaitMs` is over),
+  `native-model-runner` (a request while `start()` is waiting for the process)
   and `native-node-llamacpp` (a request while another request's load is running) report it.
 - `countAsFailure?: (error) => boolean` replaces the default for one backend. It receives
   the thrown value, or the `{ code, message }` of an in-band stream error chunk. It

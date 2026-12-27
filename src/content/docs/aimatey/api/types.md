@@ -281,13 +281,17 @@ interface ToolUseContent {
 interface ToolResultContent {
   type: 'tool_result';
   toolUseId: string;
-  content: string | TextContent[];
+  content: string | Array<TextContent | ImageContent | DocumentContent>;
   isError?: boolean;
 }
 ```
 
 `AudioContent`, `DocumentContent` and `VideoContent` follow the same
 `{ type, source }` shape as `ImageContent`.
+
+Since `aimatey-types` 0.15.0, the result of a tool can have images and documents, not only text.
+Check the `type` of a part before you read its `text`, or use `toolResultText()` from
+`@johnhenry/aimatey-utils`.
 
 ---
 
@@ -772,12 +776,12 @@ type BridgeEventType =
   | 'middleware:executed';
 ```
 
-Only `request:start`, `request:success`, `request:error`, `stream:start`,
-`stream:complete` and `stream:error` are actually emitted.
+`request:cancelled`, `stream:chunk` and `middleware:executed` are not emitted.
 
-`Router` has no event emitter and no `RouterEvent` type - use
-`router.getStats()`, `router.getBackendInfo()` and `router.checkHealth()` to
-observe it.
+`Router` has no event emitter and no `RouterEvent` type. The bridge emits
+`backend:selected` and `backend:failover` for it. Without a bridge, pass
+`{ onBackendEvent }` to `router.execute()` or `router.executeStream()`. Use
+`router.getStats()`, `router.getBackendInfo()` and `router.checkHealth()` for its state.
 
 ---
 
