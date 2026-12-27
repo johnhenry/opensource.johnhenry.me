@@ -467,7 +467,7 @@ it into the prompt as JSON.
 ## When a Request Fails
 
 `chat()` throws an error with the code of the status that the provider sent; see
-[Errors](/aimatey/api/errors). When there is no answer, every backend throws:
+[Errors](/aimatey/api/errors). When there is no answer, the backends throw:
 
 | What happened | Code | Class | `isRetryable` |
 |---------------|------|-------|---------------|
@@ -475,6 +475,10 @@ it into the prompt as JSON.
 | A deadline passed, for example of `AbortSignal.timeout()` | `PROVIDER_TIMEOUT` | `ProviderError` | `true` |
 | You cancelled the request | `STREAM_CANCELLED` | `StreamError` | `false` |
 | `baseURL` is not a URL | `NETWORK_ERROR` | `AdapterError` | `false` |
+
+Two exceptions: when a deadline passes while Ollama still loads the model, the code is
+`MODEL_LOADING`, and AWS Bedrock has `PROVIDER_ERROR` for a `baseURL` that is not a URL. An address
+without `http://`, such as `localhost:1234`, counts as a provider that cannot be reached.
 
 :::caution[Before `aimatey-backend` 0.17.0]
 All of these were a `ProviderError` with `PROVIDER_ERROR` and `isRetryable: true`; only some

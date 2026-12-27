@@ -353,7 +353,8 @@ threw the error, so your count of failed requests can go up.
 A deadline that passes, `signal: AbortSignal.timeout(ms)`, is a failure too, with the code
 `PROVIDER_TIMEOUT`, and the client gets the error of the stream. So is a backend, or a middleware for
 streams, that throws. Before `aimatey-core` 0.14.0 the stream just ended at the deadline, and with
-most frontends both counted as a success. A request that you cancel is no failure.
+most frontends both counted as a success. A stream that you cancel is no failure; a
+cancelled `bridge.chat()` throws and counts as one.
 
 **Example:**
 
