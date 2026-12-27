@@ -252,7 +252,8 @@ export const SYNCED = [
       { from: "docs/reference/mcp.md", slug: "reference/mcp", title: "MCP", order: 29 },
       { from: "docs/reference/browser.md", slug: "reference/browser", title: "Browser", order: 30 },
       { from: "docs/reference/browsermesh.md", slug: "reference/browsermesh", title: "wsh and browsermesh", order: 31 },
-      { from: "docs/reference/rust.md", slug: "reference/rust", title: "Rust implementation reference", order: 32 },
+      // Its install commands name the tag with the security fixes (wsh#448).
+      { from: "docs/reference/rust.md", slug: "reference/rust", title: "Rust implementation reference", order: 32, ref: 'bee75939b7105d43a372beb93e5cd8149e8a3d5c', refTag: 'v0.70.2' },
       { from: "docs/reference/rust-cli.md", slug: "reference/rust-cli", title: "Rust command-line reference", order: 33 },
       { from: "docs/reference/wsh-server-config.md", slug: "reference/wsh-server-config", title: "wsh-server configuration reference", order: 34 },
       { from: "docs/reference/errors.md", slug: "reference/errors", title: "Errors", order: 35 },
