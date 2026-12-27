@@ -2677,8 +2677,8 @@
       "jsdelivr": true,
       "esmsh": true
     },
-    "@johnhenry/isomorphic-jj@1.14.1": {
-      "date": "2026-12-24",
+    "@johnhenry/isomorphic-jj@1.15.0": {
+      "date": "2026-12-27",
       "browsers": [
         "chromium"
       ],
@@ -2896,16 +2896,16 @@
       "jsdelivr": true,
       "esmsh": true
     },
-    "@johnhenry/mcp-gate@0.11.0": {
-      "date": "2026-12-24",
+    "@johnhenry/mcp-gate@0.12.1": {
+      "date": "2026-12-27",
       "browsers": [
         "chromium"
       ],
       "jsdelivr": true,
       "esmsh": true
     },
-    "@johnhenry/mcp-query-tanstack@2.1.0": {
-      "date": "2026-12-24",
+    "@johnhenry/mcp-query-tanstack@2.1.1": {
+      "date": "2026-12-27",
       "browsers": [
         "chromium"
       ],
@@ -2920,8 +2920,8 @@
       "jsdelivr": true,
       "esmsh": true
     },
-    "@johnhenry/mcp-query@0.9.0": {
-      "date": "2026-12-24",
+    "@johnhenry/mcp-query@0.11.0": {
+      "date": "2026-12-27",
       "browsers": [
         "chromium"
       ],
