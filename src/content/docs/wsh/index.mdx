@@ -141,12 +141,26 @@ the Rust binaries, not part of the npm package.
 A range such as `^0.69.0` does not accept 0.70, so change it by hand. These changes most often need one
 of yours; the [changelog](https://github.com/johnhenry/wsh/blob/main/CHANGELOG.md) has the rest:
 
+- **`^0.70.2`, output that is not read**: a command waits when the client attached to it does not read
+  its output, as over `ssh`. With several clients attached it waits for one, the owner's first that may
+  type. One that is more than 32 MiB behind is detached with an error, and can attach again. With
+  only read-only clients attached, or nobody, the command runs on.
+- **`^0.70.2`, input that is not read**: it waits too. Once about 4 MiB wait for a session, the other
+  sessions on the same connection can stand still, so use a second connection for a command that may
+  leave much input unread.
+- **`^0.70.2`, a relay in Node**: an operator that sends faster than its host takes the data is held up.
+  The host stays connected.
+- **Rust `>=0.35.1`**: the same for commands and input on `wsh-server`. At most 64 clients can be
+  attached to one session (16 on the Node host). A relay keeps the output for an operator that reads
+  slowly, up to 32 MiB. `wsh host command | head` ends when nobody reads its output any more.
+- **`^0.70.2` and Rust `>=0.35.1`**: TCP keepalive is on. A connection whose client is gone without a word ends after about
+  2 hours on the usual settings of the system.
 - **0.70, address rules**: a block such as `::ffff:10.0.0.0/8`, in `allowPrivate` of the gateway or
   in a list of the address guard, is an error; write `10.0.0.0/8`. Before, it matched nothing. A wide
   IPv6 block no longer opens private IPv4 addresses behind NAT64 or 6to4.
 - **0.70, before the login**: a Node or page host closes a connection that sends more than 256 KiB
   before its login is complete, or a second `Hello`. This matters only for a client of your own.
-- **0.70, from its first patch on**: `onExit` and `onClose` are called also when you set them after the
+- **`^0.70.1`**: `onExit` and `onClose` are called also when you set them after the
   end of a session, and `session.closeReason` says when output is missing or the connection was lost.
 - **Rust 0.35**: `wsh-server` serves the WebSocket paths `/wisp/<name>` and `/wisp-connect/<name>`
   only with `[relay] wisp_tunnels = true`.
