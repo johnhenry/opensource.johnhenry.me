@@ -170,6 +170,8 @@ full list and what degrades when each is missing.
 Every minor version since 0.20, up to 0.24, changes how some existing scenes look, so render
 and compare before you upgrade. The changes that reach the most scenes:
 
+- **0.24.1**: the fading outline of `AnimatedBoundary` has all its sides. SVG and Lottie
+  files have more limits; what is over one is left out, with a warning.
 - **0.24.0**: a `Transform`, `ReplacementTransform` or `.animate` takes over the
   gradient of its target, or its flat colour. The rings of a `Broadcast` are eased. The
   first corner of a closed shape is drawn like the others, which shows without round
