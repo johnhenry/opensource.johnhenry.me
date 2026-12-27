@@ -220,6 +220,7 @@ export async function chatStream(message: string) {
 Create `src/test-stream.ts`:
 
 ```typescript
+import { isOpenAIStreamError } from '@johnhenry/aimatey-frontend/openai';
 import { chatStream } from './bridge.js';
 
 async function main() {
@@ -229,10 +230,8 @@ async function main() {
     const stream = await chatStream('Write a haiku about coding');
 
     for await (const chunk of stream) {
-      const delta = chunk.choices[0]?.delta?.content;
-      if (delta) {
-        process.stdout.write(delta);
-      }
+      if (isOpenAIStreamError(chunk)) throw new Error(chunk.error.message);
+      process.stdout.write(chunk.choices[0]?.delta?.content ?? '');
     }
 
     console.log('\n\nDone!');
@@ -480,6 +479,7 @@ Create `src/cli.ts`:
 
 ```typescript
 #!/usr/bin/env node
+import { isOpenAIStreamError } from '@johnhenry/aimatey-frontend/openai';
 import { chat, chatStream } from './bridge.js';
 
 const args = process.argv.slice(2);
@@ -500,10 +500,8 @@ async function main() {
       const stream = await chatStream(message);
 
       for await (const chunk of stream) {
-        const delta = chunk.choices[0]?.delta?.content;
-        if (delta) {
-          process.stdout.write(delta);
-        }
+        if (isOpenAIStreamError(chunk)) throw new Error(chunk.error.message);
+        process.stdout.write(chunk.choices[0]?.delta?.content ?? '');
       }
       console.log('\n');
     } else {

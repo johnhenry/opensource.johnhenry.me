@@ -128,6 +128,8 @@ const backend = new MockBackendAdapter({
 ### Testing Streaming
 
 ```typescript
+import { isOpenAIStreamError } from '@johnhenry/aimatey-frontend/openai';
+
 it('should handle streaming responses', async () => {
   const stream = bridge.chatStream({
     model: 'gpt-4',
@@ -137,9 +139,8 @@ it('should handle streaming responses', async () => {
 
   let fullText = '';
   for await (const chunk of stream) {
-    if (chunk.choices?.[0]?.delta?.content) {
-      fullText += chunk.choices[0].delta.content;
-    }
+    if (isOpenAIStreamError(chunk)) throw new Error(chunk.error.message);
+    fullText += chunk.choices[0]?.delta?.content ?? '';
   }
 
   expect(fullText.length).toBeGreaterThan(0);

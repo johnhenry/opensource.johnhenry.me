@@ -120,6 +120,8 @@ console.log(response.message.content);
 Stream responses in real-time:
 
 ```typescript
+import { isOpenAIStreamError } from '@johnhenry/aimatey-frontend/openai';
+
 const stream = bridge.chatStream({
   model: 'gpt-4',
   messages: [
@@ -129,12 +131,13 @@ const stream = bridge.chatStream({
 });
 
 for await (const chunk of stream) {
-  const delta = chunk.choices[0]?.delta?.content;
-  if (delta) {
-    process.stdout.write(delta);
-  }
+  if (isOpenAIStreamError(chunk)) throw new Error(chunk.error.message);
+  process.stdout.write(chunk.choices[0]?.delta?.content ?? '');
 }
 ```
+
+A stream that fails does not throw. With the OpenAI frontend, its last value is an error, which
+`isOpenAIStreamError()` finds.
 
 ### Pattern 3: Multiple Providers with Fallback
 

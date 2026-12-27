@@ -572,14 +572,14 @@ async *chatStream(request: IRChatRequest) {
 ### Stream Consumption
 
 ```typescript
+import { isOpenAIStreamError } from '@johnhenry/aimatey-frontend/openai';
+
 // chatStream() is an async generator - the call itself is not awaited
 const stream = bridge.chatStream(request);
 
 for await (const chunk of stream) {
-  const content = chunk.choices?.[0]?.delta?.content;
-  if (content) {
-    process.stdout.write(content);
-  }
+  if (isOpenAIStreamError(chunk)) throw new Error(chunk.error.message);
+  process.stdout.write(chunk.choices[0]?.delta?.content ?? '');
 }
 ```
 

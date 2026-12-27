@@ -88,14 +88,18 @@ Execute a streaming chat completion request.
 is an async generator, so it returns the stream synchronously - do not `await` the call itself.
 
 **Throws:**
-- `ProviderError` - If the provider API returns an error
-- `StreamError` - If stream parsing fails
 - `ValidationError` - If request validation fails
 - `AdapterError` (`ROUTING_FAILED`) - If `options.backend` names a backend that is not registered
+
+An error of the provider, or one in the middle of the stream, is not thrown. It is the last value
+of the stream, in the format of the frontend; see
+[Limitations](/aimatey/guides/limitations#stream-errors-depend-on-the-frontend-format).
 
 **Example:**
 
 ```typescript
+import { isOpenAIStreamError } from '@johnhenry/aimatey-frontend/openai';
+
 const stream = bridge.chatStream({
   model: 'gpt-4',
   messages: [{ role: 'user', content: 'Count to 10' }],
@@ -103,10 +107,8 @@ const stream = bridge.chatStream({
 });
 
 for await (const chunk of stream) {
-  const content = chunk.choices?.[0]?.delta?.content;
-  if (content) {
-    process.stdout.write(content);
-  }
+  if (isOpenAIStreamError(chunk)) throw new Error(chunk.error.message);
+  process.stdout.write(chunk.choices[0]?.delta?.content ?? '');
 }
 ```
 
@@ -190,6 +192,8 @@ const stream = bridge.executeIRStream({
 for await (const chunk of stream) {
   if (chunk.type === 'content') {
     process.stdout.write(chunk.delta);
+  } else if (chunk.type === 'error') {
+    throw new Error(chunk.error.message);
   }
 }
 ```
