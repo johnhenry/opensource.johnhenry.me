@@ -353,8 +353,8 @@ threw the error, so your count of failed requests can go up.
 A deadline that passes, `signal: AbortSignal.timeout(ms)`, is a failure too, with the code
 `PROVIDER_TIMEOUT`, and the client gets the error of the stream. So is a backend, or a middleware for
 streams, that throws. Before `aimatey-core` 0.14.0 the stream just ended at the deadline, and with
-most frontends both counted as a success. A stream that you cancel is no failure; a
-cancelled `bridge.chat()` throws and counts as one.
+most frontends both counted as a success. A request that you cancel is no failure in
+`getStats()`. Before `aimatey-core` 0.14.1, a cancelled `bridge.chat()` counted as one.
 
 **Example:**
 
@@ -410,6 +410,10 @@ Other options include `messages`, `signal` and `onAbort`, `gate` and `onReview`
 `'native'` is the default, and `@johnhenry/aimatey-tool-protocols` adds text and
 code protocols. `createRunTools()` and `registerToolProtocol()` are exported by
 `@johnhenry/aimatey-core`.
+
+The result of a call names its toolset, as Anthropic asks for with its computer and browser tools. In a
+loop of your own, `createToolResultMessage(results, extractToolCalls(response))` from
+`@johnhenry/aimatey-utils` does the same.
 
 ---
 
