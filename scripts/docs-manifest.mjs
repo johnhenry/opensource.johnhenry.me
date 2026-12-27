@@ -227,7 +227,7 @@ export const SYNCED = [
     // every push to main and the workflow tags the release itself. Bump it after
     // a release, then run `npm run port:docs` and `npm run sync:versions`
     // (see README "Generated documentation sections").
-    tag: 'v0.68.0',
+    tag: 'v0.70.2',
     strict: true,
     // The landing page is data-driven (versions, entry-point table) and links the pages below.
     siteOwned: ['index'],
@@ -254,6 +254,7 @@ export const SYNCED = [
       { from: "docs/reference/rust.md", slug: "reference/rust", title: "Rust implementation reference", order: 32 },
       { from: "docs/reference/rust-cli.md", slug: "reference/rust-cli", title: "Rust command-line reference", order: 33 },
       { from: "docs/reference/wsh-server-config.md", slug: "reference/wsh-server-config", title: "wsh-server configuration reference", order: 34 },
+      { from: "docs/reference/errors.md", slug: "reference/errors", title: "Errors", order: 35 },
       { from: "spec/wsh-v1.md", slug: "spec/wsh-v1", title: "Wire protocol v1", order: 50 },
       { from: "spec/message-matrix.md", slug: "spec/message-matrix", title: "Message matrix: spec versus implementations", order: 51 },
       { from: "spec/capabilities.md", slug: "spec/capabilities", title: "wsh key capabilities: notation and evaluation", order: 52 },
@@ -263,6 +264,9 @@ export const SYNCED = [
       { from: "spec/wisp-core.md", slug: "spec/wisp-core", title: "A transport-neutral Wisp core with one guard layer", order: 56 },
       { from: "spec/wisp-relay.md", slug: "spec/wisp-relay", title: "The loopback Wisp relay and its policy (wsh #362)", order: 57 },
       { from: "spec/wsh-and-browsermesh.md", slug: "spec/wsh-and-browsermesh", title: "wsh and browsermesh", order: 58 },
+      { from: "spec/fetch-form.md", slug: "spec/fetch-form", title: "The fetch form: an HTTP request that somebody else makes for you", order: 59 },
+      { from: "spec/hostport.md", slug: "spec/hostport", title: "host:port patterns: one notation, three classes", order: 59.1 },
+      { from: "spec/stream.md", slug: "spec/stream", title: "The byte-stream contract: one gateway connection as an application holds it", order: 59.2 },
       { from: "COMPATIBILITY.md", slug: "compatibility", title: "Compatibility policy", order: 60 },
       { from: "examples/README.md", slug: "examples", title: "Examples", order: 61 },
       { from: "docs/api/README.md", slug: "api/index", title: "API index", order: 100 },
@@ -284,6 +288,8 @@ export const SYNCED = [
       { from: "docs/api/server.md", slug: "api/server", title: "@johnhenry/wsh/server API", order: 116 },
       { from: "docs/api/testing.md", slug: "api/testing", title: "@johnhenry/wsh/testing API", order: 117 },
       { from: "docs/api/wisp.md", slug: "api/wisp", title: "@johnhenry/wsh/wisp API", order: 118 },
+      { from: "docs/api/http-fetch.md", slug: "api/http-fetch", title: "@johnhenry/wsh/http-fetch API", order: 119 },
+      { from: "docs/api/http-fetch-operator.md", slug: "api/http-fetch-operator", title: "@johnhenry/wsh/http-fetch-operator API", order: 120 },
     ],
   },
   {
