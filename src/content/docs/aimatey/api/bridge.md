@@ -545,9 +545,12 @@ for await (const chunk of bridge.chatStream(request, {
 
 `transformChunk` of `createChatHandler()` for Next.js uses it, so the same rules apply there, also
 for a request with `stream: false`. Before `aimatey-react-nextjs` 0.4.0, `transformChunk` was not
-called with the OpenAI, Anthropic, Gemini, Ollama and Generic frontends. With the Mistral frontend it
-got the whole event (`data: {...}`), so a function that parses it has to be changed. With
-`stream: false` it was not called.
+called with the OpenAI, Anthropic and Ollama frontends. With the Mistral frontend it got the whole
+event (`data: {...}`), so a function that parses it has to be changed. With `stream: false` it was
+not called.
+
+The Gemini and Generic frontends do not work with `createChatHandler()`: it passes on only
+`messages`, `model`, `temperature` and `maxTokens`, and these two need more, so the request fails.
 
 #### Per-request backend selection
 

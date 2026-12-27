@@ -290,8 +290,8 @@ interface ToolResultContent {
 `{ type, source }` shape as `ImageContent`.
 
 Since `aimatey-types` 0.15.0, the result of a tool can have images and documents, not only text.
-Check the `type` of a part before you read its `text`, or use `toolResultText()` from
-`@johnhenry/aimatey-utils`.
+Check the `type` of a part before you read its `text`, or use `toolResultText(result.content)`
+from `@johnhenry/aimatey-utils`.
 
 ---
 

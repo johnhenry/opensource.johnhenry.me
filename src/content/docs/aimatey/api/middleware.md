@@ -596,8 +596,8 @@ bridge.use(validation);
 
 A message with a tool call, the result of a tool or a file is not empty, also without a text.
 `allowedRoles` has no `'tool'`: if you set it, messages with that role are refused, and the
-OpenAI, Gemini and Ollama frontends send the results of tools so. Leave it out when you use
-tools.
+OpenAI, Mistral, Gemini and Ollama frontends send the results of tools so. Leave it out when you
+use tools.
 
 ##### What `piiAction` looks at
 
