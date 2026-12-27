@@ -105,6 +105,10 @@ this script installs it from the newest `rust-v*` release into `~/.local/bin`
 curl -fsSL https://raw.githubusercontent.com/johnhenry/wsh/main/scripts/install.sh | sh
 ```
 
+If the server listens on IPv4 only, as `wsh-server` does by default, connect to `127.0.0.1` and not to
+`localhost`: there the client takes 10 s to log in, and `-t wt` fails
+([issue 454](https://github.com/johnhenry/wsh/issues/454)).
+
 ## Entry points
 
 Every entry except `./server` is browser-safe: nothing reachable from it
@@ -138,26 +142,27 @@ the Rust binaries, not part of the npm package.
 
 ## Upgrading
 
-**Security: update servers, relays and the Rust client to npm `>=0.70.2` or Rust `>=0.35.1`.** Five faults
-are fixed that could use up the memory of a server or client, or make a server or relay stop. Those of a
-server or relay need a login on it:
+**Security: update a `wsh-server` that others can reach from the internet to Rust `>=0.36.0`.** Update the
+other Rust programs too, and a Node host or relay to npm `>=0.70.2`. The
+[security advisories](https://github.com/johnhenry/wsh/security/advisories) say what is fixed and which
+versions are affected.
 
-- **Memory without a limit.** The server kept all output that a client did not read, and all input that
-  a command did not read ([GHSA-3cq3-gr5v-cmp6](https://github.com/johnhenry/wsh/security/advisories/GHSA-3cq3-gr5v-cmp6); npm since 0.18, and every Rust version before the
-  fixed one).
-- **A relay lost its host.** An operator could end the connection of the host, and so that of its other
-  operators ([GHSA-53j5-j9hm-vmvj](https://github.com/johnhenry/wsh/security/advisories/GHSA-53j5-j9hm-vmvj); npm since 0.22, Rust since 0.24). Update the relay. In Node, a
-  large upload over a slow link was enough.
-- **`wsh-server` stood still for everybody** after a small paste into a program that does not read
-  ([GHSA-3648-wggm-ggqh](https://github.com/johnhenry/wsh/security/advisories/GHSA-3648-wggm-ggqh); Rust only).
-- **The relay of `wsh-server` stopped** until a restart, when a host registered while another was looked
-  up ([GHSA-g96w-5jfm-prmm](https://github.com/johnhenry/wsh/security/advisories/GHSA-g96w-5jfm-prmm); Rust only).
-- **The Rust client filled its memory** when a host sent faster than the output was read
-  ([GHSA-9q5q-vcpr-5hr7](https://github.com/johnhenry/wsh/security/advisories/GHSA-9q5q-vcpr-5hr7); Rust only).
+A range such as `^0.70.0` does not accept 0.71: change it to `^0.71.0` by hand. These changes most often
+need one of yours; the [changelog](https://github.com/johnhenry/wsh/blob/main/CHANGELOG.md) has the rest:
 
-A range such as `^0.69.0` does not accept 0.70, so change it by hand. These changes most often need one
-of yours; the [changelog](https://github.com/johnhenry/wsh/blob/main/CHANGELOG.md) has the rest:
-
+- **Rust 0.36, `wsh` with a Node host**: `wsh host command` prints the output of a command on a listening
+  npm host, and exits with its status. Before, it usually printed nothing and exited with 0. A command
+  that reads its input works there too, and the host no longer needs `dataStreams: false` for this client.
+- **Rust 0.36, WebTransport**: `wsh -t wt` can log in, with `--cert-hash` for a certificate that you pin.
+  Before, it never could; without `-t`, the client went on over WebSocket.
+- **Rust 0.36, exit status**: `wsh host command` exits with 255 when the connection fails while it reads
+  the output, or when the output was cut short. These were 1 and 0.
+- **Rust 0.36, relay**: a host stays in the list of peers of `wsh-server --enable-relay` while it is
+  connected. It was taken out an hour after it had registered.
+- **Rust 0.36, code of your own**: if you implement `ByteStream` of `wsh-core`, add the new method
+  `split`, which gives a half to read and a half to write. Code that only uses `WshSession` stays as it is.
+- **0.71, `http-fetch`**: an operator has one share of requests for a host, over all its connections. It
+  knows the host by a pinned or known host key, or by a name: `operator.serve(client, { host: 'build' })`.
 - **`^0.70.2`, output that is not read**: a command waits when the client attached to it does not read
   its output, as over `ssh`. With several clients attached it waits for one, the owner's first that may
   type. One that is more than 32 MiB behind is detached with an error, and can attach again. With
