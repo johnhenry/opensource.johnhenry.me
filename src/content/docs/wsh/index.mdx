@@ -155,7 +155,7 @@ newest faults are about sessions, and need a login:
   into the shell of the session's owner, and so run any command as the server's account. It matters
   where keys are limited, where sessions are shared, or where several people have keys on one server. If
   you cannot update at once, take limited keys out of `authorized_keys`, restart the server, and do not
-  grant sessions to others.
+  grant sessions to others. These steps reduce the risk; only the update removes the fault.
 - **A session's token let a limited key type on a Node host**
   ([GHSA-wv86-2fc4-77rm](https://github.com/johnhenry/wsh/security/advisories/GHSA-wv86-2fc4-77rm), low;
   npm since 0.44). Only the client that opens a session gets its token, so somebody had to pass it on.
@@ -168,7 +168,8 @@ need one of yours; the [changelog](https://github.com/johnhenry/wsh/blob/main/CH
 
 - **Rust 0.37, who owns a session**: the key that opened it, or with a password login the user. Only the
   owner grants, invites and shares. A second key of the same user, without options in `authorized_keys`,
-  attaches and types as before. A key with any option needs the session's token, a grant or an invitation.
+  attaches and types as before. For another key's session, a key with any option needs the session's token,
+  a grant or an invitation.
 - **Rust 0.37, grants to a key with options**: name the key's full fingerprint, all 64 hex digits. A user name
   does not count for such a key. For keys without options and for password logins it goes on working, letter
   for letter: `Bob` is not `bob`. Part of a fingerprint, or `SHA256:...`, is refused.
