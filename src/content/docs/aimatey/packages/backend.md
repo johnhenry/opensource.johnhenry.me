@@ -175,7 +175,7 @@ const messages: IRMessage[] = [
 ];
 ```
 
-`usage.details` has the input that Claude read from the cache (`cache_read_input_tokens`) and wrote to it (`cache_creation_input_tokens`). When both are 0, nothing was cached. The [cost tracking middleware](/aimatey/api/middleware) uses them. The OpenAI, Mistral and Gemini frontends give a client these numbers in the field of their format, such as `prompt_tokens_details.cached_tokens` (Mistral and Gemini clients only what was read), and the totals of `createChat()` and `runTools()` add them up.
+`usage.details` has the input that Claude read from the cache (`cache_read_input_tokens`) and wrote to it (`cache_creation_input_tokens`). When both are 0, nothing was cached. Gemini and the backends with OpenAI's format have them too, when the provider names them; before `aimatey-backend` 0.17.0 only Anthropic had. The [cost tracking middleware](/aimatey/api/middleware) uses them. The OpenAI, Mistral and Gemini frontends give a client these numbers in the field of their format, such as `prompt_tokens_details.cached_tokens` (Mistral and Gemini clients only what was read), and the totals of `createChat()` and `runTools()` add them up.
 
 The adapter adds no marks, and does not count them: the API limits their number. When it has to leave out a mark, or to move it, there is a `parameter-unsupported` warning. Other backends ignore the marks, also Bedrock.
 
@@ -463,6 +463,28 @@ result.
 Before `aimatey-core` 0.12.0, a bridge refused messages with documents, audio or video. Before
 `aimatey-backend` 0.14.0, some backends left out what they do not send without a warning, or wrote
 it into the prompt as JSON.
+
+## When a Request Fails
+
+`chat()` throws an error with the code of the status that the provider sent; see
+[Errors](/aimatey/api/errors). When there is no answer, the backends throw:
+
+| What happened | Code | Class | `isRetryable` |
+|---------------|------|-------|---------------|
+| The provider cannot be reached, or the connection breaks in the answer | `NETWORK_ERROR` | `NetworkError` | `true` |
+| A deadline passed, for example of `AbortSignal.timeout()` | `PROVIDER_TIMEOUT` | `ProviderError` | `true` |
+| You cancelled the request | `STREAM_CANCELLED` | `StreamError` | `false` |
+| `baseURL` is not a URL | `NETWORK_ERROR` | `AdapterError` | `false` |
+
+Two exceptions: when a deadline passes while Ollama still loads the model, the code is
+`MODEL_LOADING`, and AWS Bedrock has `PROVIDER_ERROR` for a `baseURL` that is not a URL. An address
+without `http://`, such as `localhost:1234`, counts as a provider that cannot be reached.
+
+:::caution[Before `aimatey-backend` 0.17.0]
+All of these were a `ProviderError` with `PROVIDER_ERROR` and `isRetryable: true`; only some
+backends had a `NetworkError` for a provider that cannot be reached. A check with
+`instanceof ProviderError` no longer finds a broken connection or a cancelled request.
+:::
 
 ## When a Stream Fails
 

@@ -160,11 +160,16 @@ export const POST = createChatHandler({
 - Pick the fields one by one. `...body` would pass everything that the browser sends, also
   `metadata` and `tools`.
 - `transformRequest` and `toRequest` do not work together.
-- When `validate`, `transformRequest`, `toRequest` or your function that gives the bridge throws, the
-  browser gets a 500 with a general text. The error goes to `onError(error)`, which can return
-  another answer, such as a 401, or to the log.
-- The text of an error that `transformChunk` throws does reach the browser, in a stream with the
-  status 200.
+- When `validate`, `transformRequest`, `toRequest`, `transformChunk` or your function that gives the
+  bridge throws, the browser gets a 500 with a general text. The error goes to `onError(error)`,
+  which can return another answer, such as a 401, or to the log.
+- An error of `transformChunk` in a stream comes too late for that: the browser gets the general text
+  in the stream, with the status 200, and the error goes to the log.
+- A request without messages is a 400, also when your function leaves none. `onError` can change that
+  answer too.
+
+Before `aimatey-react-nextjs` 0.5.1, the text of an error of `transformChunk` reached the browser, and
+a stream without messages had the status 200 and then broke.
 
 Before 0.5.0 there was no `toRequest`, and these four frontends did not work with the handler.
 

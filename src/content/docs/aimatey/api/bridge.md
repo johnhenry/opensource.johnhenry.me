@@ -58,6 +58,7 @@ Execute a chat completion request.
 - `NetworkError` - If the network request fails
 - `ValidationError` - If request validation fails
 - `AdapterError` (`CONNECTION_TIMEOUT` / `PROVIDER_TIMEOUT`) - If the request times out
+- `StreamError` (`STREAM_CANCELLED`) - If you cancel the request with its `signal`
 - `AdapterError` (`ROUTING_FAILED`) - If `options.backend` names a backend that is not registered
 
 **Example:**
@@ -348,6 +349,12 @@ Before `aimatey-core` 0.12.0 these two never fired.
 `stream:error`, counts the request as failed in `getStats()`, and middleware gets the error from
 `next()`. Before `aimatey-core` 0.13.0 such a stream counted as a success, unless the frontend
 threw the error, so your count of failed requests can go up.
+
+A deadline that passes, `signal: AbortSignal.timeout(ms)`, is a failure too, with the code
+`PROVIDER_TIMEOUT`, and the client gets the error of the stream. So is a backend, or a middleware for
+streams, that throws. Before `aimatey-core` 0.14.0 the stream just ended at the deadline, and with
+most frontends both counted as a success. A stream that you cancel is no failure; a
+cancelled `bridge.chat()` throws and counts as one.
 
 **Example:**
 
@@ -676,7 +683,7 @@ try {
 
 There is no `TimeoutError` class. A timeout surfaces as an `AdapterError` whose
 code is `CONNECTION_TIMEOUT` (the network call timed out) or `PROVIDER_TIMEOUT`
-(the provider reported a timeout).
+(the provider reported a timeout, or the deadline of `AbortSignal.timeout()` passed).
 
 ```typescript
 import { AdapterError, ErrorCode } from '@johnhenry/aimatey-errors';

@@ -5,7 +5,7 @@ sidebar:
   order: 33
 ---
 
-These apply to the current releases (`aimatey-core` 0.13 and
+These apply to the current releases (`aimatey-core` 0.14 and
 `aimatey-middleware` 0.9).
 
 ## Retry and fallback stop at the first content

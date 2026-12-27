@@ -57,13 +57,14 @@ with tools, tool results, images, documents, thinking and `cache_control`.
 - **Errors** have the format of the client, the status of the provider, and its `Retry-After`. A
   provider that cannot be reached is a 502.
 - **A 400 of the proxy itself** says what is wrong: an empty list of messages, a value of the wrong
-  type such as `temperature: "0.5"`; with `openai` also the old role `function`, tools of another
-  type than `function`, a file by `file_id`, and content that the adapter does not know. With
-  `anthropic`, a file by `file_id` goes on as it is, and unknown content as its JSON text.
+  type such as `temperature: "0.5"`, or `stop: 5` (a 500 before 0.4.1; `mistral` leaves `stop` out);
+  with `openai` also the old role `function`, tools of another type than `function`, a file by
+  `file_id`, and content that the adapter does not know. With `anthropic`, a file by `file_id` goes
+  on as it is, and unknown content as its JSON text.
 - **Left out without a warning:** fields that the adapter does not know. For `openai` these are for
   example `n`, `logprobs`, `parallel_tool_calls`, `reasoning_effort`, `store`, and the old `functions`
   and `function_call`; for `anthropic` `metadata`, `service_tier` and `output_config`; for `gemini`
-  the tool `googleSearch`.
+  the tool `googleSearch`; for `mistral` `stop`.
 - Tools that the provider runs itself, such as web search, do not work.
 - The headers of the client, with its key, do not go to the provider.
 

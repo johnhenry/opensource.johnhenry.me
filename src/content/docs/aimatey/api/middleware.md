@@ -419,10 +419,17 @@ interface ProviderPricing {
   inputCostPer1M: number;   // USD per 1M input tokens
   outputCostPer1M: number;  // USD per 1M output tokens
   cachedInputCostPer1M?: number; // Input read from the prompt cache (default: as other input)
-  cacheWriteCostPer1M?: number;  // Input written to it (default: 1.25x input, 2x for an hour)
+  // Input written to it. Default: 1.25x input for Anthropic (2x for an hour) and for OpenAI
+  // from GPT-5.6 on, else as other input
+  cacheWriteCostPer1M?: number;
   imageInputCostPer1M?: number;
 }
 ```
+
+The prompt cache counts when the backend names its numbers; see
+[Prompt caching](/aimatey/packages/backend#prompt-caching). With prices of your own, set
+`cachedInputCostPer1M` too: without it, input from the cache costs as much as other input. Before `aimatey-backend` 0.17.0 only the
+Anthropic backend named them, so the cost that you see for OpenAI and Gemini can change.
 
 **Returns:** `Middleware`
 
