@@ -11,10 +11,7 @@ const { packages } = JSON.parse(readFileSync('src/data/package-versions.json', '
 const ranges = { ...orrery.dependencies, ...orrery.optionalDependencies, ...orrery.devDependencies };
 
 /** Packages the Orrery keeps on an older release, and why. Remove the entry with the bump. */
-export const HELD_BACK = {
-  '@johnhenry/browsermesh-pod': 'breaking; orrery/src/bus.ts uses the pod for every cross-tab handoff',
-  '@johnhenry/browsermesh-primitives': 'moves with browsermesh-pod',
-};
+export const HELD_BACK = {};
 
 const parse = (v) => v.split('-')[0].split('.').map(Number);
 const cmp = (a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2];

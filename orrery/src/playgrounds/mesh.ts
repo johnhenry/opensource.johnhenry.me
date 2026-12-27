@@ -237,17 +237,19 @@ class SwarmNode {
   private emit(type: number, payload: unknown, to?: string) {
     if (this.pod.state !== 'ready') return;
     const bytes = P.encodeMeshMessage({ type, from: this.podId, to, payload });
-    // Signs first, so it settles later. It rejects when the pod shuts down in between.
-    (to ? this.pod.send(to, bytes) : this.pod.broadcast(bytes)).catch(() => {});
+    // The pod signs each message as JSON, so the bytes travel as text.
+    const text = b64(bytes);
+    (to ? this.pod.send(to, text) : this.pod.broadcast(text)).catch(err => this.fire({ kind: 'log', text: `not sent: ${err}` }));
     this.fire({ kind: 'frame', dir: 'out', type, from: this.podId, to, size: bytes.length, hex: hex(bytes), bcast: !to });
   }
 
   private async receive(m: PodWireMessage) {
-    if (!(m.payload instanceof Uint8Array)) return;
-    const msg = P.decodeMeshMessage(m.payload);
+    if (typeof m.payload !== 'string') return;
+    const bytes = unb64(m.payload);
+    const msg = P.decodeMeshMessage(bytes);
     const from = m.from;
     if (msg.from !== from) return; // envelope and wire frame must agree on the author
-    this.fire({ kind: 'frame', dir: 'in', type: msg.type, from, to: msg.to, size: m.payload.length, hex: hex(m.payload), bcast: m.to === '*' });
+    this.fire({ kind: 'frame', dir: 'in', type: msg.type, from, to: msg.to, size: bytes.length, hex: hex(bytes), bcast: m.to === '*' });
     const p = (msg.payload ?? {}) as Record<string, any>;
     switch (msg.type) {
       case T.IDENTITY_ANNOUNCE:
@@ -593,7 +595,7 @@ const playground: Playground = {
         <ol>
           <li><b>Identity.</b> <code>PodIdentity.generate()</code> makes an Ed25519 keypair; your podId is <code>base64url(SHA-256(publicKey))</code>. It's stored in <code>localStorage</code> under a per-tab slot claimed with a Web Lock, so a reload keeps your identity but a second tab gets its own.</li>
           <li><b>Discovery.</b> A <code>Pod</code> from <code>@johnhenry/browsermesh-pod</code> boots through six phases and announces itself with HELLO on a <code>BroadcastChannelTransport</code>; existing pods answer HELLO_ACK. Same protocol as the "two peers, one message" tutorial, over a real browser channel instead of an in-process bus.</li>
-          <li><b>Wire.</b> Every app frame is <code>encodeMeshMessage({ type: MESH_TYPE.*, from, payload })</code>: announces, heartbeats, CRDT syncs, capability grants and NACKs.</li>
+          <li><b>Wire.</b> Every app frame is <code>encodeMeshMessage({ type: MESH_TYPE.*, from, payload })</code>: announces, heartbeats, CRDT syncs, capability grants and NACKs. The bytes travel as base64url text, because the pod signs each message as JSON.</li>
           <li><b>CRDTs.</b> The counter is a <code>PNCounter</code> (per-node tallies, merge = max). Pixels are an <code>LWWMap</code>: each cell is a last-writer-wins register tagged with its author and signed by it, so concurrent strokes converge in every replica without coordination. Joiners get full state and merge the registers whose signatures verify.</li>
           <li><b>Capabilities.</b> Each replica runs an <code>ACLEngine</code>. Every peer gets an <code>AccessGrant</code> on <code>mesh://pixels/**</code>; revoking marks it revoked, sends a <code>CapabilityToken</code> (its JSON signed by this planet) in a <code>CAP_REVOKE</code> frame, and further writes fail <code>check()</code> with a reason, get a NACK, and are filtered out of later full syncs.</li>
           <li><b>Signatures.</b> Pixel strokes and chat envelopes carry the author's public key and an Ed25519 signature (the pod message's <code>from</code> alone proves nothing). Receivers check the key hashes to the claimed podId and verify with <code>PodIdentity.verify</code>. "Send tampered" alters the text after signing, and every peer rejects it.</li>
