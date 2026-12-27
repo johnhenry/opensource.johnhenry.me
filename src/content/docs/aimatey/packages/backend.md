@@ -175,7 +175,7 @@ const messages: IRMessage[] = [
 ];
 ```
 
-`usage.details` has the input that Claude read from the cache (`cache_read_input_tokens`) and wrote to it (`cache_creation_input_tokens`). When both are 0, nothing was cached. The [cost tracking middleware](/aimatey/api/middleware) uses them.
+`usage.details` has the input that Claude read from the cache (`cache_read_input_tokens`) and wrote to it (`cache_creation_input_tokens`). When both are 0, nothing was cached. The [cost tracking middleware](/aimatey/api/middleware) uses them. The OpenAI, Mistral and Gemini frontends give a client these numbers in the field of their format, such as `prompt_tokens_details.cached_tokens`, and the totals of `createChat()` and `runTools()` add them up.
 
 The adapter adds no marks, and does not count them: the API limits their number. When it has to leave out a mark, or to move it, there is a `parameter-unsupported` warning. Other backends ignore the marks, also Bedrock.
 
@@ -442,7 +442,7 @@ the `start` chunk.
 |---------|-------|
 | Anthropic | Images, documents |
 | Gemini | Images, documents, audio and video, as base64 |
-| OpenAI, and those built on it, such as DeepSeek, Groq, LM Studio and NVIDIA | Images; audio as base64 |
+| OpenAI, and those built on it, such as DeepSeek, Groq, LM Studio and NVIDIA | Images; MP3 and WAV audio as base64 |
 | AWS Bedrock | PNG, JPEG, GIF and WebP images as base64 |
 | Ollama, Mistral, AI21, Hugging Face, Replicate | None |
 | The other chat backends | Images |
@@ -452,6 +452,9 @@ This is what the adapter sends. Whether the model takes it depends on the model.
 A `data:` URL in a request, as OpenAI clients use for images, counts as base64. Before
 `aimatey-frontend` 0.9.0 it was a URL, which Gemini and Bedrock got only as a note, and which
 Anthropic refuses. Before `aimatey-backend` 0.15.0, Bedrock got every image as PNG.
+
+With a `baseURL` of its own, the OpenAI backend sends other audio formats too, as some servers take
+them. Before `aimatey-backend` 0.16.0, MP3 went out under the name `mpeg`, which OpenAI refuses.
 
 The result of a tool can have images and documents too. Only the Anthropic backend sends them;
 the others write a note. `toolResultText()` from `@johnhenry/aimatey-utils` gives the text of a
@@ -463,22 +466,27 @@ it into the prompt as JSON.
 
 ## When a Stream Fails
 
-A stream ends with one `done` chunk or one `error` chunk. `chunk.error.code` says
-what happened:
+A stream ends with one `done` chunk or one `error` chunk. `chunk.error.code` is an
+[`ErrorCode`](/aimatey/api/errors) that says what happened:
 
 | Code | Meaning |
 |------|---------|
-| `STREAM_INTERRUPTED` | The stream ended before the answer was complete. Can be retried |
-| `PROVIDER_ERROR` | The provider sent an error. `details` has `statusCode` and `retryable` when they are known |
+| `STREAM_INTERRUPTED` | The connection broke, or the stream ended before the answer was complete |
+| `NETWORK_ERROR` | The connection was refused |
+| `PROVIDER_TIMEOUT` | A deadline passed, for example of `AbortSignal.timeout()` |
+| `STREAM_CANCELLED` | You cancelled the request |
+| `INVALID_REQUEST`, `INVALID_API_KEY`, `INSUFFICIENT_PERMISSIONS`, `UNSUPPORTED_MODEL`, `RATE_LIMIT_EXCEEDED`, `PROVIDER_ERROR` | The provider answered with an error. The code is the one that `chat()` throws. `PROVIDER_ERROR` is also for every other error |
 | `STREAM_PARSE_ERROR` | The provider sent something that is not valid |
 
-Other errors have another code for now:
+`details.retryable` says whether a retry can help. `details` also has the `statusCode` and
+`retryAfter` (in ms) of the provider, when they are known, and the `type` of an `error` event of
+Anthropic, such as `overloaded_error`.
 
-- When the provider answers with an error in place of a stream, the code is the name of the error
-  class, such as `RateLimitError` or `ProviderError`. The real code is in `details.errorCode`.
-- When the connection breaks or cannot be made, it is the name of the JavaScript error, with most
-  backends `TypeError`.
-- An `error` event in a stream of Anthropic has Anthropic's own type, such as `overloaded_error`.
+Before `aimatey-backend` 0.16.0, the code was often the name of a JavaScript error, such as
+`TypeError` or `RateLimitError`. Change code that compares `error.code` with such a name.
+
+For a backend of your own, `errorToStreamChunk(error, sequence, options)` from
+`@johnhenry/aimatey-utils` makes the chunk.
 
 Replicate has no stream here: `executeStream()` waits for the prediction and gives
 the whole answer as one chunk. An abort cancels the prediction.

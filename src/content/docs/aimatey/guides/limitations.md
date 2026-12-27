@@ -5,7 +5,7 @@ sidebar:
   order: 33
 ---
 
-These apply to the current releases (`aimatey-core` 0.12 and
+These apply to the current releases (`aimatey-core` 0.13 and
 `aimatey-middleware` 0.9).
 
 ## Retry and fallback stop at the first content
@@ -49,7 +49,9 @@ The format of the Chrome AI frontend has no place for an error, so its stream th
 - A request with no `principal` is not cached unless you set `scopeKey`,
   `keyGenerator` or `unidentified: 'share'`.
 - Streams are not cached unless you set `cacheStreaming: true`.
-- An answer that failed is not stored.
+- An answer that failed is not stored. Before `aimatey-core` 0.13.0, with the
+  Generic frontend and `cacheStreaming: true`, a stream that broke after its first text was stored
+  as a whole answer.
 - `ttl` is in milliseconds.
 
 ## Conversation history is shared by default

@@ -132,8 +132,9 @@ Testing utilities and mock adapters.
 
 **Install:** `npm install -D @johnhenry/aimatey-testing vitest`
 
-The main entry needs `vitest`, also when you use another test runner. The functions for
-decisions load without it from `@johnhenry/aimatey-testing/decisions`.
+The main entry needs `vitest`, also when you use another test runner. The functions that
+record and calibrate decisions load without it from `@johnhenry/aimatey-testing/decisions`;
+`createMockDecisionBackend()` is only in the main entry.
 
 **Key Exports:**
 - `loadFixture()`, `loadProviderFixtures()`, `findFixtures()` - Load recorded provider fixtures
@@ -366,7 +367,8 @@ Next.js integration.
 - API Routes
 
 `transformChunk` of `createChatHandler()` changes the text of an answer; see
-[`transformText`](/aimatey/api/bridge).
+[`transformText`](/aimatey/api/bridge). For what a browser may send, and for `toRequest`, see
+[Next.js requests](/aimatey/packages/http#nextjs-requests).
 
 **Use when:** Building Next.js applications.
 

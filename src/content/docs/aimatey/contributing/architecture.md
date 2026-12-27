@@ -319,6 +319,11 @@ export class AnthropicBackendAdapter implements BackendAdapter {
   }
 
   toIR(response: Message, originalRequest: IRChatRequest, latencyMs: number): IRChatResponse {
+    // `input_tokens` leaves out what was read from the prompt cache or written to it
+    const { input_tokens, output_tokens, cache_read_input_tokens, cache_creation_input_tokens } =
+      response.usage;
+    const promptTokens =
+      input_tokens + (cache_read_input_tokens ?? 0) + (cache_creation_input_tokens ?? 0);
     return {
       message: {
         role: 'assistant',
@@ -326,9 +331,9 @@ export class AnthropicBackendAdapter implements BackendAdapter {
       },
       finishReason: response.stop_reason === 'end_turn' ? 'stop' : 'length',
       usage: {
-        promptTokens: response.usage.input_tokens,
-        completionTokens: response.usage.output_tokens,
-        totalTokens: response.usage.input_tokens + response.usage.output_tokens
+        promptTokens,
+        completionTokens: output_tokens,
+        totalTokens: promptTokens + output_tokens
       },
       metadata: {
         ...originalRequest.metadata,

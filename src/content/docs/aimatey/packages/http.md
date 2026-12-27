@@ -109,6 +109,54 @@ createChatHandler({ bridge, allowedOrigins: ['https://app.example.com'] });
 - The Next.js handler sends no CORS headers. A page of another origin that reads
   the answers also needs them, for example from `next.config.js`.
 
+## Next.js requests
+
+Of what a browser sends to `createChatHandler()`, only `messages` (role and text), `model`,
+`temperature`, `maxTokens` and `stream` count. Limit them in `transformRequest`:
+
+```typescript
+export const POST = createChatHandler({
+  bridge,
+  transformRequest: (body) => ({
+    ...body,
+    model: 'the-model',
+    maxTokens: Math.min(Number(body.maxTokens) || 1000, 1000),
+  }),
+});
+```
+
+:::caution[`maxTokens` of the browser counts]
+Before `aimatey-react-nextjs` 0.5.0 it had no effect. Set a limit as above if visitors must not
+choose it.
+:::
+
+For other fields, such as `tools`, make the whole request with `toRequest`, in the format of the
+frontend. The Gemini, Generic, Ollama generate and Chrome AI frontends need it, because their
+requests look different:
+
+```typescript
+// A bridge with GenericFrontendAdapter
+export const POST = createChatHandler({
+  bridge,
+  toRequest: async ({ messages }, request) => {
+    const user = await getUser(request); // Your own function: reads the session
+    return {
+      messages: messages.map(({ role, content }) => ({ role, content })),
+      parameters: { model: 'the-model', maxTokens: 1000 },
+      metadata: { requestId: crypto.randomUUID(), timestamp: Date.now(), principal: user.id },
+    };
+  },
+});
+```
+
+- Pick the fields one by one. `...body` would pass everything that the browser sends, also
+  `metadata` and `tools`.
+- `transformRequest` and `toRequest` do not work together.
+- When one of your functions throws, the browser gets a 500 with a general text. The error goes to
+  `onError(error)`, which can return another answer, such as a 401, or to the log.
+
+Before 0.5.0 there was no `toRequest`, and these four frontends did not work with the handler.
+
 ## Upgrading
 
 Before `aimatey-http` 0.5.0 and `aimatey-http-core` 0.7.0, every website could use
