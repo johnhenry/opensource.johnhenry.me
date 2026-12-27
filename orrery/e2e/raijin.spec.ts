@@ -28,7 +28,8 @@ test('a tampered signature throws and a wrong nonce becomes a revert receipt', a
 
 test('the zip bomb is refused with DASizeLimitError', async ({ page }) => {
   await open(page);
-  await page.locator('.pg-raijin [data-a="da-bomb"]').click();
+  // By keyboard: new blocks move the button down, and a mouse click is lost when that happens between press and release (#176).
+  await page.locator('.pg-raijin [data-a="da-bomb"]').press('Enter');
   await expect(page.locator('.pg-raijin [data-o="dabomb"]')).toContainText('DASizeLimitError');
 });
 

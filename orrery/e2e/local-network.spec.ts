@@ -113,7 +113,8 @@ test('Raijin contacts a Celestia node only from its button', async ({ page, base
   await page.goto('./#/raijin');
   await expect(page.locator('.rj-da-card').nth(1)).toContainText('Not tried yet');
   expect(hits).toEqual([]);
-  await page.click('[data-a=da-run]');
+  // By keyboard: new blocks move the button down, and a mouse click is lost when that happens between press and release (#176).
+  await page.locator('[data-a=da-run]').press('Enter');
   await expect.poll(() => hits.length).toBeGreaterThan(0);
   expect(hits[0]).toContain('localhost:26658');
 });
