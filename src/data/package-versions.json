@@ -2365,7 +2365,7 @@
       "jsdelivr": true,
       "esmsh": true
     },
-    "@johnhenry/aimatey-backend@0.20.0": {
+    "@johnhenry/aimatey-backend@0.20.1": {
       "date": "2026-12-27",
       "browsers": [
         "chromium"
