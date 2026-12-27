@@ -565,7 +565,8 @@ for await (const chunk of bridge.chatStream(request, {
 - Tool calls, their arguments, and reasoning are not changed.
 - Middleware and bridge events, for example for a cache or a log, get the text from before the
   change.
-- `raw`, the answer of the provider, is left out, because it has the old text in it.
+- `raw`, the answer of the provider, is left out, because it has the old text in it. So are the
+  [citations](/aimatey/packages/backend#citations) of Claude.
 - The function must return a string. Anything else, also a promise, fails the request.
 
 `transformChunk` of `createChatHandler()` for Next.js uses it, so the same rules apply there, also

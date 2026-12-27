@@ -113,6 +113,11 @@ request fails.
 An abort signal ends a request or a stream at once for you, but there is no way to
 stop the model: it may finish its answer in the background. Tools are not supported.
 
+When a deadline passes, for example of `AbortSignal.timeout()`, the code is `PROVIDER_TIMEOUT`, and
+retries and fallbacks work. A request fails without a retry when the Mac does not have the model, for
+example because Apple Intelligence is off. Before 0.2.2, the deadline was `STREAM_CANCELLED`, and
+`execute()` marked the missing model as an error to retry.
+
 ## See Also
 
 - [Router](/aimatey/api/router), to fall back to a provider in the cloud

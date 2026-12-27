@@ -145,6 +145,18 @@ A client of the Anthropic format keeps its own history. Its thinking is sent as 
 
 The PII, sanitizing and transform middleware do not look at thinking. It can repeat a text that they removed, also in the encrypted part, which nobody but Claude can read. To be sure, delete `metadata.anthropic` of the messages after such a text.
 
+All of this goes for Claude on AWS Bedrock too, since `aimatey-backend` 0.19.0, and a conversation can go on with the other of the two backends. Before, the Bedrock backend dropped the thinking, so in a tool loop Claude lost the reasoning behind its call. The reasoning of other models on Bedrock is not kept.
+
+:::caution[Bedrock requests that can fail since `aimatey-backend` 0.19.0]
+The Bedrock backend now sends `parameters.custom.thinking`, or the `thinking` of an Anthropic client. Before, it left the setting out with a warning. A request fails when the model refuses the setting, for example `type: 'enabled'` for a model that only has `adaptive`. It can also fail with an application inference profile of a model other than Claude: its ARN does not say which model it is, so the setting is sent. Leave the setting out there.
+:::
+
+### Citations
+
+When Claude [cites your documents](https://platform.claude.com/docs/en/build-with-claude/citations), a client of the Anthropic format gets the citations from this backend, in streams too, since `aimatey-backend` 0.19.0 and `aimatey-frontend` 0.12.0. They go back to Claude when the client sends the answer with the next request. Before, the answer came without them. Clients of other formats get only the text.
+
+In the IR they are in `providerMetadata.anthropic.citations` of a text block, so the content of such an answer is a list, also when it has only one text. In a stream they are in `metadata` chunks. An answer that went through [`transformText`](/aimatey/api/bridge) has none, as they quote the text from before.
+
 ### Prompt caching
 
 The adapter sends the marks for [prompt caching](https://platform.claude.com/docs/en/build-with-claude/prompt-caching). A client of the Anthropic format writes `cache_control` as for the API: on a block, a tool, or the whole request. In the IR the marks are at these places:
