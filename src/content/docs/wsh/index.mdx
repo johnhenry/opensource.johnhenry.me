@@ -93,9 +93,9 @@ what runs.
 `@johnhenry/wsh/server` additionally needs the optional peer `ws`
 (`npm install ws`), and its WebTransport listener the optional peers
 `@fails-components/webtransport` and
-`@fails-components/webtransport-transport-http3-quiche`. Two more optional
-peers are loaded only by what uses them: `@modelcontextprotocol/sdk` (the MCP
-adapters and `wsh-mcp`) and `@mercuryworkshop/wisp-js` (the Wisp relay).
+`@fails-components/webtransport-transport-http3-quiche`. The MCP adapters and
+`wsh-mcp` load the optional peer `@modelcontextprotocol/sdk`. The Wisp relay needs
+only `ws`.
 
 The `wsh` command is a native binary and is not on npm. On macOS and Linux,
 this script installs it from the newest `rust-v*` release into `~/.local/bin`
@@ -126,6 +126,7 @@ have a Node-only function that is loaded on demand, noted below.
 | `@johnhenry/wsh/gateway` | The gateway session and policy with no Node under it | [Gateway](/wsh/gateway/#a-network-you-supply) |
 | `@johnhenry/wsh/address-guard` | The destination-address check the gateway uses (`dialChecked` and friends are Node) | [Gateway](/wsh/gateway/#the-address-guard) |
 | `@johnhenry/wsh/wisp`, `/relay-policy` | A loopback Wisp relay and its policy format (the relay is Node) | [Gateway](/wsh/gateway/#a-wisp-relay-on-your-own-computer) |
+| `@johnhenry/wsh/http-fetch`, `/http-fetch-operator` | `createHttpFetch()`: a host, such as a page, asks its operator for an HTTP request; `createHttpFetchOperator()` answers it by its own rules (Node) | [RPC](/wsh/reference/rpc/#http-fetch-a-host-asks-its-operator-for-an-http-request-356) |
 | `@johnhenry/wsh/capabilities`, `/identity` | Key capabilities as a pure function; a key's fingerprint, pod id, OpenSSH line and `authorized_keys` line builder | [Node server](/wsh/server/#authorized-key-options-capabilities-and-expiry) |
 | `@johnhenry/wsh/testing` | QMux codec primitives and test doubles. Not a stable API | [API](/wsh/api/testing/) |
 | `@johnhenry/wsh/spec/*` | The specification's data files: `wsh-v1.yaml`, capability and key-option vectors, the relay policy schema | |
@@ -134,6 +135,23 @@ The package also installs three commands: `wsh-mcp` (a stdio bridge for MCP
 clients), `wsh-objects-types` (print the `.d.ts` of a remote root) and
 `wsh-wisp` (the loopback Wisp relay). The `wsh` and `wsh-server` commands are
 the Rust binaries, not part of the npm package.
+
+## Upgrading
+
+A range such as `^0.69.0` does not accept 0.70, so change it by hand. These changes most often need one
+of yours; the [changelog](https://github.com/johnhenry/wsh/blob/main/CHANGELOG.md) has the rest:
+
+- **0.70, address rules**: a block such as `::ffff:10.0.0.0/8`, in `allowPrivate` of the gateway or
+  in a list of the address guard, is an error; write `10.0.0.0/8`. Before, it matched nothing. A wide
+  IPv6 block no longer opens private IPv4 addresses behind NAT64 or 6to4.
+- **0.70, before the login**: a Node or page host closes a connection that sends more than 256 KiB
+  before its login is complete, or a second `Hello`. This matters only for a client of your own.
+- **0.70, from its first patch on**: `onExit` and `onClose` are called also when you set them after the
+  end of a session, and `session.closeReason` says when output is missing or the connection was lost.
+- **Rust 0.35**: `wsh-server` serves the WebSocket paths `/wisp/<name>` and `/wisp-connect/<name>`
+  only with `[relay] wisp_tunnels = true`.
+- **Rust 0.34**: a gateway rule that starts with `*.` now matches the names below that domain;
+  before, it matched nothing. `[server] port` in the configuration file is used now.
 
 ## wsh and browsermesh
 
@@ -172,9 +190,9 @@ await client.connect('wss://shell.example.com', {
 - [Rust CLI and server](/wsh/rust/) — the `wsh` and `wsh-server` binaries, and how they differ from the JS side
 - [Handshake by hand](/wsh/handshake-by-hand/) — the login, byte by byte, with only Web Crypto
 - [Security model](/wsh/reference/security/) — what is protected, against whom, and what is not
-- [Reference](/wsh/reference/api/) — the API and protocol overview, then the client, server, hosts, gateway, relay, RPC, objects, MCP, browser, Rust and `wsh-server` configuration references
+- [Reference](/wsh/reference/api/) — the API and protocol overview, then the client, server, hosts, gateway, relay, RPC, objects, MCP, browser, Rust and `wsh-server` configuration references, and the [errors](/wsh/reference/errors/)
 - [API index](/wsh/api/) — every runtime export of every entry point, one page per entry point, generated from the source
-- [Specification](/wsh/spec/wsh-v1/) — the wire protocol, the [message matrix](/wsh/spec/message-matrix/), [key capabilities](/wsh/spec/capabilities/), [remote objects](/wsh/spec/objects/), [relay policy](/wsh/spec/relay-policy/), [wsh over a duplex](/wsh/spec/duplex-binding/), the [Wisp core](/wsh/spec/wisp-core/) and [relay](/wsh/spec/wisp-relay/), and [wsh and browsermesh](/wsh/spec/wsh-and-browsermesh/)
+- [Specification](/wsh/spec/wsh-v1/) — the wire protocol, the [message matrix](/wsh/spec/message-matrix/), [key capabilities](/wsh/spec/capabilities/), [remote objects](/wsh/spec/objects/), [relay policy](/wsh/spec/relay-policy/), [wsh over a duplex](/wsh/spec/duplex-binding/), the [Wisp core](/wsh/spec/wisp-core/) and [relay](/wsh/spec/wisp-relay/), the [fetch form](/wsh/spec/fetch-form/), [`host:port` patterns](/wsh/spec/hostport/), the [byte-stream contract](/wsh/spec/stream/), and [wsh and browsermesh](/wsh/spec/wsh-and-browsermesh/)
 - [Compatibility policy](/wsh/compatibility/) and the [examples](/wsh/examples/)
 
 Source: [github.com/johnhenry/wsh](https://github.com/johnhenry/wsh) ·
