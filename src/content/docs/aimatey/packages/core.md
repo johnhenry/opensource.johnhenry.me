@@ -108,6 +108,8 @@ async *chatStream(request, options?): AsyncGenerator<StreamChunk, void, undefine
 
 **Example:**
 ```typescript
+import { isOpenAIStreamError } from '@johnhenry/aimatey-frontend/openai';
+
 const stream = bridge.chatStream({
   model: 'gpt-4',
   messages: [{ role: 'user', content: 'Count to 5' }],
@@ -115,10 +117,8 @@ const stream = bridge.chatStream({
 });
 
 for await (const chunk of stream) {
-  const content = chunk.choices?.[0]?.delta?.content;
-  if (content) {
-    process.stdout.write(content);
-  }
+  if (isOpenAIStreamError(chunk)) throw new Error(chunk.error.message);
+  process.stdout.write(chunk.choices[0]?.delta?.content ?? '');
 }
 ```
 

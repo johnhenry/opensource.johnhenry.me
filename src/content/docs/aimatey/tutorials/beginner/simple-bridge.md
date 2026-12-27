@@ -167,6 +167,8 @@ const devBridge = new Bridge(
 The Bridge also supports streaming responses:
 
 ```typescript
+import { isOpenAIStreamError } from '@johnhenry/aimatey-frontend/openai';
+
 const stream = await bridge.chatStream({
   model: 'gpt-4',
   messages: [
@@ -176,10 +178,8 @@ const stream = await bridge.chatStream({
 });
 
 for await (const chunk of stream) {
-  const content = chunk.choices?.[0]?.delta?.content;
-  if (content) {
-    process.stdout.write(content);
-  }
+  if (isOpenAIStreamError(chunk)) throw new Error(chunk.error.message);
+  process.stdout.write(chunk.choices[0]?.delta?.content ?? '');
 }
 ```
 
@@ -289,7 +289,7 @@ Here's the complete working example:
 // index.js
 import 'dotenv/config';
 import { Bridge } from '@johnhenry/aimatey-core';
-import { OpenAIFrontendAdapter } from '@johnhenry/aimatey-frontend/openai';
+import { OpenAIFrontendAdapter, isOpenAIStreamError } from '@johnhenry/aimatey-frontend/openai';
 import { AnthropicBackendAdapter } from '@johnhenry/aimatey-backend/anthropic';
 
 async function main() {
@@ -323,10 +323,8 @@ async function main() {
     });
 
     for await (const chunk of stream) {
-      const content = chunk.choices?.[0]?.delta?.content;
-      if (content) {
-        process.stdout.write(content);
-      }
+      if (isOpenAIStreamError(chunk)) throw new Error(chunk.error.message);
+      process.stdout.write(chunk.choices[0]?.delta?.content ?? '');
     }
     console.log('\n');
   } catch (error) {

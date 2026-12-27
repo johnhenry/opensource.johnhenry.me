@@ -464,19 +464,17 @@ new StreamError({
 **Example:**
 
 ```typescript
-import { StreamError } from '@johnhenry/aimatey-errors';
+import { isOpenAIStreamError } from '@johnhenry/aimatey-frontend/openai';
 
-try {
-  for await (const chunk of bridge.chatStream({ model: 'gpt-4', messages })) {
-    process.stdout.write(chunk.choices?.[0]?.delta?.content ?? '');
-  }
-} catch (error) {
-  if (error instanceof StreamError) {
-    // Only STREAM_INTERRUPTED is marked retryable
-    console.error(`Stream failed (${error.code}), retryable: ${error.isRetryable}`);
-  }
+for await (const chunk of bridge.chatStream({ model: 'gpt-4', messages })) {
+  if (isOpenAIStreamError(chunk)) throw new Error(chunk.error.message);
+  process.stdout.write(chunk.choices[0]?.delta?.content ?? '');
 }
 ```
+
+`bridge.chatStream()` does not throw a `StreamError`. A failed stream ends with an error value in the
+format of the frontend. Only the Chrome AI frontend throws, an `AdapterError`; see
+[Limitations](/aimatey/guides/limitations#stream-errors-depend-on-the-frontend-format).
 
 ---
 

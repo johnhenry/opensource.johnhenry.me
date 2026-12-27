@@ -411,6 +411,8 @@ export class CustomFrontendAdapter
         yield { text: chunk.delta, done: false };
       } else if (chunk.type === 'done') {
         yield { text: '', done: true };
+      } else if (chunk.type === 'error') {
+        throw new Error(chunk.error.message);
       }
     }
   }
@@ -457,9 +459,10 @@ new Bridge(new GeminiFrontendAdapter(), new GroqBackendAdapter({ apiKey }));
 Use TypeScript for frontend-specific request types:
 
 ```typescript
-import type {
-  OpenAIRequest,
-  OpenAIResponse,
+import {
+  isOpenAIStreamError,
+  type OpenAIRequest,
+  type OpenAIResponse,
 } from '@johnhenry/aimatey-frontend/openai';
 
 const bridge = new Bridge(
@@ -476,9 +479,8 @@ const response: OpenAIResponse = await bridge.chat(request);
 
 // Streamed values are OpenAIStreamEvent: chunks, or an error event
 for await (const chunk of bridge.chatStream({ ...request, stream: true })) {
-  if ('choices' in chunk) {
-    process.stdout.write(chunk.choices[0]?.delta?.content ?? '');
-  }
+  if (isOpenAIStreamError(chunk)) throw new Error(chunk.error.message);
+  process.stdout.write(chunk.choices[0]?.delta?.content ?? '');
 }
 ```
 

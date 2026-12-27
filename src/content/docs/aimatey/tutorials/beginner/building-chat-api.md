@@ -687,6 +687,7 @@ async function chatStream(message) {
         if (data === '[DONE]') return;
 
         const json = JSON.parse(data);
+        if (json.error) throw new Error(json.error.message);
         const content = json.choices?.[0]?.delta?.content;
         if (content) {
           process.stdout.write(content);

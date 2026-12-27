@@ -328,6 +328,7 @@ WebSocket server with per-client conversation history and real-time streaming de
 ```typescript
 import WebSocket from 'ws';
 import { Bridge } from '@johnhenry/aimatey-core';
+import { OpenAIFrontendAdapter, isOpenAIStreamError } from '@johnhenry/aimatey-frontend/openai';
 
 const wss = new WebSocket.Server({ port: 8080 });
 
@@ -355,6 +356,10 @@ wss.on('connection', (ws) => {
       });
 
       for await (const chunk of stream) {
+        if (isOpenAIStreamError(chunk)) {
+          ws.send(JSON.stringify({ type: 'error', message: chunk.error.message }));
+          return;
+        }
         if (ws.readyState === WebSocket.OPEN) {
           ws.send(JSON.stringify({
             type: 'chunk',
