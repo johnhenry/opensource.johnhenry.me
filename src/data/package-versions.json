@@ -2317,15 +2317,15 @@
       "section": "wsh",
       "status": "ready",
       "summary": "Plain ESM, no dependencies; @noble/post-quantum is an optional, lazily imported extra.",
-      "npm": "0.71.0",
+      "npm": "0.72.0",
       "jsr": null,
       "importMap": {
         "imports": {
-          "@johnhenry/wsh": "https://cdn.jsdelivr.net/npm/@johnhenry/wsh@0.71.0/src/index.mjs"
+          "@johnhenry/wsh": "https://cdn.jsdelivr.net/npm/@johnhenry/wsh@0.72.0/src/index.mjs"
         }
       },
       "esmSh": {
-        ".": "https://esm.sh/@johnhenry/wsh@0.71.0"
+        ".": "https://esm.sh/@johnhenry/wsh@0.72.0"
       },
       "lazyOptional": [
         "@noble/post-quantum/ml-kem.js"

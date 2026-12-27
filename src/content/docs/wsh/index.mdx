@@ -146,15 +146,40 @@ the Rust binaries, not part of the npm package.
 
 ## Upgrading
 
-**Security: update a `wsh-server` that others can reach from the internet to Rust `>=0.36.0`.** Update
-every other Rust program too, also a `wsh-server` that only an internal network can reach, and a Node
-host or relay to npm `>=0.70.2`. The
-[security advisories](https://github.com/johnhenry/wsh/security/advisories) say what is fixed and which
-versions are affected.
+**Security: update every Rust program to `>=0.37.0`, and every Node host or relay to npm `>=0.72.0`.** The
+newest faults are about sessions, and need a login:
 
-A range such as `^0.70.0` does not accept 0.71: change it to `^0.71.0` by hand. These changes most often
+- **A limited key could take over another key's session on `wsh-server`**
+  ([GHSA-v2vf-vm8x-5w8f](https://github.com/johnhenry/wsh/security/advisories/GHSA-v2vf-vm8x-5w8f), high;
+  every Rust version before the fixed one). A key with options such as `restrict` or `command=` could type
+  into the shell of the session's owner, and so run any command as the server's account. It matters
+  where keys are limited, where sessions are shared, or where several people have keys on one server. If
+  you cannot update at once, take limited keys out of `authorized_keys`, restart the server, and do not
+  grant sessions to others.
+- **A session's token let a limited key type on a Node host**
+  ([GHSA-wv86-2fc4-77rm](https://github.com/johnhenry/wsh/security/advisories/GHSA-wv86-2fc4-77rm), low;
+  npm since 0.44). Only the client that opens a session gets its token, so somebody had to pass it on.
+
+The [security advisories](https://github.com/johnhenry/wsh/security/advisories) have the details and the
+earlier faults.
+
+A range such as `^0.71.0` does not accept 0.72: change it to `^0.72.0` by hand. These changes most often
 need one of yours; the [changelog](https://github.com/johnhenry/wsh/blob/main/CHANGELOG.md) has the rest:
 
+- **Rust 0.37, who owns a session**: the key that opened it, or with a password login the user. Only the
+  owner grants, invites and shares. A second key of the same user, without options in `authorized_keys`,
+  attaches and types as before. A key with any option needs the session's token, a grant or an invitation.
+- **Rust 0.37, grants to a key with options**: name the key's full fingerprint, all 64 hex digits. A user name
+  does not count for such a key. For keys without options and for password logins it goes on working, letter
+  for letter: `Bob` is not `bob`. Part of a fingerprint, or `SHA256:...`, is refused.
+- **Rust 0.37, `read` only reads**: grant `control` to somebody who should type. Permissions other than
+  `read`, `write` and `control` are refused.
+- **Rust 0.37, taking access back**: `revokeSessionAccess()` ends what is attached by the grant, and taking
+  back an invitation does the same for its guest. If there is no such grant, you get an error.
+- **Rust 0.37 and `^0.72.0`, limited keys**: in a session of another key, a key that may not open both a `pty`
+  and an `exec` channel, or has a `command=`, only reads.
+- **Rust 0.37 and `^0.72.0`, `expires`**: a key past its date attaches to no session and resumes none, also with
+  a login from before. What is attached already goes on.
 - **Rust 0.36, `wsh` with a Node host**: `wsh host command` prints the output of a command on a listening
   npm host, and exits with its status. Before, it usually printed nothing and exited with 0. A command
   that reads its input works there too, and the host no longer needs `dataStreams: false` for this client.
