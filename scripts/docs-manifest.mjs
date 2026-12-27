@@ -158,9 +158,9 @@ export const SYNCED = [
     // release run points at the same commit, so any of them names the same docs.
     // Bump it after each "version packages" merge in the browsermesh repo, then
     // run `npm run port:docs` (see README "Generated documentation sections").
-    // A full commit id also works, for docs that were completed after the tag: this is the release with apps 0.34.0
-    // plus the upgrade notes that were merged right after it.
-    tag: 'c88243d39f9a8c3c15461a8c6f1611b7a67a4ac8',
+    // A full commit id also works, for docs that were completed after the tag: this is the release with apps 0.35.0
+    // plus the guide pages that were merged right after it.
+    tag: 'de2402f8b186c3019f7eea0cc10056f61d73188f',
     strict: true,
     siteOwned: ['index'],
     pages: [
@@ -177,8 +177,7 @@ export const SYNCED = [
       { from: "docs/guide/meshctl.md", slug: "meshctl", title: "meshctl", order: 9, description: "browsermesh-meshctl - a command-line pod that spawns, lists, sends to, snapshots and drains hosted pods over the mesh, and holds realm keys. Commands, flags, the JSON contract, exit codes and limits." },
       { from: "docs/guide/more.md", slug: "more", title: "Objects, realms & priority-mux", order: 10, description: "Three smaller browsermesh packages - browsermesh-objects (wsh remote objects over a protocol channel), browsermesh-realm (signed membership domains, a preview) and browsermesh-priority-mux (priority scheduling for one ordered connection)." },
       { from: "docs/guide/kernel.md", slug: "kernel", title: "Kernel", order: 11, description: "browsermesh-kernel, a capability-secure browser microkernel with tenants, resource handles, IPC, tracing and chaos engineering. No dependencies, standalone." },
-      // Only the date of apps 0.34.0 is newer; the README of apps at that commit is about a later release already.
-      { from: "docs/guide/upgrading.md", slug: "upgrading", title: "Upgrading", order: 12, ref: '6d7a5e21ab2ddafd5a789cbc6a37ee447f9deba3', refTag: 'c88243d39f9a8c3c15461a8c6f1611b7a67a4ac8' },
+      { from: "docs/guide/upgrading.md", slug: "upgrading", title: "Upgrading", order: 12 },
       { from: "docs/security.md", slug: "security", title: "What is protected today, and what is implemented", order: 20 },
       { from: "docs/hosted-pods.md", slug: "hosted-pods", title: "Hosted pods: running Pod outside the browser", order: 21 },
       { from: "docs/protocol-channel.md", slug: "protocol-channel", title: "Protocol channels: the seam for layered protocols", order: 22 },
