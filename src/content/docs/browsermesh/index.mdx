@@ -79,6 +79,20 @@ This `apps` needs that `transport` for WebRTC. **`apps` does not bring `transpor
 
 **Connections: use `transport` `>=0.16.3` and `core` `>=0.16.3`.** Earlier versions can fail to connect when a connection in Node closes by itself right after the answer. In Firefox they can also lose a connection after an ICE restart or a new track, or when the signalling delivers an offer twice or late. `apps` accepts earlier versions of both packages, so an update of `apps` alone leaves the old ones in place: update them all. If you wrote the signalling yourself, it has to [pass on every field](/browsermesh/services/#what-your-signalling-has-to-pass-on) of an offer and an answer.
 
+**New in `apps` 0.37 and `pod` 0.7: more WebRTC dials of a `createMeshNode()` node succeed.**
+
+- **A dial outlives a reload of the other page.** The node offers again when the signalling server says that the page is back. Before, `connectToPeer()` ended without a transport after 15 s. This needs a server that [announces peers](/browsermesh/apps/#createmeshnode).
+- **Two dials from one node to the same peer share one connection.** A `connectToPeer()` that comes while another one is under way joins it. Before, both could end without a transport.
+- **Early messages are kept.** `WebSocketTransport` keeps what arrives before the first `onMessage()` handler, within [limits](/browsermesh/pod/), so a peer can dial a node that is still being made.
+
+Update `apps` and `pod` together, on both sides of a connection: `apps` accepts an earlier `pod`, but the first and the third point need the new one. We recommend `transport` 0.17 too, which uses the later of two offers that arrive together. The notes under [Upgrading](/browsermesh/upgrading/) name a case that can still fail while one side has the earlier `apps`.
+
+If you wire the parts yourself:
+
+- `WebSocketTransport` has `refusal`, which says why the signalling server does not let this pod in (`refusal.final`: it has stopped trying). `onPeerRegistered(fn)` and `onPeerAbsent(fn)` tell when the server says that a pod is there, or is not.
+- `shareTransport(raw, { hold: true })` leaves the messages with the raw transport until you call `release()`, so you can add all listeners first.
+- `createOffer({ replace: true })` of a `WebRTCPeerConnection` closes an earlier attempt that never opened.
+
 **New in `core`, from `>=0.16.6` on**, for a `HandshakeCoordinator` with a `SignalingClient`:
 
 - `connectToPeer()` rejects at once with `code: 'REGISTRATION_REFUSED'` when the signalling server refuses the registration, for example because the pod id is already registered. `cause` is what the server said. Before, it waited until its timeout.

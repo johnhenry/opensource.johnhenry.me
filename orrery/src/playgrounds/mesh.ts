@@ -237,7 +237,8 @@ class SwarmNode {
   private emit(type: number, payload: unknown, to?: string) {
     if (this.pod.state !== 'ready') return;
     const bytes = P.encodeMeshMessage({ type, from: this.podId, to, payload });
-    try { if (to) this.pod.send(to, bytes); else this.pod.broadcast(bytes); } catch { return; }
+    // Signs first, so it settles later. It rejects when the pod shuts down in between.
+    (to ? this.pod.send(to, bytes) : this.pod.broadcast(bytes)).catch(() => {});
     this.fire({ kind: 'frame', dir: 'out', type, from: this.podId, to, size: bytes.length, hex: hex(bytes), bcast: !to });
   }
 
