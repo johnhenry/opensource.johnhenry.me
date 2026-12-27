@@ -534,6 +534,9 @@ interface RequestOptions {
   /** Changes the text of the answer, before the frontend converts it */
   transformText?: (text: string) => string;
 
+  /** Streams only: the text for an error that goes to the client */
+  describeError?: (error: Error) => string;
+
   /** Additional metadata merged into `metadata.custom` */
   metadata?: Record<string, unknown>;
 
@@ -577,6 +580,26 @@ not called.
 
 With the Gemini and Generic frontends, `createChatHandler()` needs
 [`toRequest`](/aimatey/packages/http#nextjs-requests).
+
+#### The text of an error in a stream
+
+`chatStream()` gives an error to the client in the stream, with the full text of the provider. That text
+can name your accounts and servers. `describeError` (since `aimatey-core` 0.15.0) gets the full error and
+returns the text to send instead:
+
+```typescript
+import { toUserMessage } from '@johnhenry/aimatey-errors';
+
+const stream = bridge.chatStream(request, {
+  describeError: (error) => {
+    console.error(error);
+    return toUserMessage(error);
+  },
+});
+```
+
+`chat()` does not use it, because it throws the error. The HTTP handlers and `createChatHandler()` set it
+themselves; see [What clients see of an error](/aimatey/packages/http#what-clients-see-of-an-error).
 
 #### Per-request backend selection
 

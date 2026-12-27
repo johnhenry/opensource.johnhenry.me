@@ -149,7 +149,15 @@ All of this goes for Claude on AWS Bedrock too, since `aimatey-backend` 0.19.0, 
 
 :::caution[Bedrock requests that can fail since `aimatey-backend` 0.19.0]
 The Bedrock backend now sends `parameters.custom.thinking`, or the `thinking` of an Anthropic client. Before, it left the setting out with a warning. A request fails when the model refuses the setting, for example `type: 'enabled'` for a model that only has `adaptive`. It can also fail with an application inference profile of a model other than Claude: its ARN does not say which model it is, so the setting is sent. Leave the setting out there.
+
+The same goes for the effort, since 0.20.0; see below.
 :::
+
+### Effort on Bedrock
+
+The Bedrock backend sends `output_config.effort` of an Anthropic client to Claude, since `aimatey-backend` 0.20.0. Other models do not get it, with a warning. A JSON schema in `output_config.format` goes into the prompt, as before, and other fields are not sent; each has a warning.
+
+**A request that worked before can fail now**, as Bedrock got no effort earlier: when the model refuses the effort, for example `max` for a model without it, and with an application inference profile of a model other than Claude. Leave the effort out there.
 
 ### Citations
 
@@ -490,6 +498,8 @@ backend of the same provider, these fields go with the request:
 | OpenAI | `metadata`, `parallel_tool_calls`, `prompt_cache_key`, `prompt_cache_retention`, `reasoning_effort`, `safety_identifier`, `service_tier`, `store`, `verbosity`, `strict` of a tool, `detail` of an image |
 | Anthropic | `disable_parallel_tool_use`, `inference_geo`, `output_config`, `service_tier`, `metadata.user_id`, `strict` of a tool, and the tools that Anthropic defines and your client runs: bash, the text editor, memory, computer and browser use |
 
+AWS Bedrock gets only the [effort](#effort-on-bedrock) of these, for Claude.
+
 A field that does not reach the provider has a warning in `metadata.warnings` of the IR response, for
 example `n` and `logprobs`. So do the tools that Anthropic runs itself, such as web search.
 
@@ -506,6 +516,17 @@ const backend = new OpenAIBackendAdapter({
 
 Before `aimatey-backend` 0.18.0 and `aimatey-frontend` 0.11.0, these fields were left out without a
 warning, and the tools that Anthropic defines were sent as ordinary tools with only a name.
+
+## The Model in an Answer
+
+An answer names the model that the provider reports. The APIs of AWS Bedrock, Cohere and Replicate report none,
+so since `aimatey-backend` 0.20.0 the client gets the model that was asked for: the one of the request, after a
+router may have changed it, or the default of the backend. For an ARN of Bedrock it is only the last part, without
+the number of your account. Before, it was the name of the adapter, such as `aws-bedrock-backend`; check code that
+compares it, for example for costs.
+
+In the IR, this is `metadata.provenance.requestedModel`. `servedModel` is only what the provider reported, so it is
+empty here. `resolveModelName(provenance)` from `@johnhenry/aimatey-types` reads both.
 
 ## When a Request Fails
 

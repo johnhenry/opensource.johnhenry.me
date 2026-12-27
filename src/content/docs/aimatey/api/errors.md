@@ -185,6 +185,25 @@ to localise, switch on `error.code` or supply your own `userMessage`.
 `@johnhenry/aimatey-http-core` error bodies carry `userMessage` beside `message`
 in every format; render `userMessage`, log `message`.
 
+### `maskIdentifiers(text)`
+
+For people that you know, such as developers in your team, the message of a provider can be useful,
+because it says what to change. `maskIdentifiers()` (since `aimatey-errors` 0.6.0) masks what names your
+accounts and servers in it:
+
+```typescript
+import { maskIdentifiers } from '@johnhenry/aimatey-errors';
+
+maskIdentifiers('No access to gpt-9 for arn:aws:iam::123456789012:user/bob at 10.1.2.3');
+// 'No access to gpt-9 for arn:aws:iam::[account]:user/[name] at [address]'
+```
+
+It goes by patterns, and a list of patterns never finds everything. For people that you do not know, use
+`toUserMessage(error)`. Log the error itself, not the masked text.
+
+The HTTP handlers, `createChatHandler()` for Next.js and the proxy of the CLI already do this; see
+[What clients see of an error](/aimatey/packages/http#what-clients-see-of-an-error).
+
 ---
 
 ## Authentication and Authorization

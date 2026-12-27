@@ -55,7 +55,9 @@ with tools, tool results, images, documents, thinking and `cache_control`.
 - **Streams** have the format of the client. With `gemini`, the URL says whether to stream. With
   `ollama`, `/api/chat` is streamed unless the request has `stream: false`.
 - **Errors** have the format of the client, the status of the provider, and its `Retry-After`. A
-  provider that cannot be reached is a 502.
+  provider that cannot be reached is a 502. Since 0.5.0, accounts, users, organizations, private
+  addresses and keys in the text of the provider are masked, and the log has the full error, also for one
+  in a stream. The masks [never find everything](/aimatey/packages/http#what-clients-see-of-an-error).
 - **A 400 of the proxy itself** says what is wrong: an empty list of messages, a value of the wrong
   type such as `temperature: "0.5"`, or `stop: 5` (a 500 before 0.4.1);
   with `openai` also the old role `function`, tools of another type than `function`, a file by
