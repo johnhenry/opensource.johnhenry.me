@@ -2,8 +2,8 @@ import { test, expect, type Page } from '@playwright/test';
 
 /**
  * Browsermesh Swarm planet (#/mesh): two tabs of one browser context find each other (BroadcastChannel), and a signed chat message
- * crosses between them. Receivers verify it with PodIdentity.verify(publicKey, signature, data) -- the WebCrypto argument order
- * browsermesh-primitives 0.2.0 made mandatory (the old order throws) -- so a message tampered with after signing is rejected.
+ * crosses between them. Receivers verify it with PodIdentity.verify(publicKey, signature, data), the argument order of WebCrypto,
+ * so a message tampered with after signing is rejected.
  */
 
 function watch(page: Page) {
@@ -58,7 +58,7 @@ test('a stroke that claims another pod as its author is not applied', async ({ p
     };
     const bc = new BroadcastChannel('orrery-browsermesh-swarm');
     bc.postMessage(frame(id, { k: 'px', key: '1,1', color: '#fff', ts: Date.now() }));
-    bc.postMessage(frame('intruder', { k: 'full', pixels: { entries: { '2,2': { value: '#fff', timestamp: Date.now(), nodeId: id } } } }));
+    bc.postMessage(frame('intruder', { k: 'full', pixels: { entries: { '2,2': { value: '#fff', timestamp: Date.now(), nodeId: id } } }, proofs: { '2,2': { pub: 'AA', sig: 'AA' } } }));
     bc.close();
   }, victim);
   // Both frames have arrived once the wire panel shows them.

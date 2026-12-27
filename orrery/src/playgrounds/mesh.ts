@@ -6,10 +6,6 @@ import { Pod, BroadcastChannelTransport } from '@johnhenry/browsermesh-pod';
 import type { PodMessage as PodWireMessage } from '@johnhenry/browsermesh-pod';
 import './mesh.css';
 
-// 0.0.3: probeEd25519Support is now declared in the shipped index.d.ts
-// alongside everything else, so the module's own namespace import needs no
-// further typing help.
-
 /* ------------------------------------------------------------------ */
 /* Types                                                               */
 /* ------------------------------------------------------------------ */
