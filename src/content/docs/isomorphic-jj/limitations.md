@@ -17,13 +17,10 @@ expect from jj, or from the library's own types and help text.
   it.
 - `git.fetch()` does not record remote-tracking bookmarks, and `git.push()` does
   not refuse conflicted commits.
-- The `corsProxy` option is not read. Rewrite URLs in the `http` client instead.
 
 ## History and queries
 
-- `last(7d)`, `since()`, and `between()` match nothing.
-- `descendants()`, `range()`, `common_ancestor()`, and `diverge_point()` take only
-  full change IDs, and `connected()` throws.
+- The revset `connected(a, b)` throws in `log()`.
 - `file()` matches changes that contain a path, not changes that modified it.
 - `log()` returns abandoned changes. `offset` is ignored.
 - `split()` does not divide files between the two changes.
@@ -34,14 +31,15 @@ expect from jj, or from the library's own types and help text.
   `bookmark.move({ name, to })`. `tag.set()` does move an existing tag.
 - `new({ parents: [a, b] })` starts from the first parent's files. It does not
   merge the others.
-- `diff()` and `status()` do not show a `write()` until the next `snapshot()`,
-  `describe()`, or `new()`. `status().modified` can stay empty; use `diff()`.
+- `status()` lists only what is not yet in the change's snapshot. For everything
+  the change contains, use `diff()`.
 
 ## Arguments
 
-- `abandon()` reads `changeId`, not `revision`.
+- Most methods take full change IDs, not `@` or `@-`. To get an ID from a revset:
+  `(await jj.log({ revset: '@-' }))[0].changeId`.
+- `abandon()` with a string instead of an object abandons `@`.
 - `show()` reads `change`, not `changeId`.
-- `workspace.remove()` fails; use `workspace.forget({ id })`.
 
 ## Commands that always throw
 
@@ -51,8 +49,15 @@ These exist so that the jj command names resolve, and throw
 
 ## Types
 
-The shipped `types.d.ts` fails to compile with `skipLibCheck: false`, and it is
-missing some of the API, including the merge-driver exports and `metaedit()`.
+The type definitions are incomplete:
+
+- `jj.new()` is not declared as a method. Write `(jj as any).new({ message })`.
+- `node:fs` and the `http` clients of isomorphic-git do not match the types of
+  `createJJ()`'s options, although they work. Write `fs: fs as any` and
+  `http: http as any`.
+- The `force` option of `workspace.remove()` and some methods, such as
+  `simplifyParents()`, are missing. `jj.git` is declared as optional, so strict
+  mode needs `jj.git!`.
 
 ## Platforms
 

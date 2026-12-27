@@ -90,10 +90,8 @@ JSON metadata beside a normal `.git/`, so Git tools see ordinary commits.
 Everything Git-shaped — real commits, clone/fetch/push — is delegated to
 isomorphic-git and requires the `git` (and, for remotes, `http`) options at
 `createJJ()` time. Without them you're in storage-only mode: fully
-functional jj semantics, no Git objects. Two consequences worth knowing on
-day one: the date revsets (`last(7d)`, `since(...)`, `between(...)`) match
-nothing, with or without a Git backend, and `git.clone()` produces a git-level
-clone. Running `init()` inside it moves `refs/heads/main` to a new root commit,
+functional jj semantics, no Git objects. One consequence worth knowing on
+day one: `git.clone()` produces a git-level clone. Running `init()` inside it moves `refs/heads/main` to a new root commit,
 leaving the fetched history off the branch. Details in
 [Bookmarks & remotes](/isomorphic-jj/bookmarks-and-remotes/).
 
@@ -103,8 +101,8 @@ The `/browser` entry gives you an IndexedDB-backed filesystem
 (`createBrowserFS()`), capability detection, and quota introspection. Until
 you call `requestPersistentStorage()` (and the browser grants it), your
 repos live in best-effort storage the browser may silently clear. Remote
-operations from a page also need a CORS proxy for most Git hosts, which you
-wire into the `http` client yourself. See
+operations from a page also need a CORS proxy for most Git hosts: pass
+`corsProxy` to `createJJ()`. See
 [Getting started](/isomorphic-jj/getting-started/#browser).
 
 ## The pages here
@@ -128,6 +126,22 @@ wire into the `http` client yourself. See
   — side-by-side API comparison and an honest architecture comparison
 - [Examples](/isomorphic-jj/examples/) — the repo's 12 runnable,
   self-asserting examples, annotated
+
+## Upgrading to 1.15.0
+
+- **`corsProxy`, `author`, and `onProgress`** in `createJJ()` were ignored and
+  now work. If you passed `corsProxy` earlier, clone, fetch, and push go through
+  that proxy from now on. If you rewrote URLs in your `http` client because of
+  this, use one of the two, not both.
+- **`abandon({ revision })`** abandoned the working copy. It now abandons the
+  change you name.
+- **`status()` and `diff()`** show what you wrote with `write()`; no `snapshot()`
+  is needed first.
+- **Revsets**: `last(7d)`, `since()`, and `between()` find changes, and `last(n)`
+  returns the newest ones.
+- **`git.clone()`** failures are `JJError`s (`NETWORK_ERROR` or `CLONE_FAILED`).
+- The raw components on the instance, such as `jj.graph`, `jj.oplog`, and
+  `jj.userConfig`, are marked as internal and can change in any release.
 
 ## Status
 

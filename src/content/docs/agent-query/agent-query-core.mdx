@@ -79,11 +79,11 @@ The repository has [an example for every export](https://github.com/johnhenry/ag
 
 ## Sharing one broker
 
-The clients do not all depend on the same release of this package today: `mcp-query` and `a2a-query` share one, `acp-query` uses another, and the latest release is newer than both. npm installs them side by side, and TypeScript treats their `InteractionBroker` classes as different types.
+The clients do not all depend on the same release of this package today: `mcp-query` uses the latest, `a2a-query` and `acp-query` each pin an earlier one. npm installs them side by side, and TypeScript treats their `InteractionBroker` classes as different types.
 
 | Broker created from | `MCPClient` | `A2AQuery` | `AcpQuery` |
 |---|---|---|---|
-| `@johnhenry/mcp-query` | yes | yes | type error |
+| `@johnhenry/mcp-query` | yes | type error | type error |
 | `@johnhenry/agent-query-core` (installed by you) | type error, and throws | type error | type error |
 
-`MCPClient` needs the subclass that `mcp-query` exports: it calls methods the core class does not have. To share that broker with `AcpQuery`, you have to cast it (`interactions: broker as never`); the constructor accepts it at runtime.
+`MCPClient` needs the subclass that `mcp-query` exports: it calls methods the core class does not have. To share that broker with `A2AQuery` or `AcpQuery`, you have to cast it (`interactions: broker as never`); both constructors accept it at runtime.

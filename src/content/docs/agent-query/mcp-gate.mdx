@@ -38,7 +38,7 @@ export default config;
 npx @johnhenry/mcp-gate ./gate.config.ts
 ```
 
-It accepts no flags, `--help` included. To use it from an MCP host, put it where the raw server was:
+Its only flag is `--help`. To use it from an MCP host, put it where the raw server was:
 
 ```json
 {
@@ -75,7 +75,7 @@ import { createGate } from '@johnhenry/mcp-gate';
 | `extensions` | which MCP extensions are offered (tasks, skills and MCP Apps by default), plus an opt-in `passthrough` list and `tasksSecret` |
 | `builtinSkills` | serve the gate's own usage guides as skills; default `false` |
 | `codeMode` | opt-in [code mode](#code-mode) |
-| `card` | a Server Card for the gate's endpoint (`gateServerCard`, `createGateCardHandler`) |
+| `card` | a Server Card for the gate's endpoint (`gateServerCard`, `createGateCardHandler`), also used for the [AI Catalog](#finding-the-gate-from-its-domain) |
 | `clientInfo` | identity sent to upstreams |
 | `experimental.files` | policy for the draft files extension; uploads are refused unless the host is allowed |
 
@@ -91,7 +91,7 @@ The [package README](https://github.com/johnhenry/mcp-query/tree/main/packages/m
 
 **Human approval** — rules that hold a call until a person or handler signs off. See [Human-in-the-loop approval](#human-in-the-loop-approval).
 
-**DLP redaction** — pattern-based scrubbing of tool results before they reach the client, so an upstream that over-returns doesn't leak through.
+**DLP redaction** — pattern-based scrubbing of tool results before they reach the client, so an upstream that over-returns doesn't leak through. The message and `data` of an upstream's error are scrubbed too.
 
 **Rate limiting** — a concurrency cap per upstream and tenant.
 
@@ -171,13 +171,33 @@ Hidden is de-cluttering, not access control: a caller that already knows the nam
 
 ## Code mode
 
-With `codeMode: true` (or `'only'`, or `{ mode, limits }`), a client gets two tools: `gate_search_api` finds upstream tools and returns their TypeScript signatures, and `gate_execute` runs a short JavaScript program in a sandbox whose tool calls go through the same policy, approval, redaction and audit as direct calls. Only the program's result returns to the model. `policy` and `rateLimit` do not apply to the two tools themselves, so any caller of the gate can start a run.
+With `codeMode: true` (or `'only'`, or `{ mode, limits }`), a client gets two tools: `gate_search_api` finds upstream tools and returns their TypeScript signatures, and `gate_execute` runs a short JavaScript program in a sandbox whose tool calls go through the same policy, approval, redaction and audit as direct calls. Only the program's result returns to the model.
+
+`policy` and `rateLimit` also apply to the two tools themselves, before a run or a search starts. A function policy gets `server: 'gate'` with `target: 'gate_execute'` or `'gate_search_api'`; globs match `gate.gate_execute` and `gate.gate_search_api`:
+
+```ts
+policy: { approve: ['gate.gate_execute'] } // a person approves each program
+```
+
+An `allow` list that names neither tool still allows both, and `denyDestructive` judges only the calls a program makes. One caller can have 2 of the 4 runs at a time (`codeMode.limits.maxRunsPerPrincipal`); a further run is refused with `busy`. Callers are told apart by `_meta.principal`, else by the partition, so callers without either share the 4 runs.
 
 It is off by default, needs 0.11.0 or later and the optional peer `quickjs-emscripten`, and works with `createGate` only:
 
 ```bash
 npm install quickjs-emscripten
 ```
+
+## Finding the gate from its domain
+
+`createGateCardHandler(config)` serves the gate's Server Card, and `createGateCatalogHandler(config)` serves `/.well-known/ai-catalog.json` with one entry that points at the card. A client such as `discoverFromDomain` from [`mcp-query`](/agent-query/mcp-query/#discovery-server-and-testing-entries) can then find the gate by its domain. Both handlers return `undefined` for other paths, so mount them in front of your own:
+
+```ts
+const card = createGateCardHandler(config);
+const catalog = createGateCatalogHandler(config);
+const handle = (req: Request) => catalog(req) ?? card(req) ?? mcpHandler(req);
+```
+
+Both use the `card` field of the config. The catalog format is not final yet and may change.
 
 ## Browser usage
 
@@ -216,5 +236,7 @@ A consumer that pins `@modelcontextprotocol/sdk@^1.x` for its own client code ha
 ## Versions
 
 Unlike its siblings, `mcp-gate` was not renamed and continues its original line — currently **<PkgVersion pkg="@johnhenry/mcp-gate" />**, which declares `engines.node >=26.0.0`. Versions `0.0.1` through `0.2.0` are deprecated: they depend on the pre-rename `@johnhenry/mcpq`. Use `0.2.1` or later; `approval.discovery` arrived in 0.4.0.
+
+**Upgrading to 0.12** matters only with `codeMode`: `policy` and `rateLimit` now apply to `gate_execute` and `gate_search_api`. A function policy that denies what it does not know, or everything destructive, refuses programs now. To keep them, return `'allow'` when `req.server === 'gate'`.
 
 [Changelog](https://github.com/johnhenry/mcp-query/blob/main/packages/mcp-gate/CHANGELOG.md).

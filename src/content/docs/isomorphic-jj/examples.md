@@ -54,8 +54,7 @@ npm run examples        # all twelve
 - [`06-revsets.mjs`](https://github.com/johnhenry/isomorphic-jj/blob/main/examples/06-revsets.mjs)
   — ~20 revsets across selectors, filters, navigation, set operators, and
   nesting. *Quirks it documents:* `file()` matches snapshots (every change
-  carrying the file), and duration forms like `last(7d)` match nothing in the
-  current release.
+  carrying the file).
 - [`07-bookmarks-and-tags.mjs`](https://github.com/johnhenry/isomorphic-jj/blob/main/examples/07-bookmarks-and-tags.mjs)
   — bookmark `create`/`set`/`move`/`rename`/`delete`, `advance()` refusing
   a non-descendant (`BOOKMARK_NOT_ADVANCEABLE`), exact-vs-pattern revset
