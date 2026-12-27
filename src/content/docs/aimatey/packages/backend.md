@@ -177,7 +177,9 @@ const messages: IRMessage[] = [
 
 `usage.details` has the input that Claude read from the cache (`cache_read_input_tokens`) and wrote to it (`cache_creation_input_tokens`). When both are 0, nothing was cached. Gemini and the backends with OpenAI's format have them too, when the provider names them; before `aimatey-backend` 0.17.0 only Anthropic had. The [cost tracking middleware](/aimatey/api/middleware) uses them. The OpenAI, Mistral and Gemini frontends give a client these numbers in the field of their format, such as `prompt_tokens_details.cached_tokens` (Mistral and Gemini clients only what was read), and the totals of `createChat()` and `runTools()` add them up.
 
-The adapter adds no marks, and does not count them: the API limits their number. When it has to leave out a mark, or to move it, there is a `parameter-unsupported` warning. Other backends ignore the marks, also Bedrock.
+The adapter adds no marks, and does not count them: the API limits their number. When it has to leave out a mark, or to move it, there is a `parameter-unsupported` warning. Other backends than Bedrock ignore the marks.
+
+AWS Bedrock gets the marks as `cachePoint` blocks, for Claude 4 and later and for Amazon Nova, since `aimatey-backend` 0.18.0. A mark that cannot be sent gives a warning. `usage.promptTokens` of this backend then has all input, as below.
 
 Before `aimatey-backend` 0.15.0, the marks were dropped without a warning.
 
@@ -444,7 +446,8 @@ the `start` chunk.
 | Gemini | Images, documents, audio and video, as base64 |
 | OpenAI, and those built on it, such as DeepSeek, Groq, LM Studio and NVIDIA | Images; MP3 and WAV audio as base64 |
 | AWS Bedrock | PNG, JPEG, GIF and WebP images as base64 |
-| Ollama, Mistral, AI21, Hugging Face, Replicate | None |
+| Ollama | PNG, JPEG and WebP images as base64, for models with vision |
+| Mistral, AI21, Hugging Face, Replicate | None |
 | The other chat backends | Images |
 
 This is what the adapter sends. Whether the model takes it depends on the model.
@@ -456,13 +459,41 @@ Anthropic refuses. Before `aimatey-backend` 0.15.0, Bedrock got every image as P
 With a `baseURL` of its own, the OpenAI backend sends other audio formats too, as some servers take
 them. Before `aimatey-backend` 0.16.0, MP3 went out under the name `mpeg`, which OpenAI refuses.
 
-The result of a tool can have images and documents too. Only the Anthropic backend sends them;
-the others write a note. `toolResultText()` from `@johnhenry/aimatey-utils` gives the text of a
+The result of a tool can have images and documents too. The Anthropic backend sends them,
+and AWS Bedrock the images, to Claude and Amazon Nova; the others write a note. Before
+`aimatey-backend` 0.18.0, only Anthropic did, and Ollama got no images at all. `toolResultText()` from `@johnhenry/aimatey-utils` gives the text of a
 result.
 
 Before `aimatey-core` 0.12.0, a bridge refused messages with documents, audio or video. Before
 `aimatey-backend` 0.14.0, some backends left out what they do not send without a warning, or wrote
 it into the prompt as JSON.
+
+## Fields of One Provider
+
+Some fields of OpenAI and Anthropic requests have no place in the IR. When such a client reaches the
+backend of the same provider, these fields go with the request:
+
+| Client and backend | Fields |
+|--------------------|--------|
+| OpenAI | `metadata`, `parallel_tool_calls`, `prompt_cache_key`, `prompt_cache_retention`, `reasoning_effort`, `safety_identifier`, `service_tier`, `store`, `verbosity`, `strict` of a tool, `detail` of an image |
+| Anthropic | `disable_parallel_tool_use`, `inference_geo`, `output_config`, `service_tier`, `metadata.user_id`, `strict` of a tool, and the tools that Anthropic defines and your client runs: bash, the text editor, memory, computer and browser use |
+
+A field that does not reach the provider has a warning in `metadata.warnings` of the IR response, for
+example `n` and `logprobs`. So do the tools that Anthropic runs itself, such as web search.
+
+The backends send these fields only to the address of the provider; the regional hosts of OpenAI, such
+as `eu.api.openai.com`, count too. For a proxy to that provider, set `clientFields`:
+
+```typescript
+const backend = new OpenAIBackendAdapter({
+  apiKey: process.env.OPENAI_API_KEY,
+  baseURL: 'https://my-proxy.example.com/v1',
+  clientFields: true,
+});
+```
+
+Before `aimatey-backend` 0.18.0 and `aimatey-frontend` 0.11.0, these fields were left out without a
+warning.
 
 ## When a Request Fails
 
@@ -477,7 +508,8 @@ it into the prompt as JSON.
 | `baseURL` is not a URL | `NETWORK_ERROR` | `AdapterError` | `false` |
 
 Two exceptions: when a deadline passes while Ollama still loads the model, the code is
-`MODEL_LOADING`, and AWS Bedrock has `PROVIDER_ERROR` for a `baseURL` that is not a URL. An address
+`MODEL_LOADING`, and before `aimatey-backend` 0.18.0 AWS Bedrock had `PROVIDER_ERROR` for a `baseURL` that is not
+a URL. An address
 without `http://`, such as `localhost:1234`, counts as a provider that cannot be reached.
 
 :::caution[Before `aimatey-backend` 0.17.0]

@@ -130,11 +130,9 @@ Shared utility functions for stream processing and more.
 
 Testing utilities and mock adapters.
 
-**Install:** `npm install -D @johnhenry/aimatey-testing vitest`
+**Install:** `npm install -D @johnhenry/aimatey-testing`
 
-The main entry needs `vitest`, also when you use another test runner. The functions that
-record and calibrate decisions load without it from `@johnhenry/aimatey-testing/decisions`;
-`createMockDecisionBackend()` is only in the main entry.
+It works with any test runner. Before 0.4.0, the main entry needed `vitest`.
 
 **Key Exports:**
 - `loadFixture()`, `loadProviderFixtures()`, `findFixtures()` - Load recorded provider fixtures

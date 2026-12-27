@@ -79,6 +79,15 @@ This `apps` needs that `transport` for WebRTC. **`apps` does not bring `transpor
 
 **Connections: use `transport` `>=0.16.3` and `core` `>=0.16.3`.** Earlier versions can fail to connect when a connection in Node closes by itself right after the answer. In Firefox they can also lose a connection after an ICE restart or a new track, or when the signalling delivers an offer twice or late. `apps` accepts earlier versions of both packages, so an update of `apps` alone leaves the old ones in place: update them all. If you wrote the signalling yourself, it has to [pass on every field](/browsermesh/services/#what-your-signalling-has-to-pass-on) of an offer and an answer.
 
+**New in `core`, from `>=0.16.6` on**, for a `HandshakeCoordinator` with a `SignalingClient`:
+
+- `connectToPeer()` rejects at once with `code: 'REGISTRATION_REFUSED'` when the signalling server refuses the registration, for example because the pod id is already registered. `cause` is what the server said. Before, it waited until its timeout.
+- When a page is reloaded during the handshake, the other side asks it for a new offer after 5 s, so the connection still comes about. If you give a dial a short `timeout` of your own, leave room for this.
+
+A `createMeshNode()` node has signalling of its own, so nothing changes there.
+
+**New in `apps` 0.36:** the events `cloud-storage:admin-not-told` and `mesh-kv:admin-not-told` name an admin that does not take the grants, also one that has never answered: then `neverAnswered` is `true`. Most often that admin has not opened the store yet. It gets the grants when it opens it with `founder`. An admin that is slow to check the log of grants gets it once, not several times.
+
 **New in `apps` 0.35:** when one admin of a `CloudStorage` bucket or `MeshKv` store grants access, the other admins hear of it too. Events tell an admin when a revocation did not last, and in some cases when its log and that of another admin could not be made the same. See [More than one admin](/browsermesh/apps/#more-than-one-admin).
 
 **New in `apps` 0.34:** `connectToPeer()` of a `createMeshNode()` node rejects with `code: 'CONNECTION_CLOSED_EARLY'` when the other node closes the WebRTC connection before it is open, for example because it refuses the link. It used to resolve with a session that had no transport and never ended. Catch the error where you call it. Other failed negotiations still resolve, so go on checking `session.transport`.
