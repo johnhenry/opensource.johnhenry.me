@@ -88,9 +88,11 @@ ended such a response normally.
 
 ## What clients see of an error
 
-The message of a provider often says what to change, so clients get it for a 4xx and for an error in
-a stream. For a 5xx, the HTTP handlers send only the text of the status. Before a message goes out,
-these parts are masked, for example as `org-[id]`:
+The message of a provider often says what to change, so clients get it when the handler answers with a
+4xx, and for an error in a stream. For a 5xx, the HTTP handlers send only the text of the status. That
+includes a 403, 404 or 422 of the provider, which they turn into a 500; only a 404 about an unknown model
+is a 400 with the message. The proxy of the CLI keeps the status of the provider, and sends the message
+for a 5xx too. Before a message goes out, these parts are masked, for example as `org-[id]`:
 
 - numbers of AWS accounts, names of IAM users and roles, and ids of organizations and projects;
 - email addresses, addresses in a private network, and home folders;
@@ -98,8 +100,9 @@ these parts are masked, for example as `org-[id]`:
 
 Names of models, parameters, limits and request ids stay.
 
-**You get the full error**, in the log or in `onError`, also for an error in a stream that has begun.
-The answer has already started then: `res.headersSent` is `true`, and what `onError` sends is not used.
+When the client gets another text, the full error is in the log. If you set `onError`, it gets every
+error instead, also one in a stream that has begun. The answer has already started then:
+`res.headersSent` is `true`, and what `onError` sends is not used.
 
 :::caution[A list of patterns never finds everything]
 Do not rely on the masks for people that you do not know. Send them a fixed sentence.
