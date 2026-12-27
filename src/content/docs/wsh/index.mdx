@@ -105,10 +105,9 @@ this script installs it from the newest `rust-v*` release into `~/.local/bin`
 curl -fsSL https://raw.githubusercontent.com/johnhenry/wsh/main/scripts/install.sh | sh
 ```
 
-If the server listens on IPv4 only, as `wsh-server` does by default, connect to `127.0.0.1` and not to
-`localhost`: there the client takes 10 s to log in, and `-t wt` fails
-([issue 454](https://github.com/johnhenry/wsh/issues/454)). With a certificate from `--generate-cert`,
-`localhost` fails without `-t wt` too, so use `127.0.0.1` with `--cert-hash`.
+The client tries all addresses of a name, so `localhost` works also when the server listens on IPv4 only, as
+`wsh-server` does by default. The server's certificate is checked there too: for one from `--generate-cert`, pass
+`--cert-hash` with the hash that the server prints when it starts.
 
 A Node host without TLS needs the full form, `wsh ws://user@127.0.0.1:PORT command`: the plain form
 `wsh user@host command` dials only with TLS.
@@ -163,9 +162,21 @@ newest faults are about sessions, and need a login:
 The [security advisories](https://github.com/johnhenry/wsh/security/advisories) have the details and the
 earlier faults.
 
-A range such as `^0.71.0` does not accept 0.72: change it to `^0.72.0` by hand. These changes most often
+A range such as `^0.72.0` does not accept 0.73: change it to `^0.73.0` by hand. These changes most often
 need one of yours; the [changelog](https://github.com/johnhenry/wsh/blob/main/CHANGELOG.md) has the rest:
 
+- **Rust 0.38, code of your own**: a `match` on an error enum of `wsh-core` or `wsh-client`, such as `WshError`,
+  needs an arm for the rest (`_ => ...`). A login that the host refused is `WshError::LoginRefused` in
+  `wsh-client`; `AuthFailed` is a login that the client itself did not go on with.
+- **Rust 0.38, `localhost`**: `wsh` and `wsh-client` try all addresses of a name. Before, `wsh localhost` took 10 s
+  with a server that listens on IPv4 only, and `-t wt` failed.
+- **Rust 0.38, terminal size**: `wsh-server` follows when the terminal of a client changes its size. Before, a
+  session kept the size it was opened with. With several clients, the last size that one of them asked for counts for all.
+- **Rust 0.38, a refused key**: `wsh` does not try it again over WebSocket. It used two of the five login attempts
+  that `wsh-server` allows in a minute.
+- **`^0.73.0`, `http-fetch` operator**: it looks up one name at a time for each host. Slow names of one host no longer
+  make the requests of another time out, but a host that asks for many slow names can reach its time limit
+  sooner. With a `lookup` of your own nothing changes.
 - **Rust 0.37, who owns a session**: the key that opened it, or with a password login the user. Only the
   owner grants, invites and shares. A second key of the same user, without options in `authorized_keys`,
   attaches and types as before. For another key's session, a key with any option needs the session's token,

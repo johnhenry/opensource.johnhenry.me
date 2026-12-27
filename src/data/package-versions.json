@@ -201,18 +201,18 @@
       "section": "browsermesh",
       "status": "ready",
       "summary": "Plain ESM; node:crypto is a guarded dynamic fallback.",
-      "npm": "0.37.0",
+      "npm": "0.37.1",
       "jsr": null,
       "importMap": {
         "imports": {
-          "@johnhenry/browsermesh-apps": "https://cdn.jsdelivr.net/npm/@johnhenry/browsermesh-apps@0.37.0/src/index.mjs",
+          "@johnhenry/browsermesh-apps": "https://cdn.jsdelivr.net/npm/@johnhenry/browsermesh-apps@0.37.1/src/index.mjs",
           "@johnhenry/browsermesh-pod": "https://cdn.jsdelivr.net/npm/@johnhenry/browsermesh-pod@0.7.0/src/index.mjs",
           "@johnhenry/browsermesh-primitives": "https://cdn.jsdelivr.net/npm/@johnhenry/browsermesh-primitives@0.8.4/src/index.mjs",
           "@johnhenry/browsermesh-sync": "https://cdn.jsdelivr.net/npm/@johnhenry/browsermesh-sync@0.6.0/src/index.mjs"
         }
       },
       "esmSh": {
-        ".": "https://esm.sh/@johnhenry/browsermesh-apps@0.37.0"
+        ".": "https://esm.sh/@johnhenry/browsermesh-apps@0.37.1"
       },
       "lazyOptional": [
         "@johnhenry/andbox",
@@ -277,9 +277,9 @@
       "jsr": null,
       "importMap": {
         "imports": {
-          "@johnhenry/browsermesh-apps/lean-node": "https://cdn.jsdelivr.net/npm/@johnhenry/browsermesh-apps@0.37.0/src/lean-node.mjs",
-          "@johnhenry/browsermesh-apps/mesh-channel": "https://cdn.jsdelivr.net/npm/@johnhenry/browsermesh-apps@0.37.0/src/mesh-channel.mjs",
-          "@johnhenry/browsermesh-apps/protocol-stream": "https://cdn.jsdelivr.net/npm/@johnhenry/browsermesh-apps@0.37.0/src/protocol-stream.mjs",
+          "@johnhenry/browsermesh-apps/lean-node": "https://cdn.jsdelivr.net/npm/@johnhenry/browsermesh-apps@0.37.1/src/lean-node.mjs",
+          "@johnhenry/browsermesh-apps/mesh-channel": "https://cdn.jsdelivr.net/npm/@johnhenry/browsermesh-apps@0.37.1/src/mesh-channel.mjs",
+          "@johnhenry/browsermesh-apps/protocol-stream": "https://cdn.jsdelivr.net/npm/@johnhenry/browsermesh-apps@0.37.1/src/protocol-stream.mjs",
           "@johnhenry/browsermesh-core": "https://cdn.jsdelivr.net/npm/@johnhenry/browsermesh-core@0.16.6/src/index.mjs",
           "@johnhenry/browsermesh-discovery": "https://cdn.jsdelivr.net/npm/@johnhenry/browsermesh-discovery@0.10.2/src/index.mjs",
           "@johnhenry/browsermesh-egress": "https://cdn.jsdelivr.net/npm/@johnhenry/browsermesh-egress@0.6.4/src/index.mjs",
@@ -332,10 +332,10 @@
       "jsr": null,
       "importMap": {
         "imports": {
-          "@johnhenry/browsermesh-apps/mesh-channel": "https://cdn.jsdelivr.net/npm/@johnhenry/browsermesh-apps@0.37.0/src/mesh-channel.mjs",
-          "@johnhenry/browsermesh-apps/mesh-service": "https://cdn.jsdelivr.net/npm/@johnhenry/browsermesh-apps@0.37.0/src/mesh-service.mjs",
-          "@johnhenry/browsermesh-apps/protocol-channel": "https://cdn.jsdelivr.net/npm/@johnhenry/browsermesh-apps@0.37.0/src/protocol-channel.mjs",
-          "@johnhenry/browsermesh-apps/protocol-stream": "https://cdn.jsdelivr.net/npm/@johnhenry/browsermesh-apps@0.37.0/src/protocol-stream.mjs",
+          "@johnhenry/browsermesh-apps/mesh-channel": "https://cdn.jsdelivr.net/npm/@johnhenry/browsermesh-apps@0.37.1/src/mesh-channel.mjs",
+          "@johnhenry/browsermesh-apps/mesh-service": "https://cdn.jsdelivr.net/npm/@johnhenry/browsermesh-apps@0.37.1/src/mesh-service.mjs",
+          "@johnhenry/browsermesh-apps/protocol-channel": "https://cdn.jsdelivr.net/npm/@johnhenry/browsermesh-apps@0.37.1/src/protocol-channel.mjs",
+          "@johnhenry/browsermesh-apps/protocol-stream": "https://cdn.jsdelivr.net/npm/@johnhenry/browsermesh-apps@0.37.1/src/protocol-stream.mjs",
           "@johnhenry/browsermesh-ingress": "https://cdn.jsdelivr.net/npm/@johnhenry/browsermesh-ingress@0.9.6/src/index.mjs"
         }
       },
@@ -369,13 +369,13 @@
       "jsr": null,
       "importMap": {
         "imports": {
-          "@johnhenry/browsermesh-apps": "https://cdn.jsdelivr.net/npm/@johnhenry/browsermesh-apps@0.37.0/src/index.mjs",
+          "@johnhenry/browsermesh-apps": "https://cdn.jsdelivr.net/npm/@johnhenry/browsermesh-apps@0.37.1/src/index.mjs",
           "@johnhenry/browsermesh-mcp": "https://cdn.jsdelivr.net/npm/@johnhenry/browsermesh-mcp@0.3.2/src/index.mjs",
           "@johnhenry/browsermesh-pod": "https://cdn.jsdelivr.net/npm/@johnhenry/browsermesh-pod@0.7.0/src/index.mjs",
           "@johnhenry/browsermesh-primitives": "https://cdn.jsdelivr.net/npm/@johnhenry/browsermesh-primitives@0.8.4/src/index.mjs",
           "@johnhenry/browsermesh-sync": "https://cdn.jsdelivr.net/npm/@johnhenry/browsermesh-sync@0.6.0/src/index.mjs",
-          "@johnhenry/wsh/identity": "https://cdn.jsdelivr.net/npm/@johnhenry/wsh@0.72.0/src/identity.mjs",
-          "@johnhenry/wsh/page": "https://cdn.jsdelivr.net/npm/@johnhenry/wsh@0.72.0/src/page-host.mjs"
+          "@johnhenry/wsh/identity": "https://cdn.jsdelivr.net/npm/@johnhenry/wsh@0.73.0/src/identity.mjs",
+          "@johnhenry/wsh/page": "https://cdn.jsdelivr.net/npm/@johnhenry/wsh@0.73.0/src/page-host.mjs"
         }
       },
       "esmSh": {
@@ -422,11 +422,11 @@
       "jsr": null,
       "importMap": {
         "imports": {
-          "@johnhenry/browsermesh-apps/mesh-channel": "https://cdn.jsdelivr.net/npm/@johnhenry/browsermesh-apps@0.37.0/src/mesh-channel.mjs",
-          "@johnhenry/browsermesh-apps/protocol-channel": "https://cdn.jsdelivr.net/npm/@johnhenry/browsermesh-apps@0.37.0/src/protocol-channel.mjs",
+          "@johnhenry/browsermesh-apps/mesh-channel": "https://cdn.jsdelivr.net/npm/@johnhenry/browsermesh-apps@0.37.1/src/mesh-channel.mjs",
+          "@johnhenry/browsermesh-apps/protocol-channel": "https://cdn.jsdelivr.net/npm/@johnhenry/browsermesh-apps@0.37.1/src/protocol-channel.mjs",
           "@johnhenry/browsermesh-objects": "https://cdn.jsdelivr.net/npm/@johnhenry/browsermesh-objects@0.1.7/src/index.mjs",
-          "@johnhenry/wsh/identity": "https://cdn.jsdelivr.net/npm/@johnhenry/wsh@0.72.0/src/identity.mjs",
-          "@johnhenry/wsh/objects": "https://cdn.jsdelivr.net/npm/@johnhenry/wsh@0.72.0/src/objects.mjs"
+          "@johnhenry/wsh/identity": "https://cdn.jsdelivr.net/npm/@johnhenry/wsh@0.73.0/src/identity.mjs",
+          "@johnhenry/wsh/objects": "https://cdn.jsdelivr.net/npm/@johnhenry/wsh@0.73.0/src/objects.mjs"
         }
       },
       "esmSh": {
@@ -2317,15 +2317,15 @@
       "section": "wsh",
       "status": "ready",
       "summary": "Plain ESM, no dependencies; @noble/post-quantum is an optional, lazily imported extra.",
-      "npm": "0.72.0",
+      "npm": "0.73.0",
       "jsr": null,
       "importMap": {
         "imports": {
-          "@johnhenry/wsh": "https://cdn.jsdelivr.net/npm/@johnhenry/wsh@0.72.0/src/index.mjs"
+          "@johnhenry/wsh": "https://cdn.jsdelivr.net/npm/@johnhenry/wsh@0.73.0/src/index.mjs"
         }
       },
       "esmSh": {
-        ".": "https://esm.sh/@johnhenry/wsh@0.72.0"
+        ".": "https://esm.sh/@johnhenry/wsh@0.73.0"
       },
       "lazyOptional": [
         "@noble/post-quantum/ml-kem.js"
@@ -2429,7 +2429,7 @@
       "jsdelivr": true,
       "esmsh": true
     },
-    "@johnhenry/browsermesh-apps@0.37.0": {
+    "@johnhenry/browsermesh-apps@0.37.1": {
       "date": "2026-12-27",
       "browsers": [
         "chromium"
@@ -3185,7 +3185,7 @@
       "jsdelivr": true,
       "esmsh": true
     },
-    "@johnhenry/wsh@0.72.0": {
+    "@johnhenry/wsh@0.73.0": {
       "date": "2026-12-27",
       "browsers": [
         "chromium"

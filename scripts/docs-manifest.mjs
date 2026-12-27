@@ -159,8 +159,8 @@ export const SYNCED = [
     // Bump it after each "version packages" merge in the browsermesh repo, then
     // run `npm run port:docs` (see README "Generated documentation sections").
     // A full commit id also works, for docs that were completed after the tag.
-    // The upgrade guide for apps 0.37.0 was completed after its release (browsermesh#708).
-    tag: 'e0d81897bd368e29d4d2bc0e43c865c15ae83402',
+    // The upgrade guide got its row for apps 0.37.1 after the release (browsermesh#710).
+    tag: '7e55447e56b50b6ef61f03b7f4567abeea2db53f',
     strict: true,
     siteOwned: ['index'],
     pages: [
@@ -228,7 +228,7 @@ export const SYNCED = [
     // every push to main and the workflow tags the release itself. Bump it after
     // a release, then run `npm run port:docs` and `npm run sync:versions`
     // (see README "Generated documentation sections").
-    tag: 'v0.72.0',
+    tag: 'v0.73.0',
     strict: true,
     // The landing page is data-driven (versions, entry-point table) and links the pages below.
     siteOwned: ['index'],
