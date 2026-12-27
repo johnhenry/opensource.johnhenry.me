@@ -167,9 +167,13 @@ full list and what degrades when each is missing.
 
 ### Upgrading
 
-Every minor version since 0.20, up to 0.24, changes how some existing scenes look, so render
+Most minor versions since 0.20 change how some existing scenes look, so render
 and compare before you upgrade. The changes that reach the most scenes:
 
+- **0.26.0**: in the browser, `loadVideo()` shows other frames of many MP4 and MOV files at a
+  given time, those of ordinary H.264 files too: it counts from where the clip begins. It also shows every
+  frame of a video whose web server does not answer range requests. With a `color`,
+  `mathTexDvisvgm()` leaves a fraction bar as thick as it is.
 - **0.24.1**: the fading outline of `AnimatedBoundary` has all its sides. SVG and Lottie
   files have more limits; what is over one is left out, with a warning.
 - **0.24.0**: a `Transform`, `ReplacementTransform` or `.animate` takes over the
