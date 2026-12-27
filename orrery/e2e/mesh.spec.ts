@@ -53,7 +53,8 @@ test('a stroke that claims another pod as its author is not applied', async ({ p
       bytes[0] = 0xa7; // MESH_TYPE.CRDT_SYNC
       new DataView(bytes.buffer).setUint32(1, body.length, false);
       bytes.set(body, 5);
-      return { type: 'pod:message', from, to: '*', payload: bytes, ts: Date.now() };
+      const payload64 = btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+      return { type: 'pod:message', from, to: '*', payload: payload64, ts: Date.now() };
     };
     const bc = new BroadcastChannel('orrery-browsermesh-swarm');
     bc.postMessage(frame(id, { k: 'px', key: '1,1', color: '#fff', ts: Date.now() }));
