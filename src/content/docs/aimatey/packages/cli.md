@@ -46,6 +46,30 @@ from `@johnhenry/aimatey/adapters/backend`, which does not exist. Generate it ag
 
 When a client disconnects from the proxy, the request to the provider is stopped.
 
+## What the proxy passes on
+
+`--format` sets the format of the clients: `openai`, `anthropic`, `gemini`, `ollama` or `mistral`.
+Requests and answers go through the [frontend adapter](/aimatey/packages/frontend) of that format,
+with tools, tool results, images, documents, thinking and `cache_control`.
+
+- **Streams** have the format of the client. With `gemini`, the URL says whether to stream. With
+  `ollama`, `/api/chat` is streamed unless the request has `stream: false`.
+- **Errors** have the format of the client, the status of the provider, and its `Retry-After`. A
+  provider that cannot be reached is a 502.
+- **A 400 of the proxy itself** says what is wrong: an empty list of messages, a value of the wrong
+  type such as `temperature: "0.5"`; with `openai` also the old role `function`, tools of another
+  type than `function`, a file by `file_id`, and content that the adapter does not know. With
+  `anthropic`, a file by `file_id` goes on as it is, and unknown content as its JSON text.
+- **Left out without a warning:** fields that the adapter does not know. For `openai` these are for
+  example `n`, `logprobs`, `parallel_tool_calls`, `reasoning_effort`, `store`, and the old `functions`
+  and `function_call`; for `anthropic` `metadata`, `service_tier` and `output_config`; for `gemini`
+  the tool `googleSearch`.
+- Tools that the provider runs itself, such as web search, do not work.
+- The headers of the client, with its key, do not go to the provider.
+
+Before 0.4.0 the proxy left out tools, every stream had the format of OpenAI, and every error was
+a 500.
+
 ## Who can use the proxy
 
 The proxy sends requests with your API key, so since 0.3.0 it refuses callers

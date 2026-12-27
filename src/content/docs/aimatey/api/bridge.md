@@ -306,7 +306,7 @@ but only these eight are emitted by `Bridge` today:
 - `request:error` - Fired when a non-streaming request fails
 - `stream:start` - Fired when streaming starts
 - `stream:complete` - Fired when streaming finishes
-- `stream:error` - Fired when a stream fails
+- `stream:error` - Fired when a stream fails, in place of `stream:complete`
 - `backend:selected` - Fired for each backend that a `Router` tries for the request
 - `backend:failover` - Fired before that when the backend takes over from one that failed
 
@@ -343,6 +343,11 @@ bridge.on('*', (event) => {
   as they are. Use `request:error` for the details.
 
 Before `aimatey-core` 0.12.0 these two never fired.
+
+**Streams that fail:** backends report a failure with an `error` chunk. The bridge then emits
+`stream:error`, counts the request as failed in `getStats()`, and middleware gets the error from
+`next()`. Before `aimatey-core` 0.13.0 such a stream counted as a success, unless the frontend
+threw the error, so your count of failed requests can go up.
 
 **Example:**
 
@@ -557,8 +562,8 @@ called with the OpenAI, Anthropic and Ollama frontends. With the Mistral fronten
 event (`data: {...}`), so a function that parses it has to be changed. With `stream: false` it was
 not called.
 
-The Gemini and Generic frontends do not work with `createChatHandler()`: it passes on only
-`messages`, `model`, `temperature` and `maxTokens`, and these two need more, so the request fails.
+With the Gemini and Generic frontends, `createChatHandler()` needs
+[`toRequest`](/aimatey/packages/http#nextjs-requests).
 
 #### Per-request backend selection
 

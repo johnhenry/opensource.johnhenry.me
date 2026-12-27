@@ -109,6 +109,65 @@ createChatHandler({ bridge, allowedOrigins: ['https://app.example.com'] });
 - The Next.js handler sends no CORS headers. A page of another origin that reads
   the answers also needs them, for example from `next.config.js`.
 
+## Next.js requests
+
+Of what a browser sends to `createChatHandler()`, `messages`, `model`, `temperature`, `maxTokens`
+and `stream` count. Of a message, `role` and `content` go on as they are: also the role `system`,
+and content that is not text, such as images. Limit all this in `transformRequest`:
+
+```typescript
+// Only text, and only of the user and the assistant
+const onlyText = <T extends { role: string; content: unknown }>(messages: T[]) =>
+  messages.filter(
+    ({ role, content }) => ['user', 'assistant'].includes(role) && typeof content === 'string'
+  );
+
+export const POST = createChatHandler({
+  bridge,
+  transformRequest: (body) => ({
+    ...body,
+    messages: onlyText(body.messages),
+    model: 'the-model',
+    maxTokens: Math.min(Number(body.maxTokens) || 1000, 1000),
+  }),
+});
+```
+
+:::caution[`maxTokens` of the browser counts]
+Before `aimatey-react-nextjs` 0.5.0 it had no effect. Set a limit as above if visitors must not
+choose it.
+:::
+
+For other fields, such as `tools`, make the whole request with `toRequest`, in the format of the
+frontend. The Gemini, Generic, Ollama generate and Chrome AI frontends need it, because their
+requests look different:
+
+```typescript
+// A bridge with GenericFrontendAdapter; onlyText() is from the example above
+export const POST = createChatHandler({
+  bridge,
+  toRequest: async ({ messages }, request) => {
+    const user = await getUser(request); // Your own function: reads the session
+    return {
+      messages: onlyText(messages).map(({ role, content }) => ({ role, content })),
+      parameters: { model: 'the-model', maxTokens: 1000 },
+      metadata: { requestId: crypto.randomUUID(), timestamp: Date.now(), principal: user.id },
+    };
+  },
+});
+```
+
+- Pick the fields one by one. `...body` would pass everything that the browser sends, also
+  `metadata` and `tools`.
+- `transformRequest` and `toRequest` do not work together.
+- When `validate`, `transformRequest`, `toRequest` or your function that gives the bridge throws, the
+  browser gets a 500 with a general text. The error goes to `onError(error)`, which can return
+  another answer, such as a 401, or to the log.
+- The text of an error that `transformChunk` throws does reach the browser, in a stream with the
+  status 200.
+
+Before 0.5.0 there was no `toRequest`, and these four frontends did not work with the handler.
+
 ## Upgrading
 
 Before `aimatey-http` 0.5.0 and `aimatey-http-core` 0.7.0, every website could use

@@ -133,7 +133,7 @@ npm install @johnhenry/aimatey-wrapper
 npm install @johnhenry/aimatey-cli
 
 # Testing utilities
-npm install @johnhenry/aimatey-testing
+npm install -D @johnhenry/aimatey-testing vitest
 ```
 
 ## Verify Installation
