@@ -139,8 +139,9 @@ the Rust binaries, not part of the npm package.
 ## Upgrading
 
 **Security: update servers, relays and the Rust client to npm `>=0.70.2` or Rust `>=0.35.1`.** Five faults
-are fixed that could use up the memory of a server or client, or make a server or relay stop. Those of a
-server or relay need a login on it:
+are fixed that could use up the memory of a server or client, or make a server or relay stop. If you
+build the Rust programs from source, use the tag `rust-v0.35.1`. The faults of a server or relay need
+a login on it:
 
 - **Memory without a limit.** The server kept all output that a client did not read, and all input that
   a command did not read ([GHSA-3cq3-gr5v-cmp6](https://github.com/johnhenry/wsh/security/advisories/GHSA-3cq3-gr5v-cmp6); npm since 0.18, and every Rust version before the
@@ -181,6 +182,8 @@ of yours; the [changelog](https://github.com/johnhenry/wsh/blob/main/CHANGELOG.m
   before its login is complete, or a second `Hello`. This matters only for a client of your own.
 - **`^0.70.1`**: `onExit` and `onClose` are called also when you set them after the
   end of a session, and `session.closeReason` says when output is missing or the connection was lost.
+- **Rust 0.35, gateway rules**: `::/0` and other IPv6 blocks no longer cover IPv4 addresses written as
+  IPv6 (`::ffff:203.0.113.5`). If you rely on that, add the IPv4 block.
 - **Rust 0.35**: `wsh-server` serves the WebSocket paths `/wisp/<name>` and `/wisp-connect/<name>`
   only with `[relay] wisp_tunnels = true`.
 - **Rust 0.34**: a gateway rule that starts with `*.` now matches the names below that domain;
