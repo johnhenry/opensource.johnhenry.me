@@ -76,11 +76,11 @@
       "section": "aimatey",
       "status": "ready",
       "summary": "Plain ESM, every provider subpath loads in a browser. Calling a remote provider from a page is still subject to that provider's CORS policy and puts your API key in the page.",
-      "npm": "0.20.0",
+      "npm": "0.20.1",
       "jsr": null,
       "importMap": {
         "imports": {
-          "@johnhenry/aimatey-backend": "https://cdn.jsdelivr.net/npm/@johnhenry/aimatey-backend@0.20.0/dist/esm/index.js",
+          "@johnhenry/aimatey-backend": "https://cdn.jsdelivr.net/npm/@johnhenry/aimatey-backend@0.20.1/dist/esm/index.js",
           "@johnhenry/aimatey-errors": "https://cdn.jsdelivr.net/npm/@johnhenry/aimatey-errors@0.6.0/dist/esm/index.js",
           "@johnhenry/aimatey-models": "https://cdn.jsdelivr.net/npm/@johnhenry/aimatey-models@0.5.1/dist/esm/index.js",
           "@johnhenry/aimatey-types": "https://cdn.jsdelivr.net/npm/@johnhenry/aimatey-types@0.17.0/dist/esm/index.js",
@@ -88,7 +88,7 @@
         }
       },
       "esmSh": {
-        ".": "https://esm.sh/@johnhenry/aimatey-backend@0.20.0"
+        ".": "https://esm.sh/@johnhenry/aimatey-backend@0.20.1"
       }
     },
     "@johnhenry/aimatey-core": {

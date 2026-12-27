@@ -519,14 +519,15 @@ warning, and the tools that Anthropic defines were sent as ordinary tools with o
 
 ## The Model in an Answer
 
-An answer names the model that the provider reports. The APIs of AWS Bedrock, Cohere and Replicate report none,
-so since `aimatey-backend` 0.20.0 the client gets the model that was asked for: the one of the request, after a
-router may have changed it, or the default of the backend. For an ARN of Bedrock it is only the last part, without
+An answer names the model that the server reports. If it reports none, as AWS Bedrock, Cohere, Replicate and some
+servers with the API of OpenAI, the client gets the model that was asked for: the one of the request, after a router
+may have changed it, or the default of the backend. This is so for all chat backends since `aimatey-backend` 0.20.1,
+and for the three named since 0.20.0. For an ARN of Bedrock it is only the last part, without
 the number of your account. Before, it was the name of the adapter, such as `aws-bedrock-backend`; check code that
 compares it, for example for costs.
 
-In the IR, this is `metadata.provenance.requestedModel`. `servedModel` is only what the provider reported, so it is
-empty here. `resolveModelName(provenance)` from `@johnhenry/aimatey-types` reads both.
+In the IR, this is `metadata.provenance.requestedModel`. `servedModel` is only what the server reported, so it is
+empty then. `resolveModelName(provenance)` from `@johnhenry/aimatey-types` reads both.
 
 ## When a Request Fails
 

@@ -297,8 +297,18 @@ it is not shown twice.
 
 A failed answer, or one that is cut in the middle of an event, calls `onError` and sets
 `error`. `onFinish` is then not called, except in `useObject`, which passes it the error. The
-text up to the failure stays, unless `useChat` has `keepLastMessageOnError: false`. If the
-body ends between two events, the hooks cannot tell and take it as the end.
+text up to the failure stays, unless `useChat` has `keepLastMessageOnError: false`.
+
+Since `aimatey-react-core` 0.3.0, this is also so for an answer that stops between two events, if
+its format always has an end: that of OpenAI, Mistral, Anthropic, Ollama or the Generic frontend.
+The error is "The answer was cut off". Before, such an answer counted as complete. In other formats,
+such as that of Gemini, the hooks cannot tell and take it as the end.
+
+:::caution[A server of your own that copies such a format]
+It has to send the end too, or every answer now calls `onError`. For chunks with
+`object: 'chat.completion.chunk'`, that is a `finish_reason` or `data: [DONE]`. A server that writes only
+`{ content }`, `{ text }` or `choices` needs no end. The handlers of aimatey send it.
+:::
 
 `stop()` ends a request without `onFinish`. When the component unmounts, its requests end
 too, and neither `onFinish` nor `onError` is called. Save an answer on the server if it has
