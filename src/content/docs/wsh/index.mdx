@@ -138,6 +138,23 @@ the Rust binaries, not part of the npm package.
 
 ## Upgrading
 
+**Security: update servers, relays and the Rust client to npm `>=0.70.2` or Rust `>=0.35.1`.** Five faults
+are fixed that could use up the memory of a server or client, or make a server or relay stop. Those of a
+server or relay need a login on it:
+
+- **Memory without a limit.** The server kept all output that a client did not read, and all input that
+  a command did not read ([GHSA-3cq3-gr5v-cmp6](https://github.com/johnhenry/wsh/security/advisories/GHSA-3cq3-gr5v-cmp6); npm since 0.18, and every Rust version before the
+  fixed one).
+- **A relay lost its host.** An operator could end the connection of the host, and so that of its other
+  operators ([GHSA-53j5-j9hm-vmvj](https://github.com/johnhenry/wsh/security/advisories/GHSA-53j5-j9hm-vmvj); npm since 0.22, Rust since 0.24). Update the relay. In Node, a
+  large upload over a slow link was enough.
+- **`wsh-server` stood still for everybody** after a small paste into a program that does not read
+  ([GHSA-3648-wggm-ggqh](https://github.com/johnhenry/wsh/security/advisories/GHSA-3648-wggm-ggqh); Rust only).
+- **The relay of `wsh-server` stopped** until a restart, when a host registered while another was looked
+  up ([GHSA-g96w-5jfm-prmm](https://github.com/johnhenry/wsh/security/advisories/GHSA-g96w-5jfm-prmm); Rust only).
+- **The Rust client filled its memory** when a host sent faster than the output was read
+  ([GHSA-9q5q-vcpr-5hr7](https://github.com/johnhenry/wsh/security/advisories/GHSA-9q5q-vcpr-5hr7); Rust only).
+
 A range such as `^0.69.0` does not accept 0.70, so change it by hand. These changes most often need one
 of yours; the [changelog](https://github.com/johnhenry/wsh/blob/main/CHANGELOG.md) has the rest:
 
@@ -145,6 +162,8 @@ of yours; the [changelog](https://github.com/johnhenry/wsh/blob/main/CHANGELOG.m
   its output, as over `ssh`. With several clients attached it waits for one, the owner's first that may
   type. One that is more than 32 MiB behind is detached with an error, and can attach again. With
   only read-only clients attached, or nobody, the command runs on.
+- **`^0.70.2`, processes in the background**: what a command started on the Node host ends with its session
+  when it writes on, as over `ssh`.
 - **`^0.70.2`, input that is not read**: it waits too. Once about 4 MiB wait for a session, the other
   sessions on the same connection can stand still, so use a second connection for a command that may
   leave much input unread.
