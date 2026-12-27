@@ -2429,7 +2429,7 @@
       "jsdelivr": true,
       "esmsh": true
     },
-    "@johnhenry/browsermesh-apps@0.36.0": {
+    "@johnhenry/browsermesh-apps@0.37.0": {
       "date": "2026-12-27",
       "browsers": [
         "chromium"
@@ -2453,8 +2453,8 @@
       "jsdelivr": true,
       "esmsh": true
     },
-    "@johnhenry/browsermesh-egress@0.6.3": {
-      "date": "2026-12-26",
+    "@johnhenry/browsermesh-egress@0.6.4": {
+      "date": "2026-12-27",
       "browsers": [
         "chromium"
       ],
@@ -2469,8 +2469,8 @@
       "jsdelivr": true,
       "esmsh": true
     },
-    "@johnhenry/browsermesh-ingress@0.9.5": {
-      "date": "2026-12-26",
+    "@johnhenry/browsermesh-ingress@0.9.6": {
+      "date": "2026-12-27",
       "browsers": [
         "chromium"
       ],
@@ -2509,8 +2509,8 @@
       "jsdelivr": true,
       "esmsh": true
     },
-    "@johnhenry/browsermesh-pod@0.6.3": {
-      "date": "2026-12-26",
+    "@johnhenry/browsermesh-pod@0.7.0": {
+      "date": "2026-12-27",
       "browsers": [
         "chromium"
       ],
@@ -2549,7 +2549,7 @@
       "jsdelivr": true,
       "esmsh": true
     },
-    "@johnhenry/browsermesh-transport@0.16.4": {
+    "@johnhenry/browsermesh-transport@0.17.0": {
       "date": "2026-12-27",
       "browsers": [
         "chromium"
