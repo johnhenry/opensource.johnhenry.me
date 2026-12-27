@@ -49,8 +49,15 @@ These exist so that the jj command names resolve, and throw
 
 ## Types
 
-In strict mode, `node:fs` is not assignable to the type of `createJJ()`'s `fs`
-option, although it works. Write `fs: fs as any`.
+The type definitions are incomplete:
+
+- `jj.new()` is not declared as a method. Write `(jj as any).new({ message })`.
+- `node:fs` and the `http` clients of isomorphic-git do not match the types of
+  `createJJ()`'s options, although they work. Write `fs: fs as any` and
+  `http: http as any`.
+- The `force` option of `workspace.remove()` and some methods, such as
+  `simplifyParents()`, are missing. `jj.git` is declared as optional, so strict
+  mode needs `jj.git!`.
 
 ## Platforms
 
