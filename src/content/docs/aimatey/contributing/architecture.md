@@ -197,6 +197,10 @@ export class OpenAIFrontendAdapter implements FrontendAdapter {
     for await (const chunk of stream) {
       if (chunk.type === 'content') {
         yield { choices: [{ index: 0, delta: { content: chunk.delta } }] };
+      } else if (chunk.type === 'error') {
+        // Pass it on, or a failed answer looks complete
+        const { message, code } = chunk.error;
+        yield { error: { message, type: 'api_error', param: null, code } };
       }
     }
   }

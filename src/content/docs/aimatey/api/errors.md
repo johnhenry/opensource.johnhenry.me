@@ -473,7 +473,7 @@ for await (const chunk of bridge.chatStream({ model: 'gpt-4', messages })) {
 ```
 
 `bridge.chatStream()` does not throw a `StreamError`. A failed stream ends with an error value in the
-format of the frontend; see
+format of the frontend. Only the Chrome AI frontend throws, an `AdapterError`; see
 [Limitations](/aimatey/guides/limitations#stream-errors-depend-on-the-frontend-format).
 
 ---

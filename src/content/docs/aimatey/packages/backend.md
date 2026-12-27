@@ -421,9 +421,13 @@ what happened:
 | `PROVIDER_ERROR` | The provider sent an error. `details` has `statusCode` and `retryable` when they are known |
 | `STREAM_PARSE_ERROR` | The provider sent something that is not valid |
 
-Two cases have the name of the JavaScript error as the code instead: `TypeError` when the
-connection breaks or cannot be made, and `ProviderError`, with `details.errorCode`, when the
-provider answers with an error in place of a stream.
+Other errors have another code for now:
+
+- When the provider answers with an error in place of a stream, the code is the name of the error
+  class, such as `RateLimitError` or `ProviderError`. The real code is in `details.errorCode`.
+- When the connection breaks or cannot be made, it is the name of the JavaScript error, with most
+  backends `TypeError`.
+- An `error` event in a stream of Anthropic has Anthropic's own type, such as `overloaded_error`.
 
 Replicate has no stream here: `executeStream()` waits for the prediction and gives
 the whole answer as one chunk. An abort cancels the prediction.

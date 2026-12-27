@@ -89,10 +89,13 @@ is an async generator, so it returns the stream synchronously - do not `await` t
 
 **Throws:**
 - `ValidationError` - If request validation fails
+- `AdapterConversionError` - If the frontend cannot read the request
+- `MiddlewareError` - If a middleware throws
 - `AdapterError` (`ROUTING_FAILED`) - If `options.backend` names a backend that is not registered
+- `AdapterError` (`UNSUPPORTED_FEATURE`) - If the backend has no chat streams
 
-An error of the provider, or one in the middle of the stream, is not thrown. It is the last value
-of the stream, in the format of the frontend; see
+An error of the provider, or one in the middle of the stream, is not thrown, except with the Chrome
+AI frontend. It is the last value of the stream, in the format of the frontend; see
 [Limitations](/aimatey/guides/limitations#stream-errors-depend-on-the-frontend-format).
 
 **Example:**
