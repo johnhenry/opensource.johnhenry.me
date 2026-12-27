@@ -216,7 +216,14 @@ router.setFallbackChain(['anthropic', 'groq', 'deepseek']);
 
 const bridge = new Bridge(new OpenAIFrontendAdapter(), router);
 
-// Router has no event emitter - poll its stats instead
+// Each failover, as it happens
+bridge.on('backend:failover', (event) => {
+  if ('backend' in event) {
+    console.log(`${event.previousBackend} -> ${event.backend}: ${event.reason}`);
+  }
+});
+
+// The state of the router
 const { totalFallbacks } = router.getStats();
 for (const info of router.getBackendInfo()) {
   console.log(`${info.name}: healthy=${info.isHealthy} circuit=${info.circuitBreakerState}`);

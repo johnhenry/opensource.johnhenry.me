@@ -309,7 +309,7 @@ class BridgeMockModel implements BackendAdapter<IRChatRequest, IRChatResponse> {
       : [];
     if (results.length) {
       const bad = results.find((r) => r.isError);
-      const text = results.map((r) => (typeof r.content === 'string' ? r.content : r.content.map((t) => t.text).join(' '))).join(' ').trim();
+      const text = results.map((r) => (typeof r.content === 'string' ? r.content : r.content.map((t) => (t.type === 'text' ? t.text : `[${t.type}]`)).join(' '))).join(' ').trim();
       return this.stamp(bad ? `The tool call didn't go through: ${text}` : `Done — ${text.slice(0, 600)}`, 'stop', requestId);
     }
     const call = this.nextCall;

@@ -306,12 +306,14 @@ in `messages`. With `sendExtraMessageFields`, one that has tool calls is still s
 with `direct`.
 
 `useChat({ direct: { backend } })` calls a backend without a server. With
-`autoExecuteTools` it runs tools for up to 10 rounds; `maxToolRounds` changes that.
+`autoExecuteTools` it runs tools for up to 10 rounds and sends their results each time, so
+one message can make up to 11 requests. `maxToolRounds` changes that.
 
 Before `aimatey-react-core` 0.1.15, an error inside a stream was skipped, so a part of an
 answer looked complete. Only the streams of the OpenAI and Mistral frontends were read, and
 `direct` needed `maxToolRounds`. Before 0.1.16, an answer was read to its end after an
-unmount, and then called `onFinish`.
+unmount, and then called `onFinish`. Before 0.2.0, `maxToolRounds` counted the requests: the
+tools of the last round ran, and then the chat failed without sending their results.
 
 **Use when:** Building React chat applications.
 
@@ -359,6 +361,9 @@ Next.js integration.
 - App Router support
 - Server Actions
 - API Routes
+
+`transformChunk` of `createChatHandler()` changes the text of an answer; see
+[`transformText`](/aimatey/api/bridge).
 
 **Use when:** Building Next.js applications.
 
