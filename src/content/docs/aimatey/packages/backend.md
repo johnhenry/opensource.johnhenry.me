@@ -179,7 +179,7 @@ const messages: IRMessage[] = [
 
 The adapter adds no marks, and does not count them: the API limits their number. When it has to leave out a mark, or to move it, there is a `parameter-unsupported` warning. Other backends than Bedrock ignore the marks.
 
-AWS Bedrock gets the marks as `cachePoint` blocks, for Claude 4 and later and for Amazon Nova, since `aimatey-backend` 0.18.0. A mark that cannot be sent gives a warning. `usage.promptTokens` of this backend then has all input, as below.
+AWS Bedrock gets the marks as `cachePoint` blocks, for Claude 4 and later and for Amazon Nova Micro, Lite and Pro, since `aimatey-backend` 0.18.0. A mark that cannot be sent gives a warning. `usage.promptTokens` of this backend then has all input, as below.
 
 Before `aimatey-backend` 0.15.0, the marks were dropped without a warning.
 
@@ -493,7 +493,7 @@ const backend = new OpenAIBackendAdapter({
 ```
 
 Before `aimatey-backend` 0.18.0 and `aimatey-frontend` 0.11.0, these fields were left out without a
-warning.
+warning, and the tools that Anthropic defines were sent as ordinary tools with only a name.
 
 ## When a Request Fails
 
