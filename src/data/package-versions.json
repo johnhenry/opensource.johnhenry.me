@@ -374,8 +374,8 @@
           "@johnhenry/browsermesh-pod": "https://cdn.jsdelivr.net/npm/@johnhenry/browsermesh-pod@0.6.3/src/index.mjs",
           "@johnhenry/browsermesh-primitives": "https://cdn.jsdelivr.net/npm/@johnhenry/browsermesh-primitives@0.8.4/src/index.mjs",
           "@johnhenry/browsermesh-sync": "https://cdn.jsdelivr.net/npm/@johnhenry/browsermesh-sync@0.6.0/src/index.mjs",
-          "@johnhenry/wsh/identity": "https://cdn.jsdelivr.net/npm/@johnhenry/wsh@0.70.1/src/identity.mjs",
-          "@johnhenry/wsh/page": "https://cdn.jsdelivr.net/npm/@johnhenry/wsh@0.70.1/src/page-host.mjs"
+          "@johnhenry/wsh/identity": "https://cdn.jsdelivr.net/npm/@johnhenry/wsh@0.70.2/src/identity.mjs",
+          "@johnhenry/wsh/page": "https://cdn.jsdelivr.net/npm/@johnhenry/wsh@0.70.2/src/page-host.mjs"
         }
       },
       "esmSh": {
@@ -425,8 +425,8 @@
           "@johnhenry/browsermesh-apps/mesh-channel": "https://cdn.jsdelivr.net/npm/@johnhenry/browsermesh-apps@0.36.0/src/mesh-channel.mjs",
           "@johnhenry/browsermesh-apps/protocol-channel": "https://cdn.jsdelivr.net/npm/@johnhenry/browsermesh-apps@0.36.0/src/protocol-channel.mjs",
           "@johnhenry/browsermesh-objects": "https://cdn.jsdelivr.net/npm/@johnhenry/browsermesh-objects@0.1.7/src/index.mjs",
-          "@johnhenry/wsh/identity": "https://cdn.jsdelivr.net/npm/@johnhenry/wsh@0.70.1/src/identity.mjs",
-          "@johnhenry/wsh/objects": "https://cdn.jsdelivr.net/npm/@johnhenry/wsh@0.70.1/src/objects.mjs"
+          "@johnhenry/wsh/identity": "https://cdn.jsdelivr.net/npm/@johnhenry/wsh@0.70.2/src/identity.mjs",
+          "@johnhenry/wsh/objects": "https://cdn.jsdelivr.net/npm/@johnhenry/wsh@0.70.2/src/objects.mjs"
         }
       },
       "esmSh": {
@@ -760,16 +760,16 @@
         "./node",
         "./service"
       ],
-      "npm": "0.25.0",
+      "npm": "0.26.0",
       "jsr": null,
       "mapLazyDeps": false,
       "importMap": {
         "imports": {
-          "@johnhenry/ecmanim/browser": "https://cdn.jsdelivr.net/npm/@johnhenry/ecmanim@0.25.0/dist/browser.js"
+          "@johnhenry/ecmanim/browser": "https://cdn.jsdelivr.net/npm/@johnhenry/ecmanim@0.26.0/dist/browser.js"
         }
       },
       "esmSh": {
-        "./browser": "https://esm.sh/@johnhenry/ecmanim@0.25.0/browser"
+        "./browser": "https://esm.sh/@johnhenry/ecmanim@0.26.0/browser"
       },
       "lazyOptional": [
         "@napi-rs/canvas",
