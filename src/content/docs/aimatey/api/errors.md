@@ -438,7 +438,8 @@ new NetworkError({
 
 :::note[There is no `TimeoutError`]
 Timeouts surface as `NetworkError` with `CONNECTION_TIMEOUT` (transport level) or
-as `ProviderError` with `PROVIDER_TIMEOUT` (the provider itself timed out).
+as `ProviderError` with `PROVIDER_TIMEOUT` (the provider itself timed out, or the deadline of
+your `AbortSignal.timeout()` passed).
 :::
 
 ---
@@ -472,6 +473,7 @@ for await (const chunk of bridge.chatStream({ model: 'gpt-4', messages })) {
 }
 ```
 
+`bridge.chat()` throws a `StreamError` with `STREAM_CANCELLED` when you cancel the request.
 `bridge.chatStream()` does not throw a `StreamError`. A failed stream ends with an error value in the
 format of the frontend. Only the Chrome AI frontend throws, an `AdapterError`; see
 [Limitations](/aimatey/guides/limitations#stream-errors-depend-on-the-frontend-format).
