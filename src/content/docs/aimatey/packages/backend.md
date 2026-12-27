@@ -175,7 +175,7 @@ const messages: IRMessage[] = [
 ];
 ```
 
-`usage.details` has the input that Claude read from the cache (`cache_read_input_tokens`) and wrote to it (`cache_creation_input_tokens`). When both are 0, nothing was cached. The [cost tracking middleware](/aimatey/api/middleware) uses them. The OpenAI, Mistral and Gemini frontends give a client these numbers in the field of their format, such as `prompt_tokens_details.cached_tokens`, and the totals of `createChat()` and `runTools()` add them up.
+`usage.details` has the input that Claude read from the cache (`cache_read_input_tokens`) and wrote to it (`cache_creation_input_tokens`). When both are 0, nothing was cached. The [cost tracking middleware](/aimatey/api/middleware) uses them. The OpenAI, Mistral and Gemini frontends give a client these numbers in the field of their format, such as `prompt_tokens_details.cached_tokens` (Mistral and Gemini clients only what was read), and the totals of `createChat()` and `runTools()` add them up.
 
 The adapter adds no marks, and does not count them: the API limits their number. When it has to leave out a mark, or to move it, there is a `parameter-unsupported` warning. Other backends ignore the marks, also Bedrock.
 
@@ -476,6 +476,7 @@ A stream ends with one `done` chunk or one `error` chunk. `chunk.error.code` is 
 | `PROVIDER_TIMEOUT` | A deadline passed, for example of `AbortSignal.timeout()` |
 | `STREAM_CANCELLED` | You cancelled the request |
 | `INVALID_REQUEST`, `INVALID_API_KEY`, `INSUFFICIENT_PERMISSIONS`, `UNSUPPORTED_MODEL`, `RATE_LIMIT_EXCEEDED`, `PROVIDER_ERROR` | The provider answered with an error. The code is the one that `chat()` throws. `PROVIDER_ERROR` is also for every other error |
+| `MODEL_LOADING` | Ollama is still loading the model |
 | `STREAM_PARSE_ERROR` | The provider sent something that is not valid |
 
 `details.retryable` says whether a retry can help. `details` also has the `statusCode` and
