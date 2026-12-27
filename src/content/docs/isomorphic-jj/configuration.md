@@ -90,8 +90,7 @@ await jj.config.load({ workspace: { temp: { flag: true } } });
 await jj.config.load();                       // temp.flag gone; files rule again
 ```
 
-To reset user identity wholesale: `jj.userConfig.init({ userName,
-userEmail })` + `jj.userConfig.save()`.
+To change the user, set `user.name` and `user.email` with `config.set()`.
 
 ## What lives in config
 

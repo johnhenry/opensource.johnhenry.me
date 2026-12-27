@@ -82,9 +82,37 @@ The broker comes from the shared `@johnhenry/agent-query-core` engine, and its r
 
 A note learned the hard way: servers gate each elicitation mode on its own sub-capability. Advertising a bare `{}` only works for form mode via a backwards-compatibility transform in the SDK's schema — declaring `url` requires declaring `form` explicitly too, or form-mode elicitation breaks with *"Client does not support form elicitation."*
 
+## Events
+
+A server can publish typed events (an incident was created, an email arrived) through the MCP Events extension, which is Beta and needs a 2026-07-28 connection. `client.events` subscribes to one type and resumes from a cursor:
+
+```ts
+const sub = client.events('ops', 'incident.created', { severity: 'P1' }, {
+  cursor: loadSavedCursor(),       // where you stopped; leave out to start from now
+  onEvent: (e) => triage(e),
+  onCursor: (c) => saveCursor(c),  // covers only events that onEvent was called for
+  onGap: () => refetchState(),     // the server had to skip events
+  onRejected: (r) => report(r),    // a malformed event, which is not delivered
+});
+sub.getSnapshot(); // { status, events, cursor, gaps, rejected, ... }
+sub.close();
+```
+
+By default the client polls. If the event type lists `push` in its `delivery`, you can receive events as they happen. That uses the SDK's own Events code (`@modelcontextprotocol/client` 2.6.0 or newer), which you pass in:
+
+```ts
+const client = new MCPClient({
+  servers: { ops: { transport, versions: ['2026-07-28'] } },
+  eventsSdk: () => import('@modelcontextprotocol/client/ext/events'),
+});
+client.events('ops', 'incident.created', {}, { mode: 'stream', onEvent: triage });
+```
+
+Without `eventsSdk`, `mode: 'stream'` throws. It never falls back to polling by itself. After a restart the last event can arrive a second time, and `data` is not checked against the type's schema, so treat it as untrusted input. In React, use `useEventTypes` and `useEvents`.
+
 ## Client options
 
-`new MCPClient(config)` takes `servers` and `versions` (above), and among others: `handlers` (your `sampling`, `elicitation` and `roots` handlers; registering one is what advertises the capability), `interactions` (the broker), `interceptors`, `retry`, `schemeMap` (URI scheme to server name), `cacheStore` (a shared second-level cache), `devtools`, `onCall` (an audit entry per operation), `clientInfo`, `taskPollMs`, `defaultRequestOptions` and `skillApproval`.
+`new MCPClient(config)` takes `servers` and `versions` (above), and among others: `handlers` (your `sampling`, `elicitation` and `roots` handlers; registering one is what advertises the capability), `interactions` (the broker), `interceptors`, `retry`, `schemeMap` (URI scheme to server name), `cacheStore` (a shared second-level cache), `devtools`, `onCall` (an audit entry per operation), `clientInfo`, `taskPollMs`, `defaultRequestOptions`, `eventsSdk` and `skillApproval`.
 
 Beyond tools, resources and prompts, the client has methods for skills (`listSkills`, `getSkill`, `readSkillFile`), events (`listEvents`, `events`), tasks (`callToolTask`, `getTask`, `cancelTask`) and topology (`addServer`, `removeServer`). The [API reference in the repository](https://github.com/johnhenry/mcp-query/blob/main/packages/mcp-query/docs/api.md) has each one with an example.
 
@@ -172,7 +200,15 @@ Both need 0.8.0 or later: in earlier releases they exit without printing anythin
 - There is no normalized cache: MCP results carry no object identity. Entity tags (`providesTags`, `entityTag()`) are opt-in.
 - Types for a server's tools come from codegen, not from inference.
 - Some features depend on the SDK version: tasks on a 2026-07-28 connection need `@modelcontextprotocol/client` 2.3.0 or newer, and skills need 2.4.0 or newer.
-- Events support is Beta and delivers by polling. The files extension is experimental.
+- Events support is Beta. Webhook delivery is not driven by the client; `verifyEventWebhook` checks what a receiver gets.
+- The files extension is experimental and follows a draft: it can change in any release.
+
+## Upgrading from 0.9
+
+- **Event cursors:** `onCursor` is now called after `onEvent`, for the events it covers. Before, a crash between the two could skip events.
+- **Malformed events** are skipped and reported to `onRejected`. Before, one of them made the subscription repeat the same poll for good.
+- **Files extension** (only with `experimental.files`): the client follows the draft of 2026-12-18. A server that still answers with `upload_required` gets an "Unsupported result type" error; stay on 0.9 for it, or send the file inline.
+- **`agent-query-core`** is a normal version range now, not an exact pin. This changes [which brokers you can share](/agent-query/agent-query-core/#sharing-one-broker) as far as types go.
 
 [Changelog](https://github.com/johnhenry/mcp-query/blob/main/packages/mcp-query/CHANGELOG.md).
 

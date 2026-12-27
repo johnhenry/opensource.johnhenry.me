@@ -87,8 +87,6 @@ you're still sitting on.
 Out-of-band edits are fine: the library snapshots the working directory
 before `status()`/`describe()`/`diff()`/`read()`, so files created by your
 editor or shell are picked up, matching jj's "snapshot before every command".
-One exception: after `jj.write()`, call `jj.snapshot()` or `describe()` before
-`diff()`, or the edit does not show.
 
 ## Browser
 
@@ -108,19 +106,12 @@ if (typeof indexedDB === 'undefined') throw new Error('no IndexedDB, no repo sto
 // Without this, the repo lives in best-effort storage the browser may clear.
 await requestPersistentStorage();
 
-// Most Git hosts need a CORS proxy. createJJ() has no option for one, so
-// rewrite the URL in the http client.
-const proxy = 'https://cors.isomorphic-git.org';
-const proxiedHttp = {
-  request: (req) => http.request({
-    ...req,
-    url: `${proxy}/${req.url.replace(/^https?:\/\//, '')}`,
-  }),
-};
-
 const fs = await createBrowserFS({ name: 'my-app-repos' });  // LightningFS / IndexedDB
 await fs.promises.mkdir('/repo').catch((e) => { if (e.code !== 'EEXIST') throw e; });
-const jj = await createJJ({ fs, dir: '/repo', git, http: proxiedHttp });
+const jj = await createJJ({
+  fs, dir: '/repo', git, http,
+  corsProxy: 'https://cors.isomorphic-git.org',   // most Git hosts need one
+});
 await jj.git.init({ userName: 'Alice', userEmail: 'alice@example.com' });  // first run only
 // ...identical API from here.
 ```
@@ -134,8 +125,9 @@ Browser-specific truths:
 - **CORS.** GitHub/GitLab don't send CORS headers on smart-HTTP endpoints, so
   clone/fetch/push from a page must go through a proxy, as above. A public proxy
   sees your requests, including credentials; run your own for private repos.
-- **Workers.** `detectCapabilities()` reports `indexedDB: false` when there is no
-  `window`, so test `typeof indexedDB` directly in a Web Worker.
+- **Workers.** `createBrowserFS()` also works in a Web Worker, and
+  `detectCapabilities()` reports what the worker has. Call
+  `requestPersistentStorage()` from the page: workers cannot ask for it.
 - **Node-only surface**: `background.*` (file watching, auto-snapshot
   timers), and `file.chmod()` — no POSIX modes in IndexedDB.
 - `createBrowserFS()` also takes `wipe: true` (start empty) and `fs` (bring your
@@ -144,14 +136,12 @@ Browser-specific truths:
 
 ## The CLI
 
-The package ships `isojj`, a thin wrapper over the same API. In the current
-release it does nothing when started through `npx` or an installed bin link (it
-exits 0 with no output), so run the script with `node`:
+The package ships `isojj`, a thin wrapper over the same API:
 
 ```sh
-node node_modules/@johnhenry/isomorphic-jj/bin/isojj.js init --userName Alice --userEmail alice@example.com
-node node_modules/@johnhenry/isomorphic-jj/bin/isojj.js log --limit 5
-node node_modules/@johnhenry/isomorphic-jj/bin/isojj.js describe -m "First change"
+npx isojj init --userName Alice --userEmail alice@example.com
+npx isojj describe -m "First change"
+npx isojj log --limit 5
 ```
 
 See [CLI](/isomorphic-jj/cli/) for the commands and flags.

@@ -18,12 +18,14 @@ const jj = await createJJ({
   http,        // optional: isomorphic-git http client — enables remotes
   backend,     // optional: a custom backend object, used when `git` is not passed
   autoSnapshot,// optional: default true — walk the disk before reads/commits
+  corsProxy,   // optional: proxy URL for clone, fetch, and push (browsers)
+  author,      // optional: { name, email }, if init() does not set a user
+  onProgress,  // optional: default progress callback for clone, fetch, and push
 });
 ```
 
-There is no `corsProxy`, `author`, or `onProgress` option here. Set the author
-at `init()`, pass `onProgress` to `git.fetch()`/`push()`/`clone()`, and see
-[Getting started](/isomorphic-jj/getting-started/#browser) for CORS.
+A user given to `init()` wins over `author`, and an `onProgress` passed to one
+call wins over the one here.
 
 The instance is stateful and scoped to `dir`; create one per repository.
 Everything hangs off namespaces: `file.*`, `bookmark.*`, `tag.*`, `git.*`,
@@ -100,9 +102,9 @@ jj proper: before `status()`, `describe()`, `diff()`, `read()`,
 `file.list()`, and `file.search()` it **snapshots the working directory** —
 walking the disk (skipping `.git`, `.jj`, `node_modules`) and reconciling
 tracked state. Files your editor created, modified, or deleted out-of-band
-are picked up; a deleted file is gracefully untracked. A change made with
-`jj.write()` is the exception: it reaches the change's snapshot on the next
-`snapshot()`, `describe()`, or `new()`, so call one of those before `diff()`.
+are picked up; a deleted file is gracefully untracked. `status()` lists what
+differs from the change's own snapshot, so its lists are empty again after
+`describe()`; `diff()` compares with the parent.
 
 ```javascript
 await jj.snapshot();                 // force one explicitly
@@ -121,13 +123,14 @@ await jj.workspace.list();
 await jj.workspace.rename({ workspace: ws.id, newName: 'review-2' });
 await jj.workspace.root({ workspace: 'review-2' });
 await jj.workspace.updateStale();    // re-point workspaces at abandoned changes
-await jj.workspace.forget({ id: ws.id });
+await jj.workspace.forget({ id: ws.id });              // keeps the directory
+await jj.workspace.remove({ id: other.id });           // deletes the directory
 ```
 
 Pass an absolute `path`: a relative one is resolved against the process's current
-directory, not the repo. Use `forget()` to drop a workspace; in the current
-release `workspace.remove()` fails with `WORKSPACE_NOT_EMPTY`. `forget()` leaves
-the directory on disk.
+directory, not the repo. `remove()` deletes the workspace's directory. If files
+in it were added or changed, it throws `WORKSPACE_NOT_EMPTY`; `force: true` deletes
+them too.
 
 Repository data (`.jj/repo/`) is shared; each workspace directory gets its
 own working-copy state plus `.git`/`.jj` marker files, mirroring the jj

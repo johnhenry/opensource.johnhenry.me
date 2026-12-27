@@ -55,10 +55,11 @@ below), parentheses, quote-aware arguments, `&`/`|`/`~` with actual precedence.
 
 - A bare change-ID **prefix** is not a selector (`INVALID_REVSET`). Write
   `change_id(prefix)`, which also works inside `ancestors()` and `parents()`.
-- `descendants()`, `range()`, `common_ancestor()`, `diverge_point()`, and
-  `connected()` do not evaluate sub-expressions: they take full change IDs only.
-  `descendants(@-)`, `range(@-..@)`, and `descendants(root())` all throw.
-- `connected(a, b)` throws `INVALID_CHANGE_ID` even with full IDs.
+- `descendants()`, `range()`, `common_ancestor()`, and `diverge_point()` take
+  revsets as arguments: `descendants(@-)`, `range(@-..@)`.
+- `descendants(x)` does not include `x` itself; real jj includes it.
+- `connected(a, b)` answers yes or no, not with changes, so `log()` cannot use it
+  and throws `INVALID_CHANGE_ID`.
 
 ### Where this diverges from real jj — read before relying on revsets
 
@@ -67,9 +68,6 @@ below), parentheses, quote-aware arguments, `&`/`|`/`~` with actual precedence.
   change carrying the file, not just the ones that touched it. Real jj's
   `files()` matches modifications. Intersect with other filters when you
   need precision.
-- **Duration and date forms do not work yet.** `last(7d)`, `last(24h)`,
-  `since(...)`, and `between(...)` match nothing in the current release, with or
-  without a Git backend. Count-based `last(n)` works.
 - **`empty()` is tree-based** and effectively meaningless in storage-only
   mode (every change matches the placeholder tree).
 - **`git_refs()` / `git_head()` still evaluate here but are deprecated** —
@@ -87,8 +85,7 @@ await jj.diff({ paths: ['src/auth.js'] });         // exact paths, not globs
 ```
 
 `status` is `added`, `modified`, or `deleted`. There is no patch text or line
-count; compare `fromContent` and `toContent` yourself. After `jj.write()`, call
-`jj.snapshot()` or `describe()` first, or the edit does not show.
+count; compare `fromContent` and `toContent` yourself.
 
 ## Editing history
 
@@ -105,8 +102,8 @@ await jj.parallelize({ changes: [a, b, c] });  // stack → siblings
 await jj.absorb();                  // route @'s edits into the ancestors that own those lines (cannot be undone)
 ```
 
-Pass `changeId` to `abandon()`: a `revision` argument is ignored and `@` is
-abandoned instead. `split()` does not divide files yet; path arguments such as
+`abandon()` takes a full ID as `changeId`, `change`, or `revision`. Pass an
+object: `abandon('<id>')` ignores the string and abandons `@`. `split()` does not divide files yet; path arguments such as
 `paths1` are not read, and the files stay with the first change.
 
 The auto-rebase is **graph-level**: descendants keep their change IDs and

@@ -67,7 +67,7 @@ The [tutorial](/agent-query/tutorial/) walks through a smaller version.
 
 ## Human-in-the-loop is the same broker as MCP and ACP
 
-`InteractionBroker` isn't reimplemented per protocol — a2a-query, mcp-query, and acp-query all route their pause points through the broker from `@johnhenry/agent-query-core`. Pass one instance to several clients and approvals, policy, and audit are unified across them. If MCP is one of them, create it with `InteractionBroker` from `@johnhenry/mcp-query`, which `MCPClient` requires and `A2AQuery` accepts. Passing it to `AcpQuery` works at runtime but does not type-check today: see [sharing one broker](/agent-query/agent-query-core/#sharing-one-broker).
+`InteractionBroker` isn't reimplemented per protocol — a2a-query, mcp-query, and acp-query all route their pause points through the broker from `@johnhenry/agent-query-core`. Pass one instance to several clients and approvals, policy, and audit are unified across them. If MCP is one of them, create it with `InteractionBroker` from `@johnhenry/mcp-query`, which `MCPClient` requires. Passing it to `A2AQuery` or `AcpQuery` works at runtime but does not type-check today: see [sharing one broker](/agent-query/agent-query-core/#sharing-one-broker).
 
 ## Configuration
 

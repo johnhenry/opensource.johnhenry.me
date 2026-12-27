@@ -42,8 +42,9 @@ await jj.file.remove({ path: 'docs/notes.txt' });
 await jj.file.chmod({ path: 'run.sh', mode: 0o755 });        // Node only
 ```
 
-`write()` creates parent directories. Its change reaches the current change's
-snapshot on the next `snapshot()`, `describe()`, or `new()`.
+`write()` creates parent directories. `status()` and `diff()` show the edit at
+once. It becomes part of what `read({ path, changeId })` returns for the current
+change on the next `snapshot()`, `describe()`, or `new()`.
 
 There is nothing to track or untrack: `file.track()` and `file.untrack()` throw
 `UNSUPPORTED_OPERATION`. To limit which paths are tracked, use

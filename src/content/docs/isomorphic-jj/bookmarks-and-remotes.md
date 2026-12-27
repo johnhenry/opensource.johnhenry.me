@@ -54,8 +54,7 @@ await jj.tag.untrack({ name: 'v1.0.0' });
 The v0.44 parity pass made tags remote-trackable exactly like bookmarks:
 `tag.list()` grows a `tracking: { remote, ref }` field once tracked, and
 `.jj/store/tags.json` uses a `{ tags, tracked }` envelope (the old flat format is
-still read). Pass `tag.set()` a full change ID: a revset such as `'@'` is stored
-as literal text. Revsets: `tags([pattern])`, `remote_tags([pattern])`.
+still read). `tag.set()` takes a full change ID or `'@'`. Revsets: `tags([pattern])`, `remote_tags([pattern])`.
 
 ## The Git interop boundary
 
@@ -68,9 +67,8 @@ protocol. That means:
   must be served over HTTP (the repo's
   [example 08](https://github.com/johnhenry/isomorphic-jj/blob/main/examples/08-git-interop.mjs)
   does exactly that with `git http-backend` on loopback).
-- Browsers additionally need a CORS proxy for most hosts. The `corsProxy`
-  option is not read, so rewrite URLs in your `http` client, as in
-  [Getting started](/isomorphic-jj/getting-started/#browser).
+- Browsers additionally need a CORS proxy for most hosts. Pass `corsProxy` to
+  `createJJ()`, as in [Getting started](/isomorphic-jj/getting-started/#browser).
 
 ## Remote management, fetch, push
 
@@ -126,8 +124,9 @@ await jj.git.push({
 
 `onAuth` works on `clone`/`fetch`/`push`. A failed `fetch()` throws `AUTH_FAILED`,
 `NETWORK_ERROR`, or `FETCH_FAILED`; a failed `push()` throws the same or
-`PUSH_FAILED`, or lists the ref in `rejectedRefs` with a `code`. `clone()`
-passes isomorphic-git's error through without a `JJError` code. For GitHub, a
+`PUSH_FAILED`, or lists the ref in `rejectedRefs` with a `code`. A failed
+`clone()` throws `NETWORK_ERROR` or `CLONE_FAILED`, with isomorphic-git's error in
+`context.originalError`. For GitHub, a
 fine-grained PAT as the password (any username) is the usual recipe. Never bake
 tokens into browser bundles — proxy through your own backend instead.
 

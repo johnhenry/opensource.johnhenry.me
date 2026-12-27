@@ -2,7 +2,7 @@
 title: "CLI"
 sidebar:
   order: 7
-description: "The isojj command: how to run it, its commands and flags, and which flags do not work yet."
+description: "The isojj command: how to run it, its commands and flags, and how to name a change."
 ---
 
 `isojj` is a thin wrapper over the library. A command name is a method name
@@ -11,24 +11,21 @@ become that method's arguments.
 
 ## Running it
 
-Before 1.15.0, `isojj` started through `npx`, a global install, or
-`node_modules/.bin` exits 0 and does nothing, because those are symlinks. There,
-run the script with `node`:
+Install it globally, together with its peer dependency `isomorphic-git`:
 
 ```sh
-npm install @johnhenry/isomorphic-jj isomorphic-git
-alias isojj="node $PWD/node_modules/@johnhenry/isomorphic-jj/bin/isojj.js"
-
-isojj version
+npm install -g @johnhenry/isomorphic-jj isomorphic-git
 isojj help
 ```
 
-Since 1.15.0 it also runs through `npx`. Give both package names, because
-`isomorphic-git` is a peer dependency:
+Or run it without installing. Give both package names:
 
 ```sh
 npx -p @johnhenry/isomorphic-jj -p isomorphic-git isojj help
 ```
+
+This needs 1.15.0 or later. Earlier releases started this way exit 0 and do
+nothing.
 
 ## A session
 
@@ -62,16 +59,18 @@ Run `init` in a new directory, not in a Git repository that already has commits
 One positional argument is read as the message for `describe`, `new`, and
 `commit`, the revset for `log`, and the path for `file.*`, `read`, and `remove`.
 
-## Flags to avoid
+## Naming a change
 
-`isojj help` lists some flags that do not work in the current release:
+A change is named by its full 32-character ID, which `isojj log --json` prints. A
+short prefix is an error. These commands also take `@`, `@-`, and so on:
 
-| Instead of | Use |
-| --- | --- |
-| `edit --revision <id>` (fails) | `edit --changeId <id>` |
-| `abandon --revision <id>` (abandons `@`) | `abandon --changeId <id>` |
-| `diff --revision <id>` (ignored) | `diff --from <id> --to <id>` |
-| `bookmark.set --name n --to <id>` (fails) | `bookmark.set --name n --changeId <id>` |
+```sh
+isojj edit --revision @-
+isojj diff --revision @-
+isojj abandon --revision @-
+isojj bookmark.set --name main --to @-     # create; bookmark.move moves it
+isojj tag.set --name v1.0.0 --changeId @
+```
 
-`<id>` is a full 32-character change ID; `isojj log --json` prints them.
-`tag.set --changeId @` stores the text `@`, so pass an ID there too.
+`describe`, `revert`, and `sign` need the full ID. `show` has its own flag:
+`isojj show --change @-`.

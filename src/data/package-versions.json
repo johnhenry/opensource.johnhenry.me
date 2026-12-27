@@ -967,26 +967,26 @@
         ".",
         "./browser"
       ],
-      "npm": "1.14.1",
+      "npm": "1.15.0",
       "jsr": null,
       "importMap": {
         "imports": {
-          "@johnhenry/isomorphic-jj": "https://cdn.jsdelivr.net/npm/@johnhenry/isomorphic-jj@1.14.1/dist/index.mjs",
-          "@johnhenry/isomorphic-jj/browser": "https://cdn.jsdelivr.net/npm/@johnhenry/isomorphic-jj@1.14.1/src/browser/index.js",
+          "@johnhenry/isomorphic-jj": "https://cdn.jsdelivr.net/npm/@johnhenry/isomorphic-jj@1.15.0/dist/index.mjs",
+          "@johnhenry/isomorphic-jj/browser": "https://cdn.jsdelivr.net/npm/@johnhenry/isomorphic-jj@1.15.0/src/browser/index.js",
           "async-lock": "https://cdn.jsdelivr.net/npm/async-lock@1.5.0/+esm",
           "clean-git-ref": "https://cdn.jsdelivr.net/npm/clean-git-ref@2.0.1/+esm",
           "crc-32": "https://cdn.jsdelivr.net/npm/crc-32@1.2.2/+esm",
           "diff3": "https://cdn.jsdelivr.net/npm/diff3@0.0.3/+esm",
           "ignore": "https://cdn.jsdelivr.net/npm/ignore@5.3.2/+esm",
-          "isomorphic-git": "https://cdn.jsdelivr.net/npm/isomorphic-git@1.45.16/index.js",
+          "isomorphic-git": "https://cdn.jsdelivr.net/npm/isomorphic-git@1.46.0/index.js",
           "pako": "https://cdn.jsdelivr.net/npm/pako@1.0.11/+esm",
           "pify": "https://cdn.jsdelivr.net/npm/pify@4.0.1/+esm",
           "protobufjs/light.js": "https://cdn.jsdelivr.net/npm/protobufjs@7.6.6/light.js/+esm"
         }
       },
       "esmSh": {
-        ".": "https://esm.sh/@johnhenry/isomorphic-jj@1.14.1",
-        "./browser": "https://esm.sh/@johnhenry/isomorphic-jj@1.14.1/browser"
+        ".": "https://esm.sh/@johnhenry/isomorphic-jj@1.15.0",
+        "./browser": "https://esm.sh/@johnhenry/isomorphic-jj@1.15.0/browser"
       },
       "lazyOptional": [
         "@isomorphic-git/lightning-fs"
@@ -1538,7 +1538,7 @@
         "mcp-contract CLI",
         "connectors, registry and OAuth"
       ],
-      "npm": "0.2.1",
+      "npm": "0.2.3",
       "jsr": null
     },
     "@johnhenry/mcp-gate": {
@@ -1549,17 +1549,17 @@
         "createGate()",
         "mcp-gate CLI"
       ],
-      "npm": "0.11.0",
+      "npm": "0.12.1",
       "jsr": null,
       "esmShDeps": [
         "zod@4.6.5"
       ],
       "importMap": {
         "imports": {
-          "@johnhenry/agent-query-core": "https://cdn.jsdelivr.net/npm/@johnhenry/agent-query-core@0.1.0-rc.4/dist/index.js",
-          "@johnhenry/mcp-gate": "https://cdn.jsdelivr.net/npm/@johnhenry/mcp-gate@0.11.0/dist/index.browser.js",
-          "@johnhenry/mcp-query": "https://cdn.jsdelivr.net/npm/@johnhenry/mcp-query@0.9.0/dist/index.js",
-          "@johnhenry/mcp-query/server": "https://cdn.jsdelivr.net/npm/@johnhenry/mcp-query@0.9.0/dist/server/index.js",
+          "@johnhenry/agent-query-core": "https://cdn.jsdelivr.net/npm/@johnhenry/agent-query-core@0.3.0/dist/index.js",
+          "@johnhenry/mcp-gate": "https://cdn.jsdelivr.net/npm/@johnhenry/mcp-gate@0.12.1/dist/index.browser.js",
+          "@johnhenry/mcp-query": "https://cdn.jsdelivr.net/npm/@johnhenry/mcp-query@0.11.0/dist/index.js",
+          "@johnhenry/mcp-query/server": "https://cdn.jsdelivr.net/npm/@johnhenry/mcp-query@0.11.0/dist/server/index.js",
           "@modelcontextprotocol/client": "https://cdn.jsdelivr.net/npm/@modelcontextprotocol/client@2.6.0/dist/index.mjs",
           "@modelcontextprotocol/client/_shims": "https://cdn.jsdelivr.net/npm/@modelcontextprotocol/client@2.6.0/dist/shimsBrowser.mjs",
           "@modelcontextprotocol/core/internal": "https://cdn.jsdelivr.net/npm/@modelcontextprotocol/core@2.6.0/dist/internal.mjs",
@@ -1567,8 +1567,8 @@
           "@modelcontextprotocol/server/_shims": "https://cdn.jsdelivr.net/npm/@modelcontextprotocol/server@2.6.0/dist/shimsBrowser.mjs",
           "@opentelemetry/api": "https://cdn.jsdelivr.net/npm/@opentelemetry/api@1.9.1/+esm",
           "eventsource": "https://cdn.jsdelivr.net/npm/eventsource@3.0.7/dist/index.js",
-          "eventsource-parser": "https://cdn.jsdelivr.net/npm/eventsource-parser@3.1.1/dist/index.js",
-          "eventsource-parser/stream": "https://cdn.jsdelivr.net/npm/eventsource-parser@3.1.1/dist/stream.js",
+          "eventsource-parser": "https://cdn.jsdelivr.net/npm/eventsource-parser@3.1.2/dist/index.js",
+          "eventsource-parser/stream": "https://cdn.jsdelivr.net/npm/eventsource-parser@3.1.2/dist/stream.js",
           "jose": "https://cdn.jsdelivr.net/npm/jose@6.3.1/dist/webapi/index.js",
           "pkce-challenge": "https://cdn.jsdelivr.net/npm/pkce-challenge@5.0.2/dist/index.browser.js",
           "zod": "https://cdn.jsdelivr.net/npm/zod@4.6.7/index.js",
@@ -1576,7 +1576,7 @@
         }
       },
       "esmSh": {
-        ".": "https://esm.sh/@johnhenry/mcp-gate@0.11.0?deps=zod@4.6.5"
+        ".": "https://esm.sh/@johnhenry/mcp-gate@0.12.1?deps=zod@4.6.5"
       }
     },
     "@johnhenry/mcp-query": {
@@ -1586,22 +1586,22 @@
       "nodeEntries": [
         "./transports"
       ],
-      "npm": "0.9.0",
+      "npm": "0.11.0",
       "jsr": null,
       "esmShDeps": [
         "zod@4.6.5"
       ],
       "importMap": {
         "imports": {
-          "@johnhenry/agent-query-core": "https://cdn.jsdelivr.net/npm/@johnhenry/agent-query-core@0.1.0-rc.4/dist/index.js",
-          "@johnhenry/mcp-query": "https://cdn.jsdelivr.net/npm/@johnhenry/mcp-query@0.9.0/dist/index.js",
+          "@johnhenry/agent-query-core": "https://cdn.jsdelivr.net/npm/@johnhenry/agent-query-core@0.3.0/dist/index.js",
+          "@johnhenry/mcp-query": "https://cdn.jsdelivr.net/npm/@johnhenry/mcp-query@0.11.0/dist/index.js",
           "@modelcontextprotocol/client": "https://cdn.jsdelivr.net/npm/@modelcontextprotocol/client@2.6.0/dist/index.mjs",
           "@modelcontextprotocol/client/_shims": "https://cdn.jsdelivr.net/npm/@modelcontextprotocol/client@2.6.0/dist/shimsBrowser.mjs",
           "@modelcontextprotocol/core/internal": "https://cdn.jsdelivr.net/npm/@modelcontextprotocol/core@2.6.0/dist/internal.mjs",
           "@opentelemetry/api": "https://cdn.jsdelivr.net/npm/@opentelemetry/api@1.9.1/+esm",
           "eventsource": "https://cdn.jsdelivr.net/npm/eventsource@3.0.7/dist/index.js",
-          "eventsource-parser": "https://cdn.jsdelivr.net/npm/eventsource-parser@3.1.1/dist/index.js",
-          "eventsource-parser/stream": "https://cdn.jsdelivr.net/npm/eventsource-parser@3.1.1/dist/stream.js",
+          "eventsource-parser": "https://cdn.jsdelivr.net/npm/eventsource-parser@3.1.2/dist/index.js",
+          "eventsource-parser/stream": "https://cdn.jsdelivr.net/npm/eventsource-parser@3.1.2/dist/stream.js",
           "jose": "https://cdn.jsdelivr.net/npm/jose@6.3.1/dist/webapi/index.js",
           "pkce-challenge": "https://cdn.jsdelivr.net/npm/pkce-challenge@5.0.2/dist/index.browser.js",
           "zod": "https://cdn.jsdelivr.net/npm/zod@4.6.7/index.js",
@@ -1609,32 +1609,32 @@
         }
       },
       "esmSh": {
-        ".": "https://esm.sh/@johnhenry/mcp-query@0.9.0?deps=zod@4.6.5"
+        ".": "https://esm.sh/@johnhenry/mcp-query@0.11.0?deps=zod@4.6.5"
       }
     },
     "@johnhenry/mcp-query-tanstack": {
       "section": "agent-query",
       "status": "ready",
       "summary": "React hooks over mcp-query; the MCP client SDK, react and @tanstack/react-query come in through the import map.",
-      "npm": "2.1.0",
+      "npm": "2.1.1",
       "jsr": null,
       "esmShDeps": [
         "zod@4.6.5"
       ],
       "importMap": {
         "imports": {
-          "@johnhenry/agent-query-core": "https://cdn.jsdelivr.net/npm/@johnhenry/agent-query-core@0.1.0-rc.4/dist/index.js",
-          "@johnhenry/mcp-query": "https://cdn.jsdelivr.net/npm/@johnhenry/mcp-query@0.9.0/dist/index.js",
-          "@johnhenry/mcp-query-tanstack": "https://cdn.jsdelivr.net/npm/@johnhenry/mcp-query-tanstack@2.1.0/dist/index.js",
+          "@johnhenry/agent-query-core": "https://cdn.jsdelivr.net/npm/@johnhenry/agent-query-core@0.3.0/dist/index.js",
+          "@johnhenry/mcp-query": "https://cdn.jsdelivr.net/npm/@johnhenry/mcp-query@0.11.0/dist/index.js",
+          "@johnhenry/mcp-query-tanstack": "https://cdn.jsdelivr.net/npm/@johnhenry/mcp-query-tanstack@2.1.1/dist/index.js",
           "@modelcontextprotocol/client": "https://cdn.jsdelivr.net/npm/@modelcontextprotocol/client@2.6.0/dist/index.mjs",
           "@modelcontextprotocol/client/_shims": "https://cdn.jsdelivr.net/npm/@modelcontextprotocol/client@2.6.0/dist/shimsBrowser.mjs",
           "@modelcontextprotocol/core/internal": "https://cdn.jsdelivr.net/npm/@modelcontextprotocol/core@2.6.0/dist/internal.mjs",
           "@opentelemetry/api": "https://cdn.jsdelivr.net/npm/@opentelemetry/api@1.9.1/+esm",
-          "@tanstack/query-core": "https://cdn.jsdelivr.net/npm/@tanstack/query-core@5.108.9/build/modern/index.js",
-          "@tanstack/react-query": "https://cdn.jsdelivr.net/npm/@tanstack/react-query@5.108.9/build/modern/index.js",
+          "@tanstack/query-core": "https://cdn.jsdelivr.net/npm/@tanstack/query-core@5.108.11/build/modern/index.js",
+          "@tanstack/react-query": "https://cdn.jsdelivr.net/npm/@tanstack/react-query@5.108.11/build/modern/index.js",
           "eventsource": "https://cdn.jsdelivr.net/npm/eventsource@3.0.7/dist/index.js",
-          "eventsource-parser": "https://cdn.jsdelivr.net/npm/eventsource-parser@3.1.1/dist/index.js",
-          "eventsource-parser/stream": "https://cdn.jsdelivr.net/npm/eventsource-parser@3.1.1/dist/stream.js",
+          "eventsource-parser": "https://cdn.jsdelivr.net/npm/eventsource-parser@3.1.2/dist/index.js",
+          "eventsource-parser/stream": "https://cdn.jsdelivr.net/npm/eventsource-parser@3.1.2/dist/stream.js",
           "jose": "https://cdn.jsdelivr.net/npm/jose@6.3.1/dist/webapi/index.js",
           "pkce-challenge": "https://cdn.jsdelivr.net/npm/pkce-challenge@5.0.2/dist/index.browser.js",
           "react": "https://cdn.jsdelivr.net/npm/react@19.3.1/+esm",
@@ -1644,7 +1644,7 @@
         }
       },
       "esmSh": {
-        ".": "https://esm.sh/@johnhenry/mcp-query-tanstack@2.1.0?deps=zod@4.6.5"
+        ".": "https://esm.sh/@johnhenry/mcp-query-tanstack@2.1.1?deps=zod@4.6.5"
       }
     },
     "@johnhenry/mcp-query-ui": {
@@ -1692,7 +1692,7 @@
       "nodeEntries": [
         "mcp-record CLI"
       ],
-      "npm": "0.2.1",
+      "npm": "0.2.3",
       "jsr": null
     },
     "@johnhenry/mport": {
