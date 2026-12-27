@@ -107,7 +107,11 @@ curl -fsSL https://raw.githubusercontent.com/johnhenry/wsh/main/scripts/install.
 
 If the server listens on IPv4 only, as `wsh-server` does by default, connect to `127.0.0.1` and not to
 `localhost`: there the client takes 10 s to log in, and `-t wt` fails
-([issue 454](https://github.com/johnhenry/wsh/issues/454)).
+([issue 454](https://github.com/johnhenry/wsh/issues/454)). With a certificate from `--generate-cert`,
+`localhost` fails without `-t wt` too, so use `127.0.0.1` with `--cert-hash`.
+
+A Node host without TLS needs the full form, `wsh ws://user@127.0.0.1:PORT command`: the plain form
+`wsh user@host command` dials only with TLS.
 
 ## Entry points
 
@@ -142,8 +146,9 @@ the Rust binaries, not part of the npm package.
 
 ## Upgrading
 
-**Security: update a `wsh-server` that others can reach from the internet to Rust `>=0.36.0`.** Update the
-other Rust programs too, and a Node host or relay to npm `>=0.70.2`. The
+**Security: update a `wsh-server` that others can reach from the internet to Rust `>=0.36.0`.** Update
+every other Rust program too, also a `wsh-server` that only an internal network can reach, and a Node
+host or relay to npm `>=0.70.2`. The
 [security advisories](https://github.com/johnhenry/wsh/security/advisories) say what is fixed and which
 versions are affected.
 
