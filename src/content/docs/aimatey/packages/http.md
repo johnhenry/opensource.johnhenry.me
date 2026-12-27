@@ -86,6 +86,81 @@ not taken yet, or that is still in the buffer of a `compression` middleware, can
 at the break. Before `aimatey-http` 0.5.2, the Node.js, Express, Fastify and Koa handlers
 ended such a response normally.
 
+## What clients see of an error
+
+The message of a provider often says what to change, so clients get it for a 4xx and for an error in
+a stream. For a 5xx, the HTTP handlers send only the text of the status. Before a message goes out,
+these parts are masked, for example as `org-[id]`:
+
+- numbers of AWS accounts, names of IAM users and roles, and ids of organizations and projects;
+- email addresses, addresses in a private network, and home folders;
+- keys, also the last characters of a shortened one.
+
+Names of models, parameters, limits and request ids stay.
+
+**You get the full error**, in the log or in `onError`, also for an error in a stream that has begun.
+The answer has already started then: `res.headersSent` is `true`, and what `onError` sends is not used.
+
+:::caution[A list of patterns never finds everything]
+Do not rely on the masks for people that you do not know. Send them a fixed sentence.
+:::
+
+- **Next.js:** `createChatHandler({ bridge, onlyUserMessages: true })` sends only a fixed sentence for the
+  kind of error, also in a stream. Without it, the sentence is in `userMessage`, next to `error`, but
+  not in a stream.
+- **HTTP handlers:** `userMessage` in the body of every error is that sentence. To send nothing else, use
+  `onError`:
+
+  ```typescript
+  import { NodeHTTPListener } from '@johnhenry/aimatey-http';
+  import { getHTTPStatusCode } from '@johnhenry/aimatey-http-core';
+  import { toUserMessage } from '@johnhenry/aimatey-errors';
+
+  NodeHTTPListener(bridge, {
+    onError: async (error, req, res) => {
+      console.error(error);
+      if (res.headersSent) return; // An error in a stream
+      res.status(getHTTPStatusCode(error));
+      res.send({ error: { message: toUserMessage(error) } });
+    },
+  });
+  ```
+
+  They cannot send the fixed sentence in a stream. For that, write a route of your own.
+
+### A route of your own
+
+`createStreamingResponse()` and `createSSEResponse()` for Next.js mask nothing: without `describeError`, the
+client gets the full text of the provider. `describeError` gets the full error and returns the text for
+the client:
+
+```typescript
+import { createSSEResponse } from '@johnhenry/aimatey-react-nextjs/server';
+import { toUserMessage } from '@johnhenry/aimatey-errors';
+import { checkRequestOrigin } from '@johnhenry/aimatey-utils';
+
+export async function POST(request: Request) {
+  // Refuse pages of other origins
+  if (!checkRequestOrigin(request).allowed) return new Response('Forbidden', { status: 403 });
+
+  const stream = bridge.chatStream(await request.json(), {
+    signal: request.signal,
+    describeError: (error) => {
+      console.error(error);
+      return toUserMessage(error); // Or maskIdentifiers(error.message)
+    },
+  });
+  return createSSEResponse(stream);
+}
+```
+
+`bridge.chat()` does not use `describeError`: it throws the full error, so catch it and answer with one of
+the two functions. [Showing errors to users](/aimatey/api/errors#showing-errors-to-users) describes them.
+
+All of this needs `aimatey-http` 0.6.0, `aimatey-http-core` 0.8.0 and `aimatey-react-nextjs` 0.6.0. The
+[changelog](https://github.com/johnhenry/aimatey/blob/main/packages/http/CHANGELOG.md) says what
+earlier versions sent.
+
 ## WebSocket and Next.js
 
 These handlers refuse pages of other origins too. List them in `allowedOrigins`:
@@ -163,8 +238,10 @@ export const POST = createChatHandler({
 - When `validate`, `transformRequest`, `toRequest`, `transformChunk` or your function that gives the
   bridge throws, the browser gets a 500 with a general text. The error goes to `onError(error)`,
   which can return another answer, such as a 401, or to the log.
+- `onError` has to return a `Response`. One that only logs and returns nothing leaves the request
+  [without an answer](https://github.com/johnhenry/aimatey/issues/594).
 - An error of `transformChunk` in a stream comes too late for that: the browser gets the general text
-  in the stream, with the status 200, and the error goes to the log.
+  in the stream, with the status 200. The error goes to `onError`, whose answer is not used then, or to the log.
 - A request without messages is a 400, also when your function leaves none. `onError` can change that
   answer too.
 
@@ -174,6 +251,14 @@ a stream without messages had the status 200 and then broke.
 Before 0.5.0 there was no `toRequest`, and these four frontends did not work with the handler.
 
 ## Upgrading
+
+### Errors in streams
+
+Since `aimatey-http` 0.6.0, `aimatey-http-core` 0.8.0 and `aimatey-react-nextjs` 0.6.0, `onError` is also
+called for an error in a stream that has begun. If it counts errors or sends alerts, the numbers go up,
+without more requests failing. In the HTTP handlers, `res.headersSent` tells these errors from the others.
+
+### Allowed web pages
 
 Before `aimatey-http` 0.5.0 and `aimatey-http-core` 0.7.0, every website could use
 a server that the browser of its visitor can reach, also one on `localhost`.
