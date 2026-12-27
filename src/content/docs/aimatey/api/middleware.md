@@ -418,7 +418,8 @@ interface CostTrackingConfig {
 interface ProviderPricing {
   inputCostPer1M: number;   // USD per 1M input tokens
   outputCostPer1M: number;  // USD per 1M output tokens
-  cachedInputCostPer1M?: number;
+  cachedInputCostPer1M?: number; // Input read from the prompt cache (default: as other input)
+  cacheWriteCostPer1M?: number;  // Input written to it (default: 1.25x input, 2x for an hour)
   imageInputCostPer1M?: number;
 }
 ```
@@ -547,7 +548,7 @@ interface ValidationConfig {
 
   /** Allow-lists */
   allowedModels?: string[];
-  allowedRoles?: Array<'user' | 'assistant' | 'system'>;
+  allowedRoles?: Array<'user' | 'assistant' | 'system' | 'tool'>;
 
   /** Accepted temperature range, e.g. [0, 2] */
   temperatureRange?: [number, number];
@@ -582,6 +583,7 @@ const validation = createValidationMiddleware({
   maxMessages: 50,
   maxMessageLength: 10_000,
   allowedModels: ['gpt-6-astra', 'gpt-5.6-sol'],
+  allowedRoles: ['system', 'user', 'assistant', 'tool'],
   temperatureRange: [0, 2],
   detectPII: true,
   piiAction: 'redact',
@@ -595,9 +597,9 @@ bridge.use(validation);
 `createDevelopmentValidationMiddleware()` are preconfigured variants.
 
 A message with a tool call, the result of a tool or a file is not empty, also without a text.
-`allowedRoles` has no `'tool'`: if you set it, messages with that role are refused, and the
-OpenAI, Mistral, Gemini and Ollama frontends send the results of tools so. Leave it out when you
-use tools.
+If you set `allowedRoles` and use tools, put `'tool'` in it: the OpenAI, Mistral, Gemini and
+Ollama frontends send the results of tools with that role. Before `aimatey-middleware` 0.9.0 the type
+of the list did not allow it.
 
 ##### What `piiAction` looks at
 

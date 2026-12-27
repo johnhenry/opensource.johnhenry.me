@@ -6,7 +6,7 @@ sidebar:
 ---
 
 These apply to the current releases (`aimatey-core` 0.12 and
-`aimatey-middleware` 0.8).
+`aimatey-middleware` 0.9).
 
 ## Retry and fallback stop at the first content
 

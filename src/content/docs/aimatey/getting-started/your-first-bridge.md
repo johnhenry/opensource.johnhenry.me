@@ -483,6 +483,8 @@ import { isOpenAIStreamError } from '@johnhenry/aimatey-frontend/openai';
 import { chat, chatStream } from './bridge.js';
 
 const args = process.argv.slice(2);
+const isStream = args[0] === '--stream';
+if (isStream) args.shift();
 
 if (args.length === 0) {
   console.log('Usage: npm run chat "Your message here"');
@@ -491,7 +493,6 @@ if (args.length === 0) {
 }
 
 const message = args.join(' ');
-const isStream = process.argv[1].includes('stream');
 
 async function main() {
   try {
@@ -523,7 +524,7 @@ Add scripts to `package.json`:
 {
   "scripts": {
     "chat": "tsx src/cli.ts",
-    "chat:stream": "tsx src/cli.ts"
+    "chat:stream": "tsx src/cli.ts --stream"
   }
 }
 ```

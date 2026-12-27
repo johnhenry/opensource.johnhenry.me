@@ -130,7 +130,10 @@ Shared utility functions for stream processing and more.
 
 Testing utilities and mock adapters.
 
-**Install:** `npm install -D @johnhenry/aimatey-testing`
+**Install:** `npm install -D @johnhenry/aimatey-testing vitest`
+
+The main entry needs `vitest`, also when you use another test runner. The functions for
+decisions load without it from `@johnhenry/aimatey-testing/decisions`.
 
 **Key Exports:**
 - `loadFixture()`, `loadProviderFixtures()`, `findFixtures()` - Load recorded provider fixtures
@@ -380,6 +383,10 @@ Drop-in SDK replacements.
 - Anthropic SDK
 - Chrome AI API
 - Any method wrapper
+
+With `autoExecuteTools`, `createChat()` runs tools for up to `maxToolRounds` rounds. When the model calls tools again after
+that, it throws a `MaxToolRoundsError`, which has the last answer in `response`. Before
+`aimatey-wrapper` 0.4.0 it was a plain `Error` with the same message.
 
 **Use when:** You want SDK compatibility.
 
