@@ -146,7 +146,8 @@ const response = await bridge.chat({
 - ✅ Streaming
 - ✅ Tool use
 - ✅ Vision (image inputs)
-- ✅ System messages (as parameter)
+- ✅ System messages (as parameter, a string or a list of texts)
+- ✅ Prompt caching (`cache_control`), with [the Anthropic backend](/aimatey/packages/backend#prompt-caching)
 - ✅ Temperature, top_p, top_k
 - ✅ Stop sequences
 
@@ -292,7 +293,8 @@ dropped without an error.
 
 A stream gives complete server-sent events as strings, `data: {...}` with a blank
 line. The last one before `data: [DONE]` has the `finish_reason`, and the `usage` if the
-backend gave it. A stream that fails ends with an error event
+backend gave it. The `finish_reason` is `error` when a filter cut the answer, or it failed or was
+cancelled (`null` before `aimatey-frontend` 0.9.0). A stream that fails ends with an error event
 instead: `data: {"object":"error","message":...}`. The HTTP handlers send these
 events as they are, and so does `createChatHandler()` for Next.js from
 `aimatey-react-nextjs` 0.3.2. A subclass whose `fromIRStream()` yields raw text has to

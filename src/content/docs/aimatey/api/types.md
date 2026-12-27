@@ -301,7 +301,7 @@ Token usage statistics (camelCase - there are no snake_case variants).
 
 ```typescript
 interface IRUsage {
-  /** Tokens in the prompt */
+  /** Tokens in the prompt, also those read from the provider's cache or written to it */
   promptTokens: number;
 
   /** Tokens in the completion */

@@ -326,11 +326,11 @@ WebSocket server with per-client conversation history and real-time streaming de
 ### Implementation
 
 ```typescript
-import WebSocket from 'ws';
+import WebSocket, { WebSocketServer } from 'ws';
 import { Bridge } from '@johnhenry/aimatey-core';
 import { OpenAIFrontendAdapter, isOpenAIStreamError } from '@johnhenry/aimatey-frontend/openai';
 
-const wss = new WebSocket.Server({ port: 8080 });
+const wss = new WebSocketServer({ port: 8080 });
 
 // Per-client state
 const clients = new Map();

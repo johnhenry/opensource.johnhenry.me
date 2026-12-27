@@ -207,7 +207,7 @@ app.post('/v1/chat/completions', async (req, res) => {
       });
     } else {
       // If streaming already started, send error event
-      res.write(`data: ${JSON.stringify({ error: error.message })}\n\n`);
+      res.write(`data: ${JSON.stringify({ error: { message: error.message } })}\n\n`);
       res.end();
     }
   }
@@ -647,6 +647,8 @@ async function chat(message) {
     })
   });
 
+  if (!response.ok) throw new Error(`HTTP ${response.status}: ${await response.text()}`);
+
   const data = await response.json();
   return data.choices[0].message.content;
 }
@@ -671,15 +673,20 @@ async function chatStream(message) {
     })
   });
 
+  if (!response.ok) throw new Error(`HTTP ${response.status}: ${await response.text()}`);
+
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
+  let buffer = '';
 
   while (true) {
     const { done, value } = await reader.read();
     if (done) break;
 
-    const chunk = decoder.decode(value);
-    const lines = chunk.split('\n');
+    // A read can end in the middle of a line, so keep the last part for the next one
+    buffer += decoder.decode(value, { stream: true });
+    const lines = buffer.split('\n');
+    buffer = lines.pop();
 
     for (const line of lines) {
       if (line.startsWith('data: ')) {

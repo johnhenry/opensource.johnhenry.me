@@ -138,18 +138,63 @@ The answers of Claude can have thinking, which the API wants back in the next re
 
 On newer models, thinking is [bound to what came before it](https://platform.claude.com/docs/en/build-with-claude/preserved-thinking/prefix-checks): the system prompt, the tools and all earlier messages. The API can answer 400 when any of it changed. So the adapter records what each answer was made with, and leaves out thinking that no longer fits, with a `content-redacted` warning. Claude goes on without that reasoning, which can cost quality and output tokens, and the prompt cache starts anew. To avoid it:
 
-- Keep the system prompt and the tools the same in a conversation. A `systemPrompt` function with the time in it changes them each time.
+- Keep the system prompt and the tools the same in a conversation. A `systemPrompt` function with the time in it changes them each time, so thinking is never sent back.
 - Limit a history rarely and in large steps. When `historyLimit` of `createChat()` or `maxHistorySize` of the history middleware is reached, each new turn cuts again.
 
 A client of the Anthropic format keeps its own history. Its thinking is sent as it is, and it gets the error of the API when it changed something. The one exception is a system message after the start: the adapter moves it to `system`, so the thinking before it is left out.
 
 The PII, sanitizing and transform middleware do not look at thinking. It can repeat a text that they removed, also in the encrypted part, which nobody but Claude can read. To be sure, delete `metadata.anthropic` of the messages after such a text.
 
+### Prompt caching
+
+The adapter sends the marks for [prompt caching](https://platform.claude.com/docs/en/build-with-claude/prompt-caching). A client of the Anthropic format writes `cache_control` as for the API: on a block, a tool, or the whole request. In the IR the marks are at these places:
+
+| Mark on | In the IR |
+|---------|-----------|
+| A block of a message, of the system message, or of a tool's result | `providerMetadata: { anthropic: { cache_control } }` |
+| A tool | `metadata: { anthropic: { cache_control } }` |
+| The whole request | `parameters.custom.cache_control` |
+
+```typescript
+import type { IRMessage } from '@johnhenry/aimatey-types';
+
+const book = '...'; // A long text that stays the same
+const messages: IRMessage[] = [
+  {
+    role: 'system',
+    content: [
+      { type: 'text', text: 'Answer from this book.' },
+      {
+        type: 'text',
+        text: book,
+        providerMetadata: { anthropic: { cache_control: { type: 'ephemeral' } } },
+      },
+    ],
+  },
+  { role: 'user', content: 'Who is the narrator?' },
+];
+```
+
+`usage.details` has the input that Claude read from the cache (`cache_read_input_tokens`) and wrote to it (`cache_creation_input_tokens`). When both are 0, nothing was cached. The [cost tracking middleware](/aimatey/api/middleware) uses them.
+
+The adapter adds no marks, and does not count them: the API limits their number. When it has to leave out a mark, or to move it, there is a `parameter-unsupported` warning. Other backends ignore the marks, also Bedrock.
+
+Before `aimatey-backend` 0.15.0, the marks were dropped without a warning.
+
+:::caution[`usage.promptTokens` is higher with the cache]
+Since `aimatey-backend` 0.15.0 it is all input, also what was read from the cache or written to it. Before, it was only the `input_tokens` of the API, which leaves out both. Check your own cost calculations and limits. A client of the Anthropic format still gets the numbers as the API counts them.
+:::
+
+### System messages
+
+All system messages of a conversation are sent. Before `aimatey-backend` 0.15.0, only the first one was, without a warning.
+
 ### Features
 
 - ✅ Chat completions
 - ✅ Streaming
 - ✅ Tool use
+- ✅ Prompt caching
 - ✅ Vision
 - ✅ 1M-token context window (Haiku 4.5 and Opus 4.5: 200K)
 - ✅ System prompts
@@ -350,7 +395,9 @@ const backend = new ReplicateBackendAdapter({
 The adapter creates a prediction and polls it until it has ended. After `maxWaitMs` the
 request fails and the prediction is canceled. A model that is not warm is started first,
 which can take minutes. If it is still starting when the time is up, the error is
-`MODEL_LOADING`. Before `aimatey-backend` 0.14.0, the time was always one minute.
+`MODEL_LOADING`. That error does not open the circuit breaker of a router. So with a model that
+never starts, each request waits the full `maxWaitMs` before the router tries the next backend.
+Before `aimatey-backend` 0.14.0, the time was always one minute.
 
 ### Perplexity
 
@@ -396,11 +443,15 @@ the `start` chunk.
 | Anthropic | Images, documents |
 | Gemini | Images, documents, audio and video, as base64 |
 | OpenAI, and those built on it, such as DeepSeek, Groq, LM Studio and NVIDIA | Images; audio as base64 |
-| AWS Bedrock | Images as base64 |
+| AWS Bedrock | PNG, JPEG, GIF and WebP images as base64 |
 | Ollama, Mistral, AI21, Hugging Face, Replicate | None |
 | The other chat backends | Images |
 
 This is what the adapter sends. Whether the model takes it depends on the model.
+
+A `data:` URL in a request, as OpenAI clients use for images, counts as base64. Before
+`aimatey-frontend` 0.9.0 it was a URL, which Gemini and Bedrock got only as a note, and which
+Anthropic refuses. Before `aimatey-backend` 0.15.0, Bedrock got every image as PNG.
 
 The result of a tool can have images and documents too. Only the Anthropic backend sends them;
 the others write a note. `toolResultText()` from `@johnhenry/aimatey-utils` gives the text of a
