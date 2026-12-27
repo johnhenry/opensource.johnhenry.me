@@ -2365,7 +2365,7 @@
       "jsdelivr": true,
       "esmsh": true
     },
-    "@johnhenry/aimatey-backend@0.18.0": {
+    "@johnhenry/aimatey-backend@0.19.0": {
       "date": "2026-12-27",
       "browsers": [
         "chromium"
@@ -2373,7 +2373,7 @@
       "jsdelivr": true,
       "esmsh": true
     },
-    "@johnhenry/aimatey-core@0.14.1": {
+    "@johnhenry/aimatey-core@0.14.2": {
       "date": "2026-12-27",
       "browsers": [
         "chromium"
@@ -2381,7 +2381,7 @@
       "jsdelivr": true,
       "esmsh": true
     },
-    "@johnhenry/aimatey-frontend@0.11.0": {
+    "@johnhenry/aimatey-frontend@0.12.0": {
       "date": "2026-12-27",
       "browsers": [
         "chromium"
@@ -2413,7 +2413,7 @@
       "jsdelivr": true,
       "esmsh": true
     },
-    "@johnhenry/aimatey-middleware@0.9.3": {
+    "@johnhenry/aimatey-middleware@0.9.4": {
       "date": "2026-12-27",
       "browsers": [
         "chromium"
