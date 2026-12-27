@@ -3185,7 +3185,7 @@
       "jsdelivr": true,
       "esmsh": true
     },
-    "@johnhenry/wsh@0.71.0": {
+    "@johnhenry/wsh@0.72.0": {
       "date": "2026-12-27",
       "browsers": [
         "chromium"
