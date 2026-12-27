@@ -167,7 +167,7 @@ full list and what degrades when each is missing.
 
 ### Upgrading
 
-Every minor version since 0.20 changes how some existing scenes look, so render
+Every minor version since 0.20, up to 0.24, changes how some existing scenes look, so render
 and compare before you upgrade. The changes that reach the most scenes:
 
 - **0.24.0**: a `Transform`, `ReplacementTransform` or `.animate` takes over the
@@ -228,6 +228,9 @@ npx -p @johnhenry/ecmanim ecmanim render intro.ts Intro -q high -o intro.mp4
   const blob = await record(Demo, { quality: "high" }); // -> WebM Blob for download
 </script>
 ```
+
+Before 0.25.0, `record()` in Firefox wrote only about one picture a second, and a file that was up
+to 3 s too long.
 
 See `examples/browser/index.html` for a full page and
 `examples/browser-three/index.html` for the WebGL backend.
