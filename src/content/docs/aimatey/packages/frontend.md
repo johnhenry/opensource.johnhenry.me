@@ -91,6 +91,14 @@ interface OpenAIRequest {
 }
 ```
 
+### The text of an answer
+
+`response.choices[0].message.content` is the text as a string, as in OpenAI's API, or `null`
+for an answer without a text, for example one that only calls tools. Only an answer with images
+or audio has a list of blocks. Before `aimatey-frontend` 0.8.0 it was a list, such as
+`[{ type: 'text', text: 'Hi' }]`, when the message of the backend had blocks, and `[]` for a tool
+call. Code that read the list, or checked for `[]`, has to be changed.
+
 ## Anthropic Frontend Adapter
 
 Use Anthropic's API format as input.
@@ -277,8 +285,14 @@ const response = await bridge.chat({
 });
 ```
 
+Tools work as in Mistral's API: `tools` and `tool_choice` in a request, `tool_calls` in the
+answer, and `role: 'tool'` messages with a `tool_call_id` for the results. In a stream the
+calls come whole, in one event before `[DONE]`. Before `aimatey-frontend` 0.8.0, tools were
+dropped without an error.
+
 A stream gives complete server-sent events as strings, `data: {...}` with a blank
-line, and ends with `data: [DONE]`. A stream that fails ends with an error event
+line. The last one before `data: [DONE]` has the `finish_reason`, and the `usage` if the
+backend gave it. A stream that fails ends with an error event
 instead: `data: {"object":"error","message":...}`. The HTTP handlers send these
 events as they are, and so does `createChatHandler()` for Next.js from
 `aimatey-react-nextjs` 0.3.2. A subclass whose `fromIRStream()` yields raw text has to
@@ -326,13 +340,11 @@ available on the backend side, as `@johnhenry/aimatey-backend/groq`.)
 |---------|--------|-----------|--------|--------|---------|-----------|
 | Chat | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Streaming | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Tools/Functions | ✅ | ✅ | ✅ | ⚠️ | ❌ | ❌ |
+| Tools/Functions | ✅ | ✅ | ✅ | ⚠️ | ✅ | ❌ |
 | Vision | ✅ | ✅ | ✅ | ⚠️ | ⚠️ | ❌ |
 | System Messages | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 
 ✅ Fully supported | ⚠️ Partially supported | ❌ Not supported
-
-The Mistral frontend leaves `tools` out of a request without an error.
 
 ## Creating Custom Frontend Adapters
 

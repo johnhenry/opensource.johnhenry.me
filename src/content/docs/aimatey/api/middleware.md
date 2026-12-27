@@ -582,7 +582,6 @@ const validation = createValidationMiddleware({
   maxMessages: 50,
   maxMessageLength: 10_000,
   allowedModels: ['gpt-6-astra', 'gpt-5.6-sol'],
-  allowedRoles: ['system', 'user', 'assistant'],
   temperatureRange: [0, 2],
   detectPII: true,
   piiAction: 'redact',
@@ -594,6 +593,29 @@ bridge.use(validation);
 
 `createProductionValidationMiddleware()` and
 `createDevelopmentValidationMiddleware()` are preconfigured variants.
+
+A message with a tool call, the result of a tool or a file is not empty, also without a text.
+`allowedRoles` has no `'tool'`: if you set it, messages with that role are refused, and the
+OpenAI, Mistral, Gemini and Ollama frontends send the results of tools so. Leave it out when you
+use tools.
+
+##### What `piiAction` looks at
+
+- **Looked at:** the text of messages, the results of tools, the title, context and text of documents and search results, and transcripts of audio.
+- **Not looked at:** the input of tool calls, Claude's thinking, addresses of linked files, and what is inside a file, such as a PDF or an image.
+- **JSON in the result of a tool:** only values that are strings. Keys and numbers stay as they are, so a phone number that is given as a JSON number is not found. JSON in one line of a longer result, also after `data: `, and in a fenced block counts too.
+- **Phone numbers:** the default pattern finds only US forms. In results they need a separator or a `+` (`555-123-4567`, `+15551234567`), since a Unix time or an id has ten digits too. Give your own `piiPatterns` for another rule; those are used everywhere as they are.
+
+With `piiAction: 'block'`, PII in the result of a tool refuses the request (with `throwOnError: false` it is only logged). The result stays in the history, so every later request of that conversation is refused as well, until you remove it.
+
+With `piiAction: 'redact'`, an answer of Claude that has PII comes back changed in the next request. Thinking that came after the changed text no longer fits, and `AnthropicBackendAdapter` leaves it out.
+
+`createSecurityMiddleware()` redacts by default, with the same rules.
+
+Before `aimatey-middleware` 0.8.0, only the text of messages was looked at. With
+`createSecurityMiddleware()`, PII in the result of a tool reached the provider;
+`createValidationMiddleware()` refused conversations with tools as "Empty message".
+`piiAction: 'redact'` did nothing with `sanitizeMessages: false`.
 
 ---
 
@@ -614,7 +636,7 @@ key: a request for which it returns `undefined` uses the shared history.
 
 ```typescript
 interface ConversationHistoryConfig {
-  /** Maximum messages to keep (default: 20) */
+  /** Pairs of messages to keep: 10 is 20 messages. 0: no history. Default: -1, no limit */
   maxHistorySize?: number;
 
   /** Trim strategy: 'fifo' | 'smart' (default: 'smart') */
@@ -641,13 +663,18 @@ interface ConversationHistoryConfig {
 register `result.middleware`, and use `result.manager` to read, seed or clear the
 history.
 
+A history is cut only before a message of the user that is not the result of a tool, so a
+tool call always stays with its result. The last turn stays whole, even when it is longer
+than the limit: a tool loop without a new message of the user keeps growing. Before
+`aimatey-middleware` 0.8.0, a cut could separate a result from its call, which providers refuse.
+
 **Example:**
 
 ```typescript
 import { createConversationHistoryMiddleware } from '@johnhenry/aimatey-middleware';
 
 const history = createConversationHistoryMiddleware({
-  maxHistorySize: 20,
+  maxHistorySize: 10, // The last 10 pairs, so 20 messages
   strategy: 'smart',
   prependHistory: true,
   trackResponses: true
@@ -681,7 +708,7 @@ history middleware) per conversation.
 
 | Export | What it does |
 |--------|--------------|
-| `createSecurityMiddleware()` | Adds security headers to the request metadata. |
+| `createSecurityMiddleware()` | Redacts PII and cleans the text of messages, warns about prompt injection, and adds a policy of security headers to the request metadata. |
 | `createStreamingCostTrackingMiddleware()` | Cost tracking for streams; register with `bridge.useStreaming()`. |
 | `createTelemetryMiddleware({ sink })` | Sends metrics and events to a sink such as `InMemoryTelemetrySink`. |
 | `createEmbeddingCachingMiddleware()`, `createEmbeddingCostTrackingMiddleware()` | For `embed()`; register with `bridge.useEmbed()`. |
