@@ -298,12 +298,20 @@ A failed answer, or one that is cut in the middle of an event, calls `onError` a
 text up to the failure stays, unless `useChat` has `keepLastMessageOnError: false`. If the
 body ends between two events, the hooks cannot tell and take it as the end.
 
+`stop()` ends a request without `onFinish`. When the component unmounts, its requests end
+too, and neither `onFinish` nor `onError` is called. Save an answer on the server if it has
+to be kept after the user leaves the page. `useChat` leaves assistant messages without a
+text out of its requests, for example one that was stopped before the first word; they stay
+in `messages`. With `sendExtraMessageFields`, one that has tool calls is still sent, but not
+with `direct`.
+
 `useChat({ direct: { backend } })` calls a backend without a server. With
 `autoExecuteTools` it runs tools for up to 10 rounds; `maxToolRounds` changes that.
 
 Before `aimatey-react-core` 0.1.15, an error inside a stream was skipped, so a part of an
 answer looked complete. Only the streams of the OpenAI and Mistral frontends were read, and
-`direct` needed `maxToolRounds`.
+`direct` needed `maxToolRounds`. Before 0.1.16, an answer was read to its end after an
+unmount, and then called `onFinish`.
 
 **Use when:** Building React chat applications.
 
@@ -319,6 +327,10 @@ Extended React hooks.
 - `useAssistant()` - Assistant API
 - `useStream()` - Generic streaming
 - `useTokenCount()` - Token counting
+
+`stop()` of `useStream()` cancels the source. The text so far stays, and `onComplete` is not
+called. A new stream, or an unmount, stops the one that still runs. Before
+`aimatey-react-hooks` 0.2.9, `stop()` only set `isStreaming` to `false`, and the text went on.
 
 **Use when:** You need advanced React features.
 
