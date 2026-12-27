@@ -51,7 +51,7 @@ type MessageRole = 'system' | 'user' | 'assistant' | 'tool';
 | `system` | `system` | (separate param) | `systemInstruction` | `system` |
 | `user` | `user` | `user` | `user` | `user` |
 | `assistant` | `assistant` | `assistant` | `model` | `assistant` |
-| `tool` | `tool` | `user`, with `tool_result` blocks | N/A | N/A |
+| `tool` | `tool` | `user`, with `tool_result` blocks | `user`, with `functionResponse` parts | `tool` |
 
 ## Message Content Types
 
