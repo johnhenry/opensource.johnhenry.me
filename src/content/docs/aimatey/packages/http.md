@@ -70,8 +70,13 @@ Add the names under which you reach the server, without scheme and port.
 
 ## Errors and clients that leave
 
-`onError(error, req, res)` sends your own answer for a failed request. If it throws,
-the Node.js, Hono and Deno handlers log the error and answer with a general text;
+`onError(error, req, res)` sends your own answer for a failed request. If it sends nothing,
+for example because it only logs, the client gets the built-in answer. If it only sets a
+status of 400 or higher, that answer has this status and a general text. An `onError` that
+answers later [has to return its promise](#an-onerror-that-answers-later), and one that uses
+`res.raw` has to answer itself.
+
+If it throws, the Node.js, Hono and Deno handlers log the error and answer with a general text;
 the Express, Fastify and Koa handlers pass it to the error handling of the framework.
 
 When a client disconnects, the request to the provider is stopped, and `onError` is
@@ -157,6 +162,11 @@ export async function POST(request: Request) {
 }
 ```
 
+- `createSSEResponse()` is for the stream of a chat. It writes each object as an event.
+- `createStreamingResponse()` is for text and bytes, which it sends as they are. Use it also with a frontend
+  that writes complete events, such as `MistralFrontendAdapter`. Since `aimatey-react-nextjs` 0.7.0 it refuses
+  other objects with an error; before, the client got `[object Object]`.
+
 `bridge.chat()` does not use `describeError`: it throws the full error, so catch it and answer with one of
 the two functions. [Showing errors to users](/aimatey/api/errors#showing-errors-to-users) describes them.
 
@@ -241,8 +251,8 @@ export const POST = createChatHandler({
 - When `validate`, `transformRequest`, `toRequest`, `transformChunk` or your function that gives the
   bridge throws, the browser gets a 500 with a general text. The error goes to `onError(error)`,
   which can return another answer, such as a 401, or to the log.
-- `onError` has to return a `Response`. One that only logs and returns nothing leaves the request
-  [without an answer](https://github.com/johnhenry/aimatey/issues/594).
+- If `onError` returns nothing, for example because it only logs, the browser gets the built-in answer.
+  Before `aimatey-react-nextjs` 0.7.0, it had to return a `Response`, or the request failed.
 - An error of `transformChunk` in a stream comes too late for that: the browser gets the general text
   in the stream, with the status 200. The error goes to `onError`, whose answer is not used then, or to the log.
 - A request without messages is a 400, also when your function leaves none. `onError` can change that
@@ -254,6 +264,34 @@ a stream without messages had the status 200 and then broke.
 Before 0.5.0 there was no `toRequest`, and these four frontends did not work with the handler.
 
 ## Upgrading
+
+### An `onError` that answers later
+
+Since `aimatey-http` 0.7.0 and `aimatey-http-core` 0.9.0, the handler sends the built-in answer when `onError` is
+done and has sent nothing. One that answers later has to return a promise that waits for its answer:
+
+```typescript
+// Before
+onError: (error, req, res) => {
+  save(error).then(() => {
+    res.status(500);
+    res.send({ error: 'Sorry' });
+  });
+};
+
+// Now
+onError: async (error, req, res) => {
+  await save(error);
+  res.status(500);
+  res.send({ error: 'Sorry' });
+};
+```
+
+`return save(error).then(...)` works too. Otherwise the client gets the built-in answer, and yours is lost. If yours
+goes directly to the response of the server, for example with `res.raw`, writing it fails with an error, which can
+end a Node.js process if nobody catches it. The
+[changelog](https://github.com/johnhenry/aimatey/blob/main/packages/http/CHANGELOG.md) has the special cases, such as
+a response object of your own.
 
 ### Errors in streams
 
