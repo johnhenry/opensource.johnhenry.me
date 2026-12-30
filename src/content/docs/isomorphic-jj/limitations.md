@@ -24,8 +24,8 @@ expect from jj, or from the library's own types and help text.
 - `log()` returns abandoned changes. `offset` is ignored.
 - `split()` does not divide files between the two changes.
 - `empty()` matches every change, also one with files.
-- `undo()` reverts one operation; options such as `count` or `steps` are ignored. For
-  what it cannot revert, it throws `CANNOT_UNDO`
+- `undo()` reverts one operation; call it once for each. It takes no options, and throws
+  `INVALID_ARGUMENT` for `count` or `steps`. For what it cannot revert, it throws `CANNOT_UNDO`
   ([list](/isomorphic-jj/history/#the-operation-log-undo-anything)).
 - `operations.revert()` reverts only bookmark and tag moves.
 - `bookmark.set()` throws `BOOKMARK_EXISTS` for an existing name; use
@@ -36,6 +36,9 @@ expect from jj, or from the library's own types and help text.
 ## Arguments
 
 - `show()` reads `change`, not `changeId`.
+- `abandon({ changeId: undefined })` abandons the working copy, as `abandon()` does. See
+  [Editing history](/isomorphic-jj/history/#editing-history).
+- `restore()` keeps files that the source does not have.
 
 ## Commands that always throw
 

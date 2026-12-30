@@ -203,6 +203,18 @@ file, for example one with a password, could get into a commit too:
 [changelog](https://github.com/johnhenry/isomorphic-jj/blob/main/CHANGELOG.md)
 has the full list.
 
+### From 2.1 to 2.2
+
+- **Unknown option names throw `INVALID_ARGUMENT`**, and nothing changes. Before,
+  `abandon({ id })` and `isojj abandon <id>` abandoned the working copy. This goes for the
+  methods that work on the working copy when no change is named.
+  `abandon({ changeId: undefined })` still abandons it.
+- **`undo()` and `redo()` take no options.** `undo({ count })` undid one operation. Call
+  `undo()` once for each.
+- **`squash({ from, into })`, `describe({ change })` and `amend({ change })`** use the change
+  that you name. Before, they took the working copy.
+- **`restore({ to })`** changes that change, from 2.1.1 on. Before, it wrote to the working copy.
+
 ### From 2.0 to 2.1
 
 - **`new()`, `tag.create()`, `tag.set()` and the `bookmark` methods** throw

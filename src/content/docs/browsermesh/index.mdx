@@ -85,7 +85,7 @@ This `apps` needs that `transport` for WebRTC. **`apps` does not bring `transpor
 - **Two dials from one node to the same peer share one connection.** A `connectToPeer()` that comes while another one is under way joins it. Before, both could end without a transport.
 - **Early messages are kept.** `WebSocketTransport` keeps what arrives before the first `onMessage()` handler, within [limits](/browsermesh/pod/), so a peer can dial a node that is still being made.
 
-Update `apps` and `pod` together, on both sides of a connection: `apps` accepts an earlier `pod`, but the first and the third point need the new one. We recommend `transport` 0.17 too, which uses the later of two offers that arrive together.
+Update `apps` and `pod` together, on both sides of a connection: `apps` accepts an earlier `pod`, but the first and the third point need the new one. We recommend `transport` 0.17 or later too, which uses the later of two offers that arrive together.
 
 **If you have the first `apps` 0.37 release, update to `>=0.37.1`.** When that first release dialled a page still on 0.36 that was reloaded meanwhile, dialled by itself and was then busy for about 1.5 s or more, for example while it started up, both dials often failed. The fix is on the side that dials. It does not replace the update of the other side: there, too, `apps` and `pod` belong together, and a page with only one of the two new versions can still miss an offer after a reload. The notes under [Upgrading](/browsermesh/upgrading/) name what can still fail until then.
 
@@ -97,8 +97,15 @@ Update `apps` and `pod` together, on both sides of a connection: `apps` accepts 
 - When two connected peers both dialled again, the old connection stayed open, and what the other side still sent on it could be lost (`transport`).
 - A connection that was open could be closed when this side made two more offers while the key of the peer was still being checked (`transport`).
 
+**A failed dial costs less: use `apps` `>=0.37.5` and `transport` `>=0.18.1`.** Update both: `apps` accepts an earlier `transport`, and before 0.18 the first fix has no effect. They work on the side that has them, whatever the other side runs. A range such as `^0.17.0` does not accept `transport` 0.18: change it to `^0.18.0` by hand.
+
+- When a connected node dials the same peer again and gets no answer, it can send on the connection from before again. Before, `sendTo()` threw until another dial had worked. While the new dial is under way, it still throws.
+- When the WebRTC stack closes a new connection by itself, as `node-datachannel` does now and then, `connectToPeer()` makes one more attempt before it rejects (`apps`).
+- If you call `reconnect()` of a `WebRTCPeerConnection` yourself: it can restart ICE again after signing its offer had failed, after a dial that was given up, and after an offer of the peer that could not be used. In these cases it could return `null` until a new dial (`transport`).
+
 If you wire the parts yourself:
 
+- When no answer comes to an offer of `createOffer()`, call `abandonOffer()` of the `WebRTCPeerConnection`: it puts the open connection from before back in use.
 - `WebSocketTransport` has `refusal`, which says why the signalling server does not let this pod in (`refusal.final`: it has stopped trying). `onPeerRegistered(fn)` and `onPeerAbsent(fn)` tell when the server says that a pod is there, or is not.
 - `shareTransport(raw, { hold: true })` leaves the messages with the raw transport until you call `release()`, so you can add all listeners first.
 - `createOffer({ replace: true })` of a `WebRTCPeerConnection` closes an earlier attempt that never opened.

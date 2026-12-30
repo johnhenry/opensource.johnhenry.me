@@ -146,6 +146,11 @@ the Rust binaries, not part of the npm package.
 
 ## Upgrading
 
+**If you run a relay: start it with `wsh-server --enable-relay`.** From Rust 0.41 on, a server without this option is
+not a relay any more; before, it relayed too. Without it, hosts cannot register, lists of hosts are empty, and connecting
+to a host is refused with "relay is not enabled on this server". Older versions know the option, so you can add it before
+you upgrade.
+
 **Security: update every Rust program to `>=0.37.0`, and every Node host or relay to npm `>=0.72.0`.** The
 newest faults are about sessions, and need a login:
 
@@ -163,9 +168,20 @@ newest faults are about sessions, and need a login:
 The [security advisories](https://github.com/johnhenry/wsh/security/advisories) have the details and the
 earlier faults.
 
-A range such as `^0.73.0` does not accept 0.74: change it to `^0.74.0` by hand. These changes most often
+A range such as `^0.74.0` does not accept 0.75: change it to `^0.75.0` by hand. These changes most often
 need one of yours; the [changelog](https://github.com/johnhenry/wsh/blob/main/CHANGELOG.md) has the rest:
 
+- **`^0.75.0`, Ctrl-C at a Node host**: a command of the default `exec` runner has a process group of its own (not on
+  Windows). Ctrl-C in the terminal of the host no longer goes to the commands that run. To end them with the host, call
+  `server.close()` on SIGINT.
+- **`^0.75.0`, signals**: a signal for a command on a Node host also reaches the programs that its shell started. Before,
+  only the shell could end, and the program went on.
+- **Rust 0.41, `wsh reverse`**: it ends with the relay's reason when the relay refuses the host. Before, it said
+  "Registered as peer" and went on waiting. `wsh agent run` reports the refusal and tries again later.
+- **Rust 0.41, relay**: a host that is connected over WebSocket and lost without a word leaves the list after about 10
+  minutes, not after 2 hours. When data was on its way to it, it can take about 15 minutes.
+- **`^0.75.0` and Rust 0.41, output that is not read**: when more than 256 MiB wait on the whole server, it detaches a
+  client of the user for whom the most waits. Before, it was the client that was furthest behind, whoever's it was.
 - **Rust 0.40, large uploads over WebSocket**: update the `wsh` client. Before 0.40 it could break off a large upload
   or other large input over WebSocket: `wsh` ended with status 255 and "control channel closed". Updating the client is
   enough; the server can stay as it is. `-t wt` is not affected.

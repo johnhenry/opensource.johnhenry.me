@@ -31,8 +31,8 @@ await jj.diff({ from: '3627aedd', to: '@' });    // the beginning of a change or
 ```
 
 A tag wins over a bookmark with the same name, as in jj. A revset that gives several
-changes, or none, throws an error. In a revset itself, write
-`change_id(prefix)` and `bookmark(name)`. Before 2.1.0, most methods took full IDs only.
+changes, or none, throws an error. From 2.1.1 on, these names work inside a revset too:
+`log({ revset: 'main | @' })`, `main-`. Before 2.1.0, most methods took full IDs only.
 
 ## log() and show()
 
@@ -55,7 +55,7 @@ below), parentheses, quote-aware arguments, `&`/`|`/`~` with actual precedence.
 
 | Category | Functions |
 | --- | --- |
-| Selectors | `@`, a full change ID, `all()`, `none()`, `root()`, `visible_heads()`, `builtin_log()` (v0.44) |
+| Selectors | `@`, a tag, a bookmark, a change or commit ID or its beginning, `all()`, `none()`, `root()`, `visible_heads()`, `builtin_log()` (v0.44) |
 | Filters | `author(x)`, `author_name/email(x)`, `committer*(x)`, `description(x)`, `subject(x)`, `mine()`, `empty()`, `file(pattern)`, `conflicted()`, `signed()`, `divergent()`, `tracked()`, `untracked()` |
 | Navigation | `@-`, `@--`, `@+`, `@++`, `parents(x)`, `children(x)`, `first_parent(x)`, `first_ancestors(x)` |
 | Graph | `ancestors(x[, depth])`, `descendants(x[, depth])`, `roots(x)`, `heads(x)`, `latest(x, n)`, `reachable(x)`, `connected(x)`, `common_ancestor(a, b)`, `fork_point(x)`, `merge_point(x)`, `diverge_point(a, b)`, `range(a..b)` |
@@ -67,8 +67,9 @@ below), parentheses, quote-aware arguments, `&`/`|`/`~` with actual precedence.
 
 ### Which arguments each form takes
 
-- A bare change-ID **prefix** is not a selector (`INVALID_REVSET`). Write
-  `change_id(prefix)`, which also works inside `ancestors()` and `parents()`.
+- A tag, a bookmark or the beginning of an ID works without a function around it, from
+  2.1.1 on, and also inside `ancestors()` and `parents()`. A `-` or `+` inside a name
+  belongs to it. Before 2.1.1, write `bookmark(name)` and `change_id(prefix)`.
 - `descendants()`, `range()`, `common_ancestor()`, and `diverge_point()` take
   revsets as arguments: `descendants(@-)`, `range(@-..@)`.
 - `descendants(x)` does not include `x` itself; real jj includes it.
@@ -86,8 +87,8 @@ below), parentheses, quote-aware arguments, `&`/`|`/`~` with actual precedence.
   whether a change does anything.
 - **`git_refs()` / `git_head()` still evaluate here but are deprecated** —
   real jj removed them in v0.43. Use `bookmarks()`/`tags()`/`@`.
-- Anything not in the table above (real jj's `::`/`..` operators as infix
-  syntax, templates) isn't supported; ranges are spelled `range(a..b)`.
+- `a..b` works between two names or IDs, but not with `@`: write `range(main..@)`.
+  Anything else not in the table above (real jj's `a::b`, templates) isn't supported.
 
 ## diff()
 
@@ -118,7 +119,15 @@ await jj.absorb();                  // route @'s edits into the ancestors that o
 ```
 
 `abandon()` takes the change as `changeId`, `change`, or `revision`. Pass an
-object: `abandon('<id>')` throws `INVALID_ARGUMENT`. A file that the abandoned
+object: `abandon('<id>')` throws `INVALID_ARGUMENT`.
+
+**Check that the ID is there.** From 2.2.0 on, a misspelt option such as `abandon({ id })`
+throws `INVALID_ARGUMENT`; before, it abandoned the working copy. But
+`abandon({ changeId: undefined })` still abandons the working copy, as `abandon()` does. The
+same goes for the other methods that work on `@` when no change is named, such as
+`squash()`, `restore()` and `describe()`.
+
+A file that the abandoned
 change added goes from the changes above it, and from the disk if the checked-out
 change is one of them; `undo()` brings it back. A change above that edited the same
 lines keeps its own version. `split()` does not divide files yet; path arguments such as
@@ -143,6 +152,10 @@ await jj.sign({ revision: changeId, backend: 'ssh', key: 'KEY_ID' });
 await jj.unsign({ revision: changeId });
 await jj.stats();                      // counts of changes, authors, files, bookmarks
 ```
+
+`restore()` brings back the files that the source has. It keeps files that the source does
+not have; remove those with `remove()`. Without `to` it changes the working copy. With `to`,
+from 2.1.1 on, it changes that change, and the ones above it follow.
 
 `sign()` records signature metadata so `signed()` can find the change. It does
 not create or verify a cryptographic signature.
@@ -182,7 +195,8 @@ Mutating calls such as `describe()`, `new()`, and a bookmark move append to
 `.jj/repo/op_log/oplog.jsonl`. That gives you repo-wide history, not per-ref
 reflog archaeology. `undo()` brings back files changed with `write()` and
 `remove()` byte for byte, and also reverts bookmarks, tags, workspaces, sparse
-patterns and Git remotes.
+patterns and Git remotes. From 2.2.0 on, `undo()`, `redo()` and `operations.restore()` also
+bring back which files are executable, except for operations that an older version recorded.
 
 An edit made directly on disk is not taken back, by `undo()` or by
 `operations.restore()`, even after `snapshot()` recorded it. Make changes with
@@ -201,7 +215,7 @@ past an old bookmark move. A file over 2 GiB cannot be recorded; keep it outside
 the repository.
 
 ```javascript
-await jj.undo();                                  // roll back the last operation
+await jj.undo();                                  // roll back the last operation; call it again for more
 await jj.redo();                                  // progressively re-apply (jj v0.33)
 await jj.operations.list({ limit: 20 });
 await jj.operations.show({ operation: opId });
