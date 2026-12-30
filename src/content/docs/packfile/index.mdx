@@ -21,6 +21,16 @@ and serves that archive as HTTP responses through the
 
 <Install pkg="@johnhenry/packfile" />
 
+## Upgrading from 0.2
+
+- `packfile serve` serves `docs/index.html` for `/docs/`, and `/docs` redirects there.
+  Methods other than `GET` and `HEAD` get a 405.
+- `toArchive()` and `toWebBundle()` throw a `TypeError` for a `LazyFileMap`. Use
+  `fromDirectory()`.
+- `withCache()` sends no `ETag` for a `HEAD` response without a body.
+- `@johnhenry/andbox` is now 0.4. If your own code imports it without listing it as a
+  dependency, list the version that you need.
+
 ## Quick example
 
 ```js

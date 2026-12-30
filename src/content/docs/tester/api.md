@@ -22,7 +22,7 @@ Everything below is a consequence of those rules.
 import tester from "@johnhenry/tester";
 
 tester(title, test, primaryTest = true) // → Promise<boolean>
-tester(test)                            // title omitted
+tester(test, primaryTest = true)        // title omitted
 ```
 
 Runs `test` and prints TAP to the console. Resolves `true` if every
@@ -86,11 +86,10 @@ yield notequal(copy, original, "copy is a new reference");
 Deep structural equality over primitives, arrays, plain objects (own
 enumerable string keys), RegExp (source + flags), and objects with a
 custom `valueOf`/`toString` such as Date. Constructors must match. Two
-NaNs count as equal. On failure, diagnostics show `JSON.stringify` of both
-sides.
+NaNs count as equal. On failure, diagnostics show both sides as JSON.
 
-Two blind spots, both silent — see the table below: Map/Set *contents* are
-invisible to it, and circular references overflow the stack.
+Two blind spots — see the table below: Map/Set *contents* are
+invisible to it, and two circular values overflow the stack.
 
 ### `deepdeepequal(actual, expected, message?, operator?)`
 
@@ -117,14 +116,11 @@ yield ok(deepdeepequal(a, b) instanceof TestError, "difference detected");
 | RegExp (source + flags), Date / custom `valueOf` | yes | yes |
 | Map **contents** | **no — two different-content Maps compare as equal** (Map has no own enumerable string keys, so both look like `{}`) | yes — same size, same keys, values compared deeply |
 | Set **contents** | **no — same silent false-equal as Map** | yes — same size, order-insensitive deep membership |
-| Circular references | **no — infinite recursion (stack overflow)** | yes — matching cycles are equal |
+| Circular references | **no — infinite recursion (stack overflow) when both sides are circular** | yes — matching cycles are equal |
 
 The rule of thumb: if either side can contain a Map, a Set, or a cycle,
 use `deepdeepequal`. Its extra cost (cycle bookkeeping, quadratic Set
 matching) only matters on large structures.
-
-One exception in Sets: a member can be matched more than once, so
-`new Set([{a:1}, {a:1}])` compares as equal to `new Set([{a:1}, {a:2}])`.
 
 ### `throws(fn, message?, operator?)` / `doesnotthrow(fn, message?, operator?)`
 

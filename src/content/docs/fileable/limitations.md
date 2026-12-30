@@ -16,9 +16,7 @@ sidebar:
   (an error with `--strict`).
 - **Unknown props are ignored.** A misspelled `onconflict` doesn't protect the file.
 - **`eject` doesn't record file modes.**
-- **`eject` changes CRLF line endings to LF** for inlined text. Use `--content-mode ref`, or
-  `--content <glob>=ref`, to keep such files byte for byte.
-- **`eject` changes a file name that contains an HTML entity** (`a&amp;b.txt` rebuilds as `a&b.txt`). Edit the
-  generated `name` (and any `src`) to a JavaScript string: `name={"a&amp;b.txt"}`.
+- **Globs are not sorted.** `glob()`, `useCollection()` and `<Dir from>` can return files in another order after an
+  update, as from 0.2.1 to 0.2.2. Sort in the template if the order matters.
 - **Not a UI runtime.** A tree is rendered once, to disk or an archive; there is no hydration, and builds are not
   distributed or parallel across machines.

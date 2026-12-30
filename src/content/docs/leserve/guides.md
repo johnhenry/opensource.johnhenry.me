@@ -81,8 +81,7 @@ serve(events, { port: 3000 });
 ```
 
 When the client disconnects, the stream is cancelled, so release timers and
-other resources in `cancel()`. This release also logs an
-`ERR_STREAM_PREMATURE_CLOSE` error on the server for it.
+other resources in `cancel()`.
 
 ## Trailers
 

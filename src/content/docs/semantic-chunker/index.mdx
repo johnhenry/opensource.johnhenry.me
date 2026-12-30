@@ -34,6 +34,15 @@ In Node the package requires 26.0.0 or later (`engines.node`). The main entry
 and the `xenova()` adapter also run in a browser; see
 [Embedders](/semantic-chunker/embedders/).
 
+### Upgrading from 0.0.3
+
+- Chunks can differ from 0.0.3 if you use `split`, `overlap` with `maxChunkSize`, or the
+  `"Agentic"` or `"ChangePoint"` method. If you store chunks or their embeddings, chunk
+  those texts again instead of mixing old and new ones.
+- `semantic()` and `full()` yield nothing for empty input. Before, they yielded one empty
+  chunk.
+- `@huggingface/transformers` 4 is accepted, and version 3 still is.
+
 ## Quick start
 
 This runs as written. The "embedder" only checks which topic a sentence
@@ -110,16 +119,15 @@ one embedder — one dimensionality — per run.
 ## Don't mix the `Agentic` method with `@xenova/transformers`
 
 The `"Agentic"` boundary method loads its own model through
-`@huggingface/transformers` (v3). The ready-made `embed` export of
+`@huggingface/transformers` (v3 or v4). The ready-made `embed` export of
 `embed/xenova` uses `@xenova/transformers` (v2). Their onnxruntime native
 bindings conflict in the same process: once v3 has run inference, later v2
-inference **hangs forever** — no error, no timeout. When you use `"Agentic"`,
+inference **hangs forever** — no error, no timeout. Expect the same of v4. When you use `"Agentic"`,
 build your embedding function with `xenova()` on `@huggingface/transformers`,
 or use a non-onnx embedder such as Ollama.
 
-`"Agentic"` also has limits of its own in 0.0.3: it ignores your `embed`,
-loads its model again on every call, and never compares the first segment with
-the second.
+`"Agentic"` also has limits of its own: it ignores your `embed`, and loads its
+model again for every document.
 
 ## Short documents often don't split
 
@@ -137,13 +145,8 @@ sentences in the quick start give one chunk at the default and two at
 - Output chunks are rebuilt by joining segments with a single space. Original
   whitespace is lost, and there are no offsets back into the source.
 - Lengths (`split`, `maxChunkSize`, `minChunkSize`) are characters, not tokens.
-- In `semantic()`, `split` inserts a space wherever it cut a segment, including
-  inside words. Use `maxChunkSize` instead.
-- `overlap` is added after sizes are checked. With `maxChunkSize`, a chunk that
-  grows past the limit is cut into character slices, which can end mid-word
-  (`hardSplit: "word"` avoids that) and can be shorter than `minChunkSize`.
-- Empty input makes `semantic()` and `full()` yield one empty chunk and call
-  `embed("")`. `sentence()` yields nothing.
+- `split` cuts at a number of characters, so a chunk can begin or end inside a
+  word. `hardSplit: "word"` avoids that.
 
 ## The pages here
 

@@ -58,8 +58,7 @@ const app = <Router><Group prefix="/static">{site}</Group></Router>;
 // /static/index.html and /static/about.html -- no enclosing folder name anywhere.
 ```
 
-Pass a Fragment as a child of the `Group`, as above. In 0.4.0
-`from={<>…</>}` fails to compile with `` `from` glob expansion failed ``.
+`<Group prefix="/static" from={site} />` does the same.
 
 Other mapping rules: a directory's `index.html` also serves at the
 directory's own path. A fileable `symlink` artifact becomes a `Redirect`,
@@ -128,8 +127,7 @@ global-registry brand `@johnhenry/fileable@0.0.1`+ stamps onto every
 descriptor it creates — so a raw fileable tree is recognized wherever a
 servable primitive could appear as a child of `Router`/`Group`, not just
 behind `from=`. `from=` and a raw child are two spellings of the same
-mount, not two features (except for a Fragment root, which only the raw-child
-form accepts).
+mount, not two features.
 
 ## Mounting a single bare `<File>`
 

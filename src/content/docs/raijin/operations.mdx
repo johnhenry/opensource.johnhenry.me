@@ -59,14 +59,15 @@ With `PBFTConsensus` you own the `ValidatorSet`. `add` and `remove` take effect 
 | Symptom | What to do |
 | --- | --- |
 | A node is behind or in an older view | Import a peer's state, as above. |
-| `ready()` rejects because the checkpoint and the store disagree | The store is ahead of the checkpoint, usually after a crash between the two writes. Sync from a peer. That means giving up the checkpoint and the votes in it, so treat the validator as faulty until the block it was voting on is final. |
-| Nothing finalizes and more than `f` validators are unreachable | Bring them back. The chain stops on purpose rather than risk two histories. |
+| `node.needsSync` is `true` after `ready()`: the checkpoint and the store disagree, usually after a crash between the two writes | `start()` the node and import a peer's state. It votes again once the two agree. Keep the checkpoint: the votes in it are still needed. |
+| Nothing finalizes and more than `f` validators are unreachable | Bring them back. The chain stops on purpose rather than risk two histories. If they are gone for good, see below. |
+
+### A chain that lost too many validators
+
+If more than `f` validators are gone for good (keys or disks lost), restarting the others with a shorter list is not enough: each keeps the set it used for the undecided block. `unsafeDiscardVotesAtHeight: n` makes a node that starts with block `n` undecided forget its votes and use the configured `validators` at once.
+
+**This can fork the chain**, if a missing validator had already finalized block `n`. All remaining operators have to act together, with every node stopped, and check first whether that block may be final elsewhere. Follow the steps in [Recovering a halted chain](https://github.com/johnhenry/raijin/tree/main/packages/validator#recovering-a-halted-chain), and don't set the option without them.
 
 ## Known limitations
 
-Open issues in the library:
-
-- [#74](https://github.com/johnhenry/raijin/issues/74): after a validator-set change, validators that are in different views can stay stuck.
-- [#75](https://github.com/johnhenry/raijin/issues/75): a crash between the state-store write and the checkpoint write costs the checkpoint. At block 1 the mismatch is not detected.
-- [#76](https://github.com/johnhenry/raijin/issues/76): syncing a node while it is deciding the same height can throw `refusing to apply block` out of the message handler. A transport that does not catch it gets an unhandled rejection.
-- [#78](https://github.com/johnhenry/raijin/issues/78): a chain that has halted because more than `f` validators are gone for good cannot be rescued by removing them.
+If a change of the validator set leaves validators in different views while others are offline, the chain can wait until enough of the others are back.

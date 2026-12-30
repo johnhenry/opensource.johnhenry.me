@@ -16,10 +16,6 @@ npx -p @johnhenry/laya-cli -p @johnhenry/backend-mlx laya predict …      # App
 npm install @johnhenry/laya-cli @johnhenry/backend-mlx                   # or install both
 ```
 
-:::caution[WebGPU versions]
-`laya-cli` 0.3.1 accepts `backend-webgpu` up to 0.5, and the latest is 0.6. Adding the CLI to a project that already has 0.6 fails with `ERESOLVE`. Pin the backend: `npm install @johnhenry/laya-cli @johnhenry/backend-webgpu@0.5`.
-:::
-
 The examples below write `laya` for short.
 
 ## `laya predict`

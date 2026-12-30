@@ -11,7 +11,7 @@ import Install from '../../../components/Install.astro';
 
 This is the engine [`mcp-query`](/agent-query/mcp-query/), [`a2a-query`](/agent-query/a2a-query/) and [`acp-query`](/agent-query/acp-query/) share. It speaks no wire protocol. It needs Node 26 or later, has no dependencies, and `react` is an optional peer.
 
-**You usually don't install it.** Each client brings its own copy and re-exports what you need from it. Install it to build an adapter for another protocol, or to use the cache and broker on their own.
+**You usually don't install it.** Each client brings it along and re-exports what you need from it. Install it to build an adapter for another protocol, or to use the cache and broker on their own.
 
 ## Example
 
@@ -79,11 +79,13 @@ The repository has [an example for every export](https://github.com/johnhenry/ag
 
 ## Sharing one broker
 
-The clients do not all depend on the same release of this package today: `mcp-query` uses the latest, `a2a-query` and `acp-query` each pin an earlier one. npm installs them side by side, and TypeScript treats their `InteractionBroker` classes as different types.
+One broker can serve all the clients in an app:
 
 | Broker created from | `MCPClient` | `A2AQuery` | `AcpQuery` |
 |---|---|---|---|
-| `@johnhenry/mcp-query` | yes | type error | type error |
-| `@johnhenry/agent-query-core` (installed by you) | type error, and throws | type error | type error |
+| `@johnhenry/mcp-query` | yes | yes | yes |
+| `@johnhenry/agent-query-core`, `a2a-query` or `acp-query` | no | yes | yes |
 
-`MCPClient` needs the subclass that `mcp-query` exports: it calls methods the core class does not have. To share that broker with `A2AQuery` or `AcpQuery`, you have to cast it (`interactions: broker as never`); both constructors accept it at runtime.
+`MCPClient` needs the subclass that `mcp-query` exports: it calls methods the core class does not have.
+
+This needs `a2a-query` 0.2 and `acp-query` 0.2 or later. Earlier versions bring another copy of this package, and TypeScript then rejects the shared broker. `npm ls @johnhenry/agent-query-core` should show one version.

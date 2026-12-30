@@ -15,6 +15,7 @@ sidebar:
 | `select multiple` | An array of the selected options' values. |
 | `type="date"`, `time`, `datetime-local`, `month`, `week` | The value string, as the input holds it (`"2000-01-01"`). |
 | `type="file"` | An array of `File`s, empty when nothing is chosen. |
+| [Form-associated custom elements](#form-associated-custom-elements) with a name | `checked` if it is a boolean, the selected options' values if `type` is `"select-multiple"`, else `value`. |
 | `data-obfo-value` elements, everything else | The text or value string. |
 
 ```html
@@ -41,6 +42,17 @@ obfo(document.getElementById("fo"));
 // (the original behavior: strings, the checkbox's value whatever its state,
 //  the last radio's value, the select's first selected option)
 ```
+
+## Form-associated custom elements
+
+With `cast: "auto"`, a custom element with `static formAssociated = true` and a `name` or `data-obfo-name` is a field for
+`obfo`, `fill` and `observe`. It must be defined when the form is read.
+
+- **Without `auto`**, obfo looks through the element and finds the inputs it renders as its own children. domkit's
+  `<code-editor>` and `<infinite-combo-box>` render one without a name, so a `{}` container that holds them throws. Put
+  `data-obfo-cast="auto"` on the element, or read the form with `cast: "auto"`.
+- **`fill` writes a multiple selection** only through a `values` array on the element, as on domkit's
+  `<stylable-select>` from 0.1.2 on. Otherwise it leaves the selection as it is.
 
 ## Why it is opt-in
 

@@ -7,7 +7,7 @@ sidebar:
 
 import Install from '../../../components/Install.astro';
 
-<Install pkg="@johnhenry/acp-query" peers="@agentclientprotocol/sdk@1.3.0" />
+<Install pkg="@johnhenry/acp-query" peers="@agentclientprotocol/sdk@2.16.0" />
 
 Needs Node 26 or later (`engines.node`). `@agentclientprotocol/sdk` is a required peer pinned to an exact version (see below). `react` is an optional peer for the `/react` entry.
 
@@ -25,6 +25,13 @@ q.subscribe(sid, () => render(q.session(sid))); // live turn state
 await q.prompt(sid, 'refactor the auth module');
 // broker.list() -> pending permission requests for your approval inbox
 ```
+
+## Upgrading from 0.1
+
+- Install `@agentclientprotocol/sdk@2.16.0` with this release. ACP wire protocol v1 is unchanged. If you use the SDK directly: 2.x removed its legacy connection classes, and moved unstable features to `@agentclientprotocol/sdk/unstable`.
+- acp-query now sends `initialize` for you, before the first session request on a connection. Your agent has to answer it, as ACP requires. Calling `initialize()` yourself still works and returns the same response.
+- `status` turns `ready` when `initialize` succeeds, not at the first session request.
+- One broker now type-checks across acp-query, mcp-query and a2a-query 0.2. See [sharing one broker](/agent-query/agent-query-core/#sharing-one-broker).
 
 ## The pieces
 
@@ -49,9 +56,9 @@ Config besides `interactions`, `fs`, `terminal` and `gateWrites`: `name` (client
 
 ## Wire protocol version — v1 only, deliberately
 
-acp-query supports **ACP wire protocol v1 only**. v2 (schema alpha as of this writing) is explicitly out of scope until it stabilizes ([issue #5](https://github.com/johnhenry/acp-query/issues/5)).
+acp-query supports **ACP wire protocol v1 only**. v2 (schema beta as of this writing) is explicitly out of scope until it stabilizes ([issue #5](https://github.com/johnhenry/acp-query/issues/5)).
 
-- Built on `@agentclientprotocol/sdk`, pinned **exactly** (not a caret range) in both `dependencies` and `peerDependencies` — the SDK's own semver is independent of the wire protocol version it implements, so a caret here would silently let in a different protocol version.
+- Built on `@agentclientprotocol/sdk`, pinned **exactly** (not a caret range) as a peer dependency — the SDK's own semver is independent of the wire protocol version it implements, so a caret here would silently let in a different protocol version.
 - The SDK package itself was renamed from `@zed-industries/agent-client-protocol` (now deprecated on npm) to `@agentclientprotocol/sdk` as governance moved out of Zed Industries into its own org. If you find the old name in a search result or an older tutorial, it's the same protocol under new stewardship — the SDK is current, the old package name isn't.
 
 ## Opt-in client capabilities

@@ -97,6 +97,12 @@ composes with `compose()` and [`@johnhenry/leserve/auth`](/leserve/middleware/#a
 just like anything else. Order matters: see
 [WebSockets with authentication](/leserve/guides/#websockets-with-authentication).
 
+A connection that fails, because of an invalid frame or a message over the size limit
+of `ws`, is closed and does not affect the rest of the server. Add an `error` listener
+to `ws` if you want to know about it; you don't need one. If `wsHandler` throws or
+rejects, its socket is closed with code `1011` and the error is logged. Both need
+leserve 0.1.2: [upgrade](/leserve/#upgrading-to-012) if you have an older one.
+
 The function that `onWebSocket()(inner)` returns also has a `fetch` property
 pointing at itself; `compose()` results do not.
 

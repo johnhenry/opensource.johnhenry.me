@@ -109,13 +109,14 @@ await writeFile("ada.png", Buffer.from(icon.toString(false), "base64"));
 | `saturation` | `0.75` | Saturation (0-1) of the derived foreground. |
 | `brightness` | `0.5` | Lightness (0-1) of the derived foreground. |
 
-**Numeric options are not validated.** Pass `size` as a positive number (a
-whole number for PNG), `padding` as at least 0 and below 0.5, and `saturation`
-and `brightness` from 0 to 1. Outside those ranges you get a blank or broken
-image, or an unrelated error. Don't pass values from a request or a URL
-straight through: convert them to numbers and check the range first. Leave
-`saturation` and `brightness` out, rather than passing `null`, to get their
-defaults.
+**Numeric options are checked.** `size` must be a positive number (a whole
+number for PNG), `padding` at least 0 and below 0.5, and `saturation` and
+`brightness` finite. Anything else throws a `RangeError`, so catch it if the
+values come from users, and set your own upper limit for `size`. Numeric
+strings such as `"128"` work, and `null` means the default.
+
+In 0.0.0 these values were not checked, and `saturation: null` or
+`brightness: null` meant 0. Pass `0` for that now.
 
 Cells are whole pixels. The grid is centered and any remainder becomes extra
 padding (at the default size of 64, cells are 12px with a 2px margin), so
@@ -167,7 +168,7 @@ cells with whichever of the two results applies.
 `SVG` and `PNG` extend `Graphic`. It checks that the hash is a string,
 normalizes it, parses `padding`, fills in default colors, and then calls
 `renderImage(hash, size, padding, background, foreground)` from its
-constructor. It does not check the other options. A subclass implements
+constructor. A subclass implements
 `renderImage`, returning the image (stored as `this.image`), and `toString`.
 `render` needs an `image` object with a `color()` method:
 

@@ -24,6 +24,13 @@ TypeScript definitions.
 
 <Install pkg="@johnhenry/http-fields" />
 
+### Upgrading from 0.1
+
+`serialize()` and `serializeCacheStatus()` now throw for values that they wrote
+wrongly before, such as non-ASCII text in a plain String (use a Display String).
+In TypeScript, the declared names that the module never exported, such as
+`isTokenValue`, are gone.
+
 ## Quick start
 
 ```javascript

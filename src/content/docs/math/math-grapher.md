@@ -18,13 +18,22 @@ A session runtime built on [`@johnhenry/math`](/math/math/)'s `CellGraph`, expos
 
 ## Early-stage — treat the API as unstable
 
-Version `0.0.1`, v1 freshly implemented. The MCP *tool contract* below is the settled part ([docs/design.md](https://github.com/johnhenry/math-grapher/blob/main/docs/design.md) is the design of record); the library surface underneath it can still move. Pin exact versions, and don't build anything yet that can't tolerate a breaking release.
+This is a 0.x release. The MCP *tool contract* below is the settled part ([docs/design.md](https://github.com/johnhenry/math-grapher/blob/main/docs/design.md) is the design of record); the library surface underneath it can still move. Pin exact versions, and don't build anything yet that can't tolerate a breaking release.
 
 ## The design constraint
 
 The agent never supplies code. It supplies **op names and arguments**, resolved against a server-side catalog (`OP_CATALOG`). There is no `eval`, no dynamic import, no expression compiler reachable from the wire.
 
 That's the whole point: an agent-drivable compute surface where the blast radius is the catalog, not the runtime.
+
+## Upgrading from 0.0.1
+
+If you run the command, there is nothing to change. Otherwise:
+
+- `buildServer()` returns the `McpServer` of `@modelcontextprotocol/server` 2.x. Use that
+  package and zod 4 in your code; the transports of the 1.x SDK don't accept it.
+- Over HTTP, `GET` and `DELETE /mcp` answer 405. An unknown tool is a JSON-RPC error
+  (-32602), not a result with `isError`.
 
 ## The tool surface
 
@@ -58,7 +67,9 @@ import { CellGraph } from '@johnhenry/math-grapher'; // re-exported from @johnhe
 
 `SessionTable` manages sessions and enforces `SessionLimits` (configurable, with `limitsFromEnv()`). `PRESETS` supplies starting graphs per `SessionKind`. Transports: stdio by default, Streamable HTTP via `--http [port]` (port 3920, endpoint `/mcp`).
 
-The published 0.0.1 depends on `@johnhenry/math` `>=0.0.0 <0.1.0`, so its `CellGraph` comes from math 0.0.3, a separate copy from a newer `@johnhenry/math` in your project.
+It accepts any `@johnhenry/math` below 0.7, so its `CellGraph` is the one of your project.
+
+The command also serves an [agent skill](https://github.com/johnhenry/math-grapher/tree/main/skills) over MCP that explains the tools. With `buildServer()`, pass `{ skills }` to do the same.
 
 ## Not on JSR
 

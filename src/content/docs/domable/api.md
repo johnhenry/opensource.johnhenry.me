@@ -209,22 +209,20 @@ reactToText(one);      // '<p class="a">x</p>'
 typeof textToReact("<a></a><b></b>").type; // "symbol" (Symbol.for("react.fragment"))
 ```
 
-Limits of the object side in 0.0.2:
+`reactToDom` takes an optional third argument, the document to build in.
+`reactToText` always builds in a detached, inert document, so nothing in the
+input runs or loads during the conversion. Neither is a sanitizer: what you do
+with the result can still run it.
 
-- `reactToDom` and `reactToText` keep string and element children. Number
-  children and nested arrays (the usual `items.map(...)` next to other
-  children) are dropped; convert numbers with `String()` and flatten arrays
-  first.
-- A bare string is not converted: `textToReact("hello")` is `"hello"`, but
-  `reactToText("hello")` is `""`.
-- Only `className` is translated. Names such as `htmlFor` or `strokeWidth`
-  are written as they are, and function components are not supported.
+Limits of the object side:
+
+- `className`, `htmlFor`, `dangerouslySetInnerHTML`, `xlinkHref` and camelCase
+  SVG presentation props such as `strokeWidth` are translated. Other names are
+  written as they are.
+- Function, class and other components are not rendered: a `type` that is not
+  a tag name or a Fragment throws a `TypeError`.
 - `reactToDom` does not switch back to HTML inside `<foreignObject>`; build
   that content with `createElement` or the `/html` shorthands.
-- `domToReact` and `domToHyperscript` lowercase tag names, so camel-case SVG
-  tags such as `linearGradient` and `clipPath` do not survive a conversion.
-  `domToText` lowercases the elements you pass it, and, where `getHTML()` is
-  missing, their descendants too.
 
 ## `domToText` — serializing DOM back to HTML, including shadow DOM
 
@@ -239,15 +237,8 @@ specifically so it can round-trip what `simple-element` (below) builds:
 element serialized that way would silently lose its entire contents.
 `domToText` emits
 [Declarative Shadow DOM](https://web.dev/articles/declarative-shadow-dom)
-syntax (`<template shadowrootmode="open">...</template>`) instead. Which
-roots it includes depends on where it runs:
-
-- Where `Element#getHTML()` exists (current browsers), only shadow roots
-  attached with `serializable: true` are included. Open roots made by
-  `simple-element` are; one you attach yourself with
-  `attachShadow({ mode: "open" })` is left out.
-- Elsewhere (jsdom, older browsers) a manual walker includes every open
-  root, but not the contents of a `<template>` element.
+syntax (`<template shadowrootmode="open">...</template>`) instead, for every
+open shadow root.
 
 `domToSource` and `domToHyperscript` (see `dom-to-hyperscript`, below) do not
 serialize shadow roots at all.
@@ -316,9 +307,9 @@ the original six modules converted a DOM tree back *out* into that same
 call shape — useful for devtools/codegen ("show me the `createElement()`
 source that would rebuild this node").
 
-The emitted calls are for HTML trees. For SVG or MathML they call the same
-`createElement`, which builds HTML-namespace elements, and tag names are
-lowercased.
+SVG and MathML elements get a `namespace` field from `domToHyperscript`, and
+`domToSource` writes `createSVGElement` and `createMathMLElement` for them (the
+options `svgFn` and `mathFn` change those names).
 
 ```javascript
 import createElement from "@johnhenry/domable/create-element";
@@ -364,8 +355,8 @@ domToText(createElement("p", {}, "hi")); // '<p>hi</p>'
 
 Declarations ship for every subpath. The root also exports the types `Child`,
 `ElementProps`, `ElementFactory`, `ListenerSpec`, `StyleObject`, `ClassValue`,
-`ReactElementLike` and `HyperscriptNode`. The element factories are typed as
-returning `Element | DocumentFragment`, so cast when you passed a tag name.
+`ReactElementLike` and `HyperscriptNode`. The element factories are typed to
+return an `Element` for a tag name.
 
 ## Exports
 

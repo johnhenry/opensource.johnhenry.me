@@ -46,7 +46,7 @@ Each package page has its own install command and peers.
 
 ## The wider family
 
-All three clients share a protocol-agnostic engine, `@johnhenry/agent-query-core` — a reactive cache, a human-in-the-loop broker (`InteractionBroker`), and instrumentation. Passing one broker instance to clients for more than one protocol in the same app unifies approvals, policy, and audit across them. If MCP is one of them, create the broker with `InteractionBroker` from `@johnhenry/mcp-query`: `MCPClient` needs that subclass. See [sharing one broker](/agent-query/agent-query-core/#sharing-one-broker) for the type-checking limits.
+All three clients share a protocol-agnostic engine, `@johnhenry/agent-query-core` — a reactive cache, a human-in-the-loop broker (`InteractionBroker`), and instrumentation. Passing one broker instance to clients for more than one protocol in the same app unifies approvals, policy, and audit across them. If MCP is one of them, create the broker with `InteractionBroker` from `@johnhenry/mcp-query`: `MCPClient` needs that subclass. See [sharing one broker](/agent-query/agent-query-core/#sharing-one-broker).
 
 - **`@johnhenry/mcp-query`** — Model Context Protocol
 - **`@johnhenry/a2a-query`** — Agent2Agent: agent-card registry, task-handle store, approvals

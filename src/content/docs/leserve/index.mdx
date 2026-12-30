@@ -38,6 +38,26 @@ Web ones is [webwire](/webwire/).
 Requires Node 26 or newer (`engines.node` is `>=26`). The package is ESM only
 and ships TypeScript declarations since 0.1.1.
 
+## Upgrading to 0.1.2
+
+**Security: upgrade if you accept WebSockets.** Up to 0.1.1, one client could end the
+server process with an invalid WebSocket message. Two other cases could do it without
+WebSockets: a response with a `trailer` header, and a thrown error whose `status` is 400
+to 599 and whose `message` is not a string. The
+[advisory](https://github.com/johnhenry/leserve/security/advisories/GHSA-mrg3-ccg3-44mf)
+has the details and a workaround.
+
+[servable](/servable/) and [hostable](/hostable/) use leserve on Node, so this also
+applies to an app that calls their `upgradeWebSocket()`. You don't need a new version of
+them for it:
+
+```bash
+npm update @johnhenry/leserve
+npm ls @johnhenry/leserve   # every copy should be 0.1.2 or later
+```
+
+The unscoped `leserve` package gets no fix.
+
 ## Quick example
 
 ```javascript

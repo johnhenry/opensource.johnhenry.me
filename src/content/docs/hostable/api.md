@@ -49,8 +49,7 @@ silently 404ing every non-`GET` request would be wrong for the common case.
 With `url=`, a backend that can't be reached makes `compiled.fetch()` reject
 with `TypeError: fetch failed`, and an expired `timeout` with an `AbortError`.
 The adapters and [`hostable serve`](/hostable/cli/) answer **502** or **504** for
-these, with one exception: under Bun, a backend that can't be reached still gives a **500**
-([hostable#34](https://github.com/johnhenry/hostable/issues/34)). To choose the answer yourself, wrap the upstream in an `ErrorBoundary`:
+these. To choose the answer yourself, wrap the upstream in an `ErrorBoundary`:
 
 ```tsx
 <ErrorBoundary handler={() => new Response("Bad gateway", { status: 502 })}>
@@ -246,12 +245,21 @@ import { serve } from "@johnhenry/hostable/adapters/node";   // serve(compiled, 
 
 See [servable's adapters](/servable/api/#adapters) for their options.
 
+## Upgrading from 0.4
+
+- hostable 0.5 accepts servable 0.4 and 0.5, and a fresh install gets 0.5. If your
+  gateway uses `trailers` or `compile(tree, { cwd })`, read
+  [servable's upgrade notes](/servable/#upgrading-from-04). To stay on servable 0.4,
+  install `@johnhenry/servable@^0.4.0` next to hostable.
+- Under Bun, a backend that can't be reached now gives a 502 instead of a 500.
+- If your gateway calls `upgradeWebSocket()` on Node, make sure that it uses
+  [leserve 0.1.2 or later](/leserve/#upgrading-to-012), which fixes a security problem.
+
 ## Upgrading from 0.3
 
 - A `<Group>` prefix with a parameter, such as `/t/:tenant`, is now removed from the
   path that a `url=` or `app=` backend gets. Change a backend that relied on it.
-- The adapters answer 502 or 504 instead of 500 when a backend is down. Bun still gives a 500
-  for one that can't be reached.
+- The adapters answer 502 or 504 instead of 500 when a backend is down.
 - The query in `url=` is kept. Before, it was discarded.
 
 ## Non-goals

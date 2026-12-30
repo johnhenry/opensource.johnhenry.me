@@ -15,10 +15,7 @@ import './switchboard.css';
  *                 server ever sees them.
  *  · A2A-ish lane — mcp-query ships an MCP client, not an A2A one, and this
  *                 build has neither `@johnhenry/a2a-query` nor
- *                 `@johnhenry/acp-query` installed. a2a-query 0.1.0 depends on
- *                 the same `@johnhenry/agent-query-core` release as mcp-query
- *                 (0.1.0-rc.4); only acp-query 0.1.0 uses a different one
- *                 (0.1.0). So this lane is an honest, hand-rolled stand-in
+ *                 `@johnhenry/acp-query` installed. So this lane is an honest, hand-rolled stand-in
  *                 for A2A's task lifecycle (submitted → working →
  *                 input-required → completed/failed) and agent-card shape.
  *                 It can run two ways: entirely in this tab ("local"), or,

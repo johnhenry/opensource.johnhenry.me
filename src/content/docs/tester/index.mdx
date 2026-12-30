@@ -29,6 +29,14 @@ browser story work and custom assertions one-liners.
 
 <Install pkg="@johnhenry/tester" />
 
+### Upgrading from 0.0.1
+
+- A `deepdeepequal` test on structures with Sets in them may now fail where it passed.
+  The old result was wrong: 0.0.1 could match one Set member twice. Look at the test.
+- In failure diagnostics, arrays, plain objects, Maps and Sets are JSON. Check any program
+  that reads those lines.
+- `tester(test, false)`, without a title, no longer prints `TAP version 13`.
+
 ## Requirements
 
 - **Node.js 26 or later** (the package's `engines` field).
@@ -64,7 +72,7 @@ module script that imports from a CDN, and watch the console:
 ```html
 <script type="module">
   import tester, { ok } from
-    "https://cdn.jsdelivr.net/npm/@johnhenry/tester@0.0.1/index.mjs";
+    "https://cdn.jsdelivr.net/npm/@johnhenry/tester@0.1.0/index.mjs";
 
   await tester("in the page", function* () {
     yield ok(document.body, "there is a body");
@@ -124,13 +132,8 @@ tests it with itself.
   with code 13). Use `subtestpass` for nested checks.
 - **No `# SKIP` or `# TODO`.** A `#` in a message is escaped, so writing one
   there does not create a directive.
-- **`deepequal` does not look inside Maps or Sets**, and overflows the stack on
-  cycles. Use `deepdeepequal`.
-- **`deepdeepequal` can pass two Sets that differ** when one holds several
-  members that are equal to each other: `new Set([{a:1}, {a:1}])` matches
-  `new Set([{a:1}, {a:2}])`.
-- **Object diagnostics from `equal` are unhelpful**: they print as
-  `[object Object]`.
+- **`deepequal` does not look inside Maps or Sets**, and overflows the stack when
+  both values are circular. Use `deepdeepequal`.
 - **One test file is one process.** There is no file discovery or watch mode;
   see the [guide](/tester/guide/) for running several files.
 
@@ -151,7 +154,7 @@ boolean is your signal.)
 ## Coming from pop-quiz
 
 Change the package name in your imports. The default export is the same runner
-(the README calls it `quiz`). The
+. The
 [changelog](https://github.com/johnhenry/tester/blob/main/CHANGELOG.md) records
 what has changed since the move.
 

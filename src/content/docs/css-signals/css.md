@@ -25,12 +25,7 @@ To get the `@property` rules and the native scroll CSS without running any JS:
 node node_modules/@johnhenry/css-signals/scripts/build-css.mjs --prefix app --out public/signals.css
 ```
 
-The command writes two files: the stylesheet at `--out` (default `css/signals.css`) and the `@function` helpers at `--utils-out`. `--utils-out` defaults to `css/utils.css` **in the current directory**, not next to `--out`, and overwrites a file already there, so pass both:
-
-```sh
-node node_modules/@johnhenry/css-signals/scripts/build-css.mjs \
-  --prefix app --out public/signals.css --utils-out public/signals-utils.css
-```
+The command writes two files: the stylesheet at `--out` (default `css/signals.css`) and the `@function` helpers at `--utils-out` (default `utils.css` next to `--out`). It overwrites files that are already there.
 
 `--prefix ""` gives unprefixed names, and `--raw` adds the `scroll({ raw: true })` properties.
 

@@ -28,7 +28,7 @@ text is re-embedded, so expect one extra `embed` call per yielded chunk.
 | `methodOptions` | `{}` | Options for the chosen method |
 | `zScoreThreshold` | `2` | Convenience shortcut for the default `"SD"` method's threshold |
 | `splitMode` | `"sentence"` | `"sentence"`, `"paragraph"`, or `"markdown"` segmentation |
-| `split` | `0` | Hard-split segments longer than this many characters (0 disables). See the [limitation](/semantic-chunker/#limitations) |
+| `split` | `0` | Hard-split segments longer than this many characters (0 disables). Pieces of one segment that land in the same chunk are rejoined as they were |
 | `hardSplit` | `"char"` | How `split` and `maxChunkSize` cut: `"char"` at the exact length, `"word"` at whitespace |
 | `overlap` | `0` | Trailing segments from the previous chunk prepended to the next |
 | `maxChunkSize` | `0` | Split oversized chunks at their weakest interior point (0 disables) |
@@ -83,7 +83,7 @@ const chunker = semantic({
 | `"ChangePoint"` | Single change point maximizing mean difference | — |
 | `"Hampel"` | Hampel filter (windowed median + MAD) | `windowSize` (7), `nSigma` (3) |
 | `"ModifiedZScore"` | Modified z-score (median/MAD based) | `threshold` (3.5) |
-| `"Agentic"` | Re-embeds segment text (all but the first) with its own transformers.js model, not your `embed` | `model` (`Xenova/all-MiniLM-L6-v2`), `threshold` (0.5), `windowSize` (2) |
+| `"Agentic"` | Re-embeds segment text with its own transformers.js model, not your `embed` | `model` (`Xenova/all-MiniLM-L6-v2`), `threshold` (0.5), `windowSize` (2) |
 
 Method-specific behavior worth knowing before you tune:
 
@@ -159,8 +159,10 @@ const chunker = semantic({
 - **`maxChunkSize` wins when the two conflict.** A merge made for
   `minChunkSize` can produce a chunk over the maximum, and that chunk is then
   sliced.
-- `overlap` prepends the previous chunk's trailing segments without moving
-  boundaries; overlapped text is included when the chunk is re-embedded.
+- `overlap` prepends the previous chunk's trailing segments; overlapped text is
+  included when the chunk is re-embedded. It counts towards `maxChunkSize`:
+  chunks are split further to make room, and overlap segments that don't fit are
+  dropped.
 
 ## Embedding adapters
 
@@ -180,8 +182,12 @@ Install the peer for the adapter you use:
 ```sh
 npm install @xenova/transformers@^2.17.2   # embed/xenova, the ready-made embed
 npm install ollama@^0.5.8                  # embed/ollama
-npm install @huggingface/transformers@^3.1.2   # "Agentic", or xenova() on v3
+npm install @huggingface/transformers@^4       # "Agentic", or xenova(); 3.1.2 and later also work
 ```
+
+`xenova()` with `@huggingface/transformers` is the recommended way to embed locally. The
+ready-made `embed` depends on `@xenova/transformers` 2, which is no longer developed and
+has open `npm audit` findings.
 
 Importing either adapter does no work. `embed/xenova` loads its library and
 model the first time you call `embed`, so the first call is slow (and downloads

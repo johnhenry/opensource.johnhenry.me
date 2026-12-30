@@ -31,6 +31,6 @@ export default defineConfig({
   },
   optimizeDeps: {
     exclude: ['@johnhenry/ecmanim', '@johnhenry/dialback', '@johnhenry/math-grapher'],
-    include: ['isomorphic-git', 'buffer', '@johnhenry/laya', '@johnhenry/math-grapher > @modelcontextprotocol/sdk/server/mcp.js', '@johnhenry/math-grapher > zod', '@johnhenry/math-grapher > @johnhenry/math'],
+    include: ['isomorphic-git', 'buffer', '@johnhenry/laya', '@johnhenry/math-grapher > @modelcontextprotocol/server', '@johnhenry/math-grapher > zod', '@johnhenry/math-grapher > @johnhenry/math'],
   },
 });

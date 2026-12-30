@@ -84,7 +84,7 @@ For a second city, add `date({ timeZone: "Asia/Tokyo" })` and read `--sig-date-a
 
 ## Audio meter
 
-The meter gets its own instance, so that stopping can dispose it: a single source cannot be removed. Browsers ask for permission, and `microphoneAnalyser()` rejects if it is refused.
+`meter.remove(source)` stops the source, and `mic.stop()` releases the microphone. Browsers ask for permission, and `microphoneAnalyser()` rejects if it is refused.
 
 ```html
 <button id="start">Start</button>
@@ -102,6 +102,7 @@ import { createSignals, audio, microphoneAnalyser } from "@johnhenry/css-signals
 
 const start = document.querySelector("#start");
 const stop = document.querySelector("#stop");
+const meter = createSignals({ target: document.querySelector("#meter") });
 
 start.addEventListener("click", async () => {
   start.disabled = true;
@@ -112,13 +113,13 @@ start.addEventListener("click", async () => {
     start.disabled = false;
     return;
   }
-  const meter = createSignals({ target: document.querySelector("#meter") })
-    .use(audio({ analyser: mic.analyser }));
+  const source = audio({ analyser: mic.analyser });
+  meter.use(source);
 
   stop.disabled = false;
   stop.addEventListener("click", async () => {
     stop.disabled = true;
-    meter.dispose();
+    meter.remove(source);
     await mic.stop();
     start.disabled = false;
   }, { once: true });

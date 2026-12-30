@@ -28,6 +28,7 @@ const signals = createSignals({ prefix: "app", target: document.querySelector("#
 | Member | What it does |
 |---|---|
 | `use(...sources)` | Starts each source and returns the instance, so it chains. Throws after `dispose()`. |
+| `remove(source)` | Stops one source; pass the object you gave `use()`. Ends its listeners, loops and stylesheets, and deletes the properties that nothing else in the instance wrote. |
 | `set(key, value)` | Queues a write of an unprefixed key for the next animation frame. Booleans become 1/0, `NaN` and `Infinity` are ignored, unchanged values are skipped. A key outside `[A-Za-z0-9_-]+` throws. Does nothing after `dispose()`. |
 | `define(key, definition)` | Registers one property: `{ syntax, initialValue, inherits }`, with `syntax` defaulting to `"*"` and `inherits` to `true`. |
 | `name(key)` | The full property name: `signals.name("pointer-x")` is `"--app-pointer-x"`. |
@@ -55,8 +56,6 @@ import { createSignals, pointer } from "@johnhenry/css-signals";
 
 Registering a property is permanent for the document. `dispose()` removes values, not registrations.
 
-In TypeScript, the published types refer to `Symbol.dispose`. With `skipLibCheck` off, add `"esnext.disposable"` to `compilerOptions.lib`.
-
 ## Writing a source
 
 ```ts
@@ -68,24 +67,24 @@ interface Source {
 }
 ```
 
-`properties` are registered before `start()` runs. A returned function is called by `dispose()`, after `signal` has aborted.
+`properties` are registered before `start()` runs. A returned function is called by `remove()` or `dispose()`, after `signal` has aborted.
 
 | Context field | What it is |
 |---|---|
 | `set`, `define`, `name` | As on the instance. |
-| `signal` | Aborted on `dispose()`. Pass it to `addEventListener`. |
+| `signal` | Aborted on `remove()` and `dispose()`. Pass it to `addEventListener`. |
 | `target`, `isRoot` | The target element, and whether it is the document root. |
 | `window`, `document` | From the `window` option. Use these, not the globals. |
 | `prefix` | The instance's prefix. |
 | `adoptCss(css)` | Adds a stylesheet and returns a function that removes it. |
 
-`adoptCss` sheets are **not** removed by `dispose()` on their own. Return the remover as the cleanup:
+`remove()` and `dispose()` also remove the sheets a source added with `adoptCss`:
 
 ```js
 const banner = () => ({
   name: "banner",
   start({ adoptCss, name }) {
-    return adoptCss(`#banner { opacity: var(${name("banner-opacity")}, 1); }`);
+    adoptCss(`#banner { opacity: var(${name("banner-opacity")}, 1); }`);
   },
 });
 ```
@@ -121,8 +120,6 @@ const css = sourcesCss("app", [pointer(), viewport()]);
 | `@johnhenry/css-signals/signals.css` | Static CSS for the `sig` prefix. |
 | `@johnhenry/css-signals/utils.css` | The `@function` helpers for the `sig` prefix. |
 
-The type declarations for `/sources` and `/css` currently list the whole root API, so TypeScript accepts imports from them that are `undefined` at runtime. Import from the root if unsure.
-
 ## build-css
 
 ```sh
@@ -133,7 +130,7 @@ node node_modules/@johnhenry/css-signals/scripts/build-css.mjs [flags]
 |---|---|---|
 | `--prefix` | `sig` | `""` for unprefixed names. |
 | `--out` | `css/signals.css` | The `@property` rules and scroll CSS. |
-| `--utils-out` | `css/utils.css` | The `@function` helpers. Relative to the current directory, whatever `--out` is. |
+| `--utils-out` | `utils.css` next to `--out` | The `@function` helpers. Must be another file than `--out`. |
 | `--raw` | off | Adds the raw scroll pixel properties. |
 
-The package installs no command of this name, and the script has no `--help`.
+The package installs no command of this name.

@@ -95,6 +95,8 @@ for (const packet of generatePackets(source)) { // endless
 console.log(new TextDecoder().decode(decoder.reconstruct()));
 ```
 
+To show progress, read `decoder.progress` (the solved fraction) or `decoder.solvedBlocks` (one boolean per source block).
+
 | Import | Contents |
 | --- | --- |
 | `@johnhenry/oat-qr-fountain/fountain` | `prepareSource`, `generatePackets`, `counterSeeds`, `FountainDecoder`, `encodePacket`, `decodePacket`, `PacketCycle`, the LT helpers and the size limits |

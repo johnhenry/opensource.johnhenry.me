@@ -15,12 +15,12 @@ These packages port code from laya-mlx and Laya, so they are **Apache-2.0** and 
 
 | Package | Version | What it is |
 |---|---|---|
-| [`@johnhenry/laya`](https://github.com/johnhenry/laya-js/tree/main/packages/laya) | 0.3.2 | `load()` / `predict()` / `createAgent()` / shortlist, plus quantized-checkpoint loading and `quantizeSafetensors`. A port of laya-mlx's `Agent`, `load` and `shortlist.py`. |
+| [`@johnhenry/laya`](https://github.com/johnhenry/laya-js/tree/main/packages/laya) | 0.3.3 | `load()` / `predict()` / `createAgent()` / shortlist, plus quantized-checkpoint loading and `quantizeSafetensors`. A port of laya-mlx's `Agent`, `load` and `shortlist.py`. |
 | [`@johnhenry/laya-core`](https://github.com/johnhenry/laya-js/tree/main/packages/laya-core) | 0.1.1 | The logic that needs no tensors: validation, prompts, tokenization, collation, calibration, result formatting. |
 | [`@johnhenry/laya-router`](https://github.com/johnhenry/laya-js/tree/main/packages/laya-router) | 0.1.4 | Routes by language and task across the three checkpoints (`router.py`). |
 | [`@johnhenry/laya-presets`](https://github.com/johnhenry/laya-js/tree/main/packages/laya-presets) | 0.2.0 | Ready-made question sets, state builders and email cleaning (`presets.py`, `email.py`). |
-| [`@johnhenry/laya-cli`](https://github.com/johnhenry/laya-js/tree/main/packages/laya-cli) | 0.3.1 | The `laya` command: `laya predict`, `laya bench`, `laya quantize`. |
-| [`@johnhenry/modernbert`](https://github.com/johnhenry/laya-js/tree/main/packages/modernbert) | 0.3.1 | ModernBERT / mmBERT encoder on any backend, from safetensors weights, including quantized Linear weights. Loading and `forward` are async. |
+| [`@johnhenry/laya-cli`](https://github.com/johnhenry/laya-js/tree/main/packages/laya-cli) | 0.3.2 | The `laya` command: `laya predict`, `laya bench`, `laya quantize`. |
+| [`@johnhenry/modernbert`](https://github.com/johnhenry/laya-js/tree/main/packages/modernbert) | 0.3.2 | ModernBERT / mmBERT encoder on any backend, from safetensors weights, including quantized Linear weights. Loading and `forward` are async. |
 | [`@johnhenry/langdetect-lite`](https://github.com/johnhenry/laya-js/tree/main/packages/langdetect-lite) | 0.1.1 | Script and Latin-language detection with no model (`lang.py`). |
 
 ## Tensor backends
@@ -41,7 +41,7 @@ Original code, **MIT**. Both are usable without Laya; see [Standalone libraries]
 
 | Package | Version | What it is |
 |---|---|---|
-| [`@johnhenry/hf-cache`](https://github.com/johnhenry/laya-js/tree/main/packages/hf-cache) | 0.1.2 | Hugging Face Hub resolution plus a cache compatible with `huggingface_hub`: on disk in Node/Bun, in the Cache API in browsers. |
+| [`@johnhenry/hf-cache`](https://github.com/johnhenry/laya-js/tree/main/packages/hf-cache) | 0.1.3 | Hugging Face Hub resolution plus a cache compatible with `huggingface_hub`: on disk in Node/Bun, in the Cache API in browsers. |
 | [`@johnhenry/pyjson`](https://github.com/johnhenry/laya-js/tree/main/packages/pyjson) | 0.1.2 | CPython's `json.dumps`, `repr(float)` and `round()`, byte for byte. |
 
 Safetensors reading is not in this repo. It comes from `@johnhenry/math-plus-safetensors` in [Math Plus](/math/math-plus/).
@@ -63,7 +63,7 @@ In the other direction, two math-plus packages build on laya-js backends: `@john
 
 - **From 0.1**: device uploads are async. `load()` and `predict()` are unchanged. Await `backend.fromHost(...)`, `createAgent`, `loadDecisionModel`, `loadModernBert`, `encoder.forward` / `embed`, `model.forwardTensors` and `model.uploadBatch`. If you construct `DecisionWeights` by hand, add `constants`. Backend implementers: make `fromHost` `async`.
 - **From 0.2**: additive. The quantized ops are optional, and `laya` 0.3 keeps quantized checkpoints on the device by default; pass `quantized: "dequantize"` for the 0.2 behaviour.
-- **Peer ranges**: `laya` 0.3.2 accepts `backend-mlx` 0.2 through 0.5 and `backend-webgpu` 0.2 through 0.6. `laya-cli` 0.3.1 stops at 0.5 for both, so [pin `backend-webgpu`](/laya-js/cli/#get-a-gpu-backend) when you use the two together. Quantized weights stay on the device only with backends 0.4 and later; older ones dequantize on load.
+- **Peer ranges**: `laya` 0.3.3 and `laya-cli` 0.3.2 accept `backend-mlx` 0.2 through 0.5 and `backend-webgpu` 0.2 through 0.6. `laya-cli` 0.3.1 did not accept `backend-webgpu` 0.6; if you installed with `--legacy-peer-deps` because of that, you no longer need it. Quantized weights stay on the device only with backends 0.4 and later; older ones dequantize on load.
 
 ## JSR
 

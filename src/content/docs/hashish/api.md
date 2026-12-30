@@ -23,7 +23,9 @@ const hashish = createHashish({ seed: 42 })
 | `shingleUnit` | `'char'` | Shingle over characters or `'word'`s. |
 | `numberOfHashFunctions` | `120` | MinHash signature length. More = more accurate similarity estimates. |
 | `bucketSize` | `4` | Default rows-per-band for `query()`; smaller = higher recall / lower precision. |
-| `seed` | random | Seed the hash-function generator. Set it whenever signatures outlive one instance: shared storage, restored dumps, comparing runs. |
+| `seed` | random | Seed the hash-function generator. Set it whenever signatures outlive one instance: shared storage, a dumped `MemoryStorage`, comparing runs. |
+
+`hashish.seed` is the seed in use, also when it was generated.
 
 ## `hashish.addDocument(id, text): Promise<void>`
 
@@ -31,8 +33,8 @@ Indexes a document under `id` (a string or number). Throws on an empty
 document, or one too short to produce even a single shingle (e.g.
 whitespace-only text under word shingling).
 
-It does not replace an existing id: adding one again leaves the old buckets in
-place and lists the id twice. Call `removeDocument(id)` first.
+An id that is already indexed is replaced. Ids with the same string form (`1` and
+`"1"`) are one document.
 
 ## `hashish.query({ id | text, bucketSize?, rerank?, minSimilarity?, limit? }): Promise<QueryResult[]>`
 
@@ -69,6 +71,8 @@ range, so `numberOfHashFunctions: 2` needs a `bucketSize` too (the default is
 - `hashish.getDocument(id): Promise<string | undefined>`
 - `hashish.getSignature(id): Promise<number[] | undefined>` — the raw
   MinHash signature stored for `id`.
+- `hashish.signature(text): number[]` — the signature of a text that is not
+  indexed, synchronously.
 - `hashish.hasDocument(id): Promise<boolean>`
 - `hashish.removeDocument(id): Promise<void>`
 - `hashish.documentIds(): Promise<DocumentId[]>`
@@ -108,9 +112,8 @@ const migrated = await hashish.migrateTo(new RedisStorage(new Redis()))
 
 `exportIndex()`/`importIndex()` round-trip by replaying `addDocument()` for
 every document, so they work between *any* two storage backends.
-Signatures only come back byte-identical if you set `seed` on the original
-`Hashish` — without it, the rebuilt index is still fully correct, just
-hashed with fresh random seeds. `migrateTo()` is shorthand for
+The dump records the `seed`, also a generated one, so the signatures come back
+identical. `migrateTo()` is shorthand for
 `Hashish.importIndex(await hashish.exportIndex(), destination)`.
 
 If you're moving between two `MemoryStorage` instances (e.g. serializing
@@ -130,8 +133,8 @@ const restored = new Hashish({ ...options, storage: restoredStorage })
 ```
 
 This only round-trips into another `MemoryStorage` — it's a dump of that
-adapter's internal representation, not a portable format. Without the original
-`seed`, the restored index still answers queries by id, but a `text` query is
+adapter's internal representation, not a portable format, and it does not hold
+the seed. Without the original `seed` (read it from `hashish.seed`), the restored index still answers queries by id, but a `text` query is
 hashed differently and finds nothing.
 
 A Redis-backed index doesn't need a dump: another process pointed at the same

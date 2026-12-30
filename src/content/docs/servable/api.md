@@ -144,11 +144,9 @@ represent. `trailers` (a `HeadersInit`, or a function receiving the streamed
 body and resolving to one) is transmitted by the Node adapter, via
 `res.addTrailers()`; the other adapters drop it.
 
-:::caution
-In 0.4.0 trailers reach the wire only from a `Route` or `Response` with a
-**static** streaming child and no `headers`. On a `handler` or `src` route, or
-when `headers` is also set, they are dropped without an error.
-:::
+Trailers need a body to follow. A `handler` route with `trailers` whose response has
+none throws, except for a `HEAD` request and a 101, 204, 205 or 304 response. A `src`
+route with `trailers` is sent chunked, without a `Content-Length`.
 
 ## Streaming
 
@@ -200,9 +198,8 @@ const app = await compile(
 
 `compile(tree, { cwd, ipfsGateway })` resolves with `{ fetch, warnings }` and a
 [`describeRoutes()`](/servable/cli/#listing-routes) method. `cwd` is the base for
-relative `handler="./mod.js"` paths. A relative `src` path is **not** resolved
-against it in 0.4.0; it is read from the process's working directory.
-`ipfsGateway` is used for `ipfs://` sources. A `src` file that doesn't exist makes
+relative `handler="./mod.js"`, `from` and local `src` paths, by default the process's
+working directory. `ipfsGateway` is used for `ipfs://` sources. A `src` file that doesn't exist makes
 the request fail (500 through the Node adapter), not a 404.
 
 The stages `compile()` runs are exported too: `build`, `resolve` (its result
