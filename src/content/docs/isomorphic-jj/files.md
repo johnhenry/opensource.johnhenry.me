@@ -5,8 +5,8 @@ sidebar:
 description: "Read, list, search, annotate, move, and remove files through the file.* namespace, in the working copy or in any change."
 ---
 
-The `file.*` namespace mirrors `jj file`. Reads can target any change by its
-full `changeId`; writes, moves, and removals act on the working copy.
+The `file.*` namespace mirrors `jj file`. Reads can target any change
+with `changeId`, which takes any [name for it](/isomorphic-jj/history/#name-a-change); writes, moves, and removals act on the working copy.
 
 ## Read and list
 

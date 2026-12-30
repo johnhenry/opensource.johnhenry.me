@@ -16,7 +16,7 @@ undo, no staging area, and conflicts as data instead of
 blockers. It never shells out — Git compatibility comes from
 [isomorphic-git](https://isomorphic-git.org/) underneath — so the same API
 runs in Node.js, browsers, and workers. Ships a CLI (`isojj`), a `/browser`
-entry, and TypeScript definitions (incomplete; see
+entry, and TypeScript definitions (with one gap: see
 [Limitations](/isomorphic-jj/limitations/#types)).
 
 > The same releases are also published unscoped as
@@ -202,6 +202,13 @@ file, for example one with a password, could get into a commit too:
 `git log --all --stat -- <file>` shows it. Change a secret that was pushed. The
 [changelog](https://github.com/johnhenry/isomorphic-jj/blob/main/CHANGELOG.md)
 has the full list.
+
+### From 2.0 to 2.1
+
+- **`new()`, `tag.create()`, `tag.set()` and the `bookmark` methods** throw
+  `CHANGE_NOT_FOUND` for a change that does not exist. They used to store it.
+- **A tag wins over a bookmark** with the same name, now in `merge()` too.
+- Methods that take a change take [any name for one](/isomorphic-jj/history/#name-a-change).
 
 ### From before 1.15
 

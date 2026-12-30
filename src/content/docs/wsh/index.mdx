@@ -163,9 +163,23 @@ newest faults are about sessions, and need a login:
 The [security advisories](https://github.com/johnhenry/wsh/security/advisories) have the details and the
 earlier faults.
 
-A range such as `^0.72.0` does not accept 0.73: change it to `^0.73.0` by hand. These changes most often
+A range such as `^0.73.0` does not accept 0.74: change it to `^0.74.0` by hand. These changes most often
 need one of yours; the [changelog](https://github.com/johnhenry/wsh/blob/main/CHANGELOG.md) has the rest:
 
+- **Rust 0.40, large uploads over WebSocket**: update the `wsh` client. Before 0.40 it could break off a large upload
+  or other large input over WebSocket: `wsh` ended with status 255 and "control channel closed". Updating the client is
+  enough; the server can stay as it is. `-t wt` is not affected.
+- **Rust 0.40, a silent host**: over WebSocket, `wsh` and `wsh-client` give the connection up after 30 to 40 s without a
+  sign of the host; before, they waited for ever. With much input under way it can take minutes. Through a relay, a
+  silent host behind it is still not noticed.
+- **Rust 0.40, `wsh-server`**: when it is stopped, it waits up to 1 s until its clients have its goodbye, so `wsh -N`
+  no longer ends with 1 because the goodbye got lost on the way.
+- **Rust 0.40, code of your own**: `ErrorPayload` of `wsh-core` has a new public field, `channel_id`.
+- **`^0.74.0`, input of a command**: a command that reads its input to the end now ends on an npm host without data
+  streams too, such as a host behind a relay or in a page, and its stderr comes apart from stdout. An `exec` runner of your own can
+  write to stderr with `io.writeErr()`.
+- **`^0.74.0` and Rust 0.40, encrypted sessions**: once a write has failed, the later ones fail too. Before, they
+  seemed to succeed, but the other side dropped the data.
 - **Rust 0.39, uploads**: an upload to `wsh-server` that is cut off leaves an ordinary old file as it was; before, only
   the part that had come was left. The new file takes its place when it is complete, so the disk needs room for both.
   Some targets are still written as the data arrives, such as files of another account, or with hard links or an ACL:

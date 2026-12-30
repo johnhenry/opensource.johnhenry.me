@@ -54,8 +54,9 @@ await jj.tag.untrack({ name: 'v1.0.0' });
 The v0.44 parity pass made tags remote-trackable exactly like bookmarks:
 `tag.list()` grows a `tracking: { remote, ref }` field once tracked, and
 `.jj/store/tags.json` uses a `{ tags, tracked }` envelope (the old flat format is
-still read). `tag.set()` takes a full change ID or `'@'`; any other
-revset, such as `'@-'`, is stored as literal text. Revsets: `tags([pattern])`, `remote_tags([pattern])`.
+still read). `changeId` can be any [name for a change](/isomorphic-jj/history/#name-a-change),
+such as `'@-'`. For a change that does not exist, the `tag` and `bookmark` methods throw
+`CHANGE_NOT_FOUND`. Revsets: `tags([pattern])`, `remote_tags([pattern])`.
 
 ## The Git interop boundary
 

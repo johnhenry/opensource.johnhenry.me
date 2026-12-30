@@ -20,7 +20,6 @@ expect from jj, or from the library's own types and help text.
 
 ## History and queries
 
-- The revset `connected(a, b)` throws in `log()`.
 - `file()` matches changes that contain a path, not changes that modified it.
 - `log()` returns abandoned changes. `offset` is ignored.
 - `split()` does not divide files between the two changes.
@@ -36,9 +35,6 @@ expect from jj, or from the library's own types and help text.
 
 ## Arguments
 
-- Most methods take full change IDs, not `@` or `@-`. To get an ID from a revset:
-  `(await jj.log({ revset: '@-' }))[0].changeId`.
-- `tag.set()` stores a revset such as `@-` as literal text. Pass a full ID or `@`.
 - `show()` reads `change`, not `changeId`.
 
 ## Commands that always throw
@@ -49,14 +45,7 @@ These exist so that the jj command names resolve, and throw
 
 ## Types
 
-The type definitions are incomplete:
-
-- `jj.new()` is not declared as a method. Write `(jj as any).new({ message })`.
-- The `http` clients of isomorphic-git do not match the type of `createJJ()`'s
-  option, although they work. Write `http: http as any`.
-- The `force` option of `workspace.remove()` and some methods, such as
-  `simplifyParents()`, are missing. `jj.git` is declared as optional, so strict
-  mode needs `jj.git!`.
+`jj.git` is declared as optional, so strict mode needs `jj.git!`.
 
 ## Platforms
 

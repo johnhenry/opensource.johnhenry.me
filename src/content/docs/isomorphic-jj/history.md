@@ -17,8 +17,22 @@ on every rewrite. Everything on this page operates on that graph.
 | Survives amend/squash/rebase | yes | no |
 | What you reference in code | always | almost never |
 
-`log()`, `show()`, `status()` return both. Reference changes by their full
-32-character `changeId`. A prefix works only inside `change_id(prefix)`.
+`log()`, `show()`, `status()` return both. In code that keeps a reference, use the full
+32-character `changeId`.
+
+### Name a change
+
+From 2.1.0 on, methods that take a change take any name for one:
+
+```javascript
+await jj.edit({ changeId: '@-' });               // a revset that gives one change
+await jj.show({ change: 'main' });               // a bookmark or a tag
+await jj.diff({ from: '3627aedd', to: '@' });    // the beginning of a change or commit ID
+```
+
+A tag wins over a bookmark with the same name, as in jj. A revset that gives several
+changes, or none, throws `INVALID_REVSET`. In a revset itself, write
+`change_id(prefix)` and `bookmark(name)`. Before 2.1.0, most methods took full IDs only.
 
 ## log() and show()
 
@@ -44,7 +58,7 @@ below), parentheses, quote-aware arguments, `&`/`|`/`~` with actual precedence.
 | Selectors | `@`, a full change ID, `all()`, `none()`, `root()`, `visible_heads()`, `builtin_log()` (v0.44) |
 | Filters | `author(x)`, `author_name/email(x)`, `committer*(x)`, `description(x)`, `subject(x)`, `mine()`, `empty()`, `file(pattern)`, `conflicted()`, `signed()`, `divergent()`, `tracked()`, `untracked()` |
 | Navigation | `@-`, `@--`, `@+`, `@++`, `parents(x)`, `children(x)`, `first_parent(x)`, `first_ancestors(x)` |
-| Graph | `ancestors(x[, depth])`, `descendants(x[, depth])`, `roots(x)`, `heads(x)`, `latest(x, n)`, `reachable(x)`, `connected(a, b)`, `common_ancestor(a, b)`, `fork_point(x)`, `merge_point(x)`, `diverge_point(a, b)`, `range(a..b)` |
+| Graph | `ancestors(x[, depth])`, `descendants(x[, depth])`, `roots(x)`, `heads(x)`, `latest(x, n)`, `reachable(x)`, `connected(x)`, `common_ancestor(a, b)`, `fork_point(x)`, `merge_point(x)`, `diverge_point(a, b)`, `range(a..b)` |
 | Merges/forks | `merge()`, `merges()`, `forks()` |
 | Time | `last(n)`, `last(7d)`, `last(24h)`, `since(date)`, `between(a, b)` |
 | Names | `bookmark(name)`, `bookmarks([pat])`, `tags([pat])`, `remote_tags([pat])`, `remote_branches([pat])` |
@@ -58,8 +72,8 @@ below), parentheses, quote-aware arguments, `&`/`|`/`~` with actual precedence.
 - `descendants()`, `range()`, `common_ancestor()`, and `diverge_point()` take
   revsets as arguments: `descendants(@-)`, `range(@-..@)`.
 - `descendants(x)` does not include `x` itself; real jj includes it.
-- `connected(a, b)` answers yes or no, not with changes, so `log()` cannot use it
-  and throws `INVALID_CHANGE_ID`.
+- `connected(x)` gives the changes of `x` and those between them, from 2.1.0 on. The
+  older `connected(a, b)` is deprecated: it answers yes or no, so `log()` cannot use it.
 
 ### Where this diverges from real jj — read before relying on revsets
 
@@ -103,7 +117,7 @@ await jj.parallelize({ changes: [a, b, c] });  // stack → siblings
 await jj.absorb();                  // route @'s edits into the ancestors that own those lines
 ```
 
-`abandon()` takes a full ID as `changeId`, `change`, or `revision`. Pass an
+`abandon()` takes the change as `changeId`, `change`, or `revision`. Pass an
 object: `abandon('<id>')` throws `INVALID_ARGUMENT`. A file that the abandoned
 change added goes from the changes above it, and from the disk if the checked-out
 change is one of them; `undo()` brings it back. A change above that edited the same
