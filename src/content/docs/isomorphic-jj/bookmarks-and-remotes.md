@@ -54,8 +54,9 @@ await jj.tag.untrack({ name: 'v1.0.0' });
 The v0.44 parity pass made tags remote-trackable exactly like bookmarks:
 `tag.list()` grows a `tracking: { remote, ref }` field once tracked, and
 `.jj/store/tags.json` uses a `{ tags, tracked }` envelope (the old flat format is
-still read). `tag.set()` takes a full change ID or `'@'`; any other
-revset, such as `'@-'`, is stored as literal text. Revsets: `tags([pattern])`, `remote_tags([pattern])`.
+still read). `changeId` can be any [name for a change](/isomorphic-jj/history/#name-a-change),
+such as `'@-'`. For a change that does not exist, the `tag` and `bookmark` methods throw
+`CHANGE_NOT_FOUND`. Revsets: `tags([pattern])`, `remote_tags([pattern])`.
 
 ## The Git interop boundary
 
@@ -91,13 +92,40 @@ via `git.export()`; run it before pushing a bookmark you just created.
 `git.import()` goes the other way, importing Git refs as bookmarks — that's
 the sync story between the two worlds.
 
+`git.export()` records the working copy first, so a bookmark on `@` also gets every
+new file in the directory that `.gitignore` does not name. When a branch got other
+commits and you did not move its bookmark since the last import or export, the branch
+stays where it is, and the result names it in `left`. Move the bookmark to the branch
+with `bookmark.move()` or `git.import()`. Or take the branch to the bookmark with
+`git.export({ force: 'main' })`, which takes those commits off it.
+
+**A rewritten change needs a forced push.** Editing or rewording a change makes a new
+Git commit for it and for every change above it. If they were pushed, the next push is
+rejected as non-fast-forward until you pass `force: true`.
+
+### After a commit made with Git
+
+After `git commit`, `git pull`, `git merge` or `git rebase`, the methods that make
+commits throw `GIT_HEAD_MOVED` and change nothing, so that the commit from Git stays
+on its branch. Import it, and start a change on top of it:
+
+```javascript
+await jj.git.import();
+const commitId = '…';   // error.context.commitId, or `git rev-parse HEAD`
+const change = (await jj.log({ revset: 'all()' })).find((c) => c.commitId === commitId);
+await jj.new({ parents: [change.changeId] });
+```
+
+Do not `edit()` an imported commit that you want to keep: the next command that
+records something replaces its message and author.
+
 **Read `rejectedRefs`.** Per-ref push failures (non-fast-forward included)
 land there rather than throwing. An "OK" push with an empty `pushedRefs`
 array wasn't OK.
 
 Also note real jj refuses to push conflicted commits without
-`--allow-conflicts`; this library currently has no such guard — it will
-push what you tell it to.
+`--allow-conflicts`; this library prints a warning and pushes what you tell it
+to.
 
 ## clone()
 
@@ -105,11 +133,14 @@ push what you tell it to.
 const { directory } = await jj.git.clone({ url, dir: 'checkout' });
 ```
 
-Clones (via isomorphic-git) into `dir` relative to the repo root and adds
-`.jj/` scaffolding. **Do not run `init()` inside the result** — it creates
-a fresh root change and repoints `refs/heads/main` at it, orphaning the
-fetched history. Drive clones at the git level (`git.*` /
-isomorphic-git); do jj-native work in repos you initialized yourself.
+Clones (via isomorphic-git) into `dir`, relative to the `dir` of `createJJ()`. Open
+the result with `createJJ({ fs, dir: directory, git, http })`, without `init()`. This
+needs 2.0.1 or later; see
+[Clone a repository](/isomorphic-jj/repositories/#clone-a-repository) for the author
+of your commits, and for clones made by an earlier version.
+
+A repository that brings an entry named `.jj` is not cloned (`CLONE_FAILED`): its
+state could be made up by somebody else.
 
 ## Authentication
 

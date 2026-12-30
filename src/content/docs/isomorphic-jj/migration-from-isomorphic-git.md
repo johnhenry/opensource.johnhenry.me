@@ -28,17 +28,32 @@ Consequences you should know up front:
 
 ## Existing repositories
 
-:::danger[Do not initialize over existing history]
-`jj.git.init()` (and `jj.init()` with `git` passed to `createJJ()`) does **not**
-import an existing repository. It moves `main` to a new root commit, and the
-commits you had drop off the branch.
-:::
+`jj.git.init()` works in a Git repository that has commits. Use 2.0.0 or later for
+this:
 
-Try the library in a new repository. If you have already run `init` on a real
-one, the old commits are still in `.git/` until Git prunes them. Find the old tip
-with `git reflog` or `git fsck --lost-found` and give it a name, for example
-`git branch before-jj <sha>`. To be safe, record `git rev-parse main` or copy the
-repository before any experiment.
+- The working copy becomes a new change on top of the commit that is checked out.
+  Uncommitted work is part of it.
+- No branch moves, and your files stay as they are. Only `.jj/` is added to
+  `.gitignore`.
+- Your next `describe()` makes a commit on top and moves the current branch there.
+- Only the checked-out commit becomes a change. `git log` still shows the older ones.
+- That commit is a change like any other then. `absorb()`, `squash()` into it, or
+  `describe()` of it rewrites it, also when it is pushed already.
+
+It throws and changes nothing in a directory made by `git worktree add`
+(`GIT_WORKTREE_NOT_SUPPORTED`), with SHA-256 object IDs or a reftable
+(`GIT_FORMAT_NOT_SUPPORTED`), and when `git sparse-checkout` left files out
+(`GIT_SPARSE_CHECKOUT`).
+
+When you go on using `git commit` or `git pull` next to it, see
+[After a commit made with Git](/isomorphic-jj/bookmarks-and-remotes/#after-a-commit-made-with-git).
+
+:::danger[Up to 1.15.0, init took your commits off the branch]
+Those versions moved the checked-out branch to a new root commit. If that happened to
+you, the old commits are still in `.git/` until Git prunes them. Find the old tip with
+`git reflog show <branch>` or `git fsck --lost-found`, and give it a name:
+`git branch before-jj <sha>`.
+:::
 
 ## API side-by-side
 
@@ -69,15 +84,15 @@ resolve when you choose — per conflict, in bulk by strategy
 
 **3. History is editable material.** A two-part change where part 1 has a
 bug is not a rebase incident: `jj.edit({ changeId: part1 })`, fix,
-`jj.amend()` — descendants re-parent automatically and every change keeps
+`jj.amend()` — descendants get the fix automatically and every change keeps
 its ID. And most missteps are one `jj.undo()` away, which removes much of the
 fear that makes people avoid history editing in git.
 
 ## Migration path
 
 **Phase 1 — try it beside your code.** Add `@johnhenry/isomorphic-jj` next to
-isomorphic-git and use it in new repositories. It cannot yet adopt a repository
-that already has commits (see [above](#existing-repositories)).
+isomorphic-git, 1.45.3 or later, and call `jj.git.init()` in a copy of your
+repository first (see [above](#existing-repositories)).
 
 **Phase 2 — replace write paths.** Swap `add`+`commit` pairs for
 `write`+`describe`, merges for `jj.merge()`, resets for `jj.undo()`. This
@@ -90,8 +105,8 @@ code just no longer imports it (except to pass the module into
 
 ## FAQ, condensed
 
-- **Same repos?** New ones are colocated `.git` + `.jj`, and Git tools work on
-  them. Existing history is not imported.
+- **Same repos?** Yes, colocated `.git` + `.jj`, and Git tools work on them. Of
+  existing history, only the checked-out commit becomes a change.
 - **Team impact?** None visible. From Git's side it's normal commits.
 - **Escape hatch?** Delete `.jj/`; the commits live in `.git/`.
 - **Performance?** Git ops are isomorphic-git speed by construction; jj

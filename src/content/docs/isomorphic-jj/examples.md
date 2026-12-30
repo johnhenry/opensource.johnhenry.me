@@ -29,10 +29,9 @@ npm run examples        # all twelve
   or the describe half renames the change you're still on.
 - [`02-stacked-changes.mjs`](https://github.com/johnhenry/isomorphic-jj/blob/main/examples/02-stacked-changes.mjs)
   — a three-layer stack; `edit()`+`amend()` the bottom layer; asserts all
-  three change IDs and the parent links survive. *Quirk it documents:*
-  auto-rebase is graph-level — read content at a specific change
-  (`read({ path, changeId })`) rather than assuming a parent's edit flowed
-  into descendant snapshots.
+  three change IDs and the parent links survive.
+  It reads the new content at the change itself, with
+  `read({ path, changeId })`.
 - [`03-history-editing.mjs`](https://github.com/johnhenry/isomorphic-jj/blob/main/examples/03-history-editing.mjs)
   — `split()`, `squash({ into })`, `abandon()`/`unabandon()`
   round-trip with content intact, `duplicate()`.

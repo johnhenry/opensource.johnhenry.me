@@ -44,8 +44,9 @@ isojj undo
 ```
 
 Like git and jj, it searches the current directory and its parents for `.jj/`.
-Run `init` in a new directory, not in a Git repository that already has commits
-([why](/isomorphic-jj/migration-from-isomorphic-git/#existing-repositories)).
+`init` also works in a Git repository that already has commits
+([how](/isomorphic-jj/migration-from-isomorphic-git/#existing-repositories)). In a
+directory that has a `.jj`, it prints `ALREADY_INITIALIZED` and exits with 1.
 
 ## Flags
 
@@ -61,16 +62,15 @@ One positional argument is read as the message for `describe`, `new`, and
 
 ## Naming a change
 
-A change is named by its full 32-character ID, which `isojj log --json` prints. A
-short prefix is an error. These commands also take `@`, `@-`, and so on:
+A change is named by its ID, which `isojj log --json` prints, or by the beginning of
+it, a tag, a bookmark, or a revset such as `@` or `@-`:
 
 ```sh
 isojj edit --revision @-
 isojj diff --revision @-
-isojj abandon --revision @-
+isojj abandon --revision 3627aedd           # the beginning of an ID
 isojj bookmark.set --name main --to @-     # create; bookmark.move moves it
 isojj tag.set --name v1.0.0 --changeId @
 ```
 
-`describe`, `revert`, and `sign` need the full ID. `show` has its own flag:
-`isojj show --change @-`.
+`show` has its own flag: `isojj show --change @-`.

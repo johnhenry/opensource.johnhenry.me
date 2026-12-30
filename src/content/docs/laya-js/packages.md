@@ -41,7 +41,7 @@ Original code, **MIT**. Both are usable without Laya; see [Standalone libraries]
 
 | Package | Version | What it is |
 |---|---|---|
-| [`@johnhenry/hf-cache`](https://github.com/johnhenry/laya-js/tree/main/packages/hf-cache) | 0.1.3 | Hugging Face Hub resolution plus a cache compatible with `huggingface_hub`: on disk in Node/Bun, in the Cache API in browsers. |
+| [`@johnhenry/hf-cache`](https://github.com/johnhenry/laya-js/tree/main/packages/hf-cache) | 0.1.4 | Hugging Face Hub resolution plus a cache compatible with `huggingface_hub`: on disk in Node/Bun, in the Cache API in browsers. |
 | [`@johnhenry/pyjson`](https://github.com/johnhenry/laya-js/tree/main/packages/pyjson) | 0.1.2 | CPython's `json.dumps`, `repr(float)` and `round()`, byte for byte. |
 
 Safetensors reading is not in this repo. It comes from `@johnhenry/math-plus-safetensors` in [Math Plus](/math/math-plus/).
