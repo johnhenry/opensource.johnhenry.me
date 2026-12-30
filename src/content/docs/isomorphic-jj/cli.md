@@ -74,3 +74,6 @@ isojj tag.set --name v1.0.0 --changeId @
 ```
 
 `show` has its own flag: `isojj show --change @-`.
+
+Do not forget the flag: from 2.2.0 on, `isojj abandon <id>` stops with an error. Before, it
+ignored the ID and abandoned the working copy.

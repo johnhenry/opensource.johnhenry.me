@@ -159,7 +159,7 @@ export const SYNCED = [
     // Bump it after each "version packages" merge in the browsermesh repo, then
     // run `npm run port:docs` (see README "Generated documentation sections").
     // A full commit id also works, for docs that were completed after the tag.
-    tag: '@johnhenry/browsermesh-apps@0.37.4',
+    tag: '@johnhenry/browsermesh-transport@0.18.1',
     strict: true,
     siteOwned: ['index'],
     pages: [
@@ -227,7 +227,7 @@ export const SYNCED = [
     // every push to main and the workflow tags the release itself. Bump it after
     // a release, then run `npm run port:docs` and `npm run sync:versions`
     // (see README "Generated documentation sections").
-    tag: 'v0.74.0',
+    tag: 'v0.75.0',
     strict: true,
     // The landing page is data-driven (versions, entry-point table) and links the pages below.
     siteOwned: ['index'],
