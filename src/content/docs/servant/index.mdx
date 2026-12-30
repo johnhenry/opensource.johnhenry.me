@@ -39,10 +39,11 @@ servant needs Node.js 26 or later.
 
 ## Upgrading from 0.3.0
 
-- **Security: upgrade every server that others can reach.** Up to 0.3.0, anyone who could
+- **Security: upgrade every server.** Up to 0.3.0, anyone who could
   connect could end the process with an invalid WebSocket message. A servant server accepts
   WebSockets on every path, also if you don't use them. 0.3.0 listens on localhost unless
-  you set `hostname`; 0.2.0 and earlier listen on all network interfaces. See the
+  you set `hostname`; 0.2.0 and earlier listen on all network interfaces. Localhost is
+  not safe either: a website that you visit can reach it, if the browser allows that. See the
   [advisory](https://github.com/johnhenry/servant/security/advisories/GHSA-m4j5-m579-f7vr).
 - On an HTTPS server, `request.url` now starts with `https:`.
 - `start()` rejects when the server cannot listen, so handle that.

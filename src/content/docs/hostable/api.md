@@ -252,7 +252,7 @@ See [servable's adapters](/servable/api/#adapters) for their options.
   [servable's upgrade notes](/servable/#upgrading-from-04). To stay on servable 0.4,
   install `@johnhenry/servable@^0.4.0` next to hostable.
 - Under Bun, a backend that can't be reached now gives a 502 instead of a 500.
-- If your gateway calls `upgradeWebSocket()` on Node, make sure that it uses
+- On Node, make sure that your gateway uses
   [leserve 0.1.2 or later](/leserve/#upgrading-to-012), which fixes a security problem.
 
 ## Upgrading from 0.3

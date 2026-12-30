@@ -59,7 +59,7 @@ With `PBFTConsensus` you own the `ValidatorSet`. `add` and `remove` take effect 
 | Symptom | What to do |
 | --- | --- |
 | A node is behind or in an older view | Import a peer's state, as above. |
-| `node.needsSync` is `true` after `ready()`: the checkpoint and the store disagree, usually after a crash between the two writes | `start()` the node and import a peer's state. It votes again once the two agree. Keep the checkpoint: the votes in it are still needed. |
+| `node.needsSync` is `true` after `ready()`: the checkpoint and the store disagree, usually after a crash between the two writes | `start()` the node and import a peer's state. The peer must be at the checkpoint's block or later; if the import rejects, try another peer. The node votes again once the two agree. A chain with one validator has no peer to sync from. Keep the checkpoint: the votes in it are still needed. |
 | Nothing finalizes and more than `f` validators are unreachable | Bring them back. The chain stops on purpose rather than risk two histories. If they are gone for good, see below. |
 
 ### A chain that lost too many validators
@@ -70,4 +70,5 @@ If more than `f` validators are gone for good (keys or disks lost), restarting t
 
 ## Known limitations
 
-If a change of the validator set leaves validators in different views while others are offline, the chain can wait until enough of the others are back.
+- Without a `genesis`, a crash while block 1 is being saved goes unnoticed, and `needsSync` stays `false`. With a `genesis` it is detected.
+- If a change of the validator set leaves validators in different views while others are offline, the chain can wait until enough of the others are back.

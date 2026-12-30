@@ -41,20 +41,26 @@ and ships TypeScript declarations since 0.1.1.
 ## Upgrading to 0.1.2
 
 **Security: upgrade if you accept WebSockets.** Up to 0.1.1, one client could end the
-server process with an invalid WebSocket message. Two other cases could do it without
+server process with an invalid WebSocket message, or by making an async `onWebSocket()`
+handler reject. Two other cases could do it without
 WebSockets: a response with a `trailer` header, and a thrown error whose `status` is 400
-to 599 and whose `message` is not a string. The
+to 599 and whose `message` is not a string. A server on localhost is not safe either: a
+website that you visit can reach it, if the browser allows that. The
 [advisory](https://github.com/johnhenry/leserve/security/advisories/GHSA-mrg3-ccg3-44mf)
 has the details and a workaround.
 
-[servable](/servable/) and [hostable](/hostable/) use leserve on Node, so this also
-applies to an app that calls their `upgradeWebSocket()`. You don't need a new version of
-them for it:
+[servable](/servable/) and [hostable](/hostable/) use leserve on Node, so all of this
+also applies to apps that they serve there. With servable 0.2.0 or later and hostable
+0.1.1 or later you only need the new leserve. Update servable 0.1.0 or hostable 0.1.0
+first.
 
 ```bash
 npm update @johnhenry/leserve
 npm ls @johnhenry/leserve   # every copy should be 0.1.2 or later
 ```
+
+hostable 0.1.1 and 0.2.0 leave a copy of leserve 0.0.x in that list. They do not use it for
+WebSockets.
 
 The unscoped `leserve` package gets no fix.
 
