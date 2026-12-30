@@ -166,9 +166,15 @@ test, and `bisect.status()` returns the current state.
 
 Mutating calls such as `describe()`, `new()`, and a bookmark move append to
 `.jj/repo/op_log/oplog.jsonl`. That gives you repo-wide history, not per-ref
-reflog archaeology. `undo()` brings back files byte for byte, and also reverts
-bookmarks, tags, workspaces, sparse patterns and Git remotes. Where it cannot, it
-throws `CANNOT_UNDO` and changes nothing:
+reflog archaeology. `undo()` brings back files changed with `write()` and
+`remove()` byte for byte, and also reverts bookmarks, tags, workspaces, sparse
+patterns and Git remotes.
+
+An edit made directly on disk is not taken back, by `undo()` or by
+`operations.restore()`, even after `snapshot()` recorded it. Make changes with
+`write()` and `remove()`, so that the content before is recorded.
+
+`undo()` throws `CANNOT_UNDO` and changes nothing:
 
 - for `git.fetch()`, `git.push()`, `git.clone()`, `git.export()`,
   `workspace.remove()`, `operations.abandon()`, and the operation that made the
