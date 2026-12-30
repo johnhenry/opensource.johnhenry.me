@@ -58,7 +58,9 @@ serializeCacheStatus([
 `incremental` is not a boolean. `serializeCacheStatus` takes the same entry
 shape `parseCacheStatus` returns, with every field but `cache` optional. It
 writes `cache` and `detail` as a Token when the text fits the Token grammar and
-as a quoted String otherwise, and leaves out flags that are `false`.
+as a quoted String otherwise, and leaves out flags that are `false`. It throws for
+non-ASCII text, for a `ttl` or `fwdStatus` that is not an integer, and for a
+`detail` that is not a string.
 
 ## The two-tier error model
 

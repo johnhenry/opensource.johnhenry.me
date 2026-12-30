@@ -38,6 +38,15 @@ TypeScript declarations ship with the package, for the root and every
 subpath. Release notes are in the
 [changelog](https://github.com/johnhenry/domable/blob/main/CHANGELOG.md).
 
+## Upgrading from 0.0.2
+
+- `reactToText` builds in an inert document, so custom elements in the input are no
+  longer upgraded and their shadow roots are not in the output.
+- `domToReact` returns `style` as an object, not as a string, and leaves `children` out
+  of empty void elements. Change code that reads `props.style` as text.
+- `domToSource` writes `createSVGElement` and `createMathMLElement` for SVG and MathML.
+  Import them where you run its output, or set `svgFn` and `mathFn`.
+
 ## The conversion matrix
 
 Three representations — **Text** (an HTML string), **DOM** (a real
@@ -68,13 +77,10 @@ reactToDom(react).outerHTML;                // -> '<div>hi</div>'
 
 React itself is never imported or required. `domToReact` returns, and
 `reactToDom` consumes, plain objects in the shape React 18 gives its
-elements (`$$typeof: Symbol.for("react.element")`, `type`, `props`). Do not
-count on handing them to React to render:
+elements (`$$typeof: Symbol.for("react.element")`, `type`, `props`):
 
+- React 18 renders them.
 - React 19 rejects them ("Objects are not valid as a React child").
-- React 18 renders simple trees, but throws on a `style` attribute (it stays
-  a string) and on void elements such as `<br>` or `<input>` (they get an
-  empty `children` array).
 - Only `class` is renamed (to `className`); `for`, `tabindex` and other
   attributes keep their HTML names.
 

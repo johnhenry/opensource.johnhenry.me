@@ -325,13 +325,21 @@ MIT. See the LICENSE file for the full text. Contributions are welcome as
 long as new widgets ship with their own test file under \`test/\`.`;
 
 // ---------------------------------------------------------------------------
-// Local mirrors of the two internal (non-exported) helpers that turn raw
-// dropoffMethods output into final chunks: enforce-chunk-size.mjs and the
-// grouping loop inside semantic.mjs's createChunker. semantic() itself
+// Local mirrors of the internal (non-exported) helpers that turn raw
+// dropoffMethods output into final chunks: enforce-chunk-size.mjs,
+// join-segments.mjs's overlapStart and the grouping loop inside
+// semantic.mjs's createChunker. semantic() itself
 // doesn't hand back the intermediate boundaries, so to draw the seismograph
 // this planet re-runs that same, tiny, well-documented arithmetic on top of
 // the *real* dropoffMethods exports and a *real* sentence() corpus.
 // ---------------------------------------------------------------------------
+
+/** join-segments.mjs: where a chunk starts with its overlap; overlap that would exceed maxChunkSize is dropped, earliest first. */
+function overlapStart(corpus: EmbeddedChunk[], start: number, end: number, overlap: number, maxChunkSize: number): number {
+  let from = start === 0 ? 0 : Math.max(0, start - overlap);
+  while (maxChunkSize > 0 && from < start && corpus.slice(from, end).map((c) => c[0]).join(' ').length > maxChunkSize) from++;
+  return from;
+}
 
 function enforceChunkSizeLocal(
   corpus: EmbeddedChunk[],
@@ -339,6 +347,7 @@ function enforceChunkSizeLocal(
   dropoffs: Dropoff[],
   maxChunkSize: number,
   minChunkSize: number,
+  overlap: number,
 ): number[] {
   const dropoffAt = new Map(dropoffs.map((d) => [d.index, d.dropoff]));
   const textLength = (start: number, end: number) =>
@@ -356,7 +365,9 @@ function enforceChunkSizeLocal(
     while (changed) {
       changed = false;
       for (const [start, end] of segmentsFrom(bounds, corpus.length)) {
-        if (end - start > 1 && textLength(start, end) > maxChunkSize) {
+        // the size includes the overlapped text, unless that cannot fit beside the chunk's first segment
+        const from = overlapStart(corpus, start, start + 1, overlap, maxChunkSize);
+        if (end - start > 1 && textLength(from, end) > maxChunkSize) {
           let best = start + 1, bestValue = -Infinity;
           for (let i = start + 1; i < end; i++) {
             const value = dropoffAt.get(i) ?? 0;
@@ -396,7 +407,7 @@ async function groupChunks(corpus: EmbeddedChunk[], boundaries: number[], overla
   const chunks: { text: string }[] = [];
   let startIndex = 0;
   for (const endIndex of [...bounds, corpus.length]) {
-    const from = startIndex === 0 ? 0 : Math.max(0, startIndex - overlap);
+    const from = overlapStart(corpus, startIndex, endIndex, overlap, maxChunkSize);
     const text = corpus.slice(from, endIndex).map((c) => c[0]).join(' ');
     if (maxChunkSize > 0 && text.length > maxChunkSize) {
       // full({ split }) runs the same splitter semantic() falls back to.
@@ -893,7 +904,7 @@ const playground: Playground = {
           const args = def.params.map((p) => paramValues[p.key] ?? p.default);
           boundaries = fn ? await fn(dropoffs, ...args) : [];
           if (maxChunkSize > 0 || minChunkSize > 0) {
-            boundaries = enforceChunkSizeLocal(corpus, boundaries, dropoffs, maxChunkSize, minChunkSize);
+            boundaries = enforceChunkSizeLocal(corpus, boundaries, dropoffs, maxChunkSize, minChunkSize, overlap);
           }
           chartNoteEl.textContent = '';
         }

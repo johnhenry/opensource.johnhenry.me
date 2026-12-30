@@ -1,8 +1,7 @@
 import type { Playground } from '../registry';
 import { SessionTable, buildServer, OP_CATALOG, DEFAULT_LIMITS } from '@johnhenry/math-grapher';
 import { Symbolic } from '@johnhenry/math';
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
 import { readState, writeState, copyLink } from '../state';
 import './grapher.css';
 

@@ -16,7 +16,7 @@ empty or short vector is accepted and moves the boundaries without any error.
 | --- | --- | --- |
 | `@johnhenry/semantic-chunker/embed/xenova` (`embed`) | `@xenova/transformers`, Node | `Supabase/gte-small`, in process. Reads `HF_ACCESS_TOKEN` |
 | `@johnhenry/semantic-chunker/embed/xenova` (`xenova()`) | a transformers library you pass in; Node or browser | your `model`, default `Supabase/gte-small` |
-| `@johnhenry/semantic-chunker/embed/ollama` (`embed`) | `ollama`, Node | `nomic-embed-text:latest` at `http://localhost:11434` |
+| `@johnhenry/semantic-chunker/embed/ollama` (`embed`) | `ollama`; Node or browser | `nomic-embed-text:latest` at `http://localhost:11434` |
 
 The Ollama adapter's host and model are fixed in the module; it does not read
 `OLLAMA_HOST`. For another server or model, write the function yourself as

@@ -25,7 +25,7 @@ try {
 }
 ```
 
-In browsers `resolveFile` returns the cache key URL instead of a path. `HfCacheError.code` is one of `EntryNotFound`, `RepoNotFound`, `RevisionNotFound`, `GatedRepo`, `Unauthorized`, `OfflineCacheMiss`, `InvalidFilename` or `HttpError`.
+In browsers `resolveFile` returns the cache key URL instead of a path, and `resume: true` lets a later call [continue an interrupted download](/laya-js/runtimes/#resume-a-download). `partSize` sets the size of the parts (default 32 MiB). `HfCacheError.code` is one of `EntryNotFound`, `RepoNotFound`, `RevisionNotFound`, `GatedRepo`, `Unauthorized`, `OfflineCacheMiss`, `InvalidFilename` or `HttpError`.
 
 ### Environment variables
 

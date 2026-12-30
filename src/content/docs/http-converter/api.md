@@ -95,7 +95,7 @@ const harEntry = await har.fromRequest({
 });
 
 // Convert response to HAR (can merge with request); fromResponse is async.
-// `response` is an HttpResponse object here; see "Limitations" below.
+// `response` is an HttpResponse object or a native Response.
 const completeEntry = await har.fromResponse(response, request);
 
 // Convert back to HTTP objects
@@ -165,7 +165,7 @@ const fetchCode = curl.toFetchCode(
   character-level tokenizer with correct single/double-quote and
   backslash-escape handling (including Chrome/Firefox's "Copy as cURL"
   escaped-apostrophe pattern, `'it'\''s'`) — throws on non-cURL input or an
-  unterminated quote. See "Limitations" for the flags it reads
+  unterminated quote. See "Limitations" for what it leaves out
 - `toFetchCode(curlCommand)` — generate `fetch()` code from cURL
 
 `fromRequest` options:
@@ -179,6 +179,12 @@ const fetchCode = curl.toFetchCode(
 | `insecure` | `false` | Add `-k` |
 | `maxTime` | `null` | Add `--max-time <seconds>` |
 | `proxy` | `null` | Add `--proxy <url>` |
+
+Every value is quoted for `bash`, `zsh` and `ksh`. A tab or another control
+character is written as an escape such as `$'\011'`, which `dash` (`sh` on Debian
+and Ubuntu) does not read. A header name that starts with `@` throws. If the
+request comes from someone else, paste the command only in a UTF-8 locale: in
+another one, bash 3.2 (macOS) reads letters such as `ü` as editing keys.
 
 ## Fetch module
 
@@ -267,8 +273,7 @@ normalizeHeaders(new Headers({ 'Content-Type': 'text/html' })); // Fetch Headers
 - `getByteSize(str)` — calculate byte size of string
 - `formatHeaders(headers)` — format headers object as an HTTP header block
 - `getStatusPhrase(statusCode)` — the reason phrase for a status code, or
-  `''`. Import it from `@johnhenry/http-converter/core/utils`; the root
-  export does not have it. `parseResponse` and `har.fromResponse` use it to
+  `''`. `parseResponse` and `har.fromResponse` use it to
   fill an empty `statusText`
 
 ## Body module
@@ -352,47 +357,33 @@ and `randomBody(options?)` are the individual generators behind
 
 | Export | Description |
 |--------|-------------|
-| `@johnhenry/http-converter` | Core: `detectType`, `normalizeHeaders`, `allFormats`, `parseQueryString`, `buildUrl`, `getByteSize`, `formatHeaders` |
+| `@johnhenry/http-converter` | Core: `detectType`, `normalizeHeaders`, `allFormats`, `parseQueryString`, `buildUrl`, `getByteSize`, `formatHeaders`, `getStatusPhrase` |
 | `@johnhenry/http-converter/string` | HTTP string parsing and stringification |
 | `@johnhenry/http-converter/har` | HAR format conversion |
 | `@johnhenry/http-converter/curl` | cURL command conversion |
 | `@johnhenry/http-converter/fetch` | Fetch API conversion |
 | `@johnhenry/http-converter/body` | Body parsing and formatting |
 | `@johnhenry/http-converter/random` | Random HTTP request generation |
-| `@johnhenry/http-converter/core/utils` | The utility functions, plus `getStatusPhrase` |
+| `@johnhenry/http-converter/core/utils` | The utility functions |
 
 ## Limitations
 
 These apply to the current release.
 
-**Parsing cURL.** `curl.toRequest` reads `-X`/`--request`, `-H`/`--header`,
-`-d`/`--data`/`--data-raw`/`--data-binary`, `--data-urlencode`, `-u`, `-A`,
-`-e`, `-b`, and `-F` (which sets only the content type; the form fields are
-dropped). It accepts and ignores `-L`, `-v`, `-s`, `-k`, `--compressed`,
-`--max-time`, `--connect-timeout` and `-m`.
+**Parsing cURL.** `curl.toRequest` reads the method, URL, headers, body,
+`-u`, `-A`, `-e`, `-b`, `-G`, `-I` and `--json`, and skips flags that don't
+change the request, such as `-o` or `--max-time`.
 
-- Other flags are skipped without an error. If a skipped flag takes a value,
-  as `-o` does, the value can be read as the URL.
-- Attached forms (`-XPOST`, `--request=PUT`), `-I`, `-G`, and `$'...'`
-  quoting are not supported.
-- A repeated `-d` replaces the earlier body.
+- `-F` sets only the content type; the form fields are dropped.
+- `-d @file` does not read the file: the body is the text `@file`.
+- A flag it does not know is skipped without an error. If that flag takes a
+  value, the value can be read as the URL.
 - A URL without a scheme gets `https://` in front, so give a full URL.
-- Backslash line continuations are not handled. This includes the output of
-  `fromRequest(..., { pretty: true })`. Join the lines first:
-  `curl.toRequest(text.replace(/\\\r?\n/g, ' '))`.
 
 **Fetch source.** `fetch.parse` accepts literals only (see above).
 
 **Raw HTTP.** `parse` (auto-detect) expects an uppercase method followed by
-a path or an `http(s)` URL, and a response status line needs a version such
-as `HTTP/1.1`.
+a path, `*` or an `http(s)` URL.
 
-**Native objects and HAR.** `har.fromResponse` does not read the body of a
-native `Response`. Convert it first:
-`har.fromResponse(await fetchConv.toResponse(response), request)`.
-`fromResponse` also marks a body that looks like base64 (for example `true`)
-with `encoding: "base64"`; delete `content.encoding` on such an entry if the
-body is plain text. A HAR round trip keeps only method, URL, HTTP version,
-headers and body.
-
-**Mock responses.** `createMockResponse` throws for status 204 and 304.
+**HAR.** A HAR round trip keeps only method, URL, HTTP version, headers and
+body.

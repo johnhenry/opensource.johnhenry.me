@@ -94,7 +94,8 @@ Without a cast, a value is the input's `value` string. `data-obfo-cast` changes 
 
 Any other cast name reads the plain string, unless your `parse` option handles it.
 
-A `date` cast on a `time` or `week` input gives an Invalid Date.
+A `date` cast on a `time` input gives that local time on 1970-01-01, and on a `week` input the Monday of that week at UTC
+midnight.
 
 ## Options
 

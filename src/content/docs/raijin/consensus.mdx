@@ -68,6 +68,7 @@ if (consensus.isLeader) await consensus.propose(block)
 | `onViewChange(h)` | Fires when a view change takes effect (locally). |
 | `phase` | `PBFTPhase`: `Idle → PrePrepared → Prepared → Committed`, then reset to `Idle`. |
 | `currentView` / `currentSequence` | `bigint`s; sequence follows the leader's on accepted PRE-PREPARE. |
+| `votesDiscarded` | Whether `restore()` ignored recorded votes because of [`unsafeDiscardVotesAtHeight`](/raijin/operations/#a-chain-that-lost-too-many-validators). |
 | `isLeader` / `currentLeader` | Round-robin over the set: `leaderForView(view)`. |
 
 Round mechanics worth knowing: a replica accepts PRE-PREPARE only from the exact leader of the message's view, and only if the view matches its own and the block digest recomputes; PREPARE/COMMIT counting is per-digest with each node's own vote included, so a single-validator round completes inside `propose()`'s promise chain with no transport traffic at all.
@@ -76,9 +77,11 @@ Round mechanics worth knowing: a replica accepts PRE-PREPARE only from the exact
 
 The view timer resets on any progress. On expiry a node broadcasts `view-change` for `view + 1`, and once `quorumSize()` validly-signed view-change messages from *distinct* senders accumulate, everyone rotates and the new leader takes over. A view change only ever moves forward: a message for a view at or below the current one is dropped, so a replayed quorum can't rewind a node.
 
+A node does not always wait for its own timer. When `f + 1` validators have asked for views above its own, it asks for the smallest of those, which may be more than one ahead. That brings together validators that a change of the validator set left in different views. If others are offline at the same time, it can take until enough of them are back.
+
 A block that may have been finalized survives the change:
 
-- **Leaving a view is final.** Once a node has sent `view-change` it accepts no PRE-PREPARE, PREPARE or COMMIT for the view it is leaving, and `propose()` throws. A node that timed out alone stays silent until a quorum joins it in a later view, or it is brought up to date with `importSyncState`.
+- **Leaving a view is final.** Once a node has sent `view-change` it accepts no PRE-PREPARE, PREPARE or COMMIT for the view it is leaving or any other before the one it asked for, and `propose()` throws. A node that timed out alone stays silent until a quorum joins it in a later view, or it is brought up to date with `importSyncState`.
 - **`view-change` carries a prepared certificate** (`ViewChangeMessage.prepared`, a `PreparedCertificate` or `null`): the last block the sender saw reach a PREPARE quorum, with the signed PREPAREs as proof. A message whose certificate does not check out is dropped whole.
 - **The new leader re-proposes it.** It takes the certificate from the highest view for the next height and proposes that block itself; you don't call `propose()` for it.
 - **Followers verify that it did.** The first proposal of a new view carries the leader's quorum (`PrePrepareMessage.viewChanges`), and a follower refuses any other block at that height.

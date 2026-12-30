@@ -1,6 +1,6 @@
 ---
 title: "API"
-description: "Every export of @johnhenry/semantic-chunker 0.0.3: chunkers, options, detection functions, adapters, types and errors."
+description: "Every export of @johnhenry/semantic-chunker: chunkers, options, detection functions, adapters, types and errors."
 sidebar:
   order: 3
 ---
@@ -61,7 +61,7 @@ The detection functions `semantic()` uses. The first argument is always
 | `findSignificantDropoffsMA` | `windowSize` (3), `deviationThreshold` (1.5) |
 | `findSignificantDropoffsLM` | `sensitivity` (0.2) |
 | `findSignificantDropoffsCUSUM` | `threshold` (5) |
-| `findSignificantDropoffsChangePoint` | none; never picks the last position |
+| `findSignificantDropoffsChangePoint` | none |
 | `findSignificantDropoffsHampel` | `windowSize` (7), `nSigma` (3) |
 | `findSignificantDropoffsModifiedZScore` | `threshold` (3.5) |
 

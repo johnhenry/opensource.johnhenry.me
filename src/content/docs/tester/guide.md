@@ -59,8 +59,8 @@ so report that:
 ```html
 <pre id="out"></pre>
 <script type="module">
-  import { ok } from "https://cdn.jsdelivr.net/npm/@johnhenry/tester@0.0.1/index.mjs";
-  import { print } from "https://cdn.jsdelivr.net/npm/@johnhenry/tester@0.0.1/TAPRunner.mjs";
+  import { ok } from "https://cdn.jsdelivr.net/npm/@johnhenry/tester@0.1.0/index.mjs";
+  import { print } from "https://cdn.jsdelivr.net/npm/@johnhenry/tester@0.1.0/TAPRunner.mjs";
 
   const out = document.querySelector("#out");
   const log = (line) => out.append(line + "\n");

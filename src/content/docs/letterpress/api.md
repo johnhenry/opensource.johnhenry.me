@@ -41,8 +41,7 @@ unhandled rejection.
 The shipped types also list `baseUrl` and `cache`; neither does anything.
 Other keys you pass, such as `headers`, `status`, `statusText` and
 `streaming`, go to every template route (see `createRoute`), although the types
-do not list them. `createRouter()` takes an object: a function argument, which
-the types allow, is ignored.
+do not list them. `createRouter()` takes an object, not a function.
 
 ### `router.mount(prefix, subHandler)`
 
@@ -72,13 +71,13 @@ await response.text(); // "/api /users"
 - The method must match exactly. A `GET` route does not answer `HEAD`.
 - A trailing slash counts: `/users/:id` does not match `/users/1/`.
 - A parameter is `:` followed by letters, digits or `_`, and matches one path
-  segment. There are no wildcard or optional segments. Do not name one
-  `method` or `headers`.
+  segment. A `?` after it makes the value optional, not the slash before it:
+  `/users/:id?` matches `/users/` but not `/users`.
 - Parameter values are not URL-decoded: `a%20b` stays `a%20b`.
-- The path text becomes a regular expression without escaping, so `.` in
-  `/file.json` matches any character.
-- Write the path literally. A string substituted into a route pattern is
-  ignored.
+- The rest of the path is literal text: `.` matches only a dot, and `*` only an
+  asterisk. For a wildcard, write a regular expression in parentheses:
+  `GET /files/(.*)`.
+- A string or number substituted into a route pattern is matched literally.
 
 ### Header matchers
 
@@ -206,9 +205,7 @@ Content-Type: application/json
 ```
 
 `createRequest` is lenient. It sets `Content-Type` itself when there is a body
-(`application/json` or `text/plain` for text), replacing the one you wrote.
-Each header line needs a space after the colon, and a value is cut at a second
-`": "`. Use `tagRequest` when that matters.
+(`application/json` or `text/plain` for text), unless you wrote one.
 
 ## `tagRequest`, `tagResponse`
 
@@ -261,8 +258,8 @@ const handler = rewriter.middleware(router);
 
 A rule is `{ match, action }`. Every rule that matches is applied.
 
-- `match.path`: a `RegExp`, or a string used as a plain prefix (`/api` also
-  matches `/apiary`). `match.method`: a method name. A rule with no `match`
+- `match.path`: a `RegExp`, or a string used as a prefix of whole segments
+  (`/api` matches `/api` and `/api/users`, not `/apiary`). `match.method`: a method name. A rule with no `match`
   applies to everything.
 - `action.setHeader` and `action.removeHeader` apply to the request and to the
   response. `action.setStatus` applies to the response.
@@ -271,8 +268,7 @@ A rule is `{ match, action }`. Every rule that matches is applied.
 
 The rewriter has `middleware(next)`, `rewriteRequest(request)`,
 `rewriteResponse(response, request)`, `addRule(rule)`, `removeRule(index)` and
-`getRules()`. Unlike the constructor, `addRule` turns a string that starts and
-ends with `/`, such as `"/api/"`, into a regular expression.
+`getRules()`.
 
 ## `createFSRouter`
 
@@ -305,13 +301,11 @@ routes/
 - A module's default export is called with `(request, { params })`.
 - The router resolves to `null` when no directory matches the path, so handle
   that as above. When the directory exists but holds none of those files, it
-  calls the second argument of `createFSRouter` (by default a `404`). A handler
-  module with a missing import is answered the same way.
-- A `#name` directory is chosen over a sibling with the exact name, so do not
-  put both `user/#id` and `user/me` in one directory.
+  calls the second argument of `createFSRouter` (by default a `404`).
+- When a route file fails to load or a handler throws, the promise rejects.
+- A directory with the exact name is tried before a `#name` directory.
 - `index.html` is evaluated as JavaScript: a backtick in it is an error, and
-  `${...}` runs. It also needs a writable directory, and does not work under a
-  `#name` directory.
+  `${...}` runs. It also needs a writable directory.
 
 ## `deconstruct`, `cook`
 

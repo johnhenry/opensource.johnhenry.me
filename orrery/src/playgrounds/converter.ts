@@ -14,11 +14,9 @@ const { string: httpString, har, curl, fetch: fetchMod, detectType, allFormats, 
 // ---------------------------------------------------------------------------
 // Format detection
 //
-// In the release this planet runs (0.0.1), detectType() only classifies strings
-// that start with "HTTP/" / a method + "/" / "curl", or plain objects (HAR
-// shape vs a bare {method,url} request). This planet layers fetch() source and
-// HAR JSON text on top and records *which* heuristic fired so the detection
-// panel can quote it. (0.1.0 detects both itself.)
+// detectType() classifies all of these itself. This planet checks fetch() source
+// and HAR JSON text first, to record *which* heuristic fired so the detection
+// panel can quote it.
 // ---------------------------------------------------------------------------
 
 type Kind = 'http' | 'har' | 'curl' | 'fetch' | 'unknown';

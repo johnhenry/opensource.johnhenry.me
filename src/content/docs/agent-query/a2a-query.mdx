@@ -54,6 +54,11 @@ if ("result" in reply) {
 
 The [tutorial](/agent-query/tutorial/) walks through a smaller version.
 
+## Upgrading from 0.1
+
+- One broker now type-checks across a2a-query, mcp-query and acp-query, if npm installs one copy of `@johnhenry/agent-query-core` 0.3. Remove the cast that you needed before.
+- [`@johnhenry/a2a-query-tanstack`](/agent-query/a2a-query-tanstack/) 0.1.1 does not accept a2a-query 0.2. Stay on 0.1 if you use that bridge.
+
 ## The pieces
 
 - **Multi-agent registry/router** — one `A2AQuery` over many agents; cards resolved and cached (`card(agent)`), SDK clients memoized per endpoint.
@@ -63,11 +68,14 @@ The [tutorial](/agent-query/tutorial/) walks through a smaller version.
 - **Artifact accessors** — artifact-kind cache entries, reactive chunk reads (`partText`/`artifactText`/`artifactsText`), and `detachArtifacts` for eviction control.
 - **Devtools wire tap** — `tapFetch` + `devtoolsWire` summarize every JSON-RPC exchange (method, ids, sizes, status — never bodies) into the same timeline `AgentQueryDevtools` renders for the whole family.
 - **Skill codegen** — the `a2a-query-codegen` CLI (and `generateSkillModule`) turn an `AgentCard`'s skills into a typed `sendX(...)` module, with `useX(...)` hooks via `--hooks`.
+- **Deadlines** — `sendMessage(agent, message, { deadline })` takes an absolute time in epoch ms. When it passes, `sendMessage()` or `result()` rejects with `DeadlineExceededError`. The agent is not asked to cancel.
+- **Invalidation listener** — `q.cache.onExternalInvalidate(listener)` fires when tags or keys are invalidated and when a pushed update arrives.
+- **Cards from an AGNTCY directory** — `agentCardFromOasfRecord(record)` takes the A2A card out of an OASF directory record. It checks no signature or digest.
 - **Webhook push adapter** — `createWebhookHandler` turns an agent's push notifications into the same cache folds the poll/stream drivers write, followed by a reconcile read.
 
 ## Human-in-the-loop is the same broker as MCP and ACP
 
-`InteractionBroker` isn't reimplemented per protocol — a2a-query, mcp-query, and acp-query all route their pause points through the broker from `@johnhenry/agent-query-core`. Pass one instance to several clients and approvals, policy, and audit are unified across them. If MCP is one of them, create it with `InteractionBroker` from `@johnhenry/mcp-query`, which `MCPClient` requires. Passing it to `A2AQuery` or `AcpQuery` works at runtime but does not type-check today: see [sharing one broker](/agent-query/agent-query-core/#sharing-one-broker).
+`InteractionBroker` isn't reimplemented per protocol — a2a-query, mcp-query, and acp-query all route their pause points through the broker from `@johnhenry/agent-query-core`. Pass one instance to several clients and approvals, policy, and audit are unified across them. If MCP is one of them, create it with `InteractionBroker` from `@johnhenry/mcp-query`, which `MCPClient` requires. See [sharing one broker](/agent-query/agent-query-core/#sharing-one-broker).
 
 ## Configuration
 
@@ -93,6 +101,7 @@ Helpers exported beside the client: `textPart`, `skillMessage` and `sendSkill` b
 
 - `@johnhenry/a2a-query/testing` — an in-process mock agent using the SDK's own server stack (`DefaultRequestHandler` + `JsonRpcTransportHandler` + `InMemoryTaskStore`) behind an injected `fetch`, so tests exercise the real wire with no sockets. Besides `MockA2AAgent` it exports the executors `echoExecutor`, `askThenEchoExecutor`, `askAuthThenEchoExecutor`, `pacedStreamingExecutor`, `failingExecutor` and `rejectingExecutor`, and the fetch wrappers `flakyFetchImpl` and `droppingStreamFetchImpl`
 - `@johnhenry/a2a-query/testing/http` — `serveMockAgent` puts a mock agent on a local HTTP server, and `browserLikeFetch` applies browser CORS rules to it (Node)
+- `@johnhenry/a2a-query/a2ui` — validates the A2UI 1.0 messages in cached artifacts (`readA2uiMessages`, `validateA2uiMessage`), folds them into surfaces (`applyA2uiMessages`) and links the components into a tree (`a2uiTree`). It renders nothing, and does not check component properties against their catalog
 - `@johnhenry/a2a-query/react` — `useAgentCard`, `useTask`/`useTaskStatus`/`useTaskArtifacts`, `usePendingInput`, `useSkillTask`, plus the re-exported core hooks
 
 ## Binary
@@ -101,12 +110,6 @@ The package ships `a2a-query-codegen`. It takes an agent card URL or file, and t
 
 ```bash
 npx -p @johnhenry/a2a-query a2a-query-codegen <card-url-or-file>
-```
-
-In 0.1.0 that command, like any run through the installed bin, exits 0 without doing anything. Until a fixed release, run the script directly from a project that has the package installed:
-
-```bash
-node node_modules/@johnhenry/a2a-query/dist/codegen/cli.js card.json -o skills.ts --hooks
 ```
 
 ## TanStack bridge

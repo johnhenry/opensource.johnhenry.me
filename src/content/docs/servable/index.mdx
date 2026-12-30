@@ -60,6 +60,16 @@ Node does not transform JSX, so compile `.tsx` first. A `tsconfig.json` for that
 }
 ```
 
+## Upgrading from 0.4
+
+- A `handler` route with `trailers` must return a body, or the request fails. Before,
+  the trailers were dropped. `HEAD` requests and 101, 204, 205 and 304 responses are
+  exempt.
+- A relative `src` path is now resolved against `compile(tree, { cwd })`, as `handler`
+  and `from` already were. If you pass `cwd`, check your `src` paths.
+- On Node, make sure that your app uses
+  [leserve 0.1.2 or later](/leserve/#upgrading-to-012), which fixes a security problem.
+
 ## Quick example
 
 ```tsx

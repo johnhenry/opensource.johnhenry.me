@@ -44,6 +44,7 @@ Unsubscribing also cancels a call that is already scheduled.
 
 - **Property writes.** `input.value = "x"` or `input.checked = true` from script fires no event. Use
   `fill(form, value, { dispatch: true })`, or dispatch an `input` event yourself.
+- **Custom elements that stay silent.** One is heard only if it dispatches bubbling `input` or `change` events.
 - **Structure changes.** Fields added or removed are read on the next event, not when they change. Call your callback
   yourself (or `obfo`) after changing the form's markup, or re-`observe` a replaced form.
 - **Events outside the element.** Listeners are on `element`, so an input outside it (even one associated with the form

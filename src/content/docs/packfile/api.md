@@ -162,7 +162,8 @@ const response = await handler(new Request("http://localhost/"));
   match the decoded path. A path that decoding would make unsafe or ambiguous
   (`%2F`, a backslash, control characters, a `.` or `..` segment, a broken `%`
   escape) is treated as not found. A string input is used as given.
-- A request whose `If-None-Match` is exactly the file's `ETag` gets `304`.
+- A request whose `If-None-Match` names the file's `ETag`, alone, in a list or as a
+  weak tag, or is `*`, gets `304`.
 
 Content-Type lookup uses `Object.hasOwn()` rather than plain-object property
 access, so a file named e.g. `report.constructor` or `image.__proto__`
@@ -207,7 +208,9 @@ const cachedHandler = withCache(myHandler, {
 
 Uses SHA-256 hashing — the same as file ETags — for consistent cache keys.
 It only touches `200` responses to `GET` and `HEAD`, and leaves a response
-that already has an `ETag` alone.
+that already has an `ETag` alone. A `HEAD` response without a body gets
+`Cache-Control` only: there is nothing to hash. If clients need an `ETag` there,
+let your handler set the one of the `GET` body.
 
 ## Browser usage
 
@@ -279,8 +282,6 @@ All of these errors extend `PackfileError` and have a stable `code`:
 - An archive is built and read whole, in memory.
 - Empty directories are not kept.
 - `toArchive()` does not take the `LazyFileMap` from `fromDirectoryLazy()`.
-- `packfile serve` maps `/` to `index.html` but has no index for
-  subdirectories.
 
 ## Direct imports
 

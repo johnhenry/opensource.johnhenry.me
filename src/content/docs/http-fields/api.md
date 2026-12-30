@@ -44,12 +44,9 @@ it throws.
 ## `serialize(jsonValue, fieldType)`
 
 The inverse. Produces canonical wire form — parse → serialize → parse is
-stable, and the serializer checks integer range, decimal range and token
-grammar, so those throw rather than emitting invalid headers.
-
-One gap in the current release: a plain String containing non-ASCII characters
-is not rejected, although `parse` will not accept the result. Use
-`displayString()` for Unicode text.
+stable. The serializer checks integer range, decimal range, token grammar and
+the text of strings, so those throw rather than emitting invalid headers. A plain
+String holds ASCII only; use `displayString()` for Unicode text.
 
 - Decimals are rounded to three fractional digits, half to even: `0.0025`
   becomes `0.002`.
@@ -84,11 +81,7 @@ HTTPFields.serialize({ value: decimal(1) }, "item"); // "1.0" (a plain 1 is "1")
 
 ## TypeScript
 
-The package ships type declarations for both entry points. In the current
-release, type-checking the main entry's declarations needs `skipLibCheck: true`,
-and they declare some names (type guards such as `isTokenValue`, and error
-classes) that the module does not export, so import only the functions on this
-page. The repo's
+The package ships type declarations for both entry points. The repo's
 [`examples/07-typescript-usage.ts`](https://github.com/johnhenry/http-fields/blob/main/examples/07-typescript-usage.ts)
 shows the types in use.
 

@@ -56,11 +56,8 @@ const response = new Response('{"success":true}', {
   }
 });
 
-// Convert native Response to HAR. Read it into an HttpResponse first:
-// har.fromResponse does not read a native Response body.
-const harEntry = await http.har.fromResponse(
-  await http.fetch.toResponse(response)
-);
+// Convert native Response to HAR
+const harEntry = await http.har.fromResponse(response);
 ```
 
 ## Type definitions

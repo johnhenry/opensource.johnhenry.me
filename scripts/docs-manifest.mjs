@@ -323,7 +323,7 @@ export const SYNCED = [
   {
     section: 'unwrap',
     repo: 'johnhenry/unwrap',
-    tag: 'v0.2.0',
+    tag: 'v0.2.1',
     strict: true,
     siteOwned: ['index'],
     pages: [

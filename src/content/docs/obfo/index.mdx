@@ -19,6 +19,15 @@ type, JSON filled back into it, and a form generated from JSON.
 Zero dependencies. ESM. Runs wherever there is a DOM: browsers, iframes (another realm), and Node 26 or newer
 (`engines`) with happy-dom or a similar DOM.
 
+## Upgrading from 0.0.0
+
+- `^0.0.0` matches only `0.0.0`, so change the range to `^0.1.0`.
+- `data-obfo-cast="date"` on a `time` or `week` input gives a date now. Before, it gave `Invalid Date`: remove a check
+  that relied on that.
+- With `cast: "auto"`, form-associated custom elements that have a name are in the result now. Take away the name to
+  leave one out.
+- `fill(form, value, { dispatch: true })` fires no event if the input refuses the value.
+
 ## Traps
 
 Read these before the API. None of them is visible from the type signatures.
@@ -46,9 +55,8 @@ More in [Limitations and traps](/obfo/limitations/).
 
 <Install pkg="@johnhenry/obfo" />
 
-**Provenance:** previously published as `obfo`, last unscoped version 0.0.9 (2024-07-27). `@johnhenry/obfo` restarts at
-`0.0.0` under the family's convention for adopted packages, so the number means "new address", not "new code". Under
-npm's caret rules `^0.0.0` matches only `0.0.0`, so pin exactly until a deliberate `0.1.0`.
+**Provenance:** previously published as `obfo`, last unscoped version 0.0.9 (2024-07-27). `@johnhenry/obfo` restarted at
+`0.0.0` under the family's convention for adopted packages, so that number meant "new address", not "new code".
 
 ## Coming from `obfo` 0.0.9
 
@@ -58,9 +66,9 @@ Install `@johnhenry/obfo` in place of `obfo` and change the import:
 import obfo from "@johnhenry/obfo"; // was: from "obfo"
 ```
 
-Reading with the same options gives the same result, with two fixes: `input type="button"` and `type="reset"` are now
-skipped like other buttons (0.0.9 read their labels), and a field named `__proto__` is now an ordinary key (0.0.9 let
-it replace the result's prototype). The types ship in the package's `index.d.ts`, `engines` asks for Node 26 or newer,
+Reading with the same options gives the same result, with three fixes: `input type="button"` and `type="reset"` are now
+skipped like other buttons (0.0.9 read their labels), a field named `__proto__` is now an ordinary key (0.0.9 let
+it replace the result's prototype), and a `date` cast reads `time` and `week` inputs (0.0.9 gave `Invalid Date`). The types ship in the package's `index.d.ts`, `engines` asks for Node 26 or newer,
 and `fill`, `observe`, `formFromObject`, `cast` and `container` are new.
 
 ## Quick start
@@ -100,7 +108,7 @@ stop();
 - [Live values](/obfo/observe/): `observe`, its timing, and its options.
 - [Generating a form](/obfo/form-from-object/): `formFromObject` for a plain JSON value.
 - [API reference](/obfo/api/): every export, its signature and options, and the TypeScript types.
-- [Limitations and traps](/obfo/limitations/): untrusted forms, field names that break reading, what isn't read, and
+- [Limitations and traps](/obfo/limitations/): untrusted forms, what isn't read, and
   testing without a browser.
 
 ## Examples

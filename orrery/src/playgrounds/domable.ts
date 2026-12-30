@@ -298,8 +298,8 @@ function diffTokens(a: string[], b: string[]): DiffOp[] | null {
 }
 
 /**
- * createElement() source for the scaffold. Not `domToSource()`: in domable 0.0.2 its output builds SVG and MathML
- * elements in the HTML namespace and lowercases names such as `linearGradient`, so the emitted component would not draw.
+ * createElement() source for the scaffold. Not `domToSource()`: this one also emits a DocumentFragment, `<template>`
+ * content and short factory names, and collects the imports that the component needs.
  */
 function scaffoldSource(node: Node, used: Set<string>, depth: number): string {
   if (node.nodeType === Node.TEXT_NODE) return JSON.stringify(node.nodeValue);
@@ -519,7 +519,7 @@ const playground: Playground = {
 
       <section class="panel props" data-el="props-section">
         <header class="sec-h"><h2>createElement props</h2>
-          <span class="stat">domable 0.0.2: a function <code>on*</code> is a listener, a <code>".name"</code> key is a property, <code>style</code> takes an object, <code>null</code>/<code>false</code> are skipped, nested arrays flatten. In scope: <code>h</code> = createElement, <code>emit(...)</code> writes to the event log.</span></header>
+          <span class="stat">domable: a function <code>on*</code> is a listener, a <code>".name"</code> key is a property, <code>style</code> takes an object, <code>null</code>/<code>false</code> are skipped, nested arrays flatten. In scope: <code>h</code> = createElement, <code>emit(...)</code> writes to the event log.</span></header>
         <div class="hs-grid">
           <textarea class="code" data-el="props-code" spellcheck="false" aria-label="createElement props code"></textarea>
           <div class="hs-out">

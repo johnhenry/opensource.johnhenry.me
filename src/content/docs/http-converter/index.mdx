@@ -38,6 +38,18 @@ which format a given input is.
 
 The package declares `node >=26.0.0` in its `engines` field.
 
+## Upgrading from 0.1
+
+- **Security: upgrade if you run, or show to others, commands that `curl.fromRequest` or
+  `allFormats` writes from a request that someone else made.** Up to 0.1.0, such a command
+  could run other commands or send a local file. See the
+  [advisory](https://github.com/johnhenry/http-converter/security/advisories/GHSA-6vqq-5r74-r3rj).
+- The commands look different: the body is always sent with `--data-raw`, `HEAD` is `-I`,
+  and more is quoted. Update tests that compare them.
+- `curl.toRequest` joins several `-d` values with `&`, and an explicit `-X` always wins.
+- `har.fromResponse` no longer sets `content.encoding`. If a body is base64, set it
+  yourself.
+
 ## Quick example
 
 ```javascript
@@ -85,7 +97,7 @@ The [HTTP Converter](https://opensource.johnhenry.me/orrery/#/converter)
 planet converts requests between the formats as you type. The library is
 also used by the [leserve](/leserve/) planet (the wire view), the
 [servant](/servant/) planet (HAR entries), and the orrery's HAR recorder.
-The planets run 0.1.0, but the converter planet does not call `fetch.parse`
+The converter planet does not call `fetch.parse`
 yet: it evaluates a pasted `fetch()` call with a stand-in `fetch`.
 
 For parsing Structured Field header values, see

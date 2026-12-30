@@ -7,18 +7,14 @@ sidebar:
 
 ## From "Copy as cURL"
 
-The command spans several lines, and `curl.toRequest` does not handle the
-backslash at the end of each one. Join the lines first. `text` is what you
-pasted:
+`text` is what you pasted. It can span several lines and use `$'...'` quoting,
+as the browsers write it:
 
 ```javascript
 import * as curl from '@johnhenry/http-converter/curl';
 
-const request = curl.toRequest(text.replace(/\\\r?\n/g, ' '));
+const request = curl.toRequest(text);
 ```
-
-Browsers use `$'...'` quoting for some bodies (for example, bodies with
-newlines), which the parser does not read. Use "Copy as fetch" for those.
 
 ## From "Copy as fetch"
 

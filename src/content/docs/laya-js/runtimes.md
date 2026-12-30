@@ -57,4 +57,16 @@ Bundlers that honour the `browser` condition (Vite, esbuild with `platform: "bro
 
 WebGPU needs Chrome or Edge 113+, with f16 from 120. Chromium also exposes the subgroup-matrix feature behind `--enable-unsafe-webgpu`; without it the backend uses the portable kernels. Safari 26 and Firefox 141 are expected to work but are not verified.
 
+### Resume a download
+
+A checkpoint is hundreds of megabytes. With `resume: true`, completed parts of an interrupted download stay in the Cache API, and the next `load()` continues it, also after a page reload:
+
+```js
+const agent = await load("aac6fef/laya-mlx", { resume: true });
+```
+
+- While it downloads, it needs about twice the file size in cache quota.
+- If the server answers with an error such as 429 or 503, `load()` throws and keeps the parts: call it again later.
+- Node, Bun and base URLs ignore the option.
+
 The browser loader is tested in Node against a local HTTP server and bundle-checked with Bun. The [live demos](https://johnhenry.github.io/laya-js/) are the real-browser check: the [playground](https://johnhenry.github.io/laya-js/playground/) and [Snake](https://johnhenry.github.io/laya-js/snake/) run the full model on WebGPU.

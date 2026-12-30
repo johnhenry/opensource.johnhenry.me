@@ -15,7 +15,7 @@ npm install @johnhenry/laya @johnhenry/backend-webgpu   # anywhere with a GPU: W
 npm install @johnhenry/laya                             # CPU reference only
 ```
 
-Both GPU backends are optional peer dependencies (`laya` 0.3.2 accepts `backend-mlx` 0.2 through 0.5 and `backend-webgpu` 0.2 through 0.6). `laya` loads them with a dynamic `import()` only when they are selected.
+Both GPU backends are optional peer dependencies (`laya` 0.3.3 accepts `backend-mlx` 0.2 through 0.5 and `backend-webgpu` 0.2 through 0.6). `laya` loads them with a dynamic `import()` only when they are selected.
 
 On darwin/arm64, `@johnhenry/backend-mlx` pulls in two things:
 
@@ -77,6 +77,7 @@ To download half as much, make a q8 copy with `laya quantize` and load that inst
 | `compile` | false | trace the forward pass with `mlx_compile`, once per input shape (MLX only) |
 | `quantized` | `"device"` | for q8/q4 checkpoints: keep the weights quantized on MLX/WebGPU, or `"dequantize"` on the host |
 | `offline`, `revision`, `token`, `subfolder`, `onProgress`, `fetch` | | passed to `@johnhenry/hf-cache` |
+| `resume` | `false` | browsers: [continue an interrupted download](/laya-js/runtimes/#resume-a-download) |
 
 The [API page](/laya-js/api/) lists the rest.
 

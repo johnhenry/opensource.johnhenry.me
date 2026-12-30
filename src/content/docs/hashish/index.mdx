@@ -34,7 +34,13 @@ so that similar documents are cheap to find without comparing every pair.
 
 <Install pkg="@johnhenry/hashish" />
 
-Version 0.0.0 declares Node 18 or later.
+Requires Node 26 or later.
+
+### Upgrading from 0.0.0
+
+- `addDocument` with an id that is already there now replaces the document. If you added
+  one twice under the same id on purpose, use two ids.
+- `1` and `"1"` are the same id now. Make ids of different documents different strings.
 
 ## Quick example
 
@@ -103,11 +109,9 @@ page.
 
 ## Limitations
 
-- Without a `seed`, each instance hashes differently: two instances cannot share
-  an index, and a restored one cannot answer text queries.
-- Calling `addDocument` again with an existing id does not replace it. Call
-  `removeDocument(id)` first.
-- The ids `1` and `"1"` use the same document storage. Use one type.
+- Without a `seed`, each instance hashes differently. Processes that share an index in
+  Redis must all pass the same one.
+- The ids `1` and `"1"` are the same document.
 - Only the low byte of each UTF-16 code unit is hashed. In text outside
   Latin-1, different characters can look alike to the signature; `rerank: true`
   compares the shingles themselves.

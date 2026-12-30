@@ -7,6 +7,15 @@ sidebar:
 
 Upgrade every validator of a network together. There is no version negotiation.
 
+## consensus and validator 0.5.0
+
+The wire format did not change, so 0.4.0 and 0.5.0 can share a network.
+
+- **Views can change sooner.** When `f + 1` validators ask for views above its own, a validator asks for the smallest of those at once, without waiting for `viewTimeout`. Views can skip numbers. There is no option for the old behaviour.
+- **Check `node.needsSync` after `ready()`.** When the checkpoint and the store disagree, `ready()` no longer rejects. The node starts, but does not vote or propose until you sync it from a peer. See [Recovery](/raijin/operations/#recovery).
+- An engine whose key is not in the validator set sends no votes and follows the others.
+- `unsafeDiscardVotesAtHeight` can restart a chain that has lost more than `f` validators for good. Read the [procedure](/raijin/operations/#a-chain-that-lost-too-many-validators) first: it can fork the chain.
+
 ## consensus and validator 0.4.0
 
 The wire format did not change.

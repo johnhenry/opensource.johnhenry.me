@@ -16,8 +16,6 @@ import PkgVersion from '../../../components/PkgVersion.astro';
 
 `defaultFeeExtractor` reads **8 bytes of `tx.data` starting at offset 1, as a big-endian uint64** (data shorter than 9 bytes ⇒ fee `0n`). Byte 0 is left alone because [`raijin-core`'s state machine](/raijin/core/) reads `tx.data[0]` as the *transaction type*, so a typed transaction is `data = [type, fee × 8 bytes, …]`. An empty-`data` plain transfer therefore has fee `0n` under the default extractor. If your transactions carry other layouts, **supply your own `FeeExtractor`**, e.g. `(tx) => tx.value` for tip-style fees.
 
-One caveat: the package README still describes the default as the *first* 8 bytes of `data`. The shipped code and type definitions read from offset 1, and that is what this page documents; confirm with `defaultFeeExtractor(tx)` if in doubt. (An inline comment in older type builds claims the default *is* `tx.value`; it isn't.)
-
 Rules that decide disputes:
 
 - **Eviction requires strictly higher fee.** When the pool is full, an incoming tx displaces the current cheapest only if its fee is strictly greater; equal fee is dropped as `'pool-full'`. The displaced tx is announced as `'evicted'`. Inside a validator a full pool therefore evicts its cheapest transaction instead of throwing; only a transaction that cannot out-bid it is rejected.

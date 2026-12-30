@@ -30,7 +30,9 @@ npx @johnhenry/packfile serve <path-to-file> [port]
 ```
 
 Serves the compiled file at `<path-to-file>` on `[port]` (default `3000`).
-`/` serves `index.html`; subdirectories have no index.
+A path that ends in `/` serves the `index.html` of that directory, and `/docs`
+redirects to `/docs/` when `docs/index.html` exists. Methods other than `GET` and
+`HEAD` get a 405.
 
 `serve` and `decompress` read either packfile's gzip-wrapped archive or a
 plain Web Bundle, such as the output of [sitefile](/sitefile/)'s

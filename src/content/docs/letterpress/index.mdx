@@ -28,6 +28,18 @@ below runs its router through leserve's `serve()`.
 Requires Node 26 or newer. The main entry and `./rewrite` also run in
 browsers; `./fs` is Node only.
 
+## Upgrading from 0.2
+
+- **Path patterns are literal text now.** `.`, `+`, `*` and `|` stand for themselves:
+  `/file.json` no longer matches `/fileXjson`. Put what you mean as a regular expression in
+  parentheses, such as `(.*)`.
+- In `createRewriter`, a string `match.path` matches whole segments: `"/api"` no longer
+  matches `/apiary`. Use a regular expression for that.
+- `createFSRouter` rejects when a route file fails to load, instead of answering 404. Catch
+  the error.
+- A string or number that you substitute into a path pattern is matched. Before, it was
+  dropped.
+
 ## Quick example
 
 ```javascript

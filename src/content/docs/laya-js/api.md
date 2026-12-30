@@ -22,6 +22,7 @@ Resolves a checkpoint, picks a backend and returns a `LayaAgent`. The first argu
 | `compile` | `false` | trace the forward pass with the backend's `compile` (MLX) |
 | `quantized` | `"device"` | q8/q4 checkpoints: keep the weights quantized, or `"dequantize"` on the host |
 | `warn` | `console.warn` | receives the temperature-clamping warning |
+| `resume` | `false` | browsers, Hub repos only: [continue an interrupted download](/laya-js/runtimes/#resume-a-download) |
 | `revision`, `token`, `subfolder`, `offline`, `onProgress`, `fetch` | | passed to [`@johnhenry/hf-cache`](/laya-js/libraries/#johnhenryhf-cache) |
 
 The cache location and Hub token can also come from [environment variables](/laya-js/libraries/#environment-variables).

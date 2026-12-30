@@ -19,6 +19,15 @@ import Install from '../../../components/Install.astro';
 
 <Install pkg="@johnhenry/css-signals" />
 
+### Upgrading from 0.0.0
+
+- `date()` with a zone such as `Etc/GMT+5` now publishes `date-etc-gmt-plus-5-*`, not
+  `date-etc-gmt-5-*`. Rename it in your CSS.
+- `build-css.mjs` writes `utils.css` next to `--out` unless you pass `--utils-out`, and
+  needs Node 26. Browsers are not affected.
+- In TypeScript, `./sources` and `./css` only declare what they export. Import the rest
+  from `@johnhenry/css-signals`.
+
 ## Quick example
 
 ```js
@@ -33,7 +42,7 @@ const signals = createSignals({ prefix: "app" }).use(pointer(), scroll(), viewpo
 #width::after { counter-set: w var(--app-viewport-width); content: counter(w) "px"; }
 ```
 
-The prefix (`app` here, `sig` by default, or `""` for none) is a runtime argument. `signals.dispose()` removes every listener, observer and property it wrote, and the stylesheets the built-in sources installed. A stylesheet your own source installs with `adoptCss` stays unless the source returns the remover (see [API](/css-signals/api/#writing-a-source)).
+The prefix (`app` here, `sig` by default, or `""` for none) is a runtime argument. `signals.dispose()` removes every listener, observer and property it wrote, and the stylesheets its sources installed. `signals.remove(source)` does the same for one source.
 
 ## A complete page
 
@@ -88,12 +97,9 @@ These are the things you cannot recover from the source, or that fail quietly.
 These describe `@johnhenry/css-signals` as published on npm.
 
 - **One way only.** Values go from the browser to CSS. There is no getter or subscribe hook; to read a value in JS, use `getComputedStyle` ([recipe](/css-signals/recipes/#read-a-value-in-js)).
-- **No per-source removal.** `use()` has no inverse; `dispose()` ends the whole instance. To stop one source, such as `audio()`, give it its own instance.
-- **Instances that share a prefix and a target are not independent.** If both publish the same key, disposing one removes the value the other had written, and it is not written again until it changes. Use different prefixes, or sources with different keys.
+- **Instances that share a prefix and a target write the same properties.** The last write wins. Use different prefixes, or sources with different keys, to keep them apart.
 - **A scoped `target` only changes where values are written.** `pointer()`, `keyboard()`, `input()` and `cycle()` still listen on the whole document, `scroll()` still measures the page's scroller and `viewport()` the window.
-- **A tap does not move the pointer values.** `pointer-x`, `pointer-y` and their progress values update on `pointermove`; `pointerdown` only sets `pointer-down`.
-- **`input()` follows `input` and `change` events.** A form reset, or setting `.value` from a script, fires neither.
-- **`cycle()` registers the controls present when it starts.** One added later still cycles, but its values are unregistered, so `-index` cannot be transitioned.
+- **`input()` does not see values set by a script.** Setting `.value` fires no event.
 - **No scroll progress without JS where scroll timelines are missing.** See [static CSS](/css-signals/css/#static-css-for-a-js-free-page).
 
 ## Where next
