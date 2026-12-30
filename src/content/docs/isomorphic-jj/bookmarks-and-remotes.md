@@ -91,13 +91,40 @@ via `git.export()`; run it before pushing a bookmark you just created.
 `git.import()` goes the other way, importing Git refs as bookmarks — that's
 the sync story between the two worlds.
 
+`git.export()` records the working copy first, so a bookmark on `@` also gets every
+new file in the directory that `.gitignore` does not name. When a branch got other
+commits and you did not move its bookmark since the last import or export, the branch
+stays where it is, and the result names it in `left`. Move the bookmark to the branch
+with `bookmark.move()` or `git.import()`. Or take the branch to the bookmark with
+`git.export({ force: 'main' })`, which takes those commits off it.
+
+**A rewritten change needs a forced push.** Editing or rewording a change makes a new
+Git commit for it and for every change above it. If they were pushed, the next push is
+rejected as non-fast-forward until you pass `force: true`.
+
+### After a commit made with Git
+
+After `git commit`, `git pull`, `git merge` or `git rebase`, the methods that make
+commits throw `GIT_HEAD_MOVED` and change nothing, so that the commit from Git stays
+on its branch. Import it, and start a change on top of it:
+
+```javascript
+await jj.git.import();
+const commitId = '…';   // error.context.commitId, or `git rev-parse HEAD`
+const change = (await jj.log({ revset: 'all()' })).find((c) => c.commitId === commitId);
+await jj.new({ parents: [change.changeId] });
+```
+
+Do not `edit()` an imported commit that you want to keep: the next command that
+records something replaces its message and author.
+
 **Read `rejectedRefs`.** Per-ref push failures (non-fast-forward included)
 land there rather than throwing. An "OK" push with an empty `pushedRefs`
 array wasn't OK.
 
 Also note real jj refuses to push conflicted commits without
-`--allow-conflicts`; this library currently has no such guard — it will
-push what you tell it to.
+`--allow-conflicts`; this library prints a warning and pushes what you tell it
+to.
 
 ## clone()
 
@@ -105,11 +132,17 @@ push what you tell it to.
 const { directory } = await jj.git.clone({ url, dir: 'checkout' });
 ```
 
-Clones (via isomorphic-git) into `dir` relative to the repo root and adds
-`.jj/` scaffolding. **Do not run `init()` inside the result** — it creates
-a fresh root change and repoints `refs/heads/main` at it, orphaning the
-fetched history. Drive clones at the git level (`git.*` /
-isomorphic-git); do jj-native work in repos you initialized yourself.
+Clones (via isomorphic-git) into `dir` relative to the repo root. The instance you
+call it on needs a repository of its own. Without one, `clone()` makes the clone and
+then throws `WORKING_COPY_NOT_LOADED`.
+
+**isomorphic-jj cannot work in the result**: its `.jj/` is unfinished, so `log()` and
+`write()` there throw `STORAGE_CORRUPT`, and `init()` throws `ALREADY_INITIALIZED`. To
+work in a clone, make it with `git` or isomorphic-git, then call `jj.git.init()` in
+it ([example](/isomorphic-jj/repositories/#two-init-paths-three-modes)).
+
+A repository that brings an entry named `.jj` is not cloned (`CLONE_FAILED`): its
+state could be made up by somebody else.
 
 ## Authentication
 

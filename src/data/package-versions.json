@@ -25,15 +25,15 @@
       "section": "agent-query",
       "status": "ready",
       "summary": "React hooks over a2a-query; react and @tanstack/react-query come in through the import map (react via jsDelivr's /+esm build, since it ships CommonJS).",
-      "npm": "0.1.1",
+      "npm": "0.1.2",
       "jsr": null,
       "importMap": {
         "imports": {
-          "@johnhenry/a2a-query-tanstack": "https://cdn.jsdelivr.net/npm/@johnhenry/a2a-query-tanstack@0.1.1/dist/index.js"
+          "@johnhenry/a2a-query-tanstack": "https://cdn.jsdelivr.net/npm/@johnhenry/a2a-query-tanstack@0.1.2/dist/index.js"
         }
       },
       "esmSh": {
-        ".": "https://esm.sh/@johnhenry/a2a-query-tanstack@0.1.1"
+        ".": "https://esm.sh/@johnhenry/a2a-query-tanstack@0.1.2"
       }
     },
     "@johnhenry/acp-query": {
@@ -201,18 +201,18 @@
       "section": "browsermesh",
       "status": "ready",
       "summary": "Plain ESM; node:crypto is a guarded dynamic fallback.",
-      "npm": "0.37.1",
+      "npm": "0.37.3",
       "jsr": null,
       "importMap": {
         "imports": {
-          "@johnhenry/browsermesh-apps": "https://cdn.jsdelivr.net/npm/@johnhenry/browsermesh-apps@0.37.1/src/index.mjs",
+          "@johnhenry/browsermesh-apps": "https://cdn.jsdelivr.net/npm/@johnhenry/browsermesh-apps@0.37.3/src/index.mjs",
           "@johnhenry/browsermesh-pod": "https://cdn.jsdelivr.net/npm/@johnhenry/browsermesh-pod@0.7.0/src/index.mjs",
           "@johnhenry/browsermesh-primitives": "https://cdn.jsdelivr.net/npm/@johnhenry/browsermesh-primitives@0.8.4/src/index.mjs",
           "@johnhenry/browsermesh-sync": "https://cdn.jsdelivr.net/npm/@johnhenry/browsermesh-sync@0.6.0/src/index.mjs"
         }
       },
       "esmSh": {
-        ".": "https://esm.sh/@johnhenry/browsermesh-apps@0.37.1"
+        ".": "https://esm.sh/@johnhenry/browsermesh-apps@0.37.3"
       },
       "lazyOptional": [
         "@johnhenry/andbox",
@@ -531,18 +531,18 @@
       "nodeEntries": [
         "./wsh-in-process"
       ],
-      "npm": "0.17.0",
+      "npm": "0.17.2",
       "jsr": null,
       "importMap": {
         "imports": {
           "@johnhenry/browsermesh-primitives": "https://cdn.jsdelivr.net/npm/@johnhenry/browsermesh-primitives@0.8.4/src/index.mjs",
-          "@johnhenry/browsermesh-transport": "https://cdn.jsdelivr.net/npm/@johnhenry/browsermesh-transport@0.17.0/src/index.mjs",
-          "@johnhenry/browsermesh-transport/wsh": "https://cdn.jsdelivr.net/npm/@johnhenry/browsermesh-transport@0.17.0/src/wsh.mjs"
+          "@johnhenry/browsermesh-transport": "https://cdn.jsdelivr.net/npm/@johnhenry/browsermesh-transport@0.17.2/src/index.mjs",
+          "@johnhenry/browsermesh-transport/wsh": "https://cdn.jsdelivr.net/npm/@johnhenry/browsermesh-transport@0.17.2/src/wsh.mjs"
         }
       },
       "esmSh": {
-        ".": "https://esm.sh/@johnhenry/browsermesh-transport@0.17.0",
-        "./wsh": "https://esm.sh/@johnhenry/browsermesh-transport@0.17.0/wsh"
+        ".": "https://esm.sh/@johnhenry/browsermesh-transport@0.17.2",
+        "./wsh": "https://esm.sh/@johnhenry/browsermesh-transport@0.17.2/wsh"
       },
       "lazyOptional": [
         "@johnhenry/wsh",
@@ -965,26 +965,26 @@
         ".",
         "./browser"
       ],
-      "npm": "1.15.0",
+      "npm": "2.0.0",
       "jsr": null,
       "importMap": {
         "imports": {
-          "@johnhenry/isomorphic-jj": "https://cdn.jsdelivr.net/npm/@johnhenry/isomorphic-jj@1.15.0/dist/index.mjs",
-          "@johnhenry/isomorphic-jj/browser": "https://cdn.jsdelivr.net/npm/@johnhenry/isomorphic-jj@1.15.0/src/browser/index.js",
-          "async-lock": "https://cdn.jsdelivr.net/npm/async-lock@1.5.0/+esm",
+          "@johnhenry/isomorphic-jj": "https://cdn.jsdelivr.net/npm/@johnhenry/isomorphic-jj@2.0.0/dist/index.mjs",
+          "@johnhenry/isomorphic-jj/browser": "https://cdn.jsdelivr.net/npm/@johnhenry/isomorphic-jj@2.0.0/src/browser/index.js",
+          "async-lock": "https://cdn.jsdelivr.net/npm/async-lock@1.6.0/+esm",
           "clean-git-ref": "https://cdn.jsdelivr.net/npm/clean-git-ref@2.0.1/+esm",
           "crc-32": "https://cdn.jsdelivr.net/npm/crc-32@1.2.2/+esm",
           "diff3": "https://cdn.jsdelivr.net/npm/diff3@0.0.3/+esm",
           "ignore": "https://cdn.jsdelivr.net/npm/ignore@5.3.2/+esm",
-          "isomorphic-git": "https://cdn.jsdelivr.net/npm/isomorphic-git@1.46.0/index.js",
+          "isomorphic-git": "https://cdn.jsdelivr.net/npm/isomorphic-git@1.47.2/index.js",
           "pako": "https://cdn.jsdelivr.net/npm/pako@1.0.11/+esm",
           "pify": "https://cdn.jsdelivr.net/npm/pify@4.0.1/+esm",
           "protobufjs/light.js": "https://cdn.jsdelivr.net/npm/protobufjs@7.6.6/light.js/+esm"
         }
       },
       "esmSh": {
-        ".": "https://esm.sh/@johnhenry/isomorphic-jj@1.15.0",
-        "./browser": "https://esm.sh/@johnhenry/isomorphic-jj@1.15.0/browser"
+        ".": "https://esm.sh/@johnhenry/isomorphic-jj@2.0.0",
+        "./browser": "https://esm.sh/@johnhenry/isomorphic-jj@2.0.0/browser"
       },
       "lazyOptional": [
         "@isomorphic-git/lightning-fs"
@@ -2313,15 +2313,15 @@
       "section": "wsh",
       "status": "ready",
       "summary": "Plain ESM, no dependencies; @noble/post-quantum is an optional, lazily imported extra.",
-      "npm": "0.73.1",
+      "npm": "0.73.2",
       "jsr": null,
       "importMap": {
         "imports": {
-          "@johnhenry/wsh": "https://cdn.jsdelivr.net/npm/@johnhenry/wsh@0.73.1/src/index.mjs"
+          "@johnhenry/wsh": "https://cdn.jsdelivr.net/npm/@johnhenry/wsh@0.73.2/src/index.mjs"
         }
       },
       "esmSh": {
-        ".": "https://esm.sh/@johnhenry/wsh@0.73.1"
+        ".": "https://esm.sh/@johnhenry/wsh@0.73.2"
       },
       "lazyOptional": [
         "@noble/post-quantum/ml-kem.js"
@@ -2329,8 +2329,8 @@
     }
   },
   "verified": {
-    "@johnhenry/a2a-query-tanstack@0.1.1": {
-      "date": "2026-12-24",
+    "@johnhenry/a2a-query-tanstack@0.1.2": {
+      "date": "2026-12-30",
       "browsers": [
         "chromium"
       ],
@@ -2425,8 +2425,8 @@
       "jsdelivr": true,
       "esmsh": true
     },
-    "@johnhenry/browsermesh-apps@0.37.1": {
-      "date": "2026-12-27",
+    "@johnhenry/browsermesh-apps@0.37.3": {
+      "date": "2026-12-30",
       "browsers": [
         "chromium"
       ],
@@ -2545,8 +2545,8 @@
       "jsdelivr": true,
       "esmsh": true
     },
-    "@johnhenry/browsermesh-transport@0.17.0": {
-      "date": "2026-12-27",
+    "@johnhenry/browsermesh-transport@0.17.2": {
+      "date": "2026-12-30",
       "browsers": [
         "chromium"
       ],
@@ -2673,8 +2673,8 @@
       "jsdelivr": true,
       "esmsh": true
     },
-    "@johnhenry/isomorphic-jj@1.15.0": {
-      "date": "2026-12-27",
+    "@johnhenry/isomorphic-jj@2.0.0": {
+      "date": "2026-12-30",
       "browsers": [
         "chromium"
       ],
@@ -3181,7 +3181,7 @@
       "jsdelivr": true,
       "esmsh": true
     },
-    "@johnhenry/wsh@0.73.1": {
+    "@johnhenry/wsh@0.73.2": {
       "date": "2026-12-30",
       "browsers": [
         "chromium"

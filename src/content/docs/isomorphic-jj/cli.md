@@ -44,8 +44,9 @@ isojj undo
 ```
 
 Like git and jj, it searches the current directory and its parents for `.jj/`.
-Run `init` in a new directory, not in a Git repository that already has commits
-([why](/isomorphic-jj/migration-from-isomorphic-git/#existing-repositories)).
+`init` also works in a Git repository that already has commits
+([how](/isomorphic-jj/migration-from-isomorphic-git/#existing-repositories)). In a
+directory that has a `.jj`, it prints `ALREADY_INITIALIZED` and exits with 1.
 
 ## Flags
 

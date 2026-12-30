@@ -38,21 +38,30 @@ methods (`describe`, `new`, `log`, …).
 | --- | --- |
 | `jj.init({ userName, userEmail })` | Storage-only: `.jj/` metadata, no Git objects. Fast, runs anywhere, no peers needed. |
 | `jj.git.init({ userName, userEmail })` | Colocated: `.git/` + `.jj/`. Real commits on `describe()`; git CLI and jj tooling both work in the tree. |
-| `jj.git.clone({ url, dir })` | A git-level clone with `.jj/` scaffolding added. See the warning below. |
+| `jj.git.clone({ url, dir })` | A git-level clone that `createJJ()` cannot open. See the warning below. |
 
 With `git` passed to `createJJ()`, `jj.init()` does the same as `jj.git.init()`.
-Neither is safe on a Git repository that already has commits: `main` moves to a
-new root commit and the earlier commits drop off the branch.
+In a Git repository that already has commits, the working copy becomes a new
+change on top of the commit that is checked out, and no branch moves. See
+[Existing repositories](/isomorphic-jj/migration-from-isomorphic-git/#existing-repositories).
+
+Both throw `ALREADY_INITIALIZED` when there is a `.jj` already. `createJJ()`
+alone opens a repository.
 
 Storage-only mode is not a toy — the full change graph, oplog, revsets, and
 conflicts work. What it lacks is Git objects, so no interop, no push/fetch,
 and no commit hashes from Git.
 
-**Clone warning:** `git.clone()` gives you fetched Git history plus `.jj/`
-scaffolding, but running `init()` inside the clone creates a new root commit
-and points `refs/heads/main` at it, leaving what you cloned off the branch.
-Treat clones as git-level repos (drive them with isomorphic-git or the
-`git.*` namespace); do jj-native work in repos you initialized yourself.
+**Clone warning:** `jj.git.clone()` gives you the fetched Git history plus an
+unfinished `.jj/`. `createJJ()` in that directory works, but `log()`, `status()`
+and `write()` throw `STORAGE_CORRUPT`, and `init()` throws `ALREADY_INITIALIZED`.
+To work in a clone, make it without `jj` and initialize it:
+
+```javascript
+await git.clone({ fs, http, dir, url });              // isomorphic-git, or the git command
+const jj = await createJJ({ fs, dir, git, http });
+await jj.git.init({ userName: 'You', userEmail: 'you@example.com' });
+```
 
 ## On-disk layout
 
@@ -64,6 +73,7 @@ repo/
     ├── repo/
     │   ├── store/
     │   │   ├── graph.json     # change graph: stable IDs, parents, file snapshots
+    │   │   ├── files/         # large and binary files, one copy per content
     │   │   └── bookmarks.json # bookmarks + remote-tracking state
     │   ├── op_log/
     │   │   └── oplog.jsonl    # operation log (one JSON op per line)
@@ -75,9 +85,16 @@ repo/
 ```
 
 The change graph, bookmarks, tags, and operation log are plain JSON, portable
-across Node and browser filesystems. The file contents of each change are stored
-in `graph.json`. Deleting `.jj/` de-jj-ifies a colocated repo; the Git history
-stays.
+across Node and browser filesystems. The text files of each change are stored in
+`graph.json`. Binary files and files over 1 MB are in `store/files/`, and
+`graph.json` only refers to them. Once a repository has such a file or a symbolic
+link, versions before 2.0.0 refuse to open it. Deleting `.jj/` de-jj-ifies a
+colocated repo; the Git history stays.
+
+Do not commit `.jj/`. `git.init()` adds it to `.gitignore`, and `createJJ()`
+throws `TRACKED_METADATA` when Git tracks it, because its content could then come
+from somebody else. It throws `LINKED_METADATA` when `.jj`, or something in it, is
+a symbolic link.
 
 ## The backend layer
 
@@ -100,8 +117,8 @@ runs against no backend at all.
 The working copy is a change (`@`), and since v1.6 the library behaves like
 jj proper: before `status()`, `describe()`, `diff()`, `read()`,
 `file.list()`, and `file.search()` it **snapshots the working directory** —
-walking the disk (skipping `.git`, `.jj`, `node_modules`) and reconciling
-tracked state. Files your editor created, modified, or deleted out-of-band
+walking the disk (skipping `.git`, `.jj`, `node_modules`, and what `.gitignore`
+names) and reconciling tracked state. Files your editor created, modified, or deleted out-of-band
 are picked up; a deleted file is gracefully untracked. `status()` lists what
 differs from the change's own snapshot, so its lists are empty again after
 `describe()`; `diff()` compares with the parent.
@@ -114,6 +131,16 @@ const jj2 = await createJJ({ fs, dir, autoSnapshot: false }); // opt out
 With `autoSnapshot: false` only `jj.write()`-tracked files exist as far as
 the repo is concerned — useful for high-volume programmatic use where you
 control every write.
+
+Ignored files belong to the working copy and not to a change, as in jj: they stay
+on disk as they are when you check out another change. To put one in a change, use
+`jj.write({ path, data, track: true })`. A symbolic link is recorded as a link, and
+the files behind it are not part of the repository. The files of a submodule, or of
+another Git repository in a subdirectory, are not recorded either.
+
+When a snapshot cannot record something on disk, or a checkout leaves a file of
+yours in place of the change's own, a warning names it and `status()` lists it in
+`notRecorded`.
 
 ## Workspaces: several working copies, one repo
 
@@ -130,7 +157,9 @@ await jj.workspace.remove({ id: other.id });           // deletes the directory
 Pass an absolute `path`: a relative one is resolved against the process's current
 directory, not the repo. `remove()` deletes the workspace's directory. If files
 in it were added or changed, it throws `WORKSPACE_NOT_EMPTY`; `force: true` deletes
-them too.
+them too. It throws `NOT_A_WORKSPACE` when the directory does not lead back to this
+repository, for example after you moved the repository. Then delete the directory
+yourself and call `forget()`.
 
 Repository data (`.jj/repo/`) is shared; each workspace directory gets its
 own working-copy state plus `.git`/`.jj` marker files, mirroring the jj
@@ -139,7 +168,8 @@ CLI's layout.
 ## Sparse patterns
 
 Sparse patterns limit which paths the repo tracks. Files outside them stay on
-disk.
+disk and in the Git commits, but `file.list()` and the change's snapshot do not
+show them while the patterns are set.
 
 ```javascript
 await jj.sparse.set({ patterns: ['src/**'] });      // replace all patterns

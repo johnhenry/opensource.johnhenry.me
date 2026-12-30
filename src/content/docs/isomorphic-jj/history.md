@@ -68,8 +68,8 @@ below), parentheses, quote-aware arguments, `&`/`|`/`~` with actual precedence.
   change carrying the file, not just the ones that touched it. Real jj's
   `files()` matches modifications. Intersect with other filters when you
   need precision.
-- **`empty()` is tree-based** and effectively meaningless in storage-only
-  mode (every change matches the placeholder tree).
+- **`empty()` matches every change**, also one with files. Use `diff()` to see
+  whether a change does anything.
 - **`git_refs()` / `git_head()` still evaluate here but are deprecated** —
   real jj removed them in v0.43. Use `bookmarks()`/`tags()`/`@`.
 - Anything not in the table above (real jj's `::`/`..` operators as infix
@@ -95,22 +95,28 @@ await jj.amend({ message });        // rewrite it; descendants auto-rebase
 await jj.squash({ into: id });      // default: @ into its parent
 await jj.split({ changeId, description1, description2 }); // adds an empty child
 await jj.rebase({ changeId, newParent });
-await jj.abandon({ changeId });     // defaults to @; marks it abandoned
+await jj.abandon({ changeId });     // defaults to @; takes its work out of the changes above
+await jj.abandon({ changeId, restoreDescendants: true });  // leaves their files as they are
 await jj.unabandon({ changeId });
 await jj.duplicate({ changeId });   // same content, fresh change ID
 await jj.parallelize({ changes: [a, b, c] });  // stack → siblings
-await jj.absorb();                  // route @'s edits into the ancestors that own those lines (cannot be undone)
+await jj.absorb();                  // route @'s edits into the ancestors that own those lines
 ```
 
 `abandon()` takes a full ID as `changeId`, `change`, or `revision`. Pass an
-object: `abandon('<id>')` ignores the string and abandons `@`. `split()` does not divide files yet; path arguments such as
+object: `abandon('<id>')` throws `INVALID_ARGUMENT`. A file that the abandoned
+change added goes from the changes above it, and from the disk if the checked-out
+change is one of them; `undo()` brings it back. A change above that edited the same
+lines keeps its own version. `split()` does not divide files yet; path arguments such as
 `paths1` are not read, and the files stay with the first change.
 
-The auto-rebase is **graph-level**: descendants keep their change IDs and
-parent links, and Git commits are regenerated — but each change's own file
-snapshot is its own. Editing a parent's file doesn't rewrite the copy a
-descendant's snapshot carries; read a file *at* the change you care about
-(`read({ path, changeId })`) rather than assuming content flowed downstream.
+**An edit reaches the changes above.** Descendants keep their change IDs and parent
+links, get the same edit, and get new Git commits. Where a descendant edited the
+same lines, its own version stays. If you had pushed any of these changes, the
+remote rejects the next push until you use `force: true`.
+
+`squash()` and `rebase()` put edits to different lines of a file together. When both
+sides edited the same lines, they record a conflict and return it in `conflicts`.
 
 ### Moving, restoring, and reverting
 
@@ -160,12 +166,19 @@ test, and `bisect.status()` returns the current state.
 
 Mutating calls such as `describe()`, `new()`, and a bookmark move append to
 `.jj/repo/op_log/oplog.jsonl`. That gives you repo-wide history, not per-ref
-reflog archaeology. Not every operation can be reversed yet:
+reflog archaeology. `undo()` brings back files byte for byte, and also reverts
+bookmarks, tags, workspaces, sparse patterns and Git remotes. Where it cannot, it
+throws `CANNOT_UNDO` and changes nothing:
 
-- `undo()` does not move bookmarks or tags back. Use `operations.revert()` to
-  invert one bookmark or tag move.
-- Neither `undo()` nor `operations.restore()` brings back files rewritten by
-  `merge()` or `absorb()`.
+- for `git.fetch()`, `git.push()`, `git.clone()`, `git.export()`,
+  `workspace.remove()`, `operations.abandon()`, and the operation that made the
+  repository;
+- for operations that 1.15.0 or earlier recorded without what they replaced, for
+  example a bookmark move, or a change to a large or binary file.
+
+`operations.restore()` still goes back past the operations in the first group, and
+past an old bookmark move. A file over 2 GiB cannot be recorded; keep it outside
+the repository.
 
 ```javascript
 await jj.undo();                                  // roll back the last operation
@@ -180,17 +193,18 @@ await past.log({ revset: 'all()' });              // read-only time travel
 await jj.operations.abandon({ operation: opId }); // drop one op from the log
 ```
 
-Division of labor: `undo()` restores the working copy, files, and conflict
-state of the previous operation, within the limits above. For surgically
-reversing one non-commit operation (say, a bookmark move) without disturbing
-later work, use `operations.revert()`. Change-level evolution — how one change
+Division of labor: `undo()` reverts the last operation, and changes that the
+operation created disappear from `log()`; `redo()` shows them again. For
+surgically reversing one bookmark or tag move without disturbing later work, use
+`operations.revert()`. For other operations, such as `describe()`, it reports
+success and changes nothing. Change-level evolution — how one change
 was rewritten
 over time — is `obslog({ changeId })`.
 
 ## Conflicts are data
 
-`merge({ source })` three-way-merges the source change's files into the
-working copy. On collision it does **not** throw and does not block — it
+`merge({ source })` three-way-merges the source's files into the working copy.
+`source` is a change ID, a bookmark name, or a revset for one change. On collision it does **not** throw and does not block — it
 records structured conflicts and keeps going:
 
 ```javascript
@@ -209,10 +223,10 @@ await jj.conflicts.markResolved({ conflictId });  // you fixed the file yourself
 
 Note `merge({ source })` is a *content* merge — it doesn't create a
 two-parent change. For a true merge node in the graph, do what jj does
-(`jj new A B`): `await jj.new({ parents: [a, b], message: 'Merge' })`. Unlike
-jj, the new change starts with the first parent's files only, so run
-`merge({ source: b })` as well to bring in the other side. The `merge()` revset
-finds only changes with two parents.
+(`jj new A B`): `await jj.new({ parents: [a, b], message: 'Merge' })`. It has the
+files of all parents, and returns `conflicts` where they differ. The `merge()`
+revset finds only changes with two parents. `git.export()` and `git.push()` print a
+warning when a commit still has the markers of an unresolved conflict.
 
 ### Merge drivers
 

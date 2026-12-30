@@ -7,9 +7,9 @@ sidebar:
 
 import Install from '../../../components/Install.astro';
 
-<Install pkg="@johnhenry/a2a-query-tanstack" peers="@johnhenry/a2a-query@0.1 @tanstack/react-query react" />
+<Install pkg="@johnhenry/a2a-query-tanstack" peers="@johnhenry/a2a-query @tanstack/react-query react" />
 
-Version 0.1.1 accepts a2a-query 0.1 but not 0.2, so npm refuses to install it next to a2a-query 0.2.
+It accepts a2a-query 0.1 and 0.2. Before 0.1.2 it accepted only 0.1, so npm refused to install it next to a2a-query 0.2.
 
 `queryOptions`/`mutationOptions` factories that delegate fetching to [`a2a-query`](/agent-query/a2a-query/) while syncing its own reactive cache into TanStack Query's — same shape as [`mcp-query-tanstack`](/agent-query/mcp-query-tanstack/).
 

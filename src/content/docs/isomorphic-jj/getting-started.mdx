@@ -28,11 +28,18 @@ await jj.git.init({ userName: 'Alice', userEmail: 'alice@example.com' });
 plus `.jj/` metadata. Git tooling sees normal commits; you get jj
 semantics. `dir` should be absolute.
 
-:::caution
-Use an empty directory or a new project. On a Git repository that already has
-commits, `git.init()` moves `main` to a new root commit. See
-[Migration](/isomorphic-jj/migration-from-isomorphic-git/#existing-repositories).
-:::
+`git.init()` is for the first run. In a Git repository that already has commits,
+it puts your first change on top of the commit that is checked out
+([details](/isomorphic-jj/migration-from-isomorphic-git/#existing-repositories)).
+When there is a `.jj` already, it throws `ALREADY_INITIALIZED`: `createJJ()`
+alone opens such a repository. If your program does not know which it is, go on
+after that error:
+
+```javascript
+await jj.git.init({ userName: 'You', userEmail: 'you@example.com' }).catch((error) => {
+  if (error.code !== 'ALREADY_INITIALIZED') throw error;   // it is there: createJJ() has opened it
+});
+```
 
 If you don't need Git objects or remotes, drop `git`/`http` and call
 `jj.init()` instead — storage-only mode, same API minus the `git.*`
@@ -87,6 +94,7 @@ you're still sitting on.
 Out-of-band edits are fine: the library snapshots the working directory
 before `status()`/`describe()`/`diff()`/`read()`, so files created by your
 editor or shell are picked up, matching jj's "snapshot before every command".
+Files that `.gitignore` names are not.
 
 ## Browser
 

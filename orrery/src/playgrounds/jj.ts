@@ -188,11 +188,6 @@ const playground: Playground = {
     let conflicts: Conflict[] = [];
     const checkpoints = new Map<string, Snapshot>();   // fallback only: see travel()
     const expected = new Map<string, Fingerprint>();   // op id → state right after it
-    // 1.11.0's log() hides an undescribed change whenever it isn't an ancestor of @ (or of a bookmark),
-    // so a real tip with work in it vanishes the moment you edit() an older change. jj keeps it: it is
-    // still a head. The planet remembers such tips and keeps drawing them (see refresh()).
-    let stranded = new Set<string>();
-    const strandedAt = new Map<string, string[]>();    // op id → stranded tips at that op
     let selected = '';
     let selectedOp = '';
     let picking = false;
@@ -200,7 +195,6 @@ const playground: Playground = {
     let dirty = false;
     let steps: Step[] = [];
     let stepIdx = 0;
-    let prevShown: string[] = [];
     let revset = '';                        // highlighted query, '' when none
     let matches: Set<string> | null = null;
     let refs = new Map<string, string[]>(); // change id → bookmark and tag names
@@ -228,8 +222,8 @@ const playground: Playground = {
     /**
      * The fs is LightningFS (the filesystem createBrowserFS() defaults to), handed in through
      * createBrowserFS({ fs }) with LightningFS's in-memory backend instead of IndexedDB. Rewinding
-     * goes through jj.operations.restore(); the whole-disk checkpoint is only a fallback for the
-     * two cases where 1.11.0's restore still lands off (see travel() and the note on the page).
+     * goes through jj.operations.restore(); the whole-disk checkpoint is only a fallback in case
+     * that lands somewhere else (see travel()).
      */
     let db: any;
     async function mountFS(from?: Snapshot) {
@@ -299,58 +293,28 @@ const playground: Playground = {
       const head: Op | undefined = (await jj.operations.list({ limit: 1 }))[0];
       if (!head || expected.has(head.id)) return;
       expected.set(head.id, fp ?? await fingerprint());
-      strandedAt.set(head.id, [...stranded]);
       checkpoints.set(head.id, await snapshotFS());
     }
-    /** The raw record for a change, even one log() hides. */
-    async function rawChange(id: string): Promise<Change | undefined> {
-      return ((await jj.log({ revset: id }).catch(() => [])) as Change[]).find(c => c.changeId === id);
-    }
-
     async function fresh() {
       await mountFS();
       await fs.promises.mkdir(DIR);
       jj = await lib.createJJ({ fs: fs as any, dir: DIR, git: lib.git, autoSnapshot: false });
       await jj.git.init({ userName: 'Ada Lovelace', userEmail: 'ada@example.com' });
-      checkpoints.clear(); expected.clear(); strandedAt.clear(); stranded = new Set(); refs = new Map(); prevShown = []; timeline = []; prevPos = new Map(); wcId = ''; all = new Map(); selected = ''; selectedOp = ''; openFile = '';
+      checkpoints.clear(); expected.clear(); refs = new Map(); timeline = []; prevPos = new Map(); wcId = ''; all = new Map(); selected = ''; selectedOp = ''; openFile = '';
       await recordHead();
     }
 
     /** Re-read everything from the library and redraw. Records what the head op left behind. */
     async function refresh(animate = true) {
       const status = await jj.status();
-      // log() hides what jj would hide (1.10.0 fixed its orphan filter), so no display filter here.
       const log: Change[] = await jj.log({ limit: 500 });
       wcId = status.workingCopy?.changeId ?? '';
       all = new Map(log.map(c => [c.changeId, c]));
-      // @ stays drawn even when it sits on an abandoned change (one undo() after abandoning @, see doUndo).
+      // log() returns abandoned changes too, marked as such.
       changes = log.filter(c => !c.abandoned || c.changeId === wcId);
       ops = await jj.operations.list({ limit: 500 });
       conflicts = await jj.conflicts.list();
-      // Stranded tips (see `stranded`). After an ordinary command, a change that was drawn, is still
-      // alive and only dropped out of log() gets remembered. undo()/redo()/restore() land on an
-      // earlier state, so take the tips the planet had then (matched by fingerprint), not the current set.
       const fp = await fingerprint();
-      const headOp = ops[0];
-      if (headOp && strandedAt.has(headOp.id)) stranded = new Set(strandedAt.get(headOp.id)); // landed on a recorded op
-      else if (/^(undo|redo|restore)/.test(headOp?.description ?? '')) {
-        const target = /^restore to operation ([0-9a-f]+)/.exec(headOp.description)?.[1];
-        const key = JSON.stringify(fp);
-        const match = target && strandedAt.has(target) ? target : ops.slice(1).find(o => expected.has(o.id) && JSON.stringify(expected.get(o.id)) === key)?.id;
-        stranded = new Set(match ? strandedAt.get(match) : []);
-      } else for (const id of prevShown) if (!all.has(id)) stranded.add(id);
-      const extra: Change[] = [];
-      for (const id of [...stranded]) {
-        const c = all.has(id) ? undefined : await rawChange(id);
-        // jj itself drops an undescribed change that is empty when @ leaves it; so does the planet
-        const parent = c?.parents?.[0] ? all.get(c.parents[0]) ?? await rawChange(c.parents[0]) : undefined;
-        const empty = !!c && JSON.stringify(sortedFiles(c.fileSnapshot)) === JSON.stringify(sortedFiles(parent?.fileSnapshot));
-        if (!c || c.abandoned || empty) { stranded.delete(id); continue; }
-        extra.push(c);
-      }
-      for (const c of extra) all.set(c.changeId, c);
-      changes = changes.concat(extra);
-      prevShown = changes.filter(c => !c.abandoned).map(c => c.changeId);
       await recordHead(fp);
       refs = new Map();
       const marks: { name: string; changeId: string }[] = await jj.bookmark.list();
@@ -623,7 +587,7 @@ const playground: Playground = {
       const isWc = id === wcId;
       if (!p) { showErr(new Error('Cannot abandon the root change.')); return; }
       await enqueue(() => act(`jj.abandon({ changeId: '${short(id)}' })`, () => jj.abandon({ changeId: id }),
-        `The change is hidden, not deleted: the operation log still knows it, so you can undo this.${children ? ` Its ${children === 1 ? 'child was' : `${children} children were`} re-parented onto its parent, as <code>jj abandon</code> does.` : ''}${isWc ? ' It was @, so abandon() itself started a fresh, empty @ on its parent (recorded as a second <code>new</code> operation).' : ''}`));
+        `The change is hidden, not deleted: the operation log still knows it, so you can undo this.${children ? ` Its ${children === 1 ? 'child was' : `${children} children were`} re-parented onto its parent, and no longer have what this change did, as with <code>jj abandon</code>.` : ''}${isWc ? ' It was @, so abandon() also started a fresh, empty @ on its parent.' : ''}`));
     }
     async function doRebase(id: string, onto: string) {
       if (id === onto || !all.get(id)) return;
@@ -649,11 +613,10 @@ const playground: Playground = {
         (kind === 'bookmark'
           ? 'A bookmark is a named pointer (a Git branch). It names a change ID, so it follows rewrites.'
           : 'A tag names a change ID, so it survives rewrites of that change.')
-        + ' In this version <code>undo()</code> leaves bookmarks and tags where they are.'));
+        + ' It is an operation too, so <code>undo()</code> takes it back.'));
     }
     async function doUndo() {
-      await enqueue(() => act('jj.undo()', () => jj.undo(), () => 'Undo reverts the last operation: graph edges, descriptions, abandoned flags, file contents and conflicts. Press it again to step further back; undo itself is just another operation in the log.'
-        + (all.get(wcId)?.abandoned ? ' <span class="k-cf">@ is on an abandoned change:</span> abandoning @ was recorded as two operations (abandon, then the new @), and this undo reverted only the second. Undo once more to bring the change back.' : '')));
+      await enqueue(() => act('jj.undo()', () => jj.undo(), 'Undo reverts the last operation: graph edges, descriptions, abandoned flags, file contents, conflicts, bookmarks and tags. Press it again to step further back; undo itself is just another operation in the log.'));
     }
     async function doRedo() {
       await enqueue(() => act('jj.redo()', () => jj.redo(), 'Redo re-applies what the last undo reverted.'));
@@ -661,8 +624,8 @@ const playground: Playground = {
     const opName = (id: string) => esc((timeline.find(o => o.id === id)?.description ?? id).replace(/\b([0-9a-f]{16,})\b/g, m => m.slice(0, 8)));
     /**
      * Rewind (or jump forward) with jj.operations.restore(), then check the result against what the
-     * planet recorded right after that operation. If 1.11.0 lands somewhere else (see the note on the
-     * page for the two known cases), swap in the whole-disk checkpoint instead and say so.
+     * planet recorded right after that operation. If it lands somewhere else, swap in the whole-disk
+     * checkpoint instead and say so. We know no such case in isomorphic-jj 2.0.0.
      */
     async function travel(opId: string) {
       const live = new Set(ops.map(o => o.id));
@@ -680,7 +643,7 @@ const playground: Playground = {
             note = `Graph, descriptions, commit IDs, working files and conflicts are back as they were right after <b>${opName(opId)}</b>${want ? ' (checked against what the planet saw then)' : ''}. The restore is itself a new operation at the top of the log, so it can be undone, and every later operation stays listed: click one to jump forward.`;
             return;
           }
-          note = `<span class="k-cf">operations.restore() landed off</span>: ${off.slice(0, 4).join('; ')}${off.length > 4 ? ` (+${off.length - 4} more)` : ''}. The planet swapped in its whole-disk checkpoint for that operation instead (a known 1.11.0 gap, see the note below).`;
+          note = `<span class="k-cf">operations.restore() landed off</span>: ${off.slice(0, 4).join('; ')}${off.length > 4 ? ` (+${off.length - 4} more)` : ''}. The planet swapped in its whole-disk checkpoint for that operation instead.`;
         } else note = `Back as it was right after <b>${opName(opId)}</b>, by checkpoint: an earlier rewind fell back to one, so the later operations exist only as checkpoints, not in the library's log. A <code>restore()</code> would append to the log and drop them, so the planet travels by checkpoint until you run a command.`;
         const snap = checkpoints.get(opId);
         if (!snap) throw new Error('No checkpoint recorded for that operation.');
@@ -948,13 +911,9 @@ const playground: Playground = {
       lib = await loadLib();
       const caps = lib.browser.detectCapabilities();
       $('.jj-caps').textContent = `fs: createBrowserFS({ fs: LightningFS + MemoryBackend }) · git backend: isomorphic-git · IndexedDB ${caps.indexedDB ? 'available' : 'n/a'}`;
-      $('.jj-honest').innerHTML = 'What this planet still patches around in isomorphic-jj 1.11.0: <b>two things.</b> '
-        + '<b>1. A rewind fallback.</b> Rewinding and jumping forward use <code>operations.restore()</code>, and every landing is checked against the state the planet recorded right after that operation. Two cases still land off, and for those (only those) the planet swaps in a whole-disk checkpoint and says so: '
-        + 'typing into an older change you <code>edit()</code>ed rebases its descendants (new in 1.11.0), but that rebase is not recorded in the operation, so restore() and undo() to before it leave the descendants with the new content and commit IDs (the stack tour\'s last step hits this); '
-        + 'and restoring <em>forward</em> to a <code>conflicts.resolve()</code> brings the resolved file back but leaves the conflict marked unresolved (undo/redo of a resolve are fine). '
-        + '<b>2. Stranded tips.</b> 1.10.0\'s orphan filter hides every undescribed change that is not an ancestor of @, so an unnamed tip with real work vanishes from <code>log()</code> as soon as you <code>edit()</code> an older change (and <code>edit()</code> records only its target in <code>view.heads</code>). jj keeps such a tip as a head, so the planet keeps drawing it. '
-        + '<b>Two settings, not patches:</b> edits go through <code>write()</code> then <code>snapshot()</code> rather than straight to disk (a <code>snapshot()</code> of a file changed behind jj\'s back has no before-image, so restoring to the operation before it would keep the file), and the repo is created with <code>autoSnapshot: false</code> (on LightningFS, the files <code>edit()</code> checks out look modified, so the next <code>status()</code> would silently re-snapshot @ and rebase its descendants to new commit IDs, recorded in no operation). '
-        + 'No longer patched (fixed in 1.10/1.11): the log hides undo leftovers itself; rebase() writes conflict markers; write(), snapshot() and resolve() are operations; editing an older change rebases its descendants.';
+      $('.jj-honest').innerHTML = '<b>How this planet uses isomorphic-jj:</b> rewinding and jumping forward use <code>operations.restore()</code>, and every landing is checked against the state the planet recorded right after that operation. If one were off, the planet would swap in a whole-disk checkpoint and say so. '
+        + 'Edits go through <code>write()</code> then <code>snapshot()</code> rather than straight to disk: a <code>snapshot()</code> of a file changed behind jj\'s back has no before-image, so restoring to the operation before it would keep the file. '
+        + 'The repo is created with <code>autoSnapshot: false</code>, so that the operation log has only what you did here, and no snapshots that reading the status takes by itself.';
       await enqueue(() => build(st.s));
     } catch (e) { showErr(e); }
 

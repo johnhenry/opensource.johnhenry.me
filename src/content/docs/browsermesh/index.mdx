@@ -89,6 +89,13 @@ Update `apps` and `pod` together, on both sides of a connection: `apps` accepts 
 
 **If you have the first `apps` 0.37 release, update to `>=0.37.1`.** When that first release dialled a page still on 0.36 that was reloaded meanwhile, dialled by itself and was then busy for about 1.5 s or more, for example while it started up, both dials often failed. The fix is on the side that dials. It does not replace the update of the other side: there, too, `apps` and `pod` belong together, and a page with only one of the two new versions can still miss an offer after a reload. The notes under [Upgrading](/browsermesh/upgrading/) name what can still fail until then.
 
+**Both sides dial: use `apps` `>=0.37.3` and `transport` `>=0.17.2` on both sides.** Update them together. Earlier versions still work with these, but the first two fixes have no effect until both sides have them:
+
+- When one of the two lost the signalling server just then, or an answer was lost, the pair could stay without a connection for 15 s (`apps`).
+- When a connection took longer than 5 s to come up, another `connectToPeer()` for the same peer could replace it, so all calls waited for a new one (`apps`).
+- When two connected peers both dialled again, the old connection stayed open, and what the other side still sent on it could be lost (`transport`).
+- A connection that was open could be closed when this side made two more offers while the key of the peer was still being checked (`transport`).
+
 If you wire the parts yourself:
 
 - `WebSocketTransport` has `refusal`, which says why the signalling server does not let this pod in (`refusal.final`: it has stopped trying). `onPeerRegistered(fn)` and `onPeerAbsent(fn)` tell when the server says that a pod is there, or is not.

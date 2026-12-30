@@ -46,7 +46,16 @@ await jj.file.chmod({ path: 'run.sh', mode: 0o755 });        // Node only
 once. It becomes part of what `read({ path, changeId })` returns for the current
 change on the next `snapshot()`, `describe()`, or `new()`.
 
-There is nothing to track or untrack: `file.track()` and `file.untrack()` throw
+**Ignored files:** `write()` of a name in `.gitignore` that the change does not
+track writes to disk only. With `track: true` the file is in the change too, and in
+its commit. `move()` to an ignored name takes the file out of the change, unless you
+pass `track: true`.
+
+**Links and special paths:** a path behind a linked directory, outside the
+repository, or in `.git` or `.jj` throws `INVALID_PATH`, and so does writing through
+a link that leads out of the repository.
+
+Otherwise there is nothing to track or untrack: `file.track()` and `file.untrack()` throw
 `UNSUPPORTED_OPERATION`. To limit which paths are tracked, use
 [sparse patterns](/isomorphic-jj/repositories/#sparse-patterns).
 

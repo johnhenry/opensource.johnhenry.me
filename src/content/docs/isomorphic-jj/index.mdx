@@ -36,17 +36,17 @@ to it yourself, that's the place to look.
 
 <Install pkg="@johnhenry/isomorphic-jj" peers="isomorphic-git" />
 
-`isomorphic-git` is an optional peer dependency — skip it and you get a
+`isomorphic-git` (1.45.3 or later) is an optional peer dependency — skip it and you get a
 storage-only repo with jj semantics but no `.git` directory and no remotes.
 For browsers, add `@isomorphic-git/lightning-fs`. Node 26 or newer (`engines.node` is `>=26.0.0`).
 
 ## Quick start
 
-:::caution[Start in a new directory]
-Do not run `jj.init()` or `jj.git.init()` on a Git repository that already has
-commits. Both move `main` to a new root commit, and your earlier commits drop
-off the branch. See
-[Migration](/isomorphic-jj/migration-from-isomorphic-git/#existing-repositories).
+:::danger[Use 2.0.0 or later]
+Earlier versions follow symbolic links that a repository brings with it, and
+trust a `.jj` directory that comes with it. Cloning or opening a repository of
+somebody else can then overwrite, delete or read files outside it. See
+[Upgrading to 2.0](#upgrading-to-20).
 :::
 
 ```javascript
@@ -65,6 +65,11 @@ await jj.new({ message: 'Next change' });          // start the next change
 const log = await jj.log({ revset: 'all()' });
 await jj.undo();                                   // the last operation, not just commits (see Limitations)
 ```
+
+`git.init()` also works in a Git repository that already has commits: your first
+change goes on top of the commit that is checked out. It is for the first run
+only. In a repository that has a `.jj`, it throws `ALREADY_INITIALIZED`, and
+`createJJ()` alone opens it.
 
 ## The working copy IS a change — internalize this before anything else
 
@@ -91,8 +96,9 @@ Everything Git-shaped — real commits, clone/fetch/push — is delegated to
 isomorphic-git and requires the `git` (and, for remotes, `http`) options at
 `createJJ()` time. Without them you're in storage-only mode: fully
 functional jj semantics, no Git objects. One consequence worth knowing on
-day one: `git.clone()` produces a git-level clone. Running `init()` inside it moves `refs/heads/main` to a new root commit,
-leaving the fetched history off the branch. Details in
+day one: `createJJ()` cannot open the directory that `jj.git.clone()` makes. To
+work in a clone, make it with `git` or isomorphic-git, then call
+`jj.git.init()` in it. Details in
 [Bookmarks & remotes](/isomorphic-jj/bookmarks-and-remotes/).
 
 ## Browser storage is real but evictable
@@ -127,14 +133,83 @@ operations from a page also need a CORS proxy for most Git hosts: pass
 - [Examples](/isomorphic-jj/examples/) — the repo's 12 runnable,
   self-asserting examples, annotated
 
-## Upgrading to 1.15.0
+## Upgrading to 2.0
+
+**Security: 2.0.0 fixes a serious fault**
+([GHSA-pc7x-hr74-mc62](https://github.com/johnhenry/isomorphic-jj/security/advisories/GHSA-pc7x-hr74-mc62),
+`@johnhenry/isomorphic-jj` from 0.1.0 and `isomorphic-jj` from 1.0.0). Somebody who
+controls the content of a repository could, against a user who works in it with isomorphic-jj:
+
+- write files outside the repository, with content and names of their choice, or
+  delete them. Cloning was enough to overwrite some files.
+- get files from outside read into `.jj`, and in some cases into a Git commit
+  that you push.
+- have a `.jj` with a made-up history and list of workspaces trusted.
+  `workspace.remove()` could then delete a directory outside the repository.
+
+Also update `isomorphic-git` to 1.45.3 or later, even if you cannot update
+isomorphic-jj yet: earlier versions can write outside a repository themselves
+during a checkout. Until you have both, work only with repositories that you
+trust. **The update does not repair what happened before.** If you used a
+repository that you did not make yourself, the advisory lists what to check.
+
+Before you upgrade:
+
+- **Copy `.jj` first if you may want to go back.** Once a repository has a
+  symbolic link, a binary file or a file over 1 MB, 1.x cannot open it any more.
+- **`init()` and `git.init()` throw `ALREADY_INITIALIZED`** in an existing
+  repository. They used to replace its changes and its operation log with empty
+  ones. If your program calls one at every start, go on after that error:
+
+  ```javascript
+  await jj.git.init({ userName: 'You', userEmail: 'you@example.com' }).catch((error) => {
+    if (error.code !== 'ALREADY_INITIALIZED') throw error;   // it is there: createJJ() has opened it
+  });
+  ```
+
+- **`isomorphic-git` has to be 1.45.3 or later.**
+- **`abandon()` works as in jj.** It takes the work of the change out of the
+  changes above it, and off the disk if the checked-out change is one of them.
+  `abandon({ changeId, restoreDescendants: true })` leaves their files as they
+  are, as before.
+- **`abandon('id')` throws `INVALID_ARGUMENT`.** It used to abandon the working
+  copy. Write `abandon({ changeId: 'id' })`. The other methods that can go
+  without arguments refuse a string, an array or a number too.
+- **An edited or reworded change gets a new Git commit, and so does every change
+  above it.** If you had pushed them, the next push needs `force: true`.
+- **Ignored files are not part of a change.** They stay on disk when you check
+  out another change. `write()` needs `track: true` to put one in a commit.
+- **A symbolic link is recorded as a link.** 1.x followed a link to a directory
+  and committed the files behind it.
+- **`createJJ()` refuses a repository** whose `.jj` is tracked by Git
+  (`TRACKED_METADATA`), or whose `.jj` is or contains a symbolic link
+  (`LINKED_METADATA`). If Git tracks your own `.jj`, run
+  `git rm -r --cached .jj` and commit that.
+- **`new()` with several parents** has the files of all of them, and conflicts
+  where they differ. It had those of the first parent only.
+- **`git.export()` can leave a branch where it is.** Look at `left` in the
+  result. `git.export({ force: 'main' })` moves that branch anyway.
+- **`undo()` throws `CANNOT_UNDO`** for an operation that it cannot revert, such
+  as `git.push()`. It used to report success.
+
+2.0.0 also fixes several ways to lose files: `undo()`, `edit()` and others
+deleted or damaged large and binary files, and `init()` in a Git repository with
+commits took them off the branch.
+
+**Look at what you pushed with 1.x.** A file that you had deleted can still be in the
+later commits; `git.export()` and `git.push()` warn about such commits. An ignored
+file, for example one with a password, could get into a commit too:
+`git log --all --stat -- <file>` shows it. Change a secret that was pushed. The
+[changelog](https://github.com/johnhenry/isomorphic-jj/blob/main/CHANGELOG.md)
+has the full list.
+
+### From before 1.15
 
 - **`corsProxy`, `author`, and `onProgress`** in `createJJ()` were ignored and
   now work. If you passed `corsProxy` earlier, clone, fetch, and push go through
   that proxy from now on. If you rewrote URLs in your `http` client because of
   this, use one of the two, not both.
-- **`abandon({ revision })`** abandoned the working copy. It now abandons the
-  change you name.
+- **`abandon({ revision })`** abandons the change you name, not the working copy.
 - **`status()` and `diff()`** show what you wrote with `write()`; no `snapshot()`
   is needed first.
 - **Revsets**: `last(7d)`, `since()`, and `between()` find changes, and `last(n)`

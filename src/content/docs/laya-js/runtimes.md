@@ -66,6 +66,14 @@ const agent = await load("aac6fef/laya-mlx", { resume: true });
 ```
 
 - While it downloads, it needs about twice the file size in cache quota.
+- When the file is complete, its parts are deleted, also those of an earlier try with another part size.
+- Parts of a download that you never finish stay in the cache. So do parts from before the repository got a new commit. To free the space when no download of that repository is left to continue, call `clearParts()` from `hf-cache` 0.1.4 or later:
+
+  ```js
+  import { clearParts } from "@johnhenry/hf-cache/browser";
+  await clearParts("aac6fef/laya-mlx"); // the number of deleted parts; finished files stay
+  ```
+
 - If the server answers with an error such as 429 or 503, `load()` throws and keeps the parts: call it again later.
 - Node, Bun and base URLs ignore the option.
 
