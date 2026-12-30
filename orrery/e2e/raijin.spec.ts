@@ -26,10 +26,31 @@ test('a tampered signature throws and a wrong nonce becomes a revert receipt', a
   await expect(page.locator('.pg-raijin .rj-log li', { hasText: 'wrong-nonce tx got a revert receipt' })).toBeVisible({ timeout: 30_000 });
 });
 
+// A click is lost when its button moves between mouse down and mouse up (#177).
+for (const [name, width] of [['wide', 1400], ['narrow', 390]] as const) {
+  test(`the buttons below the live lists stay where they are while blocks and transactions arrive (${name})`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 1000 });
+    await open(page, '?bt=400');
+    await page.evaluate(() => {
+      const button = document.querySelector('.pg-raijin [data-a="da-run"]')!;
+      const panel = button.closest('.rj-da')!;
+      const seen: Record<string, number> = ((window as any).__tops = {});
+      (function sample() {
+        const top = Math.round(panel.getBoundingClientRect().top + scrollY);
+        seen[top] = (seen[top] ?? 0) + 1;
+        requestAnimationFrame(sample);
+      })();
+    });
+    await page.locator('.pg-raijin [data-a="spam"]').click();
+    await expect.poll(() => page.locator('.pg-raijin .rj-blocks .rj-blk').count(), { timeout: 45_000 }).toBeGreaterThan(12);
+    const tops = Object.keys(await page.evaluate(() => (window as any).__tops as Record<string, number>));
+    expect(tops, 'every distance from the top of the page the panel had').toHaveLength(1);
+  });
+}
+
 test('the zip bomb is refused with DASizeLimitError', async ({ page }) => {
   await open(page);
-  // By keyboard: new blocks move the button down, and a mouse click is lost when that happens between press and release (#176).
-  await page.locator('.pg-raijin [data-a="da-bomb"]').press('Enter');
+  await page.locator('.pg-raijin [data-a="da-bomb"]').click();
   await expect(page.locator('.pg-raijin [data-o="dabomb"]')).toContainText('DASizeLimitError');
 });
 
