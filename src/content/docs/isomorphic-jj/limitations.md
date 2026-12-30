@@ -12,8 +12,6 @@ expect from jj, or from the library's own types and help text.
 
 - In an existing Git repository, only the checked-out commit becomes a change. See
   [Migration](/isomorphic-jj/migration-from-isomorphic-git/#existing-repositories).
-- isomorphic-jj cannot open the directory that `jj.git.clone()` makes. See
-  [clone()](/isomorphic-jj/bookmarks-and-remotes/#clone).
 - `git.fetch()` does not record remote-tracking bookmarks. `git.push()` warns about
   conflicted commits, but does not refuse them.
 - `edit()` of a commit that `git.import()` brought in replaces its message and author.

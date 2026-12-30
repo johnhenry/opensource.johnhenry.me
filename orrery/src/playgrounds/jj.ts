@@ -625,7 +625,7 @@ const playground: Playground = {
     /**
      * Rewind (or jump forward) with jj.operations.restore(), then check the result against what the
      * planet recorded right after that operation. If it lands somewhere else, swap in the whole-disk
-     * checkpoint instead and say so. We know no such case in isomorphic-jj 2.0.0.
+     * checkpoint instead and say so. We know no such case in isomorphic-jj 2.0.
      */
     async function travel(opId: string) {
       const live = new Set(ops.map(o => o.id));

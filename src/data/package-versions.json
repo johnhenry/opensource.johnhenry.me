@@ -201,18 +201,18 @@
       "section": "browsermesh",
       "status": "ready",
       "summary": "Plain ESM; node:crypto is a guarded dynamic fallback.",
-      "npm": "0.37.3",
+      "npm": "0.37.4",
       "jsr": null,
       "importMap": {
         "imports": {
-          "@johnhenry/browsermesh-apps": "https://cdn.jsdelivr.net/npm/@johnhenry/browsermesh-apps@0.37.3/src/index.mjs",
+          "@johnhenry/browsermesh-apps": "https://cdn.jsdelivr.net/npm/@johnhenry/browsermesh-apps@0.37.4/src/index.mjs",
           "@johnhenry/browsermesh-pod": "https://cdn.jsdelivr.net/npm/@johnhenry/browsermesh-pod@0.7.0/src/index.mjs",
           "@johnhenry/browsermesh-primitives": "https://cdn.jsdelivr.net/npm/@johnhenry/browsermesh-primitives@0.8.4/src/index.mjs",
           "@johnhenry/browsermesh-sync": "https://cdn.jsdelivr.net/npm/@johnhenry/browsermesh-sync@0.6.0/src/index.mjs"
         }
       },
       "esmSh": {
-        ".": "https://esm.sh/@johnhenry/browsermesh-apps@0.37.3"
+        ".": "https://esm.sh/@johnhenry/browsermesh-apps@0.37.4"
       },
       "lazyOptional": [
         "@johnhenry/andbox",
@@ -965,12 +965,12 @@
         ".",
         "./browser"
       ],
-      "npm": "2.0.0",
+      "npm": "2.0.1",
       "jsr": null,
       "importMap": {
         "imports": {
-          "@johnhenry/isomorphic-jj": "https://cdn.jsdelivr.net/npm/@johnhenry/isomorphic-jj@2.0.0/dist/index.mjs",
-          "@johnhenry/isomorphic-jj/browser": "https://cdn.jsdelivr.net/npm/@johnhenry/isomorphic-jj@2.0.0/src/browser/index.js",
+          "@johnhenry/isomorphic-jj": "https://cdn.jsdelivr.net/npm/@johnhenry/isomorphic-jj@2.0.1/dist/index.mjs",
+          "@johnhenry/isomorphic-jj/browser": "https://cdn.jsdelivr.net/npm/@johnhenry/isomorphic-jj@2.0.1/src/browser/index.js",
           "async-lock": "https://cdn.jsdelivr.net/npm/async-lock@1.6.0/+esm",
           "clean-git-ref": "https://cdn.jsdelivr.net/npm/clean-git-ref@2.0.1/+esm",
           "crc-32": "https://cdn.jsdelivr.net/npm/crc-32@1.2.2/+esm",
@@ -983,8 +983,8 @@
         }
       },
       "esmSh": {
-        ".": "https://esm.sh/@johnhenry/isomorphic-jj@2.0.0",
-        "./browser": "https://esm.sh/@johnhenry/isomorphic-jj@2.0.0/browser"
+        ".": "https://esm.sh/@johnhenry/isomorphic-jj@2.0.1",
+        "./browser": "https://esm.sh/@johnhenry/isomorphic-jj@2.0.1/browser"
       },
       "lazyOptional": [
         "@isomorphic-git/lightning-fs"
@@ -2425,7 +2425,7 @@
       "jsdelivr": true,
       "esmsh": true
     },
-    "@johnhenry/browsermesh-apps@0.37.3": {
+    "@johnhenry/browsermesh-apps@0.37.4": {
       "date": "2026-12-30",
       "browsers": [
         "chromium"
@@ -2673,7 +2673,7 @@
       "jsdelivr": true,
       "esmsh": true
     },
-    "@johnhenry/isomorphic-jj@2.0.0": {
+    "@johnhenry/isomorphic-jj@2.0.1": {
       "date": "2026-12-30",
       "browsers": [
         "chromium"

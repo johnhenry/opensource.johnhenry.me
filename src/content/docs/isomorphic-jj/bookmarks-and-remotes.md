@@ -132,14 +132,11 @@ to.
 const { directory } = await jj.git.clone({ url, dir: 'checkout' });
 ```
 
-Clones (via isomorphic-git) into `dir` relative to the repo root. The instance you
-call it on needs a repository of its own. Without one, `clone()` makes the clone and
-then throws `WORKING_COPY_NOT_LOADED`.
-
-**isomorphic-jj cannot work in the result**: its `.jj/` is unfinished, so `log()` and
-`write()` there throw `STORAGE_CORRUPT`, and `init()` throws `ALREADY_INITIALIZED`. To
-work in a clone, make it with `git` or isomorphic-git, then call `jj.git.init()` in
-it ([example](/isomorphic-jj/repositories/#two-init-paths-three-modes)).
+Clones (via isomorphic-git) into `dir`, relative to the `dir` of `createJJ()`. Open
+the result with `createJJ({ fs, dir: directory, git, http })`, without `init()`. This
+needs 2.0.1 or later; see
+[Clone a repository](/isomorphic-jj/repositories/#clone-a-repository) for the author
+of your commits, and for clones made by an earlier version.
 
 A repository that brings an entry named `.jj` is not cloned (`CLONE_FAILED`): its
 state could be made up by somebody else.

@@ -38,7 +38,7 @@ methods (`describe`, `new`, `log`, …).
 | --- | --- |
 | `jj.init({ userName, userEmail })` | Storage-only: `.jj/` metadata, no Git objects. Fast, runs anywhere, no peers needed. |
 | `jj.git.init({ userName, userEmail })` | Colocated: `.git/` + `.jj/`. Real commits on `describe()`; git CLI and jj tooling both work in the tree. |
-| `jj.git.clone({ url, dir })` | A git-level clone that `createJJ()` cannot open. See the warning below. |
+| `jj.git.clone({ url, dir })` | A clone in `dir`, colocated and ready for `createJJ()`. See [below](#clone-a-repository). |
 
 With `git` passed to `createJJ()`, `jj.init()` does the same as `jj.git.init()`.
 In a Git repository that already has commits, the working copy becomes a new
@@ -52,16 +52,23 @@ Storage-only mode is not a toy — the full change graph, oplog, revsets, and
 conflicts work. What it lacks is Git objects, so no interop, no push/fetch,
 and no commit hashes from Git.
 
-**Clone warning:** `jj.git.clone()` gives you the fetched Git history plus an
-unfinished `.jj/`. `createJJ()` in that directory works, but `log()`, `status()`
-and `write()` throw `STORAGE_CORRUPT`, and `init()` throws `ALREADY_INITIALIZED`.
-To work in a clone, make it without `jj` and initialize it:
+### Clone a repository
 
 ```javascript
-await git.clone({ fs, http, dir, url });              // isomorphic-git, or the git command
-const jj = await createJJ({ fs, dir, git, http });
-await jj.git.init({ userName: 'You', userEmail: 'you@example.com' });
+const author = { name: 'You', email: 'you@example.com' };
+const here = await createJJ({ fs, dir: '/work', git, http, author });
+const { directory } = await here.git.clone({ url, dir: 'project' });   // /work/project
+
+const jj = await createJJ({ fs, dir: directory, git, http });           // no init()
 ```
+
+`/work` does not have to be a repository. If it is one, the clone gets its user;
+otherwise it gets `author`. The working copy of the clone is a new change on top of
+the commit that is checked out.
+
+This needs 2.0.1 or later. In a clone made by 2.0.0 or earlier, `log()` and `write()`
+throw `STORAGE_CORRUPT`. Call `jj.git.init({ userName, userEmail })` there once with
+2.0.1 or later to complete it.
 
 ## On-disk layout
 
@@ -93,7 +100,8 @@ colocated repo; the Git history stays.
 
 Do not commit `.jj/`. `git.init()` adds it to `.gitignore`, and `createJJ()`
 throws `TRACKED_METADATA` when Git tracks it, because its content could then come
-from somebody else. It throws `LINKED_METADATA` when `.jj`, or something in it, is
+from somebody else. If it is your own, `git rm -r --cached .jj` makes it open again
+and leaves the files on disk; commit that. It throws `LINKED_METADATA` when `.jj`, or something in it, is
 a symbolic link.
 
 ## The backend layer

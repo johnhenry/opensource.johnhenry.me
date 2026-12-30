@@ -96,10 +96,7 @@ JSON metadata beside a normal `.git/`, so Git tools see ordinary commits.
 Everything Git-shaped — real commits, clone/fetch/push — is delegated to
 isomorphic-git and requires the `git` (and, for remotes, `http`) options at
 `createJJ()` time. Without them you're in storage-only mode: fully
-functional jj semantics, no Git objects. One consequence worth knowing on
-day one: `createJJ()` cannot open the directory that `jj.git.clone()` makes. To
-work in a clone, make it with `git` or isomorphic-git, then call
-`jj.git.init()` in it. Details in
+functional jj semantics, no Git objects. Details in
 [Bookmarks & remotes](/isomorphic-jj/bookmarks-and-remotes/).
 
 ## Browser storage is real but evictable
@@ -185,7 +182,9 @@ Before you upgrade:
 - **`createJJ()` refuses a repository** whose `.jj` is tracked by Git
   (`TRACKED_METADATA`), or whose `.jj` is or contains a symbolic link
   (`LINKED_METADATA`). If Git tracks your own `.jj`, run
-  `git rm -r --cached .jj` and commit that.
+  `git rm -r --cached .jj` and commit that. The files stay on disk.
+- **Clones made by 2.0.0 or earlier** with `jj.git.clone()` have to be completed:
+  call `git.init({ userName, userEmail })` in them once, with 2.0.1 or later.
 - **`new()` with several parents** has the files of all of them, and conflicts
   where they differ. It had those of the first parent only.
 - **`git.export()` can leave a branch where it is.** Look at `left` in the
