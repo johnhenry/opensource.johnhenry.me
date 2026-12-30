@@ -166,6 +166,16 @@ earlier faults.
 A range such as `^0.72.0` does not accept 0.73: change it to `^0.73.0` by hand. These changes most often
 need one of yours; the [changelog](https://github.com/johnhenry/wsh/blob/main/CHANGELOG.md) has the rest:
 
+- **Rust 0.39, uploads**: an upload to `wsh-server` that is cut off leaves an ordinary old file as it was; before, only
+  the part that had come was left. The new file takes its place when it is complete, so the disk needs room for both.
+  Some targets are still written as the data arrives, such as files of another account, or with hard links or an ACL:
+  the [security page](/wsh/reference/security/) has the list.
+- **Rust 0.39, stopping `wsh-server`**: it ends after SIGTERM and SIGINT also while a program holds a terminal; before,
+  it could stay. Programs get up to 2 s to end, and clients get the last output and the exit code. The whole takes
+  about 3 s at most, and a second signal ends it within half a second.
+- **Rust 0.39, `wsh -N`**: when the server is stopped like this, it exits with 3 if the server's goodbye reaches it,
+  and with 1 if only the connection is lost. Check for both in a script.
+- **Rust 0.39, IPv6**: `wsh user@::1` works without brackets. `wsh scp` and `wsh ls` do not take an IPv6 address yet.
 - **Rust 0.38, code of your own**: a `match` on an error enum of `wsh-core` or `wsh-client`, such as `WshError`,
   needs an arm for the rest (`_ => ...`). A login that the host refused is `WshError::LoginRefused` in
   `wsh-client`; `AuthFailed` is a login that the client itself did not go on with.
