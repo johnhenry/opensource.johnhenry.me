@@ -10,7 +10,7 @@ async function open(page: Page, scenario = 'stack') {
 }
 /** Commands run one after the other; the planet is done when none is left and nothing went wrong. */
 async function idle(page: Page) {
-  await expect(page.locator('.pg-jj .jj-last code')).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('.jj-last .jj-call')).toBeVisible({ timeout: 30_000 });
   await expect(page.locator('.pg-jj.busy')).toHaveCount(0, { timeout: 30_000 });
   await expect(page.locator('.jj-err')).toBeHidden();
 }
@@ -47,7 +47,7 @@ test('the conflict tour records, resolves and rewinds, and can go forward to the
   await open(page, 'conflict');
   await step(page, 'Two divergent edits');
   await expect(page.locator('.jj-conflict')).toBeVisible();
-  await expect(page.locator('.jj-editor')).toHaveValue(/<<<<<<<[^]*crimson[^]*=======[^]*seagreen[^]*>>>>>>>/);
+  await expect(page.locator('.jj-editor')).toHaveValue(/<<<<<<<[^]*seagreen[^]*=======[^]*crimson[^]*>>>>>>>/);
   await step(page, 'Resolve whenever you like');
   await expect(page.locator('.jj-conflict')).toBeHidden();
   await expect(page.locator('.jj-editor')).toHaveValue(/goldenrod/);
