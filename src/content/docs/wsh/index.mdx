@@ -169,6 +169,8 @@ need one of yours; the [changelog](https://github.com/johnhenry/wsh/blob/main/CH
 - **Rust 0.40, large uploads over WebSocket**: update the `wsh` client. Before 0.40 it could break off a large upload
   or other large input over WebSocket: `wsh` ended with status 255 and "control channel closed". Updating the client is
   enough; the server can stay as it is. `-t wt` is not affected.
+- **`^0.74.0`, flow control over WebSocket**: the npm package had a similar fault. It could send more than the other
+  side allows, and the other side then closes the connection. We have not seen it break a real transfer.
 - **Rust 0.40, a silent host**: over WebSocket, `wsh` and `wsh-client` give the connection up after 30 to 40 s without a
   sign of the host; before, they waited for ever. With much input under way it can take minutes. Through a relay, a
   silent host behind it is still not noticed.
@@ -179,7 +181,8 @@ need one of yours; the [changelog](https://github.com/johnhenry/wsh/blob/main/CH
   streams too, such as a host behind a relay or in a page, and its stderr comes apart from stdout. An `exec` runner of your own can
   write to stderr with `io.writeErr()`.
 - **`^0.74.0` and Rust 0.40, encrypted sessions**: once a write has failed, the later ones fail too. Before, they
-  seemed to succeed, but the other side dropped the data.
+  seemed to succeed, but the other side dropped the data. And a single write of more than 64 KiB on a session with a
+  data stream arrives now. Before, it seemed to succeed, but neither it nor anything after it arrived.
 - **Rust 0.39, uploads**: an upload to `wsh-server` that is cut off leaves an ordinary old file as it was; before, only
   the part that had come was left. The new file takes its place when it is complete, so the disk needs room for both.
   Some targets are still written as the data arrives, such as files of another account, or with hard links or an ACL:

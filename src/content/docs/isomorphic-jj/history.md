@@ -31,7 +31,7 @@ await jj.diff({ from: '3627aedd', to: '@' });    // the beginning of a change or
 ```
 
 A tag wins over a bookmark with the same name, as in jj. A revset that gives several
-changes, or none, throws `INVALID_REVSET`. In a revset itself, write
+changes, or none, throws an error. In a revset itself, write
 `change_id(prefix)` and `bookmark(name)`. Before 2.1.0, most methods took full IDs only.
 
 ## log() and show()
