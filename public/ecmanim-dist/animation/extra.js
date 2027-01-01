@@ -3,10 +3,11 @@
 // mirror the core animations in Animation.js — record initial/final state in
 // setup() (which runs after begin() captures this.startState), then rebuild the
 // mobject's points from that recorded state in interpolateMobject(alpha).
-import { Animation, endAlpha } from "./Animation.js";
+import { Animation, alphaOf, endAlpha } from "./Animation.js";
 import { forEachCopied } from "./copied_points.js";
 import { setRetargetAfterHold } from "./retarget.js";
 import { functionFingerprint } from "../scene/fingerprint.js";
+import { fixWith, isFixedWith } from "../renderer/fixed_with.js";
 import * as V from "../core/math/vector.js";
 import * as rf from "./rate_functions.js";
 import { isNamed, numberArg, numberOptions } from "../core/number_arg.js";
@@ -61,6 +62,13 @@ function billboardLocalPoints(localPoints, center, right, up) {
 function usesCameraBillboard(config, fixedInFrame, fixedOrientation) {
     return !fixedInFrame && !fixedOrientation && !!config.camera && typeof config.camera.projectionDepth === "function";
 }
+/** Place a highlight on the screen as its target is, also when that is a part of something fixed.
+ *  Not when the config says otherwise, or when the highlight is turned to the camera by itself. */
+function fixAsTarget(highlight, target, config, fixedInFrame, fixedOrientation) {
+    if (config.fixedInFrame != null || config.fixedOrientation != null || usesCameraBillboard(config, fixedInFrame, fixedOrientation))
+        return;
+    fixWith(highlight, target);
+}
 // --- partial-movie cache keys -----------------------------------------------
 //
 // The key reads an animation's own fields (scene/fingerprint.ts). A class adds
@@ -70,7 +78,7 @@ function usesCameraBillboard(config, fixedInFrame, fixedOrientation) {
 function highlightFingerprint(mobject, opacities) {
     return JSON.stringify([
         mobject.getFamily().map((m) => [
-            m.points, m.strokeColor?.toHex?.(), m.strokeWidth, m.strokeOpacity, !!m._fixedInFrame, !!m._fixedOrientation,
+            m.points, m.strokeColor?.toHex?.(), m.strokeWidth, m.strokeOpacity, !!m._fixedInFrame, !!m._fixedOrientation, isFixedWith(m),
         ]),
         opacities ?? null, // the full ones, when begin() has already hidden the mobject
     ]);
@@ -110,15 +118,19 @@ export class GrowFromPoint extends Animation {
     }
     interpolateMobject(alpha) {
         forEachCopied(this.mobject, this.finalPoints, (m, final, i) => {
-            // p = point + (final - point) * alpha  (scale about the grow point).
+            // p = point + (final - point) * a  (scale about the grow point).
+            const a = alphaOf(this, m, alpha);
             for (let j = 0; j < m.points.length; j++) {
-                m.points[j] = V.add(this.point, V.scale(V.sub(final[j], this.point), alpha));
+                m.points[j] = V.add(this.point, V.scale(V.sub(final[j], this.point), a));
             }
             const t = this.targetOpacities[i];
-            m.fillOpacity = t.fill * alpha;
-            m.strokeOpacity = t.stroke * alpha;
+            m.fillOpacity = t.fill * a;
+            m.strokeOpacity = t.stroke * a;
             m.opacity = t.op;
         });
+    }
+    usesSubmobjectStagger() {
+        return true;
     }
     finish() {
         this.interpolateMobject(endAlpha(this));
@@ -163,6 +175,13 @@ export class SpinInFromNothing extends GrowFromCenter {
     interpolateMobject(alpha) {
         super.interpolateMobject(alpha);
         // Rotate from -angle*(1-alpha)... i.e. start rotated by spinAngle, unwind.
+        const members = this.mobject.getFamily().map((m) => ({ m, a: alphaOf(this, m, alpha) }));
+        if (members.some((x) => x.a !== alpha)) { // a lagRatio: each by its own progress
+            for (const { m, a } of members) {
+                m.points = m.points.map((p) => V.add(this.point, V.rotateVector(V.sub(p, this.point), this.spinAngle * (a - 1), this.spinAxis)));
+            }
+            return;
+        }
         const angle = this.spinAngle * (alpha - 1);
         this.mobject.rotate(angle, { axis: this.spinAxis, aboutPoint: this.point });
     }
@@ -182,8 +201,8 @@ export class ShrinkToCenter extends Animation {
         this.startOpacities = familyOpacities(this.mobject);
     }
     interpolateMobject(alpha) {
-        const s = 1 - alpha; // scale 1 -> 0
         forEachCopied(this.mobject, this.startPoints, (m, start, i) => {
+            const s = 1 - alphaOf(this, m, alpha); // scale 1 -> 0
             for (let j = 0; j < m.points.length; j++) {
                 m.points[j] = V.add(this.point, V.scale(V.sub(start[j], this.point), s));
             }
@@ -191,6 +210,9 @@ export class ShrinkToCenter extends Animation {
             m.fillOpacity = o.fill * s;
             m.strokeOpacity = o.stroke * s;
         });
+    }
+    usesSubmobjectStagger() {
+        return true;
     }
     finish() {
         this.interpolateMobject(endAlpha(this));
@@ -264,12 +286,15 @@ export class Rotate extends Animation {
         this.pivot = this.aboutPoint ?? this.mobject.getCenter();
     }
     interpolateMobject(alpha) {
-        const angle = this.angle * alpha;
         forEachCopied(this.mobject, this.startPoints, (m, start, i) => {
+            const angle = this.angle * alphaOf(this, m, alpha);
             for (let j = 0; j < m.points.length; j++) {
                 m.points[j] = V.add(this.pivot, V.rotateVector(V.sub(start[j], this.pivot), angle, this.axis));
             }
         });
+    }
+    usesSubmobjectStagger() {
+        return true;
     }
 }
 // --- movement --------------------------------------------------------------
@@ -339,12 +364,12 @@ export class Indicate extends Animation {
         }));
     }
     interpolateMobject(alpha) {
-        const s = 1 + (this.scaleFactor - 1) * alpha;
         forEachCopied(this.mobject, this.startPoints, (m, start, i) => {
+            const a = alphaOf(this, m, alpha), s = 1 + (this.scaleFactor - 1) * a;
             for (let j = 0; j < m.points.length; j++) {
                 m.points[j] = V.add(this.center, V.scale(V.sub(start[j], this.center), s));
             }
-            if (alpha >= 0.5) {
+            if (a >= 0.5) {
                 m.setColor(this.flashColor);
             }
             else {
@@ -356,6 +381,9 @@ export class Indicate extends Animation {
                     m.fillColor = c.fillColor;
             }
         });
+    }
+    usesSubmobjectStagger() {
+        return true;
     }
     finish() {
         // Restore original geometry and colors.
@@ -384,7 +412,8 @@ function setPassingFlashWindow(mobject, alpha, timeWidth) {
         m.strokeEnd = b;
     });
 }
-// Emit short lines radiating from a point, fading out over the animation.
+// Emit short lines radiating from a point: a flash runs outwards along each
+// (CE), or with `timeWidth: null` they fade out over the animation.
 // Builds a temporary VGroup of Lines; introducer + remover.
 export class Flash extends Animation {
     point;
@@ -400,10 +429,10 @@ export class Flash extends Animation {
     timeWidth;
     constructor(point, config = {}) {
         numberOptions("Flash", config, "numLines", "lineLength", "flashRadius", "lineStrokeWidth", "timeWidth");
-        const color = config.color ?? "#FFFFFF";
+        const color = config.color ?? "#FFFF00";
         const numLines = config.numLines ?? 12;
         const lineLength = config.lineLength ?? 0.2;
-        const flashRadius = config.flashRadius ?? 0.3;
+        const flashRadius = config.flashRadius ?? 0.1;
         // A caller with a Mobject in hand (not just its raw center) can pass it
         // directly -- lets us inherit its fixed-in-frame/orientation flags below,
         // same detection FocusOn already does for its own `point` parameter.
@@ -415,7 +444,7 @@ export class Flash extends Animation {
             const dir = [Math.cos(angle), Math.sin(angle), 0];
             const start = V.add(center, V.scale(dir, flashRadius));
             const end = V.add(center, V.scale(dir, flashRadius + lineLength));
-            const line = new Line(start, end, config.lineStrokeWidth != null ? { strokeWidth: config.lineStrokeWidth } : {});
+            const line = new Line(start, end, { strokeWidth: config.lineStrokeWidth ?? 3 });
             line.setColor(color);
             lines.add(line);
         }
@@ -431,10 +460,12 @@ export class Flash extends Animation {
             lines.getFamily().forEach((m) => { m._fixedInFrame = true; });
         if (fixedOrientation)
             lines.getFamily().forEach((m) => { m._fixedOrientation = true; });
+        if (sourceMobject)
+            fixAsTarget(lines, sourceMobject, config, fixedInFrame, fixedOrientation);
         super(lines, { ...config, introducer: true, remover: true });
         this.point = center;
         this.lines = lines;
-        this.timeWidth = config.timeWidth ?? null;
+        this.timeWidth = config.timeWidth === undefined ? 1 : config.timeWidth;
         // Bug (issue #29): a genuinely-3D (non-fixed) point still rendered as a
         // lopsided starburst -- see "camera-facing billboarding" above.
         this._billboard = usesCameraBillboard(config, fixedInFrame, fixedOrientation);
@@ -497,7 +528,7 @@ export class Wiggle extends Animation {
     startPoints;
     center;
     constructor(mobject, config = {}) {
-        super(mobject, { rateFunc: config.rateFunc ?? rf.linear, ...config });
+        super(mobject, { rateFunc: config.rateFunc ?? rf.linear, ...config, runTime: config.runTime ?? 2 });
         numberOptions(this.constructor.name, config, "scaleValue", "rotationAngle", "nWiggles");
         this.scaleValue = config.scaleValue ?? 1.1;
         this.rotationAngle = config.rotationAngle ?? 0.01 * V.TAU;
@@ -541,14 +572,14 @@ export class Wiggle extends Animation {
         return this;
     }
 }
-// Briefly draw a rectangle (or, with `shape: Circle`, a circle) around the
-// mobject's bounds, then fade. introducer + remover.
+// Run a flash of length `timeWidth` (default 0.3) around the mobject's bounds,
+// along a rectangle or, with `shape: Circle`, a circle. introducer + remover.
 //
-// CE's other looks: `timeWidth` runs a passing flash around the shape instead;
-// `fadeIn: true` fades the shape in and then undraws it from its start, or with
-// `fadeOut: true` as well fades it out again. `fadeOut` defaults to false (CE)
-// when `timeWidth` or `fadeIn` is given, and `timeWidth` is ignored with either
-// fade, as in CE.
+// CE's other looks: `fadeOut: true` draws the shape and then fades it out;
+// `fadeIn: true` fades it in and then undraws it from its start, or with
+// `fadeOut: true` as well fades it out again. `timeWidth` is ignored with
+// either fade, as in CE. `timeWidth: null` without a fade draws the shape and
+// holds it.
 export class Circumscribe extends Animation {
     /** The shape drawn: a Rectangle, or a Circle with `shape: Circle`. */
     rect;
@@ -592,6 +623,7 @@ export class Circumscribe extends Animation {
         const fixedOrientation = config.fixedOrientation ?? !!target._fixedOrientation;
         rect._fixedInFrame = fixedInFrame;
         rect._fixedOrientation = fixedOrientation;
+        fixAsTarget(rect, target, config, fixedInFrame, fixedOrientation);
         super(rect, {
             // CE eases each half of the faded versions by itself (see interpolateMobject).
             rateFunc: config.rateFunc ?? (config.fadeIn ? rf.linear : rf.smooth),
@@ -601,8 +633,9 @@ export class Circumscribe extends Animation {
         });
         this.rect = rect;
         this.fadeIn = config.fadeIn ?? false;
-        this.fadeOut = config.fadeOut ?? (!this.fadeIn && config.timeWidth == null);
-        this.timeWidth = this.fadeIn || this.fadeOut ? null : config.timeWidth ?? null;
+        this.fadeOut = config.fadeOut ?? false;
+        const timeWidth = config.timeWidth === undefined ? 0.3 : config.timeWidth;
+        this.timeWidth = this.fadeIn || this.fadeOut ? null : timeWidth;
         // Bug (issue #29): a genuinely-3D (non-fixed) target still rendered as a
         // skewed parallelogram -- see "camera-facing billboarding" above. The
         // rectangle's own LOCAL (origin-centered) points are captured once --
@@ -699,9 +732,12 @@ export class FocusOn extends Animation {
         const fixedOrientation = config.fixedOrientation ?? !!sourceMobject?._fixedOrientation;
         circle._fixedInFrame = fixedInFrame;
         circle._fixedOrientation = fixedOrientation;
+        if (sourceMobject)
+            fixAsTarget(circle, sourceMobject, config, fixedInFrame, fixedOrientation);
         super(circle, {
             rateFunc: config.rateFunc ?? rf.smooth,
             ...config,
+            runTime: config.runTime ?? 2,
             introducer: true,
             remover: true,
         });

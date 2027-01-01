@@ -19,6 +19,13 @@ export function numberArg(v, what) {
         throw notANumber(what, v);
     return v;
 }
+/** Throws a RangeError unless `step` is above 0 and the ends of `range` are finite: else a loop over it never ends. */
+export function rangeArg(what, range, step = range[2]) {
+    if (!(step > 0) || !Number.isFinite(range[1] - range[0])) {
+        // JSON would write null for NaN and Infinity.
+        throw new RangeError(`${what} must be [min, max, step > 0], got [${[range[0], range[1], step].join(", ")}].`);
+    }
+}
 /** Checks the options `keys` of `config` that are given (not null or absent). */
 export function numberOptions(name, config, ...keys) {
     for (const k of keys) {

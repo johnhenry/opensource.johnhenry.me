@@ -1,6 +1,7 @@
 // Watermark overlay for rendered video (Node/ffmpeg): burn a text or image
 // watermark into a finished video via an ffmpeg filter, in place. Node-only.
 import { filterNumber, filterValue } from "./ffmpeg_args.js";
+import { logMessage } from "./log.js";
 // Text watermarks need ffmpeg's `drawtext` filter, which requires an ffmpeg
 // build with libfreetype compiled in. Homebrew's default `ffmpeg` formula on
 // macOS omits it (the separate `ffmpeg-full` formula has it); most Linux
@@ -74,7 +75,7 @@ export async function applyWatermark(videoPath, config, options = {}) {
     }
     else {
         if (!(await ffmpegHasDrawtext())) {
-            console.warn("applyWatermark: this ffmpeg build has no `drawtext` filter (needs libfreetype) — " +
+            logMessage("WARNING", "applyWatermark: this ffmpeg build has no `drawtext` filter (needs libfreetype) — " +
                 "skipping the text watermark; the video is otherwise unchanged. " +
                 "On macOS, `brew install ffmpeg-full` has it; most Linux ffmpeg packages include it by default.");
             return;

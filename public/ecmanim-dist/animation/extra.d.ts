@@ -22,10 +22,10 @@ interface ExtraConfig extends AnimationConfig {
     startRadius?: number;
     fillOpacity?: number;
     strokeWidth?: number;
-    /** Flash: stroke width of the rays (CE `line_stroke_width`). Default: `Line`'s, 4. */
+    /** Flash: stroke width of the rays (CE `line_stroke_width`). Default 3. */
     lineStrokeWidth?: number;
     /** Flash and Circumscribe: run a flash of this length along each line, as a
-     *  fraction of it, instead of fading (CE `time_width`). Null or absent: no flash. */
+     *  fraction of it (CE `time_width`). Defaults 1 and 0.3; null: no flash. */
     timeWidth?: number | null;
     /** Wiggle: the point the scaling is about (CE `scale_about_point`). Default the centre. */
     scaleAboutPoint?: Vec3 | number[] | null;
@@ -71,6 +71,7 @@ export declare class GrowFromPoint extends Animation {
     constructor(mobject: Mobject, point: any, config?: ExtraConfig);
     setup(): void;
     interpolateMobject(alpha: number): void;
+    usesSubmobjectStagger(): boolean;
     finish(): this;
 }
 export declare class GrowFromCenter extends GrowFromPoint {
@@ -99,6 +100,7 @@ export declare class ShrinkToCenter extends Animation {
     constructor(mobject: any, config?: ExtraConfig);
     setup(): void;
     interpolateMobject(alpha: number): void;
+    usesSubmobjectStagger(): boolean;
     finish(): this;
 }
 export declare class Rotating extends Animation {
@@ -127,6 +129,7 @@ export declare class Rotate extends Animation {
     }), config?: ExtraConfig);
     setup(): void;
     interpolateMobject(alpha: number): void;
+    usesSubmobjectStagger(): boolean;
 }
 export declare class MoveAlongPath extends Animation {
     path: any;
@@ -152,6 +155,7 @@ export declare class Indicate extends Animation {
     _hashExtra(): string;
     setup(): void;
     interpolateMobject(alpha: number): void;
+    usesSubmobjectStagger(): boolean;
     finish(): this;
 }
 export declare class Flash extends Animation {

@@ -240,13 +240,9 @@ export declare class ThreeDAxes extends VGroup {
     _zUnit: number;
     constructor(config?: ThreeDAxesConfig);
     /**
-     * Build one axis's number labels in WORLD space via coordsToPoint --
-     * correct regardless of that axis's post-construction rotation (mirrors
-     * 2D Axes's `_buildYNumbers()`). `coordIndex` selects which of
-     * coordsToPoint's (x, y, z) arguments `axis`'s own range varies;
-     * `worldOffset` nudges the label beside its tick rather than on top of
-     * the axis line, in WORLD space (unlike the buggy pre-rotation local
-     * offset this replaces).
+     * The number labels of an axis that was turned after it was built: upright,
+     * beside the line as it is now. 0 has none, or each axis would write its own
+     * at the origin.
      */
     private _buildAxisNumbers;
     _xRef(): number;
@@ -274,11 +270,13 @@ export declare class ThreeDAxes extends VGroup {
     /**
      * CE `plot(function, x_range)`: the graph y = `fn(x)`, in the xy-plane of
      * these axes. `xRange` is `[min, max, step]`; by default the x range in 200
-     * steps. For z = f(x, y) see {@link ThreeDAxes.plotSurface}.
+     * steps, joined to a smooth curve; `useSmoothing: false` joins them with
+     * straight lines. For z = f(x, y) see {@link ThreeDAxes.plotSurface}.
      */
-    plot(fn: (x: number) => number, { xRange, color }?: {
+    plot(fn: (x: number) => number, { xRange, color, useSmoothing }?: {
         xRange?: number[];
         color?: ColorLike;
+        useSmoothing?: boolean;
     }): VMobject;
     /** CE `input_to_graph_point(x, graph)`: the point of a graph of {@link ThreeDAxes.plot} at `x`. Also `i2gp`. */
     inputToGraphPoint(x: number, graph: any): number[];

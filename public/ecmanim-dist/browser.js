@@ -5,24 +5,14 @@ import { Camera, CanvasRenderer } from "./renderer/CanvasRenderer.js";
 import { makeScene, runConstruct } from "./scene/orchestrate.js";
 import { qualityOrMedium } from "./core/quality.js";
 import { nextFrame as abortableFrame } from "./abortable_frame.js";
-import { drainRecorder, webmFrom } from "./recorder_drain.js";
+import { drainRecorder, streamOf, webmFrom } from "./recorder_drain.js";
 import { cancelWebSpeech } from "./voiceover/web-speech.js";
 import { codeFromUrl } from "./mobject/text/code_file.js";
 import { mixSounds, playSound, recordSceneWithAudio, requireAudioCodec } from "./scene_audio.js";
 import { createMp4FrameEncoder } from "./webcodecs_mp4.js";
-// GIF/MP4 encoders. These are plain, browser-safe ESM/CJS modules, so importing
-// them here does NOT run any browser-only code — the module graph loads fine in
-// Node (used by some tests that import this file). gifenc ships as CJS whose
-// named exports Node's ESM loader cannot statically detect, so we import the
-// gifenc / mp4-muxer are imported LAZILY (only when recordGif/recordMp4 run) so
-// that importing this module — and the unbundled browser demos — never needs a
-// bare "gifenc"/"mp4-muxer" specifier to resolve. Loaded on first use.
-async function loadGifenc() {
-    const pkg = await import("gifenc");
-    // Browser ESM exposes named exports on the namespace; Node CJS puts them on
-    // `default`. Prefer whichever actually carries GIFEncoder.
-    return pkg.GIFEncoder ? pkg : (pkg.default ?? pkg);
-}
+// mp4-muxer is imported lazily (only when recordMp4 runs), and so are the encoders
+// of ./encoders/ with their packages, so that importing this module, and the
+// unbundled browser demos, never needs a bare specifier to resolve.
 async function loadMp4Muxer() {
     return await import("mp4-muxer");
 }
@@ -145,15 +135,19 @@ export async function record(sceneOrConstruct, options = {}) {
             canvas, fps, mimeType: options.mimeType, bitrate: options.bitrate, render: (mobjects) => renderer.renderScene(mobjects),
         });
     }
-    const stream = canvas.captureStream(0);
-    const track = stream.getVideoTracks()[0];
     const mime = options.mimeType ?? (MediaRecorder.isTypeSupported("video/webm;codecs=vp9")
         ? "video/webm;codecs=vp9" : "video/webm");
     const chunks = [];
-    const recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: options.bitrate ?? 8_000_000 });
-    recorder.ondataavailable = (e) => { if (e.data.size)
-        chunks.push(e.data); };
-    recorder.start();
+    let recorder, capture = () => { }, whole = false;
+    // At the first frame and not before: Firefox begins the file with a picture of the canvas as it was.
+    const begin = () => {
+        const from = streamOf(canvas);
+        ({ capture, whole } = from);
+        recorder = new MediaRecorder(from.stream, { mimeType: mime, videoBitsPerSecond: options.bitrate ?? 8_000_000 });
+        recorder.ondataavailable = (e) => { if (e.data.size)
+            chunks.push(e.data); };
+        recorder.start();
+    };
     const nextFrame = () => new Promise((r) => requestAnimationFrame(r));
     const scene = makeScene(sceneOrConstruct, { fps, camera });
     scene.acceptsEvents = options.liveInput === true;
@@ -164,18 +158,19 @@ export async function record(sceneOrConstruct, options = {}) {
     // fires far faster than `fps`) compresses the whole capture into a fraction
     // of `runTime` and produces a WebM with a nonsensical frame rate. Mirrors the
     // pacing in `ecmanim/browser-three`'s `record()`.
-    const start = performance.now();
+    let start = 0;
     let frame = 0;
     let firstAt = 0, lastAt = 0; // when the first and the last frame were captured
     scene.writingFrames = true; // frames go to the recording: no scene.restoreState() here (#159)
     scene.frameHandler = async (mobjects) => {
         renderer.renderScene(mobjects);
         // Push exactly one frame into the capture stream.
-        if (track.requestFrame)
-            track.requestFrame();
+        if (frame === 0)
+            begin();
+        capture();
         lastAt = performance.now();
         if (frame === 0)
-            firstAt = lastAt;
+            start = firstAt = lastAt; // the file begins here, however long the first frame took to draw
         frame++;
         const target = start + (frame * 1000) / fps;
         // Yield at least once a frame: a page that is always late would never let
@@ -190,7 +185,10 @@ export async function record(sceneOrConstruct, options = {}) {
     finally {
         scene.writingFrames = false;
     }
-    await drainRecorder(recorder, frame, { until: Math.max(0, lastAt - firstAt - 500 / fps) });
+    if (frame === 0)
+        begin(); // a scene without a frame
+    if (!whole)
+        await drainRecorder(recorder, frame, { until: Math.max(0, lastAt - firstAt - 500 / fps) });
     await new Promise((res) => { recorder.onstop = () => res(); recorder.stop(); });
     return await webmFrom(chunks, 1000 / fps);
 }
@@ -257,30 +255,18 @@ export async function recordGif(sceneOrConstruct, options = {}) {
     if (typeof document === "undefined" && !options.canvas) {
         throw new Error("recordGif() is browser-only: needs a document or options.canvas");
     }
-    const { GIFEncoder, quantize, applyPalette } = await loadGifenc();
-    if (typeof GIFEncoder !== "function") {
-        throw new Error("recordGif() requires the 'gifenc' package (GIFEncoder/quantize/applyPalette unavailable)");
-    }
-    const maxColors = Math.max(2, Math.min(256, options.maxColors ?? 256));
-    const gif = GIFEncoder();
-    let delay = 100; // ms per frame, set once fps is known
-    const { fps, frames } = await driveFrames(sceneOrConstruct, options, (ctx, canvas, frame) => {
-        if (frame === 0)
-            delay = Math.round(1000 / (options.fps ?? 30));
+    const { GifEncoder: Encoder } = await import("./encoders/gif.js");
+    let gif;
+    const { frames } = await driveFrames(sceneOrConstruct, options, async (ctx, canvas) => {
         const { width, height } = canvas;
-        const data = ctx.getImageData(0, 0, width, height).data;
-        // Per-frame palette so colors track the animation faithfully.
-        const palette = quantize(data, maxColors);
-        const index = applyPalette(data, palette);
-        gif.writeFrame(index, width, height, { palette, delay });
+        gif ??= await Encoder.create({ width, height, maxColors: options.maxColors, defaultDelayMs: Math.round(1000 / (options.fps ?? 30)) });
+        // A palette per frame, so that colours follow the animation. A pixel below 50 % alpha is clear (#498).
+        gif.addFrame(ctx.getImageData(0, 0, width, height).data);
     });
-    delay = Math.round(1000 / fps);
-    if (frames === 0) {
+    if (frames === 0 || !gif) {
         throw new Error("recordGif() produced no frames");
     }
-    gif.finish();
-    const bytes = gif.bytes();
-    return new Blob([bytes], { type: "image/gif" });
+    return new Blob([gif.finish()], { type: "image/gif" });
 }
 // Convenience: trigger a browser download of a recorded GIF.
 export async function downloadGif(sceneOrConstruct, filename = "scene.gif", options = {}) {

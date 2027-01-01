@@ -17,8 +17,8 @@ export declare class _BooleanOps extends VMobject {
 export interface BooleanOpConfig {
     /**
      * Keep curves as curves: the outline is made of exact pieces of the inputs'
-     * own curves, as in Manim CE, instead of a polygon with 6 sides per curve.
-     * Default false.
+     * own curves, as in Manim CE. With false it is a polygon with 6 sides per
+     * curve. Default true.
      */
     curves?: boolean;
     color?: any;

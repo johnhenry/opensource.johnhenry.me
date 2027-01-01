@@ -2,7 +2,7 @@
 // two arrays of points (start and end) plus alpha in [0,1] and returns the
 // interpolated array of points. Used by Transform-style animations to move
 // points along non-linear trajectories.
-import { add, sub, scale, cross, normalize, rotationMatrix, matrixVectorProduct, PI, } from "./vector.js";
+import { add, sub, scale, cross, normalize, dot, rotationMatrix, matrixVectorProduct, PI, } from "./vector.js";
 const STRAIGHT_PATH_THRESHOLD = 0.01;
 // The partial-movie cache cannot see what a function holds, so each path says it (see `hashExtra` in Mobject.addUpdater()).
 function described(path, ...is) {
@@ -20,7 +20,12 @@ export function straightPath() {
         ];
     }), "straight");
 }
-/** Move each point along a circular arc of `arcAngle` radians about `axis`. */
+/**
+ * Move each point along a circular arc of `arcAngle` radians about `axis`.
+ * When start and end are not at the same height along the axis, the point moves
+ * evenly from one height to the other, like on a screw. (Manim CE leaves the
+ * height as it is, and jumps at the end.)
+ */
 export function pathAlongArc(arcAngle, axis = [0, 0, 1]) {
     if (Math.abs(arcAngle) < STRAIGHT_PATH_THRESHOLD)
         return straightPath();
@@ -40,7 +45,10 @@ export function pathAlongArc(arcAngle, axis = [0, 0, 1]) {
             }
             // np.dot(start - center, rot.T)  ==  rot @ (start - center)
             const rotated = matrixVectorProduct(rot, sub(s, center));
-            return add(center, rotated);
+            const point = add(center, rotated);
+            // The rotation does not move the point along the axis.
+            const height = dot(vect, unitAxis);
+            return height === 0 ? point : add(point, scale(unitAxis, alpha * height));
         });
     }, "arc", arcAngle, unitAxis);
 }

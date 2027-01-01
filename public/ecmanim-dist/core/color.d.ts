@@ -71,9 +71,9 @@ export declare function colorGradient(colors: (ColorLike | Color)[], length: num
 export declare function invertColor(c: ColorLike | Color): Color;
 /** Component-wise average of one or more colors. */
 export declare function averageColor(...colors: (ColorLike | Color)[]): Color;
-/** A random color (uniform in RGB). */
+/** A random color (uniform in RGB). It follows the seed of the scene, see `random()`. */
 export declare function randomColor(): Color;
-/** A random, saturated & bright color. */
+/** A random, saturated & bright color. It follows the seed of the scene, see `random()`. */
 export declare function randomBrightColor(): Color;
 /** manim's 3D shading helper: darken/lighten an rgb by surface orientation. */
 export declare function getShadedRgb(rgb: [number, number, number], point: [number, number, number], unitNormal: [number, number, number], lightSource: [number, number, number]): [number, number, number];
@@ -123,8 +123,8 @@ export declare const YELLOW_C = "#FFFF00";
 /**
  * Manim CE's `RandomColorGenerator(seed, sample_colors)`: `next()` picks a
  * colour from a fixed list. With a `seed` the sequence is the same on every
- * run (use it in scenes, which must render the same each time); without one
- * it uses `Math.random()`. `sampleColors` defaults to the named palette of
+ * run; without one it follows the seed of the scene, see `random()`, and is
+ * different each time when there is none. `sampleColors` defaults to the named palette of
  * this module. The picks are not CE's for the same seed: CE uses Python's
  * `random`, and its default list is longer.
  */

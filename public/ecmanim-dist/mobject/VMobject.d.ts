@@ -123,10 +123,21 @@ export declare class VMobject extends Mobject {
     getNthCurveFunction(n: number): (t: number) => Vec3;
     getCurveFunctions(): Array<(t: number) => Vec3>;
     getNthCurveLength(n: number, samples?: number): number;
+    private _curveLength;
     getArcLength(samples?: number): number;
     getCurveFunctionsWithLengths(samples?: number): Array<[(t: number) => Vec3, number]>;
     proportionFromPoint(point: number[], samples?: number): number;
+    /**
+     * Make this VMobject the part from `a` to `b` (0 to 1, counted in curves) of
+     * the outline of `vmobject`. The contours of an outline that has several stay
+     * apart, and the part from 0 to 1 is the outline as it is, both as in CE.
+     */
     pointwiseBecomePartial(vmobject: VMobject, a: number, b: number): this;
+    /**
+     * Return a NEW VMobject that is the [a, b] slice of this one's outline. On an
+     * outline that ends where it begins, `a > b` goes through that point: from `a`
+     * to the end, and on from the start to `b`. On an open one it is a point.
+     */
     getSubcurve(a: number, b: number): VMobject;
     /**
      * manim parity (prepare_for_nonlinear_transform): subdivide every curve in
@@ -231,6 +242,12 @@ export declare class VMobject extends Mobject {
     matchStyle(vmobject: Mobject, family?: boolean): this;
     setSheen(factor: number, direction?: number[], family?: boolean): this;
     setSheenDirection(dir: number[], family?: boolean): this;
+    /**
+     * On a shape: fill and stroke with one smooth gradient across it. On a group
+     * (submobjects and no points of its own): colour the family members in
+     * sequence along the gradient, one flat colour each, as CE does (see
+     * {@link setSubmobjectColorsByGradient}).
+     */
     setColorByGradient(...colors: ColorLike[]): this;
     /**
      * Fill this mobject with colors that spread out from a point, the first one
@@ -250,9 +267,11 @@ export declare class VMobject extends Mobject {
         scaleFactor: number;
         aboutPoint?: number[];
         scaleStroke?: boolean;
+        scaleRadii?: boolean;
     }, opts?: {
         aboutPoint?: number[];
         scaleStroke?: boolean;
+        scaleRadii?: boolean;
     }): this;
     static _resampleSubpath(sp: number[][], nCurves: number): number[][];
     alignPointsWith(other: VMobject): this;

@@ -15,8 +15,6 @@ var __rewriteRelativeImportExtension = (this && this.__rewriteRelativeImportExte
     return path;
 };
 import { readFileSync, writeFileSync } from "node:fs";
-import { resolve } from "node:path";
-import { pathToFileURL } from "node:url";
 // Resolve "../src/X.ts" relative to this file for both dev (bin/py2ts.ts,
 // "../src/X.ts" is correct as-is) and published (compiled dist/bin/py2ts.js —
 // Node refuses type-stripping under node_modules, so published bins must be
@@ -26,7 +24,7 @@ function nodePath(rel) {
     const resolved = import.meta.url.endsWith(".js")
         ? rel.replace(/^\.\.\/src\//, "../").replace(/\.ts$/, ".js")
         : rel;
-    return pathToFileURL(resolve(new URL(resolved, import.meta.url).pathname)).href;
+    return new URL(resolved, import.meta.url).href;
 }
 const { convert } = await import(__rewriteRelativeImportExtension(nodePath("../src/tools/py2ts.ts")));
 function usage() {

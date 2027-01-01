@@ -1,3 +1,4 @@
+import type { Note } from "../core/drawn_parts.ts";
 import { Mobject } from "../mobject/Mobject.ts";
 interface MobjectEntry {
     mobject: Mobject;
@@ -22,6 +23,7 @@ export declare class SceneState {
     /** @internal Fields of the scene itself, such as a running camera rotation. */ readonly _scene: Record<string, unknown>;
     /** @internal */ readonly _order: Mobject[];
     /** @internal */ readonly _foreground: Mobject[];
+    /** @internal What was taken out of its shape or group. */ readonly _rest: Note;
     /** @internal */ readonly _entries: MobjectEntry[];
     /** @internal */ readonly _children: Map<Mobject, Mobject[]>;
     /** @internal */ readonly _camera: Record<string, any> | null;

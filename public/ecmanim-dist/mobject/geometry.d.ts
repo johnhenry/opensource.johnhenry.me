@@ -1,6 +1,10 @@
 import { VMobject } from "./VMobject.ts";
 import type { VMobjectConfig } from "./VMobject.ts";
 import type { Mobject } from "./Mobject.ts";
+import { TipableVMobject, placeTip } from "./tipable.ts";
+import type { AddTipOptions } from "./tipable.ts";
+export { TipableVMobject, placeTip };
+export type { AddTipOptions };
 export interface ArcConfig extends VMobjectConfig {
     radius?: number;
     startAngle?: number;
@@ -13,7 +17,7 @@ export interface ArcConfig extends VMobjectConfig {
      *  mismatch either. `arcCenter` wins when both are given. */
     point?: number[];
 }
-export declare class Arc extends VMobject {
+export declare class Arc extends TipableVMobject {
     radius: number;
     startAngle: number;
     angle: number;
@@ -100,7 +104,7 @@ export interface LineConfig extends VMobjectConfig {
      *  (CE `Line(path_arc=0)`, built as an `ArcBetweenPoints`). */
     pathArc?: number;
 }
-export declare class Line extends VMobject {
+export declare class Line extends TipableVMobject {
     start: number[];
     end: number[];
     pathArc: number;
@@ -108,9 +112,9 @@ export declare class Line extends VMobject {
     /** manim: `ArcBetweenPoints(start, end, angle=path_arc)`. */
     private _bend;
     /** manim `Line._account_for_buff`. */
-    private _accountForBuff;
-    getStart(): number[];
-    getEnd(): number[];
+    protected _accountForBuff(buff: number): void;
+    _shaftStart(): number[];
+    _shaftEnd(): number[];
     getLength(): number;
     getAngle(): number;
     /** manim parity (get_unit_vector): normalized direction start -> end. */
@@ -146,10 +150,24 @@ export declare class Line extends VMobject {
         buff?: number;
         pathArc?: number;
     }): this;
+    /**
+     * CE `put_start_and_end_on(start, end)`: lay the line again between two
+     * points. One built with `pathArc` keeps its curve, turned and scaled to fit.
+     * Tips move along at their own size, their points on the two ends. Other
+     * parts, such as labels, stay where they are.
+     */
     putStartAndEndOn(start: number[], end: number[]): this;
+    _setShaftEnds(start: number[], end: number[]): void;
 }
 export interface DashedLineConfig extends LineConfig {
-    /** How many dashes, at most 100,000. Default 15. */
+    /**
+     * How long a dash is at most (CE `dash_length`), default 0.05. There are
+     * `length / dashLength * dashedRatio` of them, rounded up, and at least 2,
+     * spread so that the first starts and the last ends with the line. Not used
+     * with `numDashes`.
+     */
+    dashLength?: number;
+    /** This many dashes instead, at most 100,000, each with a gap behind it. */
     numDashes?: number;
     dashedRatio?: number;
     dashRatio?: number;
@@ -157,12 +175,18 @@ export interface DashedLineConfig extends LineConfig {
 export declare class DashedLine extends Line {
     numDashes: number;
     dashedRatio: number;
+    /** CE `dash_length`: the dashes were counted from this. Undefined when `numDashes` was given. */
+    dashLength?: number;
     _dashed: boolean;
     constructor(start: number[] | LineConfig, end: number[], config?: DashedLineConfig);
     _dashify(n: number, ratio: number): this;
-    getStart(): number[];
-    getEnd(): number[];
-    putStartAndEndOn(start: number[], end: number[]): this;
+    /** From the start of a dash to that of the next, as a part of the line. */
+    private _period;
+    /** Exactly 1 for the last of the dashes that reach the line's end. */
+    private _lastEnd;
+    _shaftStart(): number[];
+    _shaftEnd(): number[];
+    _setShaftEnds(start: number[], end: number[]): void;
     /** As on `Line`, with the dashes laid again. `pathArc` does not bend them, as in the constructor. */
     setPointsByEnds(start: number[] | Mobject, end: number[] | Mobject, { buff }?: {
         buff?: number;
@@ -172,14 +196,6 @@ export declare class DashedLine extends Line {
      *  points are exactly where `_dashify` put them (the fields are right). */
     private _dashEnds;
 }
-/**
- * Turn `tip` (whose sharp point is `tipPoint` and whose back is centred on
- * `base`) to point along `direction` and put its point on `at`, keeping its
- * size. With a zero `direction` it is only moved. Returns false, and does
- * nothing, for a tip without a length: it has no direction to turn and would
- * stay invisible, so the caller builds a new one.
- */
-export declare function placeTip(tip: VMobject, tipPoint: number[], base: number[], at: number[], direction: number[]): boolean;
 export interface ArrowConfig extends LineConfig {
     tipLength?: number;
     buff?: number;
@@ -198,16 +214,23 @@ export declare class Arrow extends Line {
     _origStart: number[];
     _origEnd: number[];
     constructor(start?: number[] | LineConfig, end?: number[], config?: ArrowConfig);
+    /**
+     * CE `put_start_and_end_on` on an arrow: it runs exactly from `start` to
+     * `end`, the point of its tip, and the shaft stops at the tip's base. The tip
+     * keeps its size and `buff` is not applied again (it only shapes a new arrow).
+     */
+    putStartAndEndOn(start: number[], end: number[]): this;
+    addTip(options?: AddTipOptions): this;
+    _defaultTipLength(): number;
     private _applyBuff;
     private _scaleForShortArrows;
     /**
-     * CE `put_start_and_end_on` on an arrow: the shaft runs exactly from `start`
-     * to `end`, and the tip moves with it, its point on `end`. The tip keeps its
-     * size and `buff` is not applied again (it only shapes a new arrow).
+     * Build the tip at the end of the arrow and stop the shaft at its base (CE
+     * `add_tip`). Replaces the tip the arrow has, if any.
      */
-    putStartAndEndOn(start: number[], end: number[]): this;
-    /** Build the tip for the current shaft. Replaces the tip the arrow has, if any. */
     buildTip(): this;
+    /** A new tip whose point is at the end of the full-length shaft; the shaft is then cut back to its base. */
+    private _layTip;
 }
 export declare class Polygon extends VMobject {
     vertices: number[][];

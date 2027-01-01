@@ -1,7 +1,7 @@
 import { Animation, Create } from "./Animation.ts";
 import type { AnimationConfig } from "./Animation.ts";
 import type { Mobject } from "../mobject/Mobject.ts";
-import type { ColorLike } from "../core/types.ts";
+import type { ColorLike, RateFunc } from "../core/types.ts";
 export interface DrawBorderThenFillConfig extends AnimationConfig {
     strokeWidth?: number;
     strokeColor?: ColorLike;
@@ -11,6 +11,8 @@ export interface ShowSubsetsConfig extends AnimationConfig {
 }
 export interface AddTextConfig extends AnimationConfig {
     timePerChar?: number;
+    /** Letter by letter: how many letters show, from the exact number (CE `int_func`). Default rounds up. */
+    intFunc?: (x: number) => number;
 }
 export interface TypeWithCursorConfig extends AddTextConfig {
     insertTextAnimation?: typeof AddTextLetterByLetter;
@@ -26,11 +28,19 @@ export declare class DrawBorderThenFill extends Animation {
     constructor(vmobject: Mobject, config?: DrawBorderThenFillConfig);
     setup(): void;
     protected drawMember(m: any, index: number, a: number): void;
+    usesSubmobjectStagger(): boolean;
     interpolateMobject(alpha: number): void;
     finish(): this;
 }
+export interface UnwriteConfig extends AnimationConfig {
+    /** Erase the last member first (CE `reverse`). Default true. */
+    reverse?: boolean;
+}
 export declare class Unwrite extends Create {
-    constructor(mobject: Mobject, config?: AnimationConfig);
+    /** Only there when `reverse: false` was given. */
+    private _firstGoesFirst?;
+    constructor(mobject: Mobject, config?: UnwriteConfig);
+    protected staggerOrder(members: any[]): any[];
     finish(): this;
 }
 export declare class ShowIncreasingSubsets extends Animation {
@@ -39,6 +49,8 @@ export declare class ShowIncreasingSubsets extends Animation {
     intFunc: (x: number) => number;
     startOpacities: number[];
     constructor(group: Mobject, config?: ShowSubsetsConfig);
+    /** @internal CE turns the count round, `1 - f(t)`, where other animations run the time backwards, `f(1 - t)`. */
+    protected _backwards(base: RateFunc): RateFunc;
     setup(): void;
     protected updateSubmobjectList(index: number): void;
     interpolateMobject(alpha: number): void;
@@ -53,7 +65,6 @@ export declare class AddTextLetterByLetter extends ShowIncreasingSubsets {
     isRaster: boolean;
     constructor(text: Mobject, config?: AddTextConfig);
     interpolateMobject(alpha: number): void;
-    private rateFuncAlpha;
     finish(): this;
 }
 export declare class RemoveTextLetterByLetter extends AddTextLetterByLetter {

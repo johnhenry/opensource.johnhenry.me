@@ -10,8 +10,8 @@ export interface ArcBetweenPointsConfig extends VMobjectConfig {
 }
 export declare class ArcBetweenPoints extends Arc {
     constructor(start?: number[], end?: number[], angle?: number, radius?: number, config?: ArcBetweenPointsConfig);
-    getStart(): number[];
-    getEnd(): number[];
+    _shaftStart(): number[];
+    _shaftEnd(): number[];
     private putStartAndEndOnArc;
 }
 export interface TangentialArcConfig extends VMobjectConfig {

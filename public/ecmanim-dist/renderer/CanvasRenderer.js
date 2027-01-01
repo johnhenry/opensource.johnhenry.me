@@ -1,15 +1,18 @@
 // Renders a scene's mobjects onto a Canvas-2D context. This module is
 // isomorphic: the same code drives a browser <canvas> and a Node
 // @napi-rs/canvas surface. It knows nothing about video or the DOM.
+import { drawing, partsDrawn } from "../core/drawn_parts.js";
 import { backgroundAlpha } from "../core/background.js";
 import { partialBezier, bezier } from "../core/math/bezier.js";
 import { ZBuffer } from "./zbuffer.js";
+import { highlightPlaces } from "./fixed_with.js";
 import { Color } from "../core/color.js";
 import { radialGradientMatrix } from "../mobject/VMobject.js";
 import { splitEffects, effectsToCanvasFilter, effectPad, makeNoiseBytes } from "../core/effects.js";
 import { closesCorners, comesBack, dashInPixels, drawnMiterLimit, newDashBudget } from "../core/stroke_dash.js";
 import { evaluateCameraEffects, fingerprintCameraEffects, makeEffectEntry } from "../camera/camera_effects.js";
 import { work } from "../core/work.js";
+import { logMessage } from "../core/log.js";
 const to255 = (c) => [
     Math.round(Math.max(0, Math.min(1, c.r)) * 255),
     Math.round(Math.max(0, Math.min(1, c.g)) * 255),
@@ -282,7 +285,8 @@ export class CanvasRenderer {
     }
     // What the frame has left for dashed strokes, see stroke_dash.ts.
     _dashBudget = newDashBudget();
-    renderScene(mobjects) {
+    renderScene(mobjects) { drawing(mobjects, () => this._renderScene(mobjects)); }
+    _renderScene(mobjects) {
         this._dashBudget = newDashBudget();
         if (work)
             work.framesRasterized++;
@@ -380,7 +384,8 @@ export class CanvasRenderer {
         this.renderScene(mobjects);
     }
     // --- 3D depth-buffered path --------------------------------------------
-    renderScene3D(mobjects) {
+    renderScene3D(mobjects) { drawing(mobjects, () => this._renderScene3D(mobjects)); }
+    _renderScene3D(mobjects) {
         // Sync the viewport to an animatable camera frame (no-op when unset).
         this.camera.preRender?.();
         const { ctx, camera } = this;
@@ -395,9 +400,12 @@ export class CanvasRenderer {
         // space, so HUD/titles stay put while the camera orbits.
         const overlay = [];
         const fixed = [];
-        const draw = (m, fixedInFrame, fixedOrient) => {
-            const fif = fixedInFrame || !!m._fixedInFrame;
-            const fo = fixedOrient || !!m._fixedOrientation;
+        // `label` is the outermost mobject with a fixed orientation: its family is placed as one.
+        const about = highlightPlaces(mobjects);
+        const draw = (m, fixedInFrame, label) => {
+            const place = about?.get(m);
+            const fif = fixedInFrame || !!m._fixedInFrame || !!place?.frame;
+            const fo = label ?? place?.label ?? (m._fixedOrientation ? m : null);
             // Mesh3D (src/mobject/mesh3d.ts) is the GPU-only tier -- its own
             // `points` is just a cheap bounding-box proxy, not real face geometry,
             // so rasterizing it here would draw a wrong box shape. There is
@@ -414,17 +422,17 @@ export class CanvasRenderer {
             }
             else if (m.points && m.points.length) {
                 if (fif || fo)
-                    fixed.push({ mob: m, fixedInFrame: fif, fixedOrient: fo });
+                    fixed.push({ mob: m, fixedInFrame: fif, label: fo });
                 else if (m._isText || m._isImage || m._isParticles || m._isDotCloud)
                     overlay.push(m);
                 else
                     this._rasterMobject(m);
             }
-            for (const s of m.submobjects)
+            for (const s of partsDrawn(m))
                 draw(s, fif, fo);
         };
         for (const m of mobjects)
-            draw(m, false, false);
+            draw(m, false, null);
         // Per-mobject effects apply only to the 2D-composited layers here
         // (overlay text/images, fixed-in-frame draws) -- the z-buffered solid
         // geometry writes raw RGBA with no per-mobject compositing surface, so
@@ -443,8 +451,12 @@ export class CanvasRenderer {
                 else
                     this.drawText(m);
             }
-            for (const { mob, fixedInFrame } of fixed)
-                this._drawFixed(mob, fixedInFrame);
+            const centers = new Map();
+            for (const { mob, fixedInFrame, label } of fixed) {
+                if (!fixedInFrame && !centers.has(label))
+                    centers.set(label, label.getCenter());
+                this._drawFixed(mob, fixedInFrame, centers.get(label));
+            }
         };
         const frameFx = camera.frameEffects;
         if (frameFx?.length) {
@@ -478,9 +490,10 @@ export class CanvasRenderer {
     // Draw a mobject that ignores (fixed-in-frame) or partially ignores
     // (fixed-orientation / billboard) the 3D camera projection. Fixed-in-frame:
     // interpret coords in frame space via the base 2D Camera mapping. Fixed-
-    // orientation: project the CENTER through the 3D camera, then draw the mobject
-    // un-rotated around that screen anchor.
-    _drawFixed(mob, fixedInFrame) {
+    // orientation: project `center` through the 3D camera, then draw the mobject
+    // un-rotated around that screen anchor. It is the centre of the whole label
+    // that the mobject is a part of, so that the label keeps its shape (#482).
+    _drawFixed(mob, fixedInFrame, center) {
         const { ctx, camera } = this;
         // Base 2D frame->pixel mapping (no 3D rotation / perspective).
         const flat = (p) => {
@@ -497,7 +510,7 @@ export class CanvasRenderer {
         if (!fixedInFrame) {
             // Fixed-orientation: anchor at the 3D-projected center, but draw the shape
             // flat (un-rotated) around it.
-            const center = mob.getCenter ? mob.getCenter() : [0, 0, 0];
+            center ??= mob.getCenter();
             const [sx, sy] = camera.toPixel(center);
             const [fx, fy] = flat(center);
             offX = sx - fx;
@@ -611,7 +624,7 @@ export class CanvasRenderer {
         if (this._warnedLights.has(light))
             return;
         this._warnedLights.add(light);
-        console.warn(`[ecmanim] CanvasRenderer: ${light.constructor?.name ?? "light"} has no effect on this renderer ` +
+        logMessage("WARNING", `[ecmanim] CanvasRenderer: ${light.constructor?.name ?? "light"} has no effect on this renderer ` +
             "(light mobjects are used by the Three.js backend with `lit: true`; see docs/renderers.md). " +
             "3D shading here follows the camera's lightSource.");
     }
@@ -649,7 +662,7 @@ export class CanvasRenderer {
             // its children through the normal dispatch.
             if (m._isZoomedDisplay)
                 return;
-            for (const s of m.submobjects)
+            for (const s of partsDrawn(m))
                 collect(s, z, effects);
         };
         for (const m of mobjects)
@@ -697,7 +710,7 @@ export class CanvasRenderer {
         if (this._warnedShaderTypes.has(type))
             return;
         this._warnedShaderTypes.add(type);
-        console.warn(`[ecmanim] CanvasRenderer: ${type} is not supported and will not render ` +
+        logMessage("WARNING", `[ecmanim] CanvasRenderer: ${type} is not supported and will not render ` +
             "(a ShaderMobject needs a GPU backend; see docs/renderers.md).");
     }
     // Render a CompositeGroup's children into a full-frame offscreen layer
@@ -709,14 +722,14 @@ export class CanvasRenderer {
     drawCompositeGroup(group) {
         const off = this._borrowFullFrame();
         if (!off) {
-            this.renderMobjects(group.submobjects);
+            this.renderMobjects(partsDrawn(group));
             return;
         }
         const offCtx = off.getContext("2d");
         const savedCtx = this.ctx;
         this.ctx = offCtx;
         try {
-            this.renderMobjects(group.submobjects);
+            this.renderMobjects(partsDrawn(group));
         }
         finally {
             this.ctx = savedCtx;
@@ -780,7 +793,7 @@ export class CanvasRenderer {
             ctx.restore();
         }
         // Border + any other display chrome draw on top of the blit.
-        for (const child of mob.submobjects ?? []) {
+        for (const child of partsDrawn(mob)) {
             if (child.points?.length)
                 this.drawVMobject(child);
         }

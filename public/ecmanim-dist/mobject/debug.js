@@ -2,7 +2,7 @@
 // Ports of Manim CE manim/utils/debug.py (index_labels, print_family).
 import { VGroup } from "./VMobject.js";
 import { Text } from "./text/Text.js";
-import { Integer } from "./value_tracker.js";
+import { RasterInteger } from "./value_tracker.js";
 /**
  * Manim CE `index_labels(mobject, label_height, background_stroke_width,
  * background_stroke_color, **kwargs)`: a `VGroup` holding one small number
@@ -18,7 +18,7 @@ export function indexLabels(mobject, options = {}) {
     mobject.submobjects.forEach((submob, n) => {
         let label;
         if (raster) {
-            label = new Integer(n, labelConfig);
+            label = new RasterInteger(n, labelConfig);
         }
         else {
             const text = new Text(String(n), labelConfig);

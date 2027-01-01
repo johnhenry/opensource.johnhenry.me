@@ -21,6 +21,7 @@ import { preserveMobjectIds } from "../mobject/Mobject.js";
 import { VGroup } from "../mobject/VMobject.js";
 import { Arrow } from "../mobject/geometry.js";
 import { Text } from "../mobject/text/Text.js";
+import { DecimalNumber } from "../mobject/value_tracker.js";
 import { applyPlacement, categoryOf, inspectFrame, measureAnchors, mobjectId, planPlacement, rectCenter, textMeasurementKey, } from "../measure/index.js";
 import { cameraPointToWorld, outlineRect } from "../measure/overlay_util.js";
 /** A failure whose category comes from the shared reason table (`REASON_CATEGORY`), so `categoryOf(reason)` always agrees. */
@@ -51,7 +52,7 @@ const samePoints = (a, b) => {
                 return false;
     return true;
 };
-const isText = (m) => !!m && (m._isText === true || m instanceof Text);
+const isText = (m) => !!m && (m._isText === true || m instanceof Text || m instanceof DecimalNumber);
 const RESERVED = new Set("break case catch class const continue debugger default delete do else enum export extends false finally for function if import in instanceof new null return super switch this throw true try typeof var void while with yield let static await async implements interface package private protected public arguments eval undefined NaN Infinity".split(" "));
 let overlaySeq = 0;
 export function createCorrectionSession(opts) {

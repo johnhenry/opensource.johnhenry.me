@@ -20,6 +20,7 @@ export declare class SVGRenderer {
     private gradientFillRef;
     private n;
     renderToString(mobjects: any[]): string;
+    private _renderToString;
     private filterRef;
     /** SceneRenderer-shaped alias for renderToString(), satisfying the shared
      *  interface in scene_renderer.ts. Purely delegating -- renderToString()

@@ -4,7 +4,7 @@
 import { Color } from "../core/color.js";
 const drawn = (m) => m.points.length > 0;
 /** Whether every member can be copied and morphed by its points. */
-function isVectorFamily(root) {
+export function isVectorFamily(root) {
     return root.getFamily().every((m) => typeof m.alignPointsWith === "function" && !m._isText && !m._isImage && !m._isParticles && !m._isDotCloud);
 }
 /** Two mobjects whose `interpolate()` pairs their children itself (VectorDecimalNumber: digits fade in place). */
@@ -13,10 +13,12 @@ function sameShape(a, b) {
     return pairThemselves(a, b) || drawn(a) === drawn(b) && a.submobjects.length === b.submobjects.length &&
         a.submobjects.every((m, i) => sameShape(m, b.submobjects[i]));
 }
-function invisible(m) {
-    for (const part of m.getFamily())
-        part.fillOpacity = part.strokeOpacity = part.backgroundStrokeOpacity = 0;
-    return m;
+/** `m` itself, without its family. */
+export function invisible(m) {
+    if (typeof m.alignPointsWith === "function")
+        m.fillOpacity = m.strokeOpacity = m.backgroundStrokeOpacity = 0;
+    else
+        m.opacity = 0;
 }
 /** A mobject with an outline and one without: the outline becomes the first child. */
 function pushIntoChildren(m) {
@@ -58,7 +60,8 @@ function standIn(m, like) {
         made = alone(like);
     const kids = m.submobjects, count = like.submobjects.length;
     made.submobjects = like.submobjects.map((part, i) => standIn(kids.length ? kids[Math.floor((i * kids.length) / count)] : m, part));
-    return invisible(made);
+    made.getFamily().forEach(invisible);
+    return made;
 }
 /** For each of `count` children, which of the `have` it comes from, and whether it is that one itself or a stand-in. */
 function spread(have, count) {
@@ -123,6 +126,20 @@ function walk(live, start, target) {
         });
     }
 }
+/** The children of `a`, each with the child of `b` that it turns into, if there is one. With `grow` as `alignFamilies` pairs them. */
+export function counterparts(a, b, grow) {
+    if (pairThemselves(a, b))
+        return [];
+    let from = a.submobjects, to = b.submobjects;
+    if (!grow)
+        return from.map((part, i) => [part, to[i]]);
+    if (drawn(a) && !drawn(b))
+        from = [null, ...from];
+    else if (drawn(b) && !drawn(a))
+        to = [null, ...to];
+    const places = spread(to.length, from.length);
+    return spread(from.length, to.length).flatMap(([i, itself], k) => (itself && from[i] ? [[from[i], places[k][1] ? to[places[k][0]] : undefined]] : []));
+}
 /**
  * Give `live`, its copy `start` and `target` families of one shape. Members
  * that one side lacks are added to it, invisible. Families that have the same
@@ -139,12 +156,14 @@ export function alignFamilies(live, start, target) {
     return true;
 }
 /** What `interpolate()` leaves out, for families that were aligned: at the end every member has the look of its counterpart. */
-export function blendRest(live, start, target, alpha) {
+export function blendRest(live, start, target, alphaOf) {
     const members = live.getFamily(), from = start.getFamily(), to = target.getFamily();
     if (members.length !== from.length || from.length !== to.length)
         return; // members that pair their children themselves
-    const share = Math.max(0, Math.min(1, alpha));
     members.forEach((m, k) => {
+        if (typeof m.alignPointsWith !== "function")
+            return; // raster text, an image
+        const share = Math.max(0, Math.min(1, alphaOf(m)));
         const a = from[k], b = to[k];
         for (const key of SMOOTH)
             m[key] = share === 1 ? b[key] : a[key] + (b[key] - a[key]) * share;

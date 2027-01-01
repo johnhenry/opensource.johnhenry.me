@@ -6,7 +6,8 @@ import { _registerBackgroundRectangle } from "./Mobject.js";
 import { Rectangle, Line } from "./geometry.js";
 import { RoundedRectangle } from "./polygram.js";
 import * as V from "../core/math/vector.js";
-import { YELLOW, BLACK, RED } from "../core/color.js";
+import { YELLOW, RED } from "../core/color.js";
+import { config as defaultConfig } from "../_config.js";
 /** Size and centre of the box around one mobject or several. */
 function boundsOf(target) {
     if (!Array.isArray(target)) {
@@ -48,15 +49,20 @@ export class SurroundingRectangle extends Rectangle {
         this.moveTo(target.center);
     }
 }
-/** A filled rectangle placed behind `mobject`, or behind several given as an array (default translucent black). */
+/**
+ * A filled rectangle placed behind `mobject`, or behind several given as an
+ * array. The default colour is `config.background` when it is built, at 75%
+ * opacity: black unless you set another background there. A background given
+ * only to one `render()` call is not seen; pass `color` then.
+ */
 export class BackgroundRectangle extends SurroundingRectangle {
     originalFillOpacity;
     constructor(mobject, config = {}) {
         const fillOpacity = config.fillOpacity ?? 0.75;
         super(mobject, {
-            buff: config.buff ?? 0,
-            color: config.color ?? BLACK,
             ...config,
+            buff: config.buff ?? 0,
+            color: config.color ?? defaultConfig.background,
             fillOpacity,
             strokeWidth: config.strokeWidth ?? 0,
         });

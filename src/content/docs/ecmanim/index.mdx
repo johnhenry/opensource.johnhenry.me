@@ -127,7 +127,7 @@ await render(Demo, { output: "demo.mp4", quality: "high" });
 
 ## What makes it different
 
-- **TypeScript, build-free in dev.** Node 24 or newer runs the `.ts` sources directly via
+- **TypeScript, build-free in dev.** Node 26 or newer runs the `.ts` sources directly via
   type-stripping — no compile step to iterate. `tsc` emits `dist/` + `.d.ts` for
   publishing and browser bundlers. See `npm run build` / `type-check` / `test`.
 - **Three render targets, one Scene.** The *exact same* mobject/animation/scene
@@ -150,7 +150,7 @@ npm install @johnhenry/ecmanim
 npm pkg set type=module   # scene files use ES module imports
 ```
 
-ecmanim needs Node 24 or newer, and `ffmpeg` (with `ffprobe`) on `PATH` for video
+ecmanim needs Node 26 or newer, and `ffmpeg` (with `ffprobe`) on `PATH` for video
 output. In a CommonJS project (the `npm init -y` default), rendering a scene file
 fails with "Cannot use import statement outside a module", hence the second line.
 
@@ -170,6 +170,21 @@ full list and what degrades when each is missing.
 Most minor versions since 0.20 change how some existing scenes look, so render
 and compare before you upgrade. The changes that reach the most scenes:
 
+- **0.30.0**: needs Node 26. On Node 24, npm installs an older version without a word.
+- **0.29.0**: takes over the defaults of Manim CE, so many scenes look different and some
+  take another time. The middle of the ranges of `Axes` is at the center. `DecimalNumber`
+  is drawn as outlines, `Brace` is filled, and boolean operations give smooth curves.
+  `plot()` is smooth through its samples: give `discontinuities` for a jump, or
+  `useSmoothing: false` for corners. `Create` of a group eases each member by itself, and
+  `lagRatio` works on fades, `Transform` and `.animate`. `play()` adds what is not in the
+  scene, and `scene.remove()` takes out members of a group too. The WebGL renderer has the
+  colors of the Canvas one. The [release notes](https://github.com/johnhenry/ecmanim/releases/tag/%40johnhenry/ecmanim%400.29.0)
+  have a table with the way back for each change.
+- **0.28.0**: `-t` and `transparent: true` make the background clear; it was black. A tag in
+  `MarkupText` styles only the text inside it, not every equal piece of text.
+- **0.27.0**: a curve of `plot()` reaches the end of its range. The options of `FadeToColor`,
+  `Shift`, `MoveTo` and `ScaleAnim` count, and `MoveTo` puts the middle of a mobject at the
+  point. `c2p()` of a `PolarPlane` that was moved follows the plane.
 - **0.26.0**: in the browser, `loadVideo()` shows other frames of many MP4 and MOV files at a
   given time. Ordinary H.264 files, as ffmpeg writes them, were two frames late and lost their last two.
   It also shows every frame, and not only the first, of a video that Chromium could not seek because
@@ -524,10 +539,10 @@ The rectangles, coordinate spaces and failure results that ecmanim shares with
 | Geometry | Circle, Square, Line, Polygon, … | ✅ same | Arc Circle Dot Ellipse Annulus Line Arrow DashedLine Polygon RegularPolygon Triangle Rectangle Square |
 | Tips / arcs | ArrowTip, ArcBetweenPoints, CurvedArrow, Sector, Angle | ✅ same | tips.ts, arcs.ts — Sector/AnnularSector/Angle/RightAngle |
 | Polygrams | Polygram, RegularPolygram, Star, RoundedRectangle | ✅ same | polygram.ts |
-| Boolean ops | Union, Difference, Intersection, Exclusion | ✅ same | via `polygon-clipping`; smooth outlines with `{ curves: true }` |
+| Boolean ops | Union, Difference, Intersection, Exclusion | ✅ same | via `polygon-clipping`; polygons with `{ curves: false }` |
 | Matrix | Matrix, IntegerMatrix, DecimalMatrix | ✅ same | brackets, entries, `get_rows/get_columns` |
 | Table | Table, MathTable, MobjectTable | ✅ same | row/col labels, lines, highlights |
-| Brace | Brace, BraceLabel, BraceBetweenPoints, BraceText, ArcBrace | ✅ same, + LineBrace | the filled glyph of manim with `glyph: "filled"` |
+| Brace | Brace, BraceLabel, BraceBetweenPoints, BraceText, ArcBrace | ✅ same, + LineBrace | filled as in manim; a stroked line with `glyph: "stroke"` |
 | Graphs | Graph, DiGraph | ✅ same | vertices/edges + layouts |
 | Text (raster) | Text | ✅ `Text` / `RasterText` | fast Canvas text, typewriter reveal for Write/Create, `.chars`, `t2c` |
 | Text (vector) | Text (Pango glyph paths) | ✅ `VText` | **real glyph outlines as Béziers** (opentype.js) — Write traces, Transform morphs |
@@ -554,7 +569,7 @@ The rectangles, coordinate spaces and failure results that ecmanim shares with
 | Emphasis | Indicate, Flash, Wiggle, Circumscribe, FocusOn, ApplyWave, Blink | ✅ same | |
 | Groups | AnimationGroup, LaggedStart, LaggedStartMap, Succession | ✅ same | `lagRatio` timing matches manim |
 | Changing | AnimatedBoundary, TracedPath | ✅ same | |
-| Trackers | ValueTracker, DecimalNumber, Integer, ComplexValueTracker, always_redraw | ✅ same | `alwaysRedraw`; DecimalNumber is raster-backed (see below) |
+| Trackers | ValueTracker, DecimalNumber, Integer, ComplexValueTracker, always_redraw | ✅ same | `alwaysRedraw`; DecimalNumber is drawn as outlines; `RasterDecimalNumber` is canvas text |
 | Updaters | `mob.add_updater(fn)` | `mob.addUpdater((mob, dt) => …)` | run each frame during play/wait |
 | Rate funcs | smooth, rush_into, there_and_back, … (58) | ✅ camelCase (58) | `smooth`, `rushInto`, `thereAndBack`, … |
 | Colors | WHITE, BLUE, RED, … | ✅ same names + ~2200 palette | X11/XKCD/SVG/BS381/AS2700/DVIPS namespaces + `Color.lerp`, hex parsing |
@@ -571,8 +586,9 @@ The rectangles, coordinate spaces and failure results that ecmanim shares with
 
 ### Honest divergences
 
-- **`DecimalNumber` is raster-backed.** It extends `RasterText` (Canvas glyphs),
-  not vector glyphs, so number labels are drawn as bitmap text rather than Béziers.
+- **Numbers use the font of `Text`.** `DecimalNumber` and `Integer` are outlines since 0.29,
+  in that font and not in the one of TeX, as in manim. Hundreds of changing numbers are
+  faster with `RasterDecimalNumber`.
 - **`MathTex` / `VText` in the browser need a font/bundler.** They expect MathJax
   and an opentype font to be available (via a bundler, import-map, or
   `setDefaultFont`). The Node path auto-initializes both.
@@ -588,8 +604,6 @@ The rectangles, coordinate spaces and failure results that ecmanim shares with
 - **LaTeX is MathJax by default.** `MathTex`/`Tex` render via **MathJax → SVG → Béziers**,
   so LaTeX packages have no effect there. In Node, `mathTex(tex, { renderer: "latex" })`
   uses an installed LaTeX instead.
-- **Some shapes are simpler by default.** `Brace` is a stroked line, and boolean
-  operations return polygons; `{ curves: true }` keeps the curves.
 - **`ShaderMobject` is not drawn yet**, by any renderer. `DotCloud` is not drawn by the
   Three.js renderer. Both print a warning.
 - **3D is CPU-projection, not GPU-lit.** The default renderer is a software
@@ -634,7 +648,7 @@ npm run type-check   # tsc --noEmit (strict-ish; see tsconfig.json)
 npm run build        # tsc → dist/ (JS + .d.ts + sourcemaps) for publish/bundlers
 ```
 
-Node 24+ runs the `.ts` sources directly (type-stripping), so no build is needed
+Node 26+ runs the `.ts` sources directly (type-stripping), so no build is needed
 for local development, the CLI, or the examples — `dist/` exists for publishing
 and browser bundlers via the package `exports` map (`.`, `./node`, `./browser`,
 `./browser-three`, `./service`, `./encoders`, `./measure`, `./authoring`,

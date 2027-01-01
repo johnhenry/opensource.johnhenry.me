@@ -262,10 +262,11 @@ export class DotCloud extends Mobject {
     scale(factor, opts = {}) {
         if (isNamed(factor) && factor.scaleFactor !== undefined)
             return this.scale(factor.scaleFactor, { ...factor, ...opts });
-        super.scale(factor, opts);
-        if (typeof factor === "number" && opts.scaleRadii !== false)
-            this.scaleRadii(Math.abs(factor));
-        return this;
+        return super.scale(factor, opts);
+    }
+    /** @internal Called by the `scale()` of this cloud, and of a group it is in. */
+    _scaleRadii(factor) {
+        this.scaleRadii(factor);
     }
     copy() {
         const c = super.copy();

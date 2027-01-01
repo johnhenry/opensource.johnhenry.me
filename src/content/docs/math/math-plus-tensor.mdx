@@ -24,7 +24,7 @@ Nine packages. Four of them (`tensor-wasm`, `tensor-webgpu`, `tensor-mlx`, `tens
 
 <Install pkg="@johnhenry/math-plus-tensor-core" />
 
-Every package here needs Node ≥ 24 (lowered from 26) and is also tested under Bun 1.2; runtime specifics are in the table above.
+Every package here needs Node ≥ 26 and is also tested under Bun 1.2; runtime specifics are in the table above.
 
 ## How do I pick a backend? (Read this first)
 
@@ -32,10 +32,10 @@ Every package here needs Node ≥ 24 (lowered from 26) and is also tested under 
 
 | Backend | Environment | How you opt in | Honest status |
 |---|---|---|---|
-| Pure JS (`tensor-core`) | Node ≥ 24, Bun, Deno, browsers | It's the default and only `Tensor` | The reference path. Everything else in the family (`fft`, `signal`, `image`, autograd, frames' `toTensor()`) runs on it. Contiguous inputs take flat, bit-identical fast paths; `matmul` is a 4×4 register-blocked GEMM. Single-threaded, no SIMD. |
+| Pure JS (`tensor-core`) | Node ≥ 26, Bun, Deno, browsers | It's the default and only `Tensor` | The reference path. Everything else in the family (`fft`, `signal`, `image`, autograd, frames' `toTensor()`) runs on it. Contiguous inputs take flat, bit-identical fast paths; `matmul` is a 4×4 register-blocked GEMM. Single-threaded, no SIMD. |
 | WASM (`tensor-wasm`) | Anywhere with WebAssembly | Explicitly import `Kernels`, write against `WasmTensor` — a *different type* (f32 only, 1-D/2-D ops, manual `free()`) | `matmulInto` runs a cache-blocked SIMD128 GEMM: **~37 GFLOP/s at 1024³** on an M2 (21.6× the old naive loop). Elementwise ops are 1.78× faster than JS at N=1e6 over **resident** buffers — and 2.27× *slower* if you copy in/out per call, which is why the API forces residency on you. |
 | Native FFI (`tensor-wasm/native`) | Deno with `--allow-ffi` + a platform binary | `NativeKernels.load() ?? await Kernels.load()` — `load()` returns `undefined`, never throws | 1.2–5.3× over WASM depending on op; an opt-in `accelerate` build routes GEMM to Apple's `cblas_sgemm`. Binaries are CI artifacts, not published to npm. |
-| WebGPU (`tensor-webgpu`) | Browsers (`navigator.gpu`), Deno (built-in WebGPU), Node ≥ 24 and Bun ≥ 1.2 (Dawn) | `const gpu = await createWebGpuDevice()`, then `await gpu.fromTensor(t)`, chainable `WebGpuArray` ops and `gpu.fuse` / `gpu.compile` | The same runtime laya-js runs its models on: subgroup-matrix, skinny and tiled GEMM kernels, fused flash attention. For a one-shot GEMM on host arrays, `chooseGemmBackend(m, n, k)` picks WebGPU only when **`m·n ≥ 256²` and `m·n·k ≥ 2²⁴`**, otherwise tensor-wasm (see [below](#the-gemm-threshold)). |
+| WebGPU (`tensor-webgpu`) | Browsers (`navigator.gpu`), Deno (built-in WebGPU), Node ≥ 26 and Bun ≥ 1.2 (Dawn) | `const gpu = await createWebGpuDevice()`, then `await gpu.fromTensor(t)`, chainable `WebGpuArray` ops and `gpu.fuse` / `gpu.compile` | The same runtime laya-js runs its models on: subgroup-matrix, skinny and tiled GEMM kernels, fused flash attention. For a one-shot GEMM on host arrays, `chooseGemmBackend(m, n, k)` picks WebGPU only when **`m·n ≥ 256²` and `m·n·k ≥ 2²⁴`**, otherwise tensor-wasm (see [below](#the-gemm-threshold)). |
 | MLX (`tensor-mlx`) | macOS on Apple Silicon: Node, Bun, Deno 2 | `const mlx = createMlxDevice()`, then `await mlx.fromTensor(t)` and chainable `MlxArray` ops | **Experimental** prototype for RFC 0001. Lazy MLX graph on the Metal GPU; no browser build (MLX needs FFI). |
 | CPU `Backend` (`tensor-cpu`) | Anywhere | `createCpuBackend()`: a `Backend` for code written against `@johnhenry/tensor-backend`; `createCpuDevice()`: the chainable device-array API on the CPU | Not an accelerator: the reference that model code (such as laya-js's ModernBERT encoder) runs on without a GPU. At least as fast as laya-js's old `backend-cpu`, which now re-exports it. |
 

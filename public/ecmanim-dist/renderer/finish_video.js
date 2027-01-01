@@ -11,6 +11,7 @@ import { applyWatermark } from "../core/watermark.js";
 import { partialExtension } from "../core/render_format.js";
 import { keepAlphaArgs, runFfmpeg } from "./ffmpeg.js";
 import { isTemporary } from "./leftovers.js";
+import { logMessage } from "../core/log.js";
 /** Whether the frames of a scene can have alpha, so that a second encode has to keep it. */
 const hasAlpha = (scene) => backgroundAlpha(scene.camera?.background) < 1;
 /**
@@ -20,11 +21,11 @@ const hasAlpha = (scene) => backgroundAlpha(scene.camera?.background) < 1;
 export async function addSoundAndSections(scene, outPath, options) {
     const { format, saveSections, watermark, flattened, verbose } = options;
     if (format === "gif" && flattened && hasAlpha(scene)) {
-        console.warn("warning: the background became transparent inside construct(); give it to the render for a transparent gif.");
+        logMessage("WARNING", "warning: the background became transparent inside construct(); give it to the render for a transparent gif.");
     }
     if (scene.sounds?.length) {
         if (format === "gif")
-            console.warn("note: a gif has no sound; the sounds of the scene are left out.");
+            logMessage("WARNING", "note: a gif has no sound; the sounds of the scene are left out.");
         else
             await muxAudio(outPath, scene.sounds, format, verbose);
     }
@@ -70,32 +71,43 @@ async function writeSections(scene, outPath, format, verbose) {
         });
     }
     writeFileSync(join(sectionsDir, `${sceneName}.json`), JSON.stringify(index, null, 2));
-    if (verbose)
-        console.log(`✓ Wrote ${index.length} section(s) -> ${sectionsDir}`);
+    logMessage("INFO", `✓ Wrote ${index.length} section(s) -> ${sectionsDir}`, verbose);
+}
+/**
+ * @internal The ffmpeg filters that delay, scale and mix the sounds. Input 0 is
+ * the video, and the sounds follow it.
+ *
+ * `all=1` delays every channel. A list of delays leaves the channels after it
+ * where they are, so a 5.1 sound was heard from the start as well (#480).
+ *
+ * `adelay` may send its silence before it has read any sound. That silence then
+ * has no time, or one far below zero, and all of the sound track but its last
+ * bit was lost, now and then, with exit code 0 (#461). `asetpts` gives such
+ * silence its time: the number of samples before it.
+ */
+export function soundFilters(sounds) {
+    const filters = sounds.map((s, i) => {
+        const d = Math.max(0, Math.round(filterNumber("sound time", s.time ?? 0) * 1000));
+        return `[${i + 1}:a]adelay=${d}:all=1,asetpts='if(gt(PTS,-1e12),PTS,N/SR/TB)',volume=${filterNumber("sound gain", s.gain ?? 1)}[a${i}]`;
+    });
+    if (sounds.length === 1)
+        return { filter: filters[0], label: "[a0]" };
+    return { filter: `${filters.join(";")};${sounds.map((_, i) => `[a${i}]`).join("")}amix=inputs=${sounds.length}:normalize=0[aout]`, label: "[aout]" };
 }
 // Overlay scheduled audio clips onto a rendered video with ffmpeg (delay each to
 // its start time, apply gain, mix, and remux keeping the video stream as-is).
 async function muxAudio(videoPath, sounds, format, verbose) {
     const inputs = ["-i", videoPath];
-    const filters = [];
-    const labels = [];
-    sounds.forEach((s, i) => {
+    for (const s of sounds)
         inputs.push("-i", resolve(s.file));
-        const d = Math.max(0, Math.round(filterNumber("sound time", s.time ?? 0) * 1000));
-        filters.push(`[${i + 1}:a]adelay=${d}|${d},volume=${filterNumber("sound gain", s.gain ?? 1)}[a${i}]`);
-        labels.push(`[a${i}]`);
-    });
-    const filterComplex = sounds.length === 1
-        ? filters[0]
-        : `${filters.join(";")};${labels.join("")}amix=inputs=${sounds.length}:normalize=0[aout]`;
-    const audioLabel = sounds.length === 1 ? "[a0]" : "[aout]";
+    const { filter, label } = soundFilters(sounds);
     const audioCodec = format === "webm" ? "libopus" : "aac";
     const tmp = videoPath.replace(/(\.[^.]+)$/, ".withaudio$1");
     isTemporary(tmp);
     const args = [
         "-y", ...inputs,
-        "-filter_complex", filterComplex,
-        "-map", "0:v", "-map", audioLabel,
+        "-filter_complex", filter,
+        "-map", "0:v", "-map", label,
         "-c:v", "copy", "-c:a", audioCodec, tmp,
     ];
     await new Promise((res, rej) => {

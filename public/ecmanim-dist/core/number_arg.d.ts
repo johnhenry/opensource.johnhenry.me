@@ -7,6 +7,8 @@ export declare function isNumeric(v: unknown): boolean;
 export declare function notANumber(what: string, v: unknown): TypeError;
 /** Throws a TypeError unless `v` is a number; returns it as it is. */
 export declare function numberArg<T>(v: T, what: string): T;
+/** Throws a RangeError unless `step` is above 0 and the ends of `range` are finite: else a loop over it never ends. */
+export declare function rangeArg(what: string, range: readonly number[], step?: number): void;
 /** Checks the options `keys` of `config` that are given (not null or absent). */
 export declare function numberOptions(name: string, config: any, ...keys: string[]): void;
 /** An options object in the place of a number: `rotate({ angle: PI })`, as `rotate(angle=PI)` in Manim CE. */

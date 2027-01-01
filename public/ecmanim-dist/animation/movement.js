@@ -2,7 +2,7 @@
 // These animations move every point of the target mobject as a function of the
 // animation's alpha, working from the ORIGINAL points captured at begin().
 import { numberOptions } from "../core/number_arg.js";
-import { Animation, endAlpha } from "./Animation.js";
+import { Animation, alphaOf, endAlpha } from "./Animation.js";
 import * as V from "../core/math/vector.js";
 import { linear } from "./rate_functions.js";
 import { forEachCopied } from "./copied_points.js";
@@ -27,13 +27,17 @@ export class Homotopy extends Animation {
     applyToMember(_m, _index) { }
     interpolateMobject(alpha) {
         forEachCopied(this.mobject, this.startPoints, (m, start, i) => {
+            const a = alphaOf(this, m, alpha);
             for (let j = 0; j < m.points.length; j++) {
                 const p = start[j];
-                const out = this.homotopyFn(p[0], p[1], p[2] ?? 0, alpha);
+                const out = this.homotopyFn(p[0], p[1], p[2] ?? 0, a);
                 m.points[j] = [out[0], out[1] ?? 0, out[2] ?? 0];
             }
             this.applyToMember(m, i);
         });
+    }
+    usesSubmobjectStagger() {
+        return true;
     }
     finish() {
         this.interpolateMobject(endAlpha(this));

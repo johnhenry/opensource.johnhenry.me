@@ -18,6 +18,7 @@ export * as constants from "./core/constants.js";
 export { Mobject, Group, CompositeGroup } from "./mobject/Mobject.js";
 export { VMobject, VGroup } from "./mobject/VMobject.js";
 export { Arc, Circle, Dot, Ellipse, Annulus, Line, DashedLine, Arrow, Polygon, RegularPolygon, Triangle, Rectangle, Square, VectorizedPoint, Polyline, SmallDot, } from "./mobject/geometry.js";
+export { TipableVMobject } from "./mobject/tipable.js";
 export * from "./mobject/dashed.js";
 export { DotCloud, GlowDot, GlowDots, TrueDot } from "./mobject/dot_cloud.js";
 export { VDict } from "./mobject/vdict.js";
@@ -144,6 +145,7 @@ export * as rate_functions from "./animation/rate_functions.js";
 export { wiggle, remap, ramp, valueAtTime, compose, mulberry32 } from "./animation/expressions.js";
 // Seeded deterministic noise fields (value/simplex/fbm).
 export { valueNoise1D, simplex2D, simplex3D, fbm, fbm3 } from "./core/noise.js";
+export { random } from "./core/random.js";
 export { deprecate } from "./core/deprecate.js";
 // --- D3-parity campaign (v0.4.0): scales, shapes, layouts, joins ------------
 export { scaleLinear, scaleLog, scalePow, scaleSqrt, scaleRadial, scaleUtc, scaleTime, scaleBand, scalePoint, scaleOrdinal, scaleSequential, scaleDiverging, scaleQuantize, scaleThreshold, visualMapContinuous, } from "./core/scales.js";

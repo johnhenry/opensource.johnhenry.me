@@ -20,6 +20,11 @@ export interface RenderSettings {
  * frame and the range in `config` are not for it.
  */
 export declare function fillFromConfig<T extends Record<string, any>>(options: T, picture?: boolean): T;
+/**
+ * `options` have been through {@link fillFromConfig}. With `transparent` a
+ * background that the caller did not give keeps its colour and becomes clear,
+ * as in Manim CE (#350), unless it is not opaque already.
+ */
 export declare function resolveRenderSettings(sceneOrConstruct: any, options: Record<string, any>): Promise<RenderSettings>;
 /**
  * A Scene subclass may UPGRADE its camera in its constructor (ThreeDScene

@@ -62,6 +62,8 @@ export declare class FadeTransform extends Transform {
     });
     begin(): this;
     setup(): void;
+    /** A cross-fade of two wholes: a `lagRatio` does not spread it. */
+    usesSubmobjectStagger(): boolean;
     private setOpacity;
     interpolate(alpha: number): void;
     finish(): this;

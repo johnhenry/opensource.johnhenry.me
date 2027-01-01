@@ -19,7 +19,7 @@ const bar = (i, from, to, color) => box(X(i), (Y(from) + Y(to)) / 2, WIDTH, Math
 
 async function none(p) {
   await p.show([text('backoff({ base: { seconds: 1 }, max: { seconds: 30 } })', 0, 3.3, INK, 0.34), ...axes()]);
-  await p.show([new DashedLine([L, Y(max), 0], [R, Y(max), 0], { strokeColor: OFF, strokeWidth: 3 }), text('max', L + 0.5, Y(max) + 0.25, OFF, 0.28)]);
+  await p.show([new DashedLine([L, Y(max), 0], [R, Y(max), 0], { strokeColor: OFF, strokeWidth: 3, numDashes: 15 }), text('max', L + 0.5, Y(max) + 0.25, OFF, 0.28)]);
   for (const [i, s] of plain.entries()) {
     await p.show([bar(i, 0, s, ACCENT), text(`${s} s`, X(i), Y(s) + 0.25, INK, 0.3)], 0.3);
     await p.scene.wait(0.35);

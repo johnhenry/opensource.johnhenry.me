@@ -10,7 +10,7 @@ export interface IndexLabelsOptions extends TextConfig {
     /** Colour of that outline. Default black (CE `background_stroke_color`). */
     backgroundStrokeColor?: ColorLike;
     /**
-     * Build each label as an `Integer` (canvas text) instead of vector `Text`.
+     * Build each label as a `RasterInteger` (canvas text) instead of vector `Text`.
      * Cheaper for a mobject with hundreds of parts, but canvas text has no
      * outline, so the two `backgroundStroke*` options do nothing.
      */

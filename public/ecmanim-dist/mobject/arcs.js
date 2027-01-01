@@ -43,10 +43,10 @@ export class ArcBetweenPoints extends Arc {
         // If radius was not provided, record the effective radius from geometry.
         this.radius = radius ?? V.distance(this.getArcCenter(), this.getStart());
     }
-    getStart() {
+    _shaftStart() {
         return this.points[0] ?? [0, 0, 0];
     }
-    getEnd() {
+    _shaftEnd() {
         return this.points[this.points.length - 1] ?? [0, 0, 0];
     }
     // Rotate/scale/translate the canonical arc so its endpoints land on s/e.

@@ -10,7 +10,7 @@
 //     remover=true for ones that remove it.
 //   - `any` is used freely for heterogeneous mobjects (glyphs, VGroups, ...).
 import { numberOptions } from "../core/number_arg.js";
-import { Animation, Create, endAlpha } from "./Animation.js";
+import { Animation, Create, alphaOf, endAlpha } from "./Animation.js";
 import { smooth, doubleSmooth, linear } from "./rate_functions.js";
 import * as V from "../core/math/vector.js";
 import { Rectangle } from "../mobject/geometry.js";
@@ -75,9 +75,12 @@ export class DrawBorderThenFill extends Animation {
                 m.fillOpacity = this.origFill[index] * (a - 0.5) * 2;
         }
     }
+    usesSubmobjectStagger() {
+        return true;
+    }
     interpolateMobject(alpha) {
         const fam = this.mobject.getFamily();
-        fam.forEach((m, i) => this.drawMember(m, i, alpha));
+        fam.forEach((m, i) => this.drawMember(m, i, alphaOf(this, m, alpha)));
     }
     finish() {
         if (endAlpha(this) !== 1)
@@ -96,10 +99,6 @@ export class DrawBorderThenFill extends Animation {
         return this;
     }
 }
-// ---------------------------------------------------------------------------
-// Unwrite — the reverse of Write. Uses reverseRateFunc so the 0->1 draw plays
-// as a 1->0 erase, and is a remover. Mirrors manim's Unwrite.
-// ---------------------------------------------------------------------------
 export class Unwrite extends Create {
     constructor(mobject, config = {}) {
         super(mobject, {
@@ -112,6 +111,11 @@ export class Unwrite extends Create {
         });
         this.remover = true;
         this.introducer = false;
+        if (config.reverse === false)
+            this._firstGoesFirst = true;
+    }
+    staggerOrder(members) {
+        return this._firstGoesFirst ? members : [...members].reverse();
     }
     finish() {
         if (endAlpha(this) !== 0)
@@ -142,6 +146,10 @@ export class ShowIncreasingSubsets extends Animation {
         this.group = group;
         this.allSubmobs = [...group.submobjects];
         this.intFunc = config.intFunc ?? Math.floor;
+    }
+    /** @internal CE turns the count round, `1 - f(t)`, where other animations run the time backwards, `f(1 - t)`. */
+    _backwards(base) {
+        return (t) => 1 - base(t);
     }
     setup() {
         // Remember each submobject's intended (visible) opacity so we can restore it.
@@ -209,6 +217,8 @@ export class ShowSubmobjectsOneByOne extends ShowIncreasingSubsets {
 // ---------------------------------------------------------------------------
 // Text-reveal helpers.
 // ---------------------------------------------------------------------------
+/** CE `np.ceil`: a letter is there as soon as its share of the time begins. Rounding errors do not count as a start. */
+const lettersShown = (x) => Math.ceil(x - 1e-9);
 // Return the glyph submobjects of a vector Text (its .chars / .submobjects),
 // or null when the mobject is a raster Text (no per-glyph mobjects).
 function textGlyphs(text) {
@@ -224,7 +234,9 @@ function textGlyphs(text) {
 // ---------------------------------------------------------------------------
 // AddTextLetterByLetter — reveal the glyph submobjects of a vector Text one at
 // a time (a ShowIncreasingSubsets over its glyphs). For raster Text, ramp
-// revealFraction instead. introducer. Mirrors manim's AddTextLetterByLetter.
+// revealFraction instead, which uncovers it evenly. introducer. As in CE the
+// rate is linear and a letter shows from the start of its share of the time.
+// Mirrors manim's AddTextLetterByLetter.
 // ---------------------------------------------------------------------------
 export class AddTextLetterByLetter extends ShowIncreasingSubsets {
     text;
@@ -237,7 +249,7 @@ export class AddTextLetterByLetter extends ShowIncreasingSubsets {
         // runTime defaults to timePerChar per character (manim uses run_time
         // derived from time_per_char); an explicit runTime overrides.
         const runTime = config.runTime ?? Math.max(timePerChar, timePerChar * nChars);
-        super(text, { runTime, ...config, introducer: true });
+        super(text, { ...config, runTime, rateFunc: config.rateFunc ?? linear, intFunc: config.intFunc ?? lettersShown, introducer: true });
         this.text = text;
         this.isRaster = !glyphs;
         // For raster text there are no glyph submobjects; drive revealFraction.
@@ -246,15 +258,10 @@ export class AddTextLetterByLetter extends ShowIncreasingSubsets {
     }
     interpolateMobject(alpha) {
         if (this.isRaster) {
-            this.text.revealFraction = Math.max(0, Math.min(1, this.rateFuncAlpha(alpha)));
+            this.text.revealFraction = Math.max(0, Math.min(1, alpha));
             return;
         }
         super.interpolateMobject(alpha);
-    }
-    // The eased alpha is already applied by Animation.interpolate; this passes
-    // it through for the raster branch (kept explicit for clarity).
-    rateFuncAlpha(alpha) {
-        return alpha;
     }
     finish() {
         if (endAlpha(this) !== 1)

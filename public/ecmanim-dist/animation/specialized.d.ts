@@ -16,7 +16,8 @@ export interface BroadcastConfig extends AnimationConfig {
  * Broadcast: concentric copies of `mobject` expand outward from `focalPoint`
  * while fading out, like a ripple. Built as a LaggedStart of Transforms, each
  * growing a small copy into a large faded one, eased with `smooth` as in CE unless
- * `rateFunc` is given. Remover: all temporary copies
+ * `rateFunc` is given. A mobject without a fill, such as a plain `Circle`, makes
+ * rings; one with a fill makes discs. Remover: all temporary copies
  * are removed when the animation finishes.
  */
 export declare class Broadcast extends LaggedStart {

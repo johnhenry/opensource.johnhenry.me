@@ -525,19 +525,6 @@ const A       = ${lit(p.a, 3)};
 const f = Symbolic.compile(Symbolic.parse(EXPR));   // AST → closure tree
 const y = (x) => { try { return f({ x, a: A }); } catch { return NaN; } };
 
-/**
- * Axes place data 0 at world 0, so a range must contain 0 to draw where you'd expect.
- * Near-zero ranges are extended to 0; far ones are plotted relative to their midpoint.
- * Returns [lo, hi, offset] with data plotted as (value - offset).
- */
-const frame = (lo, hi) => {
-  const w = hi - lo;
-  if (lo <= 0 && hi >= 0) return [lo, hi, 0];
-  if (lo > 0 && lo < 0.5 * w) return [0, hi, 0];
-  if (hi < 0 && -hi < 0.5 * w) return [lo, 0, 0];
-  const mid = (lo + hi) / 2;
-  return [lo - mid, hi - mid, mid];
-};
 /** A tidy tick step for a range. */
 const tick = (r) => { const s = r / 8, p = 10 ** Math.floor(Math.log10(s)); return [1, 2, 5, 10].map((m) => m * p).find((t) => t >= s); };
 
@@ -550,12 +537,12 @@ class GraphFromObservatory extends Scene {
     if (hi - lo < 1e-6) { lo -= 1; hi += 1; }
     const pad = (hi - lo) * 0.15; lo -= pad; hi += pad;
 
-    const [ax0, ax1, ox] = frame(X_RANGE[0], X_RANGE[1]);
-    const [ay0, ay1, oy] = frame(lo, hi);
+    // the middle of the ranges is at the centre; a range without 0 crosses the other axis at its lower end
     const axes = new Axes({
-      xRange: [ax0, ax1, tick(ax1 - ax0)], yRange: [ay0, ay1, tick(ay1 - ay0)],
+      xRange: [...X_RANGE, tick(X_RANGE[1] - X_RANGE[0])], yRange: [lo, hi, tick(hi - lo)],
       xLength: 11.5, yLength: 5.6, color: "#888888",
     });
+    axes.shift([0, -0.35, 0]);
     // split into finite, in-range runs so poles and gaps don't draw spikes
     const runs = [];
     let run = null;
@@ -565,10 +552,10 @@ class GraphFromObservatory extends Scene {
       else if (ok) run[1] = x;
       else run = null;
     }
+    // useSmoothing: false keeps the corners of abs(x) and the like
     const curves = runs.filter(([a, b]) => b > a).map(([a, b]) =>
-      axes.plot((u) => y(u + ox) - oy, { xRange: [a - ox, b - ox, (b - a) / 120], color: PURPLE_B, strokeWidth: 5 }));
+      axes.plot(y, { xRange: [a, b, (b - a) / 120], useSmoothing: false, color: PURPLE_B, strokeWidth: 5 }));
     const board = new VGroup(axes, ...curves);
-    board.shift(board.getCenter().map((c) => -c)).shift([0, -0.35, 0]); // Axes put data 0 at world 0
 
     const title = new Text("f(x) = " + EXPR + (EXPR.includes("a") ? "   (a = " + A + ")" : ""), { fontSize: 0.4, color: PURPLE_B });
     title.moveTo([0, 3.55, 0]);
@@ -1051,14 +1038,6 @@ const explainerFormatLocal: LocalFormat = {
       await scene.wait(0.8);
       const titleScreen = [title, sub].filter((m: any) => m != null);
       await scene.play(new idx.FadeOut(new idx.VGroup(...titleScreen)), { runTime: 0.5 });
-      // `Write`/`FadeIn` each added their own mobject to the scene individually
-      // (that's how `getMobjectsToIntroduce()` works); the `VGroup` above only
-      // ever existed to animate them together and was never itself added to
-      // the scene. `Scene.remove()` does an exact top-level reference check,
-      // so removing the transient VGroup here would be a no-op and title/sub
-      // would silently linger (opaque, on top of) every section that follows
-      // — remove the actual mobjects that were actually added.
-      scene.remove(...titleScreen);
       for (const [i, sec] of plan.sections.entries() as any) {
         scene.nextSection(sec.heading || `section-${i + 1}`);
         const heading = new idx.Text(wrapText(sec.heading, 30), { fontSize: 0.6, point: [0, 2.6, 0], color: '#58C4DD' });
@@ -1071,10 +1050,6 @@ const explainerFormatLocal: LocalFormat = {
         for (const item of items) await scene.play(new idx.FadeIn(item, { shift: [0.4, 0, 0] }), { runTime: 0.35 });
         await scene.wait(sec.holdSeconds ?? 2.5);
         await scene.play(new idx.FadeOut(new idx.VGroup(heading, ...items)), { runTime: 0.4 });
-        // Same fix as the title screen above: remove the actual heading/item
-        // mobjects (not the throwaway VGroup) so the next section starts from
-        // a clean scene instead of piling up on every prior one.
-        scene.remove(heading, ...items);
       }
       if (plan.outro) {
         scene.nextSection('outro');

@@ -34,6 +34,8 @@ export declare function registerFontSync(font: any, family: string): any;
 export declare function registerFont(source: any, family: string): Promise<any>;
 /** The font registered under `family` (case-insensitive), or undefined. */
 export declare function getRegisteredFont(family: string): any;
+/** The names given to `registerFont`, in alphabetical order (Manim's `Text.font_list()`, but only for registered fonts). */
+export declare function fontList(): string[];
 /** Remove a registered family. Returns whether it was registered. */
 export declare function unregisterFont(family: string): boolean;
 export declare class VText extends VGroup {

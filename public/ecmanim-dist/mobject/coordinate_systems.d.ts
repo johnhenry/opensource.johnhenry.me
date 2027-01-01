@@ -2,6 +2,7 @@ import { VMobject, VGroup } from "./VMobject.ts";
 import { Line, Arrow, Polygon } from "./geometry.ts";
 import type { ArrowConfig } from "./geometry.ts";
 import { Text } from "./text/Text.ts";
+import { ParametricFunction } from "./functions.ts";
 import { MathTex } from "./mathtex.ts";
 import type { Mobject } from "./Mobject.ts";
 import type { _ScaleBase } from "./graphing_scale.ts";
@@ -32,18 +33,19 @@ export interface NumberLineConfig {
     /** CE `unit_size`: world units per unit of the range, used when `length` is not given. Default 1. */
     unitSize?: number;
     /**
-     * CE `label_direction`: the side of the line number labels (and `addLabels`
-     * labels) go on, placed with `nextTo`. Unset, number labels keep this
-     * library's own placement (centred `tickSize + fontSize` below the point).
+     * CE `label_direction`: the side of the line that number labels (and `addLabels`
+     * labels) go on, placed with `nextTo`. Default DOWN; LEFT for the y-axis of
+     * `Axes`, and down to the right for both axes of a `NumberPlane`.
      */
     labelDirection?: number[];
-    /** CE `line_to_number_buff`: the gap between the line and a label placed with `labelDirection`. Default 0.25 once either is set. */
+    /** CE `line_to_number_buff`: the gap between the line and a label. Default 0.25, and 0.1 on a `NumberPlane`. */
     lineToNumberBuff?: number;
     /** CE `rotation`: turn the line by this angle in radians around its middle, before the numbers are added, so they stay upright. Not read by the axes classes, which turn their own lines. */
     rotation?: number;
     /**
      * CE `label_constructor`: builds the label of a number (and of an
-     * `addLabels` value that is not a mobject) from its text, e.g.
+     * `addLabels` value that is not a mobject) from its text, in which a minus is
+     * the "-" of the keyboard, e.g.
      * `(text, { color }) => new MathTex(text, { color })`. `style` is what the
      * default label, a `Text`, gets. CE takes a class; this is a function.
      */
@@ -162,10 +164,10 @@ export declare class NumberLine extends VGroup {
     includeTicks: boolean;
     /** CE `longer_tick_multiple`. */
     longerTickMultiple: number;
-    /** CE `label_direction`; null keeps the default number placement. */
-    labelDirection: number[] | null;
-    /** CE `line_to_number_buff`; null means 0.25 where a direction is used. */
-    lineToNumberBuff: number | null;
+    /** CE `label_direction`. */
+    labelDirection: number[];
+    /** CE `line_to_number_buff`. */
+    lineToNumberBuff: number;
     /** CE `label_constructor`; null builds a `Text`. */
     labelConstructor: NumberLabelConstructor | null;
     /** CE `decimal_number_config`; null writes numbers as short as they are. */
@@ -183,11 +185,16 @@ export declare class NumberLine extends VGroup {
     numbers: VGroup;
     constructor(config?: NumberLineConfig);
     _build(rotation?: number): void;
-    /** @internal The label for `text`: a `Text`, or what `labelConstructor` builds, centred on `point`. */
-    _label(text: string, { point, ...style }: {
-        fontSize: number;
-        color: any;
-        point: number[];
+    /**
+     * @internal CE `get_number_mobject`: the label of the number `x` beside its
+     * point on the line as it is now. `unit` is written after the number.
+     */
+    _numberLabel(x: number, { fontSize, color, direction, buff, unit }?: {
+        fontSize?: number;
+        color?: any;
+        direction?: number[];
+        buff?: number;
+        unit?: string;
     }): Text;
     /** Each tick's value and half-length: the tick range plus any off-grid elongated values. */
     private _tickSpecs;
@@ -198,8 +205,8 @@ export declare class NumberLine extends VGroup {
      * line built with `includeTicks: false`. The ticks are then `this.ticks`.
      */
     addTicks(): this;
-    /** Put a label beside the point for `x` (CE label_direction / line_to_number_buff). */
-    private _placeLabel;
+    /** @internal Put a label beside the point for `x` (CE label_direction / line_to_number_buff). */
+    _placeLabel(label: any, x: number, direction?: number[], buff?: number): void;
     /**
      * CE `add_labels(dict_values, direction, buff, font_size, label_constructor)`:
      * put a custom label beside the line at each value and add them as
@@ -208,7 +215,7 @@ export declare class NumberLine extends VGroup {
      * is already a mobject is used as it is; otherwise `labelConstructor(label)`
      * (or else the line's own `labelConstructor`) builds it, which by default makes a string a `MathTex` and a number a
      * `Text` in this line's number format. `direction` defaults to
-     * `labelDirection` or DOWN, `buff` to `lineToNumberBuff` or 0.25.
+     * `labelDirection`, `buff` to `lineToNumberBuff`.
      * `fontSize` applies to the labels built here, not to mobjects passed in.
      */
     addLabels(dictValues: Record<string | number, any> | Map<number, any>, opts?: {
@@ -229,10 +236,9 @@ export declare class NumberLine extends VGroup {
     getTick(x: number, size?: number): Line;
     /**
      * CE `get_number_mobject(x)`: the label for `x`, built and placed exactly as
-     * `includeNumbers` does. Not added to the line. With `direction` or `buff`
-     * (or the line's `labelDirection` / `lineToNumberBuff`) it is placed beside
-     * the point with `nextTo` instead: `direction` defaults to DOWN, `buff` to
-     * 0.25, as in CE.
+     * `includeNumbers` does. Not added to the line. `direction` defaults to the
+     * line's `labelDirection`, `buff` to its `lineToNumberBuff`. The label of a
+     * number below 0 has a real minus sign, and its digits are under the tick.
      */
     getNumberMobject(x: number, opts?: {
         fontSize?: number;
@@ -285,11 +291,6 @@ export declare class Axes extends VGroup {
     /** Per-axis custom labels / number labels added by addCoordinates() (CE `coordinate_labels`). */
     coordinateLabels: VGroup;
     constructor(config?: AxesConfig);
-    /** Build y-axis number labels in WORLD space via coordsToPoint (correct
-     *  regardless of the y-axis's post-construction rotation) -- shared by the
-     *  constructor (when yAxisConfig.includeNumbers is set) and
-     *  addCoordinates(). */
-    private _buildYNumbers;
     _xRef(): number;
     _yRef(): number;
     coordsToPoint(x: number, y: number): Vec3;
@@ -298,7 +299,14 @@ export declare class Axes extends VGroup {
     _yWorld(y: number): number;
     pointToCoords(p: number[]): number[];
     p2c(p: number[]): number[];
-    plot(fn: (x: number) => number, config?: PlotConfig): VMobject;
+    /**
+     * CE `plot(function, x_range, use_smoothing, discontinuities)`: the graph
+     * y = `fn(x)`, a smooth curve through samples over `xRange`, both ends
+     * included. `useSmoothing: false` joins the samples with straight lines, for a
+     * function with corners or jumps; `discontinuities` leaves a gap at these x.
+     * The other options are those of a mobject, such as `strokeWidth`.
+     */
+    plot(fn: (x: number) => number, config?: PlotConfig): ParametricFunction;
     getGraph(fn: (x: number) => number, config?: PlotConfig): VMobject;
     plotLine([x1, y1]: number[], [x2, y2]: number[], config?: PlotConfig): Line;
     getVerticalLine(xOrPoint: number | number[], graphOrY?: number | ((x: number) => number) | any, config?: PlotConfig): Line;
@@ -409,24 +417,27 @@ export declare class Axes extends VGroup {
      * `gradient` is on.
      */
     getRiemannRectangles(graph: any, opts?: {
+        /** Default: the range of the graph, or of the x-axis for a function. */
         xRange?: number[];
+        /** The width of a rectangle, in units of the x-axis. Default 0.1. */
         dx?: number;
         inputSampleType?: "left" | "right" | "center";
         stroke?: number;
         strokeWidth?: number;
         fillOpacity?: number;
+        /** Default: from blue to green. */
         color?: ColorLike | ColorLike[];
-        /** Invert the color of rectangles that go down. Default false (CE: true). */
+        /** Invert the color of rectangles that go down. Default true. */
         showSignedArea?: boolean;
-        /** Spread the colors of an array evenly over the rectangles, as CE does, instead of taking turns. */
+        /** Spread the colors of an array evenly over the rectangles. With false they take turns. Default true. */
         gradient?: boolean;
-        /** The color of the borders. Default: that of the rectangle. */
+        /** The color of the borders. Default black. */
         strokeColor?: ColorLike;
         /** Borders in the color of the rectangle, whatever `strokeColor` says. */
         blend?: boolean;
         /** Measure from this graph (or function) instead of the x-axis: the area between two curves. */
         boundedGraph?: any;
-        /** Make each rectangle this much wider, to the right. CE's 1.001 hides the gaps between them. Default 1. */
+        /** Make each rectangle this much wider, to the right. Default 1.001, which hides the gaps between them. */
         widthScaleFactor?: number;
     }): VGroup;
     /**
@@ -435,10 +446,15 @@ export declare class Axes extends VGroup {
      * and `dfLabel`.
      */
     getSecantSlopeGroup(x: number, graph: any, opts?: {
+        /** Default: a tenth of the x-axis. */
         dx?: number;
+        /** Default 10. */
         secantLineLength?: number;
+        /** Default green. */
         secantLineColor?: ColorLike;
+        /** Default yellow. */
         dxLineColor?: ColorLike;
+        /** Default: the color of the graph. */
         dfLineColor?: ColorLike;
         /** CE's name for `dfLineColor`. */
         dyLineColor?: ColorLike;
@@ -481,7 +497,9 @@ export declare class Axes extends VGroup {
     plotImplicitCurve(fn: (x: number, y: number) => number, opts?: {
         color?: ColorLike;
         n?: number;
-    }): VGroup;
+        useSmoothing?: boolean;
+        strokeWidth?: number;
+    }): VMobject;
     plotLineGraph(xValues: number[], yValues: number[], opts?: {
         addVertexDots?: boolean;
         vertexDotStyle?: {
@@ -519,12 +537,15 @@ export declare class NumberPlane extends Axes {
 }
 /** Config for PolarPlane. */
 export interface PolarPlaneConfig {
+    /** The width of the plane. Default: twice `radiusMax`, so that radius 1 is 1 unit long. */
     size?: number;
+    /** Default 4, half the height of the frame. */
     radiusMax?: number;
     radius_max?: number;
     radiusStep?: number;
     azimuthUnits?: "PI radians" | "TAU radians" | "degrees" | "gradians" | null;
     azimuth_units?: "PI radians" | "TAU radians" | "degrees" | "gradians" | null;
+    /** Lines in a full turn: 20 with radians, 36 with degrees, 40 with gradians, 1 without units. Need not be whole: with 2.5 there is a line at 0, 0.4 and 0.8 of the turn. */
     azimuthStep?: number;
     azimuth_step?: number;
     color?: ColorLike;
@@ -574,19 +595,28 @@ export declare class PolarPlane extends VGroup {
     constructor(config?: PolarPlaneConfig);
     _unit: number;
     /**
-     * (radius, azimuth) -> the point where the plane was built: around the origin,
-     * at its first size. It does not follow a plane that was moved, scaled or
-     * turned; {@link plotPolarGraph}, {@link getArea}, {@link inputToGraphPoint},
-     * {@link getVector} and {@link getCoordinateLabels} do.
+     * (radius, azimuth) -> the point on the plane as it is now, also after it was
+     * moved, scaled or turned, as in CE. Also `pr2pt`, `coordsToPoint` and `c2p`.
      */
     polarToPoint(radius: number, azimuth: number): Vec3;
     pr2pt(radius: number, azimuth: number): Vec3;
     coordsToPoint(radius: number, azimuth: number): Vec3;
     c2p(radius: number, azimuth: number): Vec3;
+    /**
+     * A point -> its [radius, azimuth] on the plane as it is now, the azimuth from
+     * -π to π. For a point that is not on the plane, those of the point nearest to
+     * it. Also `pt2pr`.
+     */
     pointToPolar(point: number[]): [number, number];
     pt2pr(point: number[]): [number, number];
-    /** (radius, azimuth) -> the point on the plane as it is now, read from its azimuth lines. */
-    private _pointNow;
+    /** (radius, azimuth) -> the point on the plane as it was built: around the origin, at its first size. */
+    private _builtPoint;
+    /**
+     * The plane as it is now, read from its azimuth lines and circles: its origin,
+     * and the way from there to radius 1 at azimuth 0 and at a quarter turn. Null
+     * for a plane that is where it was built.
+     */
+    private _axesNow;
     /**
      * An arrow from the origin of the plane to `[radius, azimuth]`, without a gap. It is not
      * added to the plane. Differs from CE: its `get_vector` takes x and y on a

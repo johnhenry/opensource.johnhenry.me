@@ -3,7 +3,7 @@
 // camera orientation and apply weak perspective, so the existing bezier renderer
 // draws 3D with zero renderer changes (the same technique manim's Cairo renderer
 // uses). ThreeDScene adds camera-orientation animation and ambient rotation.
-import { activeSwap } from "../animation/hand_over.js";
+import { addAnimated, enterScene, leaveScene } from "../animation/hand_over.js";
 import { Camera } from "../renderer/CanvasRenderer.js";
 import { Scene } from "./Scene.js";
 import { VGroup, VMobject } from "../mobject/VMobject.js";
@@ -277,14 +277,14 @@ export class ThreeDScene extends Scene {
             frameCenter: [targetCenter[0], targetCenter[1], targetCenter[2]],
         };
         const anims = (addedAnims ?? []).flat().filter(Boolean).map((a) => a && a._isAnimateBuilder ? a.build() : a);
+        addAnimated(this, anims);
         for (const a of anims)
             a._enterScene?.(this);
         for (const a of anims) {
             if (a.suspendMobjectUpdating !== false)
                 a.mobject?.suspendUpdating?.();
             a.begin();
-            for (const m of a.getMobjectsToIntroduce?.() ?? [])
-                this.add(m);
+            enterScene(this, a);
         }
         // 0 frames ("grid" rounding, a move shorter than the time to the next
         // frame): one pass that lands the camera and draws nothing.
@@ -316,12 +316,7 @@ export class ThreeDScene extends Scene {
             anim.finish?.();
             if (anim.suspendMobjectUpdating !== false)
                 anim.mobject?.resumeUpdating?.();
-            for (const m of anim.getMobjectsToIntroduce?.() ?? [])
-                this.add(m);
-            for (const m of anim.getMobjectsToRemove?.() ?? [])
-                this.remove(m);
-            if (anim.introduced && !activeSwap(anim)?.own)
-                this.add(anim.introduced);
+            leaveScene(this, anim);
         }
         return this;
     }
@@ -382,7 +377,8 @@ export class ThreeDScene extends Scene {
             m._fixedInFrame = false;
         return this;
     }
-    // Fixed-orientation: positioned in 3D but drawn un-rotated (billboards).
+    // Fixed-orientation: positioned in 3D but drawn un-rotated (billboards). A
+    // group, such as a formula, is placed as one, by its centre.
     addFixedOrientationMobjects(...mobs) {
         for (const m of mobs) {
             m._fixedOrientation = true;
@@ -391,8 +387,9 @@ export class ThreeDScene extends Scene {
         return this;
     }
     removeFixedOrientationMobjects(...mobs) {
-        for (const m of mobs)
-            m._fixedOrientation = false;
+        for (const mob of mobs)
+            for (const m of mob.getFamily())
+                m._fixedOrientation = false; // fixOrientation() flags the family
         return this;
     }
     // --- Light --------------------------------------------------------------
@@ -527,8 +524,8 @@ export class ThreeDAxes extends VGroup {
         // line's data value 0 sits at its center; we shift so the origin crosses at
         // the world origin.
         this.xAxis = new NumberLine({ ...axisConfig, xRange: this.xRange, length: this.xLength, color: colors[0], ...(config.xAxisConfig ?? {}), rotation: 0 });
-        this.yAxis = new NumberLine({ ...axisConfig, xRange: this.yRange, length: this.yLength, color: colors[1], ...(config.yAxisConfig ?? {}), rotation: 0 });
-        this.zAxis = new NumberLine({ ...axisConfig, xRange: this.zRange, length: this.zLength, color: colors[2], ...(config.zAxisConfig ?? {}), rotation: 0 });
+        this.yAxis = new NumberLine({ ...axisConfig, xRange: this.yRange, length: this.yLength, color: colors[1], labelDirection: [...V.LEFT], ...(config.yAxisConfig ?? {}), rotation: 0 });
+        this.zAxis = new NumberLine({ ...axisConfig, xRange: this.zRange, length: this.zLength, color: colors[2], labelDirection: [...V.LEFT], ...(config.zAxisConfig ?? {}), rotation: 0 });
         this._xUnit = this.xAxis.getUnitSize();
         this._yUnit = this.yAxis.getUnitSize();
         this._zUnit = this.zAxis.getUnitSize();
@@ -568,40 +565,22 @@ export class ThreeDAxes extends VGroup {
         }
         this.add(this.xAxis, this.yAxis, this.zAxis);
         if (this.yAxis.includeNumbers && !this.yAxis.numbers) {
-            this._buildAxisNumbers(this.yAxis, this.yRange, 1, [-0.3, 0, 0]);
+            this._buildAxisNumbers(this.yAxis, this.yRange);
         }
         if (this.zAxis.includeNumbers && !this.zAxis.numbers) {
-            this._buildAxisNumbers(this.zAxis, this.zRange, 2, [-0.3, 0, 0]);
+            this._buildAxisNumbers(this.zAxis, this.zRange);
         }
     }
     /**
-     * Build one axis's number labels in WORLD space via coordsToPoint --
-     * correct regardless of that axis's post-construction rotation (mirrors
-     * 2D Axes's `_buildYNumbers()`). `coordIndex` selects which of
-     * coordsToPoint's (x, y, z) arguments `axis`'s own range varies;
-     * `worldOffset` nudges the label beside its tick rather than on top of
-     * the axis line, in WORLD space (unlike the buggy pre-rotation local
-     * offset this replaces).
+     * The number labels of an axis that was turned after it was built: upright,
+     * beside the line as it is now. 0 has none, or each axis would write its own
+     * at the origin.
      */
-    _buildAxisNumbers(axis, range, coordIndex, worldOffset) {
+    _buildAxisNumbers(axis, range) {
         const numbers = new VGroup();
-        for (const v of makeTickRange(range)) {
-            // Skip the origin crossing -- it's already labeled (or deliberately
-            // unlabeled) by whichever axis owns 0 on its own line; every axis
-            // recomputing its own 0 label would stack multiple labels at the
-            // shared origin. Mirrors 2D Axes's `_buildYNumbers()`.
-            if (Math.abs(v) < 1e-9)
-                continue;
-            const coords = [0, 0, 0];
-            coords[coordIndex] = v;
-            const p = this.coordsToPoint(coords[0], coords[1], coords[2]);
-            const label = axis._label(axis._formatNumber(v), {
-                fontSize: axis.fontSize,
-                color: axis.color,
-                point: [p[0] + worldOffset[0], p[1] + worldOffset[1], p[2] + worldOffset[2]],
-            });
-            numbers.add(label);
-        }
+        for (const v of makeTickRange(range))
+            if (Math.abs(v) >= 1e-9)
+                numbers.add(axis._numberLabel(v));
         axis.numbers = numbers;
         axis.add(numbers);
         return numbers;
@@ -672,10 +651,13 @@ export class ThreeDAxes extends VGroup {
     /**
      * CE `plot(function, x_range)`: the graph y = `fn(x)`, in the xy-plane of
      * these axes. `xRange` is `[min, max, step]`; by default the x range in 200
-     * steps. For z = f(x, y) see {@link ThreeDAxes.plotSurface}.
+     * steps, joined to a smooth curve; `useSmoothing: false` joins them with
+     * straight lines. For z = f(x, y) see {@link ThreeDAxes.plotSurface}.
      */
-    plot(fn, { xRange = this.xRange.slice(0, 2), color } = {}) {
+    plot(fn, { xRange = this.xRange.slice(0, 2), color, useSmoothing = true } = {}) {
         const graph = this.plotParametricCurve((x) => [x, fn(x), 0], { tRange: xRange, color });
+        if (useSmoothing && graph.points.length)
+            graph.setPointsSmoothly(graph.getAnchors());
         delete graph.underlyingParametric;
         // What `plot` of the 2D `Axes` leaves on its curve.
         graph.underlyingFunction = fn;

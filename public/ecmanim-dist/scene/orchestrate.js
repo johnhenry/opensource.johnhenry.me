@@ -5,6 +5,7 @@
 // section-based features saw a dangling open section.
 import { Scene, runAndDispose } from "./Scene.js";
 import { inSceneRun } from "../core/noise.js";
+import { startRandom } from "../core/random.js";
 /**
  * Duck-typed replacement for `instanceof Scene`. A scene file can import
  * `Scene` through a different module path than this file did (e.g. "ecmanim"
@@ -58,6 +59,7 @@ export async function runConstruct(sceneOrConstruct, scene, props) {
     // One scene run: seeded generators that outlive it rewind for the next one
     // (see "Scene runs" in core/noise.ts), so a re-run draws the same numbers.
     await inSceneRun(async () => {
+        startRandom(scene.randomSeed);
         if (typeof sceneOrConstruct === "function" && !isSceneLike(sceneOrConstruct)) {
             await runAndDispose(scene, async () => { await sceneOrConstruct(scene, props); });
             scene.finalizeSections();

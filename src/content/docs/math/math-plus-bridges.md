@@ -6,7 +6,7 @@ sidebar:
   order: 8
 ---
 
-Four small packages at the edges of the family. All need Node.js 24 or later.
+Four small packages at the edges of the family. All need Node.js 26 or later.
 
 ```bash
 npm install @johnhenry/math-plus-unit @johnhenry/math-plus-special
@@ -67,10 +67,10 @@ linalg.det(a); // 5
 
 - Conversion defaults to `f32`. Pass `{ dtype: 'f64' }` when precision matters.
 - Without `variables`, `compileExpr` takes the free variables in alphabetical order.
-- **On Node.js 24, npm warns** (`EBADENGINE`) that `@johnhenry/math` asks for Node.js 26. The package works there. With npm's `engine-strict`, or Yarn 1, the install stops: use Node.js 26. Before 0.2.0, npm installed math 0.0.1 on Node.js 24 without a warning, and `solve` and `inv` returned numbers for a singular matrix. An old lockfile keeps that copy until you update.
+- **Do not stay on a version before 0.2.0.** On Node.js 24, npm installed it with math 0.0.1, and `solve` and `inv` returned numbers for a singular matrix. An old lockfile keeps that copy until you update.
 - `linalg.solve` and `linalg.inv` throw a `SingularMatrixError` for a singular matrix (since 0.1.0). `linalg.leastSquares(a, b)` still gives an answer.
 - `rank`, `pseudoInverse` and `conditionNumber` do not depend on the scale of the matrix. For a nearly singular one, the rank can be full and the pseudo-inverse can have very large entries.
-- **Use one copy of `@johnhenry/math`.** The package accepts math 0.5 and 0.6, so a project on either shares its copy. With another version, npm installs a second one: `instanceof` is then false across the two, and expressions are parsed with your copy but compiled by code written for the other.
+- **Use one copy of `@johnhenry/math`.** The package accepts math 0.5, 0.6 and 0.7, so a project on any of them shares its copy. With another version, npm installs a second one: `instanceof` is then false across the two, and expressions are parsed with your copy but compiled by code written for the other.
 
 ## adapter-onnx: run an ONNX model on math-plus tensors
 

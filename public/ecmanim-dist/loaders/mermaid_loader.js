@@ -49,6 +49,7 @@ import { VGroup } from "../mobject/VMobject.js";
 import { Text } from "../mobject/text/Text.js";
 import { Color } from "../core/color.js";
 import { mulberry32 } from "../core/noise.js";
+import { logMessage } from "../core/log.js";
 // ---------------------------------------------------------------------------
 // Optional-dependency loading (graceful degrade, mirroring boolean_ops/three).
 // Non-literal specifiers keep TypeScript from demanding type declarations
@@ -682,7 +683,7 @@ export function _warnIfNewMermaid(svg) {
         return false;
     if (!warnedNewMermaid) {
         warnedNewMermaid = true;
-        console.warn(`[ecmanim] mermaid ${version[1]} is installed; loadMermaid supports mermaid 11. ` +
+        logMessage("WARNING", `[ecmanim] mermaid ${version[1]} is installed; loadMermaid supports mermaid 11. ` +
             "Node and edge ids will be missing and colours wrong. Install the supported version with: npm i -D mermaid@11");
     }
     return true;

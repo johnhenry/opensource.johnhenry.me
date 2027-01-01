@@ -148,6 +148,8 @@ export declare class DotCloud extends Mobject {
         aboutPoint?: number[];
         scaleRadii?: boolean;
     }): this;
+    /** @internal Called by the `scale()` of this cloud, and of a group it is in. */
+    _scaleRadii(factor: number): void;
     copy(): this;
     interpolate(start: Mobject, target: Mobject, alpha: number): this;
     /** @internal What the scene's content fingerprint cannot see from the points alone. */

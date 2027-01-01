@@ -84,7 +84,5 @@ export declare class ImplicitFunction extends VMobject {
     private zeroCrossing;
     /** Marching squares over the grid; emit line segments per cell. */
     protected generatePoints(): this;
-    /** Greedily chain segments whose endpoints coincide into polylines. */
-    private stitch;
 }
 //# sourceMappingURL=functions.d.ts.map

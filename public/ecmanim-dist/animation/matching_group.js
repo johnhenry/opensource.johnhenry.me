@@ -1,8 +1,10 @@
 // What the matching transforms have in common once they are over.
 import { AnimationGroup, sceneOf } from "./composition.js";
-import { exchange, isGone, lookOf, putBack, takeOut } from "./hand_over.js";
+import { exchange, lookOf, noted, offTop, putBack, shown } from "./hand_over.js";
 // Kept beside the animations, as their fields are part of the cache key.
 const looks = new WeakMap();
+/** Takes back what its end did to the scene. */
+const ends = new WeakMap();
 /**
  * A group of animations that turns the parts of `source` into those of
  * `target`. When it is over, `target` is in the scene in place of `source` and
@@ -41,9 +43,10 @@ export class MatchingGroup extends AnimationGroup {
         this._restoreLooks();
         const scene = sceneOf(this);
         if (scene && this._source !== this._target) {
-            const loose = this._loose();
-            takeOut(scene, loose.filter((m) => m !== this._source));
-            exchange(scene, this._source, this._target);
+            ends.set(this, noted(scene, () => {
+                offTop(scene, this._loose().filter((m) => m !== this._source));
+                exchange(scene, this._source, this._target);
+            }));
         }
         return this;
     }
@@ -63,10 +66,14 @@ export class MatchingGroup extends AnimationGroup {
         if (!wasOver) {
             super.finish(); // parts of the target that faded in are whole again
             this._restoreLooks();
-            scene?.remove(...this._loose().filter((m) => m !== this._source));
+            if (scene)
+                offTop(scene, this._loose().filter((m) => m !== this._source));
         }
-        else if (scene && this._source !== this._target) {
-            exchange(scene, this._target, this._source);
+        else {
+            ends.get(this)?.();
+            ends.delete(this);
+            if (scene)
+                offTop(scene, this._loose().filter((m) => m !== this._source));
         }
         this.finished = false;
     }
@@ -83,8 +90,8 @@ export class MatchingGroup extends AnimationGroup {
         // Not finished: played backwards at the end (Repeat with yoyo).
         if (!this.finished)
             return this._loose().filter((m) => m !== this._source);
-        const scene = sceneOf(this);
-        return [this._source, ...this._loose()].filter((m) => (scene ? isGone(scene, m) : m !== this._target));
+        const scene = sceneOf(this), there = scene ? shown(scene) : new Set([this._target]);
+        return [this._source, ...this._loose()].filter((m) => !there.has(m));
     }
 }
 //# sourceMappingURL=matching_group.js.map

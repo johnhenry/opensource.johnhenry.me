@@ -17,6 +17,7 @@
 // from glyph outlines (outline ink only: TeX has no font baseline or ascent
 // here, so those are `unavailable` and the result is provisional).
 import { Text, RasterText, estimateTextSize } from "../mobject/text/Text.js";
+import { DecimalNumber } from "../mobject/value_tracker.js";
 import { getDefaultFont } from "../mobject/vectorized_text.js";
 import { getTextShapingBackend, isTextShapingBackendActive, measureGlyphRunWidth, UNITS_PER_WORLD } from "../mobject/text_shaping.js";
 import { freezeDeep, makeStamp, mobjectId, rectFail, rectFromMinMax, rectOk, rectValue, unionRects } from "./geometry.js";
@@ -60,7 +61,7 @@ export function getFontReadiness(font = getDefaultFont()) {
     };
 }
 function textOf(m) {
-    return m instanceof Text || m instanceof RasterText;
+    return m instanceof Text || m instanceof RasterText || m instanceof DecimalNumber;
 }
 /** Duck-typed so the measure module does not import the heavy Code / MathTex modules. */
 function compositeKind(m) {
@@ -282,7 +283,7 @@ function measureSingle(text, opts) {
         reasons.push("non-finite-geometry");
     const px = UNITS_PER_WORLD;
     const lines = lineTexts.map((s, i) => {
-        const adv0 = measureGlyphRunWidth(s, { font, px, scaleToWorld: rec.scaleToWorld, ligatures: !t.disableLigatures });
+        const adv0 = rec.advances?.[i] ?? measureGlyphRunWidth(s, { font, px, scaleToWorld: rec.scaleToWorld, ligatures: !t.disableLigatures });
         const baseline = mapY(rec.origin[1] - i * rec.lineHeight);
         const layout = {
             x: mapX(rec.origin[0]),

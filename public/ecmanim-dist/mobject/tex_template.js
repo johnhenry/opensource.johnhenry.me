@@ -2,6 +2,7 @@
 // set in. MathTex here typesets with MathJax, which has no document and no
 // preamble, so on that path a template contributes what MathJax can take: the
 // macro definitions in its preamble. See docs/manim-helpers.md.
+import { logMessage } from "../core/log.js";
 const DEFAULT_PREAMBLE = "\\usepackage[english]{babel}\n\\usepackage{amsmath}\n\\usepackage{amssymb}";
 // Definition commands MathJax understands, and how many brace groups follow
 // the name. "cs" = the next token is the control sequence being defined (bare
@@ -210,7 +211,7 @@ export class TexTemplate {
     }
     _warnFixed(method) {
         if (this._body)
-            console.warn(`TexTemplate.${method}(): this template has a fixed body (from a file or \`body\`), so the text is not used.`);
+            logMessage("WARNING", `TexTemplate.${method}(): this template has a fixed body (from a file or \`body\`), so the text is not used.`);
     }
     /**
      * Add text to the preamble, after what is there or (with `prepend`) before it

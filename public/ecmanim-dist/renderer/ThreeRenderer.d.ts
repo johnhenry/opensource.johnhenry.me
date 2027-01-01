@@ -38,16 +38,19 @@ export declare class ThreeRenderer {
     _makeCamera(): any;
     syncCamera(): void;
     render(mobjects: any[], dt?: number): void;
+    private _render;
     _collectFixed(mobjects: any[]): {
         entries: {
             mob: any;
             fixedInFrame: boolean;
+            label: any;
         }[];
         skip: Set<any>;
     } | null;
     _addFixed(entries: {
         mob: any;
         fixedInFrame: boolean;
+        label: any;
     }[]): void;
     /** SceneRenderer-shaped alias for render(), satisfying the shared interface
      *  in scene_renderer.ts. Purely delegating -- render() remains the

@@ -63,6 +63,7 @@ export interface NextToOptions {
 export declare class Mobject {
     id: number;
     points: number[][];
+    /** The parts of it. Change them with `add()`, `insert()`, `addToBack()` and `remove()`. After a change of the list by hand, `scene.add(part)` draws a part that was taken out of the scene. */
     submobjects: Mobject[];
     name: string;
     /**
@@ -113,12 +114,19 @@ export declare class Mobject {
      * there is nothing to lose.
      */
     protected _checkNumber(v: unknown, what: string): void;
-    /** Scale about the centre, or about `aboutPoint`. The factor can be given by name, as `scale(scale_factor=2)` in CE: `scale({ scaleFactor: 2 })`. */
+    /**
+     * Scale about the centre, or about `aboutPoint`. The factor can be given by
+     * name, as `scale(scale_factor=2)` in CE: `scale({ scaleFactor: 2 })`. The
+     * radii of a `DotCloud` in the group are scaled too, unless `scaleRadii` is
+     * false. One factor per axis leaves them.
+     */
     scale(factor: number | number[] | {
         scaleFactor: number | number[];
         aboutPoint?: number[];
+        scaleRadii?: boolean;
     }, opts?: {
         aboutPoint?: number[];
+        scaleRadii?: boolean;
     }): this;
     stretch(factor: number, dim: number, { aboutPoint }?: {
         aboutPoint?: number[];
@@ -328,6 +336,19 @@ export declare class Mobject {
     unfixFromFrame(): this;
     /** Whether `fixInFrame()` (or `addFixedInFrameMobjects`) flagged this mobject itself. */
     isFixedInFrame(): boolean;
+    /**
+     * Keep this mobject (and its family) turned to the viewer: its centre moves
+     * with the 3D camera, but it is not turned or drawn in perspective, like a
+     * label at a point. Sets the same flag as
+     * `ThreeDScene.addFixedOrientationMobjects()`, on every family member, and
+     * is read in the same places as that of {@link Mobject.fixInFrame}. It does
+     * not add the mobject to a scene.
+     */
+    fixOrientation(): this;
+    /** Undo `fixOrientation()` for this mobject and its family. */
+    unfixOrientation(): this;
+    /** Whether `fixOrientation()` (or `addFixedOrientationMobjects`) flagged this mobject itself. */
+    isFixedOrientation(): boolean;
     saveState(): this;
     restore(): this;
     generateTarget(useDeepcopy?: boolean): Mobject;
@@ -398,6 +419,7 @@ export declare class Mobject {
     addToBack(...mobs: (Mobject | Mobject[])[]): this;
     insert(index: number, mob: Mobject): this;
     sort(fn?: (mob: Mobject) => number): this;
+    /** Put the submobjects in a random order. It follows the seed of the scene, see `random()`. */
     shuffle(): this;
     invert(): this;
     arrange(direction?: number[], buff?: number | (NextToOptions & {
@@ -405,7 +427,7 @@ export declare class Mobject {
     }), options?: NextToOptions & {
         center?: boolean;
     }): this;
-    arrangeInGrid({ rows, cols, buff, rowHeights, colWidths, flowOrder, cellAlignment, rowAlignments, colAlignments, }?: {
+    arrangeInGrid({ rows, cols, buff, rowHeights, colWidths, flowOrder, cellAlignment, rowAlignments, colAlignments, uniformCells, }?: {
         rows?: number;
         cols?: number;
         buff?: number | [number, number];
@@ -425,6 +447,10 @@ export declare class Mobject {
          *  `col_alignments`). Wins over `cellAlignment`; also sets the number of
          *  columns when `cols` is not given. */
         colAlignments?: string;
+        /** Give every cell the width of the widest and the height of the tallest
+         *  member. Default false: each column is as wide as its own widest member
+         *  and each row as tall as its own tallest one, as in CE. */
+        uniformCells?: boolean;
     }): this;
     getAllPoints(): number[][];
     getStartAndEnd(): [Vec3, Vec3];
@@ -626,6 +652,7 @@ export declare class Mobject {
         cellAlignment?: number[];
         rowAlignments?: string;
         colAlignments?: string;
+        uniformCells?: boolean;
     }): Mobject;
     /**
      * A deep copy. Updaters are dropped unless `options.keepUpdaters` is true

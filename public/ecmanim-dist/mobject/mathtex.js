@@ -16,6 +16,7 @@ import { sceneOf } from "../animation/composition.js";
 import { Color, WHITE } from "../core/color.js";
 import { parsePathToSubpaths } from "./svg_path.js";
 import { normalizeUnicodeScripts, hasUnicodeScripts } from "../core/unicode_scripts.js";
+import { logMessage } from "../core/log.js";
 // --- lazy, cached MathJax document -----------------------------------------
 let _mj = null;
 // MathJax modules are imported once, lazily, and memoized. Building a MathTex
@@ -516,7 +517,7 @@ function warnOnce(message) {
     if (_warned.has(message))
         return;
     _warned.add(message);
-    console.warn(message);
+    logMessage("WARNING", message);
 }
 // Typeset a template's definitions so the expression that follows can use them.
 function typesetDefinitions(definitions, template) {
@@ -695,6 +696,13 @@ function countGlyphs(texString, config) {
         return 0;
     }
 }
+// How high a formula is before it is scaled to `fontSize`, in the units of the TeX
+// font. Beside the formulas, as their fields are part of the cache key.
+const naturalHeights = new WeakMap();
+/** @internal The height of a formula as TeX set it. Two formulas whose `fontSize` is in this proportion have letters of one size. */
+export function _naturalHeight(formula) {
+    return naturalHeights.get(formula) ?? 0;
+}
 export class MathTex extends VGroup {
     tex;
     texStrings;
@@ -817,8 +825,9 @@ export class MathTex extends VGroup {
         this.strokeWidth = config.strokeWidth ?? 0;
         this.strokeOpacity = config.strokeOpacity ?? (this.strokeWidth ? 1 : 0);
         // 5. Scale + position (was previously done inside texToVGroup).
-        const fontSize = config.fontSize ?? 0.7;
-        if (this.getHeight() > 1e-9)
+        const fontSize = config.fontSize ?? 0.7, natural = this.getHeight();
+        naturalHeights.set(this, natural);
+        if (natural > 1e-9)
             this.setHeight(fontSize);
         this._fontSizeValue = fontSize;
         if (config.point)

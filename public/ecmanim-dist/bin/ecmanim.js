@@ -21,9 +21,10 @@ var __rewriteRelativeImportExtension = (this && this.__rewriteRelativeImportExte
     }
     return path;
 };
+import { Console } from "node:console";
 import { pathToFileURL } from "node:url";
 import { resolve, basename, dirname, join } from "node:path";
-import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { existsSync, readFileSync, statSync, writeFileSync, mkdirSync } from "node:fs";
 // ---------------------------------------------------------------------------
 // argv parsing
 // ---------------------------------------------------------------------------
@@ -52,6 +53,26 @@ const QUALITY_LETTER = {
     p: "production",
     k: "fourk",
 };
+/** `--name=value` in two; the value is undefined without a "=". */
+function splitFlag(a) {
+    const at = a.indexOf("=");
+    if (at < 0)
+        return [a.slice(2), undefined];
+    if (at === a.length - 1) {
+        console.error(`${a} needs a value`);
+        process.exit(1);
+    }
+    return [a.slice(2, at), a.slice(at + 1)];
+}
+/** The value of a flag that is on or off: --draft, --draft=true or --draft=false. */
+function onOff(name, value) {
+    if (value === undefined || value === "true")
+        return true;
+    if (value === "false")
+        return undefined;
+    console.error(`--${name} takes true or false, not ${value}`);
+    process.exit(1);
+}
 function parseArgs(argv) {
     const args = { _: [] };
     for (let i = 0; i < argv.length; i++) {
@@ -61,10 +82,15 @@ function parseArgs(argv) {
             break;
         }
         if (a.startsWith("--")) {
-            const key = a.slice(2);
+            const [name, value] = splitFlag(a);
+            const key = TWO_WORDS.get(name.replaceAll("-", "_")) ?? name;
             const next = argv[i + 1];
-            // Value-taking long flags: anything whose next token isn't another flag.
-            if (next !== undefined && !next.startsWith("-") && !BOOL_LONG.has(key)) {
+            // Value-taking long flags: anything whose next token isn't another flag. -3 is a number.
+            if (BOOL_LONG.has(key))
+                args[key] = onOff(name, value);
+            else if (value !== undefined)
+                args[key] = value;
+            else if (next !== undefined && (!next.startsWith("-") || /^-\.?\d/.test(next))) {
                 args[key] = next;
                 i++;
             }
@@ -78,7 +104,7 @@ function parseArgs(argv) {
             for (let c = 0; c < chars.length; c++) {
                 const ch = chars[c];
                 if (SHORT_VALUE[ch]) {
-                    const rest = chars.slice(c + 1).join("");
+                    const rest = chars.slice(c + 1).join("").replace(/^=/, "");
                     // The value can follow at once: -ql, -n2,5. In -qs low, -s is a flag of its own.
                     if (rest && ((ch === "q" && QUALITY_LETTER[rest.toLowerCase()]) || !/^[stavh]+$/.test(rest))) {
                         args[SHORT_VALUE[ch]] = rest;
@@ -106,9 +132,14 @@ function parseArgs(argv) {
 // Long flags that are always boolean (never consume the next token).
 const BOOL_LONG = new Set([
     "save_last_frame", "transparent", "write_all", "verbose", "help",
-    "disable_caching", "flush_cache", "save_sections", "write",
-    "wait", "watch", "timeline", "sources", "draft",
+    "disable_caching", "flush_cache", "clear-cache", "save_sections", "write",
+    "dry_run", "force", "open", "log_to_file", "wait", "watch", "timeline", "sources", "draft",
 ]);
+// The long flags of two words. Both spellings work: --dry_run and --dry-run.
+const TWO_WORDS = new Map([
+    "clear-cache", "disable_caching", "dry_run", "encoder_preset", "flush_cache", "from_upto", "log_dir", "log_to_file", "max_files_cached",
+    "media_dir", "progress_bar", "save_last_frame", "save_sections", "write_all", "zero_pad",
+].map((key) => [key.replace("-", "_"), key]));
 // ---------------------------------------------------------------------------
 // help text
 // ---------------------------------------------------------------------------
@@ -121,7 +152,8 @@ Usage:
   ecmanim submit <scene> [--coordinator <url>] [options]
   ecmanim jobs [--coordinator <url>] [--status <state>] [--watch]
   ecmanim inspect <file> [scene] [-t 1.5,8,end] [--json] [options]
-  ecmanim cfg [--write]
+  ecmanim cfg [show | export [dir] [--force]] [--write]
+  ecmanim cache <list|clear> [dir]
   ecmanim init [file]
   ecmanim plugins
   ecmanim checkhealth
@@ -130,6 +162,10 @@ Usage:
 
 Render options:
   -o, --output <path>        Output file (default: media/<Scene>.<ext>)
+      --media_dir <dir>      Directory for the videos when -o is not given (default: media)
+      --open                 Open the result in the default program when it is done
+      --dry_run              Draw every frame and write nothing, to see that the scene works
+      --zero_pad <n>         Digits of the frame number in a png or svg sequence (default: 6)
   -q, --quality <preset>     low | medium | high | fourk | production  (default: medium);
                              -ql -qm -qh -qk -qp for short, as in Manim
   -r, --resolution <WxH>     Explicit resolution, e.g. 1920x1080 (overrides quality)
@@ -137,16 +173,17 @@ Render options:
   -f, --format <fmt>         mp4 | webm | gif | mov | png | apng | zip  (default: mp4)
       --encoder <enc>        ffmpeg | js  (default: ffmpeg; js = no-ffmpeg gif/apng/zip)
   -s, --save_last_frame      Write only the final frame as a PNG (no video)
-  -t, --transparent          Preserve alpha (mp4 falls back to .mov / ProRes 4444);
-                             for an empty background add --bg "rgba(0,0,0,0)"
+  -t, --transparent          Transparent background (mp4 falls back to .mov / ProRes 4444);
+                             a background given with --bg is kept
   -a, --write_all            Render every exported Scene in the file
   -n, --from_upto <a,b>      Render only play() indices in [a, b]  (e.g. -n 2,5)
       --disable_caching      Bypass the partial-movie-file cache
-      --flush_cache          Delete the media/partial cache before rendering
+      --flush_cache          Delete the media/partial cache before rendering (also: --clear-cache)
       --max_files_cached <n> Keep at most N files in the partial cache (default: no limit)
       --save_sections        Also write per-section videos + a JSON index
       --timeline             Also write <output>.timeline.json (validated timeline)
-  -c, --config <file>        Load a manim.config.{js,json}
+      --seed <n>             Seed of the random numbers, so that each render draws the same
+  -c, --config <file>        Load a manim.config.{js,json}, or a manim.cfg of Manim CE
       --bg <color>           Background color (default: #000000)
       --renderer <r>         canvas | webgl  (canvas default; webgl documented)
       --workers <n>          Render segments across N worker threads (renderParallel)
@@ -155,6 +192,10 @@ Render options:
       --crf <n>              x264 quality for mp4, 0-51, lower is better  (default: 18)
       --threads <n>          ffmpeg encoder threads (default: ffmpeg chooses)
   -v, --verbose              Verbose ffmpeg output
+      --verbosity <level>    DEBUG | INFO | WARNING | ERROR | CRITICAL: the lowest level that is printed (default: INFO)
+      --progress_bar <how>   none | display | leave: a bar for each play() and wait(), in a terminal (default: none)
+      --log_to_file          Also write the messages to <log_dir>/<Scene>.log, one JSON object a line
+      --log_dir <dir>        Directory for them (default: logs, next to the video)
   -h, --help                 Show this help
 
 Render service:
@@ -191,7 +232,10 @@ Inspect (layout checks without rendering):
                              Exit status: 0 clean, 1 problems, 2 could not run
 
 Subcommands:
-  cfg          Print the resolved default config (--write to save manim.config.json)
+  cfg          Print the resolved default config (--write to save manim.config.json, export [dir] to save it in dir,
+               where --force replaces a file that is there)
+  cache list [dir]   List the files of the partial cache in an output directory, the least recently used first
+  cache clear [dir]  Delete them (default directory: media, or output_dir of the config file given with -c)
   init [file]  Scaffold a starter scene file (default: scene.js)
   plugins      List registered mobjects/animations/scenes from the registry
   checkhealth  Report node / ffmpeg / @napi-rs/canvas / font availability
@@ -217,7 +261,7 @@ function nodePath(rel) {
     const resolved = import.meta.url.endsWith(".js")
         ? rel.replace(/^\.\.\/src\//, "../").replace(/\.ts$/, ".js")
         : rel;
-    return pathToFileURL(resolve(new URL(resolved, import.meta.url).pathname)).href;
+    return new URL(resolved, import.meta.url).href;
 }
 function parseResolution(s) {
     const m = /^(\d+)\s*[xX,]\s*(\d+)$/.exec(String(s).trim());
@@ -232,7 +276,21 @@ function parseFromUpto(s) {
 // ---------------------------------------------------------------------------
 // subcommands
 // ---------------------------------------------------------------------------
+/**
+ * For a command whose stdout is its result: from here on everything that the library, a scene or a config
+ * file prints goes to stderr, also with console.log(). Returns what prints the result.
+ */
+function resultOnStdout() {
+    globalThis.console = new Console({ stdout: process.stderr, stderr: process.stderr });
+    return (text) => void process.stdout.write(text + "\n");
+}
 async function cmdCfg(args) {
+    const [, action = "show", dir, ...more] = args._;
+    if ((action !== "show" && action !== "export") || more.length || (action === "show" && dir !== undefined)) {
+        console.error("Usage: ecmanim cfg [show | export [dir] [--force]] [-c <config>] [--quality <q>] [--format <f>] [--bg <color>] [--write]");
+        process.exit(1);
+    }
+    const print = resultOnStdout();
     const cfg = await import(__rewriteRelativeImportExtension(nodePath("../src/_config.ts")));
     if (args.config)
         await cfg.loadConfigFile(args.config);
@@ -241,13 +299,74 @@ async function cmdCfg(args) {
         format: args.format,
         background: args.bg,
     });
-    if (args.write) {
-        const out = resolve("manim.config.json");
-        writeFileSync(out, JSON.stringify(resolved, null, 2));
-        console.log(`Wrote ${out}`);
+    if (args.write || action === "export") {
+        const out = resolve(dir ?? ".", "manim.config.json");
+        // `cfg --write` replaces the file, as it always did.
+        const keep = action === "export" && !args.force;
+        try {
+            mkdirSync(dirname(out), { recursive: true });
+            writeFileSync(out, JSON.stringify(resolved, null, 2), { flag: keep ? "wx" : "w" });
+        }
+        catch (e) {
+            console.error(keep && e.code === "EEXIST" && existsSync(out)
+                ? `cfg export: ${out} is there already; give --force to replace it`
+                : `cfg: cannot write ${out}: ${e.message}`);
+            process.exit(1);
+        }
+        print(`Wrote ${out}`);
     }
     else {
-        console.log(cfg.configToJSON(resolved));
+        print(cfg.configToJSON(resolved));
+    }
+}
+// `cache list` and `cache clear`: only files named as a render names its partials, in a directory named `partial`.
+async function cmdCache(args) {
+    const [, action, given, ...more] = args._;
+    if ((action !== "list" && action !== "clear") || more.length) {
+        console.error("Usage: ecmanim cache <list|clear> [dir] [-c <config>]");
+        process.exit(1);
+    }
+    // It deletes files, so an option that it does not have must not be passed over: `--output_dir out` is not `media`.
+    const unknown = Object.keys(args).filter((key) => key !== "_" && key !== "config");
+    if (unknown.length) {
+        console.error(`cache: unknown option ${unknown.map((key) => (key.length > 1 ? "--" : "-") + key).join(", ")}. Usage: ecmanim cache <list|clear> [dir] [-c <config>]`);
+        process.exit(1);
+    }
+    if ("config" in args) {
+        if (typeof args.config !== "string" || !args.config) {
+            console.error("cache: -c needs a config file");
+            process.exit(1);
+        }
+        if (!statSync(resolve(args.config), { throwIfNoEntry: false })?.isFile()) {
+            console.error(`No such config file: ${args.config}`);
+            process.exit(1);
+        }
+    }
+    const cfg = await import(__rewriteRelativeImportExtension(nodePath("../src/_config.ts")));
+    const { partialFiles, prunePartialCache } = await import(__rewriteRelativeImportExtension(nodePath("../src/renderer/partial_cache.ts")));
+    if (args.config)
+        await cfg.loadConfigFile(args.config);
+    const dir = resolve(given ?? cfg.renderConfig().output_dir);
+    if (given !== undefined && (given === "" || !existsSync(dir))) {
+        console.error(`No such directory: ${given && dir}`);
+        process.exit(1);
+    }
+    const cache = basename(dir) === "partial" ? dir : join(dir, "partial");
+    const files = partialFiles(cache);
+    const megabytes = (list) => `${(list.reduce((sum, f) => sum + f.size, 0) / 1e6).toFixed(1)} MB`;
+    const count = (n) => `${n} file${n === 1 ? "" : "s"}`;
+    if (action === "list") {
+        for (const f of files)
+            console.log(`${new Date(f.mtime).toISOString()}  ${String(f.size).padStart(10)}  ${basename(f.path)}`);
+        console.log(`${count(files.length)}, ${megabytes(files)} in ${cache}`);
+        return;
+    }
+    const removed = new Set(prunePartialCache(cache, 0).removed);
+    console.log(`Deleted ${count(removed.size)}, ${megabytes(files.filter((f) => removed.has(f.path)))} from ${cache}`);
+    const left = partialFiles(cache).length;
+    if (left) {
+        console.error(`${count(left)} could not be deleted.`);
+        process.exit(1);
     }
 }
 // The name this copy was installed under (the package ships as both
@@ -412,6 +531,7 @@ async function cmdPlan(args) {
     }
     const { isSceneLike } = await import(__rewriteRelativeImportExtension(nodePath("../src/scene/orchestrate.ts")));
     const { toPlanIR } = await import(__rewriteRelativeImportExtension(nodePath("../src/authoring.ts")));
+    const print = resultOnStdout();
     const mod = await import(__rewriteRelativeImportExtension(pathToFileURL(resolve(file)).href));
     const sceneName = args.scene ?? args._[2];
     const target = (sceneName && mod[sceneName]) || mod.default ||
@@ -433,11 +553,12 @@ async function cmdPlan(args) {
         console.error(`Wrote plan -> ${args.output}`);
     }
     else
-        console.log(json);
+        print(json);
 }
 // `ecmanim inspect scene.ts [Scene] [-t 1.5,8,end] [--json]` — run a scene with no
 // encoding and report layout problems by object name and file:line (#172).
 async function cmdInspect() {
+    const print = resultOnStdout();
     // -t means "transparent" to the shared parser; this command reads its own flags.
     const argv = process.argv.slice(3);
     const pos = [];
@@ -445,12 +566,14 @@ async function cmdInspect() {
     for (let i = 0; i < argv.length; i++) {
         const a = argv[i];
         const VALUE = ["times", "from", "to", "fps", "min-text-px", "fail-on", "output", "scene", "storyboard", "before", "before-scene"];
-        const name = a === "-t" ? "times" : a.startsWith("--") ? a.slice(2) : "";
+        const [name, value] = a === "-t" ? ["times", undefined] : a.startsWith("--") ? splitFlag(a) : ["", undefined];
         if (VALUE.includes(name)) {
-            flag[name] = argv[++i] ?? "";
+            flag[name] = value ?? argv[++i] ?? "";
         }
-        else if (a.startsWith("--"))
-            flag[a.slice(2)] = true;
+        else if (a.startsWith("--")) {
+            if (onOff(name, value))
+                flag[name] = true;
+        }
         else
             pos.push(a);
     }
@@ -553,7 +676,7 @@ async function cmdInspect() {
         console.error(`Wrote report -> ${flag["output"]}`);
     }
     else
-        console.log(text);
+        print(text);
     if (typeof flag["storyboard"] === "string") {
         // Pictures of the same frames the report describes, six to a sheet (#173).
         const { renderStoryboard, renderStoryboardComparison } = await import(__rewriteRelativeImportExtension(nodePath("../src/node.ts")));
@@ -618,21 +741,98 @@ async function cmdInspect() {
     }
     return measure.inspectExitCode(report, failOn);
 }
+/** Open a file in the program the system has for it. A failure is only a note: the file is written. */
+async function openFile(path) {
+    const { spawn } = await import("node:child_process");
+    const program = process.env.ECMANIM_OPENER ?? { darwin: "open", win32: "explorer.exe" }[process.platform] ?? "xdg-open";
+    if (!program.trim()) {
+        console.error(`note: could not open ${path}: ECMANIM_OPENER is empty`);
+        return;
+    }
+    const child = spawn(program, [resolve(path)], { stdio: "ignore", detached: true });
+    child.unref();
+    await new Promise((done) => {
+        child.once("spawn", done);
+        child.once("error", (e) => { console.error(`note: could not open ${path}: ${e.message}`); done(); });
+    });
+}
+/** Which of several scenes to render: asked for in a terminal, as Manim does, and the first one elsewhere. */
+async function pickScenes(names, file) {
+    if (!process.stdin.isTTY || !process.stdout.isTTY) {
+        (await import(__rewriteRelativeImportExtension(nodePath("../src/core/log.ts")))).logMessage("WARNING", `note: ${file} has ${names.length} scenes (${names.join(", ")}); rendering ${names[0]}. Name another one, or give -a for all.`);
+        return names.slice(0, 1);
+    }
+    const { createInterface } = await import("node:readline/promises");
+    const { parseChoice } = await import(__rewriteRelativeImportExtension(nodePath("../src/core/scene_choice.ts")));
+    const ask = createInterface({ input: process.stdin, output: process.stdout });
+    let done = false;
+    // Ctrl+C and the end of the input stop the command.
+    ask.on("close", () => { if (!done)
+        process.exit(130); });
+    console.log(names.map((name, i) => `${i + 1}: ${name}`).join("\n"));
+    for (;;) {
+        const choice = parseChoice(await ask.question("Scenes to render, by number or name, with commas between (* for all): "), names);
+        if (choice.length) {
+            done = true;
+            ask.close();
+            return choice;
+        }
+        console.log("There is no such scene.");
+    }
+}
 async function cmdRender(args) {
     const file = args._[1];
     if (!file || !existsSync(resolve(file))) {
         console.error(`Scene file not found: ${file}`);
         process.exit(1);
     }
-    // render <file> [scene]: -qp low was "-q low" once, and is -q production now.
-    if (args._.length > 3)
-        console.error(`warning: not used: ${args._.slice(3).join(" ")}`);
     const nodeMod = await import(__rewriteRelativeImportExtension(nodePath("../src/node.ts")));
     const { render, flushCache } = nodeMod;
     const { isSceneLike } = await import(__rewriteRelativeImportExtension(nodePath("../src/scene/orchestrate.ts")));
     // Load a config file if requested, so its defaults participate.
     if (args.config)
         await nodeMod.loadConfigFile(args.config);
+    const { logMessage } = await import(__rewriteRelativeImportExtension(nodePath("../src/core/log.ts")));
+    const { renderConfig } = await import(__rewriteRelativeImportExtension(nodePath("../src/_config.ts")));
+    for (const key of ["verbosity", "progress_bar", "log_dir"]) {
+        if (args[key] === true || args[key] === "") {
+            console.error(`render: --${key} needs a value`);
+            process.exit(1);
+        }
+        if (args[key] !== undefined)
+            nodeMod.config[key] = args[key];
+    }
+    if (args.log_to_file)
+        nodeMod.config.log_to_file = true;
+    try {
+        const c = renderConfig();
+        void [c.verbosity, c.progress_bar, c.log_to_file];
+        if (c.log_to_file && c.log_dir !== undefined && existsSync(resolve(c.log_dir)) && !statSync(resolve(c.log_dir)).isDirectory())
+            throw new Error(`log_dir: ${c.log_dir} is not a folder`);
+    }
+    catch (e) {
+        console.error(`render: ${e.message}`);
+        process.exit(1);
+    }
+    // Before the scene file is loaded: it may draw random colours at once.
+    if (args.seed !== undefined) {
+        const seed = args.seed === true || args.seed === "" ? NaN : Number(args.seed);
+        if (!Number.isSafeInteger(seed)) {
+            console.error("render: --seed needs a whole number");
+            process.exit(1);
+        }
+        nodeMod.config.seed = seed;
+    }
+    try {
+        (await import(__rewriteRelativeImportExtension(nodePath("../src/core/random.ts")))).checkSeed(nodeMod.config.seed, "config: seed");
+    }
+    catch (e) {
+        console.error(`render: ${e.message}`);
+        process.exit(1);
+    }
+    // render <file> [scene]: -qp low was "-q low" once, and is -q production now.
+    if (args._.length > 3)
+        logMessage("WARNING", `warning: not used: ${args._.slice(3).join(" ")}`);
     const mod = await import(__rewriteRelativeImportExtension(pathToFileURL(resolve(file)).href));
     // Which scene(s) to render.
     const positionalScene = args._[2]; // `render file Scene`
@@ -655,31 +855,33 @@ async function cmdRender(args) {
         targets.push({ name: sceneName ?? "default", target: mod.default, exportName: "default" });
     }
     else {
-        for (const [k, v] of Object.entries(mod)) {
-            if (isScene(v)) {
-                targets.push({ name: k, target: v });
-                break;
-            }
-        }
+        const names = Object.keys(mod).filter((k) => isScene(mod[k]));
+        for (const name of names.length > 1 && !sceneName ? await pickScenes(names, file) : names.slice(0, 1))
+            targets.push({ name, target: mod[name] });
     }
     // A name that nothing has is not an error here, but the video shows another scene than the one asked for.
     if (sceneName && targets.length && !args.write_all && !mod[sceneName] && mod.default?.name !== sceneName) {
         const found = Object.keys(mod).filter((k) => isScene(mod[k]));
-        console.error(`warning: no scene named ${sceneName} in ${file}` + (found.length ? ` (found: ${found.join(", ")})` : "") +
+        logMessage("WARNING", `warning: no scene named ${sceneName} in ${file}` + (found.length ? ` (found: ${found.join(", ")})` : "") +
             `; rendering ${mod.default ? "the default export" : targets[0].name} instead`);
     }
     if (!targets.length) {
-        console.log("No exported Scene found — assuming the file renders on import.");
+        logMessage("INFO", "No exported Scene found — assuming the file renders on import.");
         return;
     }
     // Resolve common options.
     // What the command line leaves out comes from the config file.
     const { fillFromConfig } = await import(__rewriteRelativeImportExtension(nodePath("../src/core/render_settings.ts")));
-    const { renderConfig } = await import(__rewriteRelativeImportExtension(nodePath("../src/_config.ts")));
     const range = args.from_upto ? parseFromUpto(args.from_upto) : undefined;
-    const ownOutput = targets.length === 1 && args.output ? args.output : undefined;
+    let ownOutput = targets.length === 1 && args.output ? args.output : undefined;
     const resolution = args.resolution ? parseResolution(args.resolution) : undefined;
-    let filled, outputDir = "", renderer;
+    for (const key of ["media_dir", "zero_pad"]) {
+        if (args[key] === true) {
+            console.error(`render: --${key} needs a value`);
+            process.exit(1);
+        }
+    }
+    let filled, outputDir = "", renderer, dryRun = false;
     let size;
     try {
         // Only what is not given is read, so a value that is overridden cannot fail.
@@ -691,8 +893,13 @@ async function cmdRender(args) {
             fromAnimationNumber: range?.from,
             uptoAnimationNumber: range?.upto,
         });
+        if (ownOutput === undefined && targets.length === 1 && !args.media_dir)
+            ownOutput = configured.output_file;
         if (ownOutput === undefined)
-            outputDir = configured.output_dir;
+            outputDir = args.media_dir ?? configured.output_dir;
+        dryRun = !!args.dry_run || configured.dry_run;
+        if (args.zero_pad === undefined && !dryRun && !filled.saveLastFrame && ["png", "png-sequence", "svg"].includes(filled.format))
+            void configured.zero_pad;
         renderer = args.renderer ?? configured.renderer;
         // Always one of the two, also without a config file: a scene's own size and
         // frame rate (calculateMetadata) do not apply on the command line.
@@ -708,6 +915,9 @@ async function cmdRender(args) {
         process.exit(1);
     }
     const { format, saveLastFrame, transparent, fromAnimationNumber, uptoAnimationNumber } = filled;
+    const backgroundOpacity = filled._backgroundOpacity === undefined ? {} : { _backgroundOpacity: filled._backgroundOpacity };
+    if (args.output && targets.length > 1)
+        logMessage("WARNING", `note: -o ${args.output} is for one scene; the ${targets.length} scenes go to ${outputDir}, each under its own name`);
     // Only passed when given, so the config file's value still applies.
     const disableCaching = !!args.disable_caching;
     // --max_files_cached N (#146): only passed when given, so the config file's value still applies.
@@ -716,6 +926,11 @@ async function cmdRender(args) {
         : {};
     if (args.max_files_cached === true || ("maxFilesCached" in maxFilesCachedOpt && !Number.isInteger(maxFilesCachedOpt.maxFilesCached))) {
         console.error("render: --max_files_cached needs an integer (use -1 for no limit)");
+        process.exit(1);
+    }
+    const zeroPad = args.zero_pad === undefined ? undefined : Number(args.zero_pad);
+    if (zeroPad !== undefined && !(Number.isInteger(zeroPad) && zeroPad >= 0 && zeroPad <= 20)) {
+        console.error("render: --zero_pad needs a whole number from 0 to 20");
         process.exit(1);
     }
     const saveSections = !!args.save_sections;
@@ -748,7 +963,7 @@ async function cmdRender(args) {
         return fmt === "png-sequence" ? "mp4" : fmt;
     };
     if (renderer === "webgl") {
-        console.log("Note: the WebGL renderer runs in the browser (see examples/browser-three). " +
+        logMessage("INFO", "Note: the WebGL renderer runs in the browser (see examples/browser-three). " +
             "The Node CLI renders with the canvas renderer.");
     }
     const workers = args.workers ? Number(args.workers) : 0;
@@ -757,7 +972,7 @@ async function cmdRender(args) {
         if (ownOutput === undefined || resolve(written) === resolve(ownOutput))
             return;
         const other = ownOutput.match(/\.(webm|gif|apng)$/i)?.[1].toLowerCase();
-        console.error(transparent && format === "mp4" && /\.mov$/i.test(written)
+        logMessage("WARNING", transparent && format === "mp4" && /\.mov$/i.test(written)
             ? `note: a transparent mp4 is written as ${written}, not ${ownOutput}` + (other ? `; give --format ${other} for ${other === "apng" ? "an" : "a"} ${other}` : "")
             : `note: written to ${written}, not ${ownOutput}`);
     };
@@ -768,12 +983,12 @@ async function cmdRender(args) {
         // Without this, a file name that says otherwise looks like the choice of a format.
         const named = ownOutput?.match(/\.(mp4|webm|gif|mov|apng|zip)$/i)?.[1].toLowerCase();
         if (args.format === undefined && named && named !== ext.toLowerCase() && format !== "mp4" && !saveLastFrame) {
-            console.error(`note: the format is ${format}, from the config file, not ${named} as in ${output}; give --format to choose another.`);
+            logMessage("WARNING", `note: the format is ${format}, from the config file, not ${named} as in ${output}; give --format to choose another.`);
         }
-        if (args.flush_cache) {
+        if ((args.flush_cache || args["clear-cache"]) && !dryRun) {
             try {
                 flushCache(output);
-                console.log(`Flushed cache for ${output}`);
+                logMessage("INFO", `Flushed cache for ${output}`);
             }
             catch { /* ignore */ }
         }
@@ -783,12 +998,15 @@ async function cmdRender(args) {
         // (it used to drop -n and render the whole scene).
         const ranged = fromAnimationNumber != null || uptoAnimationNumber != null;
         if (workers > 1 && ranged) {
-            console.error("note: -n renders sequentially; --workers is ignored for an animation range.");
+            logMessage("WARNING", "note: -n renders sequentially; --workers is ignored for an animation range.");
         }
         if (workers > 1 && !ranged && saveLastFrame) {
-            console.error("note: -s renders sequentially; --workers is ignored for the last frame.");
+            logMessage("WARNING", "note: -s renders sequentially; --workers is ignored for the last frame.");
         }
-        if (workers > 1 && !ranged && !saveLastFrame) {
+        if (workers > 1 && !ranged && !saveLastFrame && dryRun) {
+            logMessage("WARNING", "note: --dry_run draws sequentially; --workers is ignored.");
+        }
+        if (workers > 1 && !ranged && !saveLastFrame && !dryRun) {
             const { renderParallel } = await import(__rewriteRelativeImportExtension(nodePath("../src/node-parallel.ts")));
             const res = await renderParallel(resolve(file), exportName, {
                 outPath: output,
@@ -800,16 +1018,19 @@ async function cmdRender(args) {
                 background: args.bg ?? undefined,
                 workers,
                 transparent,
+                ...backgroundOpacity,
                 ...(disableCaching ? { disableCaching } : {}),
                 ...(saveSections ? { saveSections } : {}),
                 ...maxFilesCachedOpt,
                 ...(args.timeline ? { timeline: true } : {}),
                 verbose: !!args.verbose,
             });
-            console.log(`✓ ${res.outPath} (${res.segments} segments, ${res.workers} workers, ${res.reused} reused)`);
+            logMessage("INFO", `✓ ${res.outPath} (${res.segments} segments, ${res.workers} workers, ${res.reused} reused)`);
             if (res.timeline)
-                console.log(`✓ Timeline -> ${res.timeline}`);
+                logMessage("INFO", `✓ Timeline -> ${res.timeline}`);
             noteName(res.outPath);
+            if (args.open)
+                await openFile(res.outPath);
             continue;
         }
         const res = await render(target, {
@@ -822,15 +1043,24 @@ async function cmdRender(args) {
             background: args.bg ?? undefined,
             saveLastFrame,
             transparent,
+            ...backgroundOpacity,
             fromAnimationNumber,
             uptoAnimationNumber,
             ...(disableCaching ? { disableCaching } : {}),
             ...maxFilesCachedOpt,
             ...(saveSections ? { saveSections } : {}),
             ...(args.timeline ? { timeline: true } : {}),
+            ...(dryRun ? { dryRun } : {}),
+            ...(zeroPad !== undefined ? { zeroPad } : {}),
             verbose: !!args.verbose,
         });
+        if (dryRun) {
+            logMessage("INFO", `✓ ${name === "default" ? file : name}: ${res.frames} frames drawn, nothing written`);
+            continue;
+        }
         noteName(res.output);
+        if (args.open)
+            await openFile(res.output);
     }
 }
 async function cmdValidateTimeline(args) {
@@ -1049,6 +1279,7 @@ async function main() {
         case "plan": return cmdPlan(args);
         case "inspect": process.exit(await cmdInspect());
         case "cfg": return cmdCfg(args);
+        case "cache": return cmdCache(args);
         case "init": return cmdInit(args);
         case "plugins": return cmdPlugins();
         case "validate-timeline": {

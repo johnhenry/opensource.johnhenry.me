@@ -1,4 +1,5 @@
 import type { Quality } from "./core/constants.ts";
+import type { LogLevel } from "./core/log.ts";
 /** Quality presets mirroring manim's -ql / -qm / -qh / -qk / -qp flags: `QUALITIES` under its name here. */
 export declare const QUALITY_PRESETS: Record<string, Quality>;
 /** Shape of a resolved config snapshot. */
@@ -27,9 +28,27 @@ export interface ManimConfig {
      * How play()/wait() lengths become frame counts, for scenes that do not set
      * `frameRounding` themselves: `"segment"` (each rounds its own length) or
      * `"grid"` (each ends on the scene clock's frame grid, so the video and the
-     * audio placed at `scene.time` stay together). Absent: `"segment"`.
+     * audio placed at `scene.time` stay together). Absent: `"grid"`.
      */
     frame_rounding?: "segment" | "grid";
+    /** Draw every frame, to see that the scene works, and write no file. Absent: false. */
+    dry_run?: boolean;
+    /** Digits of the frame number in the names of a png or svg sequence. Absent: 6. Manim CE has 4. */
+    zero_pad?: number;
+    /** Where to write, as `-o` and `output` say. Absent or empty: a name in `output_dir`. */
+    output_file?: string | null;
+    /** Alpha of the background, 0 to 1. Below 1 is like `transparent`, with this much of the background. Absent: 1. */
+    background_opacity?: number;
+    /** The lowest level of the messages that are printed: "DEBUG", "INFO", "WARNING", "ERROR" or "CRITICAL". Absent: "INFO". */
+    verbosity?: string;
+    /** A bar in the terminal for each play() and wait(): "display" (it goes when it is done), "leave" (it stays) or "none". Absent: "none". */
+    progress_bar?: "none" | "display" | "leave";
+    /** Also write the messages of a render to `<log_dir>/<name of the output>.log`, one JSON object a line. Absent: false. */
+    log_to_file?: boolean;
+    /** Absent: `logs`, next to the output. */
+    log_dir?: string | null;
+    /** Seed of the random numbers of a scene that has none of its own, see `random()`. Absent or null: other ones each time. */
+    seed?: number | null;
     [key: string]: any;
 }
 /**
@@ -64,7 +83,9 @@ export declare function resolveConfig(overrides?: Record<string, any>): ManimCon
  * Load a `manim.config.{js,json}` (or a caller-supplied path) and merge it INTO
  * the mutable `config` object (layer 2). Returns the mutated `config`. If no
  * file is found, returns `config` unchanged. Field names may be snake_case or
- * camelCase; a quality preset expands to dimensions/fps.
+ * camelCase; a quality preset expands to dimensions/fps. A path that ends in
+ * `.cfg` is a `manim.cfg` of Manim CE: what its `[CLI]` section says is used
+ * where there is something like it here.
  */
 export declare function loadConfigFile(path?: string): Promise<ManimConfig>;
 /** What a render takes from `config`, checked. */
@@ -79,6 +100,14 @@ export interface RenderConfig {
     upto_animation_number?: number;
     output_dir: string;
     renderer: string;
+    dry_run: boolean;
+    zero_pad: number;
+    output_file?: string;
+    background_opacity: number;
+    verbosity: LogLevel;
+    progress_bar: "none" | "display" | "leave";
+    log_to_file: boolean;
+    log_dir?: string;
 }
 /**
  * The values of `config` that decide what a render writes. `null` means not

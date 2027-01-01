@@ -12,7 +12,7 @@ Math Plus is a family, not a package. Install only what you need.
 npm install @johnhenry/math-plus-tensor-core
 ```
 
-Everything below is published independently under `@johnhenry/math-plus-*`, so a project that wants an FFT doesn't pull in a WebGPU backend or an ONNX runtime. There are 22 npm packages and one PyPI package, and they need Node.js 24 or later.
+Everything below is published independently under `@johnhenry/math-plus-*`, so a project that wants an FFT doesn't pull in a WebGPU backend or an ONNX runtime. There are 22 npm packages and one PyPI package, and they need Node.js 26 or later. On Node.js 24, `npm install` picks an older version that still accepts it, without a word: use Node.js 26.
 
 ## The pages here
 

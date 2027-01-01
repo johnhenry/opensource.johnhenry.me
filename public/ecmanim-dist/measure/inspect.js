@@ -22,7 +22,9 @@
 // camera, partially unprojectable) are listed under `skippedItems` with a
 // reason, never dropped silently. Under a moved camera, cut text becomes a note
 // (#172), because the author moved the view on purpose.
+import { drawing, partsDrawn } from "../core/drawn_parts.js";
 import { Text, RasterText } from "../mobject/text/Text.js";
+import { DecimalNumber } from "../mobject/value_tracker.js";
 import { Camera } from "../renderer/CanvasRenderer.js";
 import { NumberPlane, PolarPlane } from "../mobject/coordinate_systems.js";
 import { BackgroundRectangle } from "../mobject/shape_matchers.js";
@@ -42,7 +44,7 @@ function locationOf(m, id, locs) {
     return typeof m._source === "string" ? m._source : null;
 }
 function isTextual(m) {
-    if (m instanceof Text || m instanceof RasterText)
+    if (m instanceof Text || m instanceof RasterText || m instanceof DecimalNumber)
         return true;
     // Paragraph / Code / MathTex are measured whole (see measureText)
     return !!(m && ((m.lines && typeof m.alignment === "string") || (m.codeLines && m.codeTokens) || (typeof m.tex === "string" && Array.isArray(m.texStrings))));
@@ -56,7 +58,7 @@ function collectTexts(root, fixed, out, seen) {
         out.push({ mob: root, fixed: f });
         return;
     }
-    for (const s of root.submobjects)
+    for (const s of partsDrawn(root))
         collectTexts(s, f, out, seen);
 }
 const camSpace = () => {
@@ -65,6 +67,9 @@ const camSpace = () => {
 };
 /** Measure a frame's contents once, into an immutable snapshot (camera space, Y-up). */
 export function snapshotFrame(mobjects, opts = {}) {
+    return drawing(mobjects, () => snapshotOf(mobjects, opts));
+}
+function snapshotOf(mobjects, opts) {
     const camera = syncCamera(opts.camera ?? DEFAULT_CAMERA());
     const idOf = opts.ids ?? ((m) => mobjectId(m));
     const conv = createSpaceConverter(camera, { sync: false });
@@ -104,7 +109,7 @@ export function snapshotFrame(mobjects, opts = {}) {
                 depth = projDepth([c[0] / pts.length, c[1] / pts.length, c[2] / pts.length]);
             }
             flat.push({ m, z, depth, seq: flat.length });
-            for (const c of m.submobjects)
+            for (const c of partsDrawn(m))
                 walk(c, z);
         };
         for (const m of mobjects)
@@ -172,7 +177,7 @@ export function snapshotFrame(mobjects, opts = {}) {
                     paths.push({ order: orderOf.get(node) ?? 0, stroke, fill, fillOpaque: fill && (fillA >= 0.95 || backdrop), grid: g, subpaths });
                 }
             }
-            for (const c of node.submobjects ?? [])
+            for (const c of partsDrawn(node))
                 visit(c, f, g);
         };
         visit(root, rootFixed, false);

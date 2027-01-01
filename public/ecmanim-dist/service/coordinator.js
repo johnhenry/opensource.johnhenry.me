@@ -16,6 +16,7 @@ import { validateJobSpec, artifactExtension } from "./protocol.js";
 import { SqliteJobStore } from "./queue.js";
 import { FsStorage } from "./storage.js";
 import { WebhookScheduler } from "./webhooks.js";
+import { logMessage } from "../core/log.js";
 const MAX_JSON_BODY = 1 << 20; // 1 MiB
 function tokenMatches(expected, header) {
     if (!expected)
@@ -210,8 +211,7 @@ export async function startCoordinator(options) {
                         return sendJson(res, 400, { errors: [sceneErr] });
                     const job = store.createJob(spec, maxAttempts ? { maxAttempts } : {});
                     emitEvent({ type: "job", jobId: job.id, state: job.state });
-                    if (verbose)
-                        console.log(`[coordinator] job ${job.id} queued: ${spec.scene}`);
+                    logMessage("INFO", `[coordinator] job ${job.id} queued: ${spec.scene}`, verbose);
                     return sendJson(res, 201, { job: jobView(job) });
                 }
                 if (path === "/api/v1/jobs" && req.method === "GET") {
@@ -277,16 +277,15 @@ export async function startCoordinator(options) {
     });
     const sweep = setInterval(() => {
         const n = store.sweepExpiredLeases();
-        if (n && verbose)
-            console.log(`[coordinator] requeued ${n} expired lease(s)`);
+        if (n)
+            logMessage("INFO", `[coordinator] requeued ${n} expired lease(s)`, verbose);
     }, options.sweepIntervalMs ?? 10_000);
     sweep.unref?.();
     const host = options.host ?? "127.0.0.1";
     const port = await new Promise((resolvePort) => {
         server.listen(options.port ?? 5990, host, () => resolvePort(server.address().port));
     });
-    if (verbose)
-        console.log(`[coordinator] listening on http://${host}:${port} (project: ${projectDir})`);
+    logMessage("INFO", `[coordinator] listening on http://${host}:${port} (project: ${projectDir})`, verbose);
     return {
         url: `http://${host === "0.0.0.0" || host === "::" ? "127.0.0.1" : host}:${port}`,
         port,

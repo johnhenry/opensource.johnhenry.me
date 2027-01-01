@@ -29,7 +29,11 @@ export function reprojectCurve(domainSamplesOrCurve, targetSystem, options = {})
         strokeColor: options.strokeColor ?? options.color,
         color: options.color,
     });
-    curve.setPointsAsCorners(corners);
+    // As the curve that was given: `Axes.plot()` draws a smooth one.
+    if (domainSamplesOrCurve.useSmoothing)
+        curve.setPointsSmoothly(corners);
+    else
+        curve.setPointsAsCorners(corners);
     curve.fillOpacity = 0;
     return curve;
 }

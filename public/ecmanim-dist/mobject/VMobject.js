@@ -388,7 +388,10 @@ export class VMobject extends Mobject {
     }
     // Numerically integrate the arc length of the nth curve.
     getNthCurveLength(n, samples = 10) {
-        const f = this.getNthCurveFunction(n);
+        return this._curveLength(this._allCurves()[n], samples);
+    }
+    _curveLength([a, b, c, d], samples) {
+        const f = (t) => bezier(a, b, c, d, t);
         let length = 0;
         let prev = f(0);
         for (let i = 1; i <= samples; i++) {
@@ -401,17 +404,17 @@ export class VMobject extends Mobject {
     // Total arc length of the whole outline.
     getArcLength(samples = 10) {
         let total = 0;
-        const nc = this._allCurves().length;
-        for (let i = 0; i < nc; i++)
-            total += this.getNthCurveLength(i, samples);
+        for (const curve of this._allCurves())
+            total += this._curveLength(curve, samples);
         return total;
     }
     // [[function, length], ...] for every curve.
     getCurveFunctionsWithLengths(samples = 10) {
         const curves = this._allCurves();
-        return curves.map(([a, b, c, d], i) => {
+        return curves.map((curve) => {
+            const [a, b, c, d] = curve;
             const f = (t) => bezier(a, b, c, d, t);
-            return [f, this.getNthCurveLength(i, samples)];
+            return [f, this._curveLength(curve, samples)];
         });
     }
     // Approximate proportion along the outline nearest to a given point.
@@ -434,15 +437,25 @@ export class VMobject extends Mobject {
         return bestAlpha;
     }
     // --- partial outlines ---------------------------------------------------
-    // Make this VMobject the [a, b] slice of `vmobject`'s outline (curve-wise).
+    /**
+     * Make this VMobject the part from `a` to `b` (0 to 1, counted in curves) of
+     * the outline of `vmobject`. The contours of an outline that has several stay
+     * apart, and the part from 0 to 1 is the outline as it is, both as in CE.
+     */
     pointwiseBecomePartial(vmobject, a, b) {
         a = Math.max(0, Math.min(1, a));
         b = Math.max(0, Math.min(1, b));
+        // The whole outline is open or closed as that is; a part of it says nothing about it.
+        const whole = a === 0 && b === 1;
+        const closed = whole ? vmobject._closed : undefined;
+        if (closed || this._closed)
+            this._closed = closed;
         const curves = vmobject._allCurves();
         const nc = curves.length;
-        if (nc === 0) {
+        if (nc === 0 || (whole && vmobject.subpathStarts.length > 1)) {
             this.points = vmobject.points.map((p) => V.clone(p));
             this.subpathStarts = [...vmobject.subpathStarts];
+            this._straightPath = false;
             return this;
         }
         if (b <= a) {
@@ -453,42 +466,42 @@ export class VMobject extends Mobject {
             return this;
         }
         const lowerIndex = Math.floor(a * nc);
-        const upperIndex = Math.floor(b * nc);
+        const upperIndex = Math.min(Math.floor(b * nc), nc - 1); // b = 1 is the end of the last curve
         const lowerResidue = a * nc - lowerIndex;
         const upperResidue = b * nc - upperIndex;
-        const newPoints = [];
-        const li = Math.min(lowerIndex, nc - 1);
-        const ui = Math.min(upperIndex, nc - 1);
-        if (li === ui) {
-            const [p0, p1, p2, p3] = curves[li];
-            const seg = partialBezier(p0, p1, p2, p3, lowerResidue, upperResidue);
-            newPoints.push(seg[0], seg[1], seg[2], seg[3]);
+        // The curves that begin a contour.
+        const first = new Set();
+        let count = 0;
+        for (const sp of vmobject.getSubpaths()) {
+            first.add(count);
+            count += Math.max(0, Math.floor((sp.length - 1) / 3));
         }
-        else {
-            // First (partial) curve: [lowerResidue, 1].
-            {
-                const [p0, p1, p2, p3] = curves[li];
-                const seg = partialBezier(p0, p1, p2, p3, lowerResidue, 1);
-                newPoints.push(seg[0], seg[1], seg[2], seg[3]);
+        const newPoints = [];
+        const newStarts = [];
+        const li = Math.min(lowerIndex, nc - 1);
+        const ui = upperIndex;
+        for (let i = li; i <= ui; i++) {
+            const from = i === li ? lowerResidue : 0, to = i === ui ? upperResidue : 1;
+            if (i > li && to === 0)
+                break; // the part ends where this curve begins
+            const [p0, p1, p2, p3] = curves[i];
+            const seg = i > li && i < ui ? [p0, p1, p2, p3].map((p) => V.clone(p)) : partialBezier(p0, p1, p2, p3, from, to);
+            if (i === li || first.has(i)) {
+                newStarts.push(newPoints.length);
+                newPoints.push(seg[0]);
             }
-            // Whole middle curves.
-            for (let i = li + 1; i < ui; i++) {
-                const [, p1, p2, p3] = curves[i];
-                newPoints.push(V.clone(p1), V.clone(p2), V.clone(p3));
-            }
-            // Last (partial) curve: [0, upperResidue].
-            if (ui < nc && upperResidue > 0) {
-                const [p0, p1, p2, p3] = curves[ui];
-                const seg = partialBezier(p0, p1, p2, p3, 0, upperResidue);
-                newPoints.push(V.clone(seg[1]), V.clone(seg[2]), V.clone(seg[3]));
-            }
+            newPoints.push(seg[1], seg[2], seg[3]);
         }
         this.points = newPoints;
-        this.subpathStarts = [0];
+        this.subpathStarts = newStarts;
         this._straightPath = false;
         return this;
     }
-    // Return a NEW VMobject that is the [a, b] slice of this one's outline.
+    /**
+     * Return a NEW VMobject that is the [a, b] slice of this one's outline. On an
+     * outline that ends where it begins, `a > b` goes through that point: from `a`
+     * to the end, and on from the start to `b`. On an open one it is a point.
+     */
     getSubcurve(a, b) {
         const vm = new VMobject();
         vm.setStyle({
@@ -499,6 +512,13 @@ export class VMobject extends Mobject {
             strokeOpacity: this.strokeOpacity,
         });
         vm.pointwiseBecomePartial(this, a, b);
+        if (a > b && this.points.length > 1 && isClosed(this.points)) {
+            vm.pointwiseBecomePartial(this, a, 1);
+            // The last contour and the first one meet in that point, and are drawn as one line.
+            const { points, subpathStarts } = new VMobject().pointwiseBecomePartial(this, 0, b), shift = vm.points.length - 1;
+            vm.points = vm.points.concat(points.slice(1));
+            vm.subpathStarts = [...vm.subpathStarts, ...subpathStarts.slice(1).map((i) => i + shift)];
+        }
         return vm;
     }
     /**
@@ -926,10 +946,18 @@ export class VMobject extends Mobject {
         this.sheenDirection = dir;
         return this;
     }
-    // Fill/stroke with a gradient across the mobject; stored for the renderer.
+    /**
+     * On a shape: fill and stroke with one smooth gradient across it. On a group
+     * (submobjects and no points of its own): colour the family members in
+     * sequence along the gradient, one flat colour each, as CE does (see
+     * {@link setSubmobjectColorsByGradient}).
+     */
     setColorByGradient(...colors) {
         if (this.gradientShape)
             this.gradientShape = undefined;
+        if (colors.length > 0 && this.points.length === 0 && this.submobjects.length > 0) {
+            return this.setSubmobjectColorsByGradient(...colors);
+        }
         this.gradientColors = colors.map((c) => Color.parse(c));
         if (colors.length > 0) {
             this.fillColor = Color.parse(colors[0]);

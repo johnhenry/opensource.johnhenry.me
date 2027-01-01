@@ -9,8 +9,10 @@ import { Color } from "../core/color.js";
 import { parsePath, parsePathToSubpaths } from "./svg_path.js";
 import { arcBezierPoints } from "../core/math/bezier.js";
 import { Intersection } from "./boolean_ops.js";
+import { boxOf, payForClip, sidesOf } from "./clip_cost.js";
 import { MAX_DASHES, dashCount, isDashPattern, makeStrokeDash, outlineLength } from "../core/stroke_dash.js";
 import { FRAME_HEIGHT } from "../core/constants.js";
+import { logMessage } from "../core/log.js";
 // ---------------------------------------------------------------------------
 // 1. Minimal XML parser -> { tag, attrs, children } tree. Text nodes ignored.
 // Handles: elements, self-closing <x/>, nesting, single/double-quoted attrs,
@@ -57,64 +59,65 @@ export function parseXML(str) {
         }
         return attrs;
     };
-    // Parse children of the current element until its matching close tag,
-    // collecting both element nodes and the element's direct character data.
-    const parseNodes = (parentTag = "") => {
-        const nodes = [];
-        let text = "";
-        while (i < n) {
-            if (str[i] === "<") {
-                // Comment / declaration / CDATA — skip wholesale.
-                if (str.startsWith("<!--", i)) {
-                    i = skipTo(str, i, "-->");
-                    continue;
-                }
-                if (str.startsWith("<![CDATA[", i)) {
-                    const end = skipTo(str, i, "]]>");
-                    // Drawing programs wrap a stylesheet in CDATA.
-                    if (parentTag === "style")
-                        text += str.slice(i + 9, end).replace(/\]\]>$/, "");
-                    i = end;
-                    continue;
-                }
-                if (str[i + 1] === "?") {
-                    i = skipTo(str, i, "?>");
-                    continue;
-                }
-                if (str[i + 1] === "!") {
-                    i = skipTo(str, i, ">");
-                    continue;
-                } // <!DOCTYPE ...>
-                if (str[i + 1] === "/") {
-                    i = skipTo(str, i, ">");
-                    return { nodes, text };
-                } // close tag
-                // Opening tag.
-                i++; // consume '<'
-                let tag = "";
-                while (i < n && !/[\s/>]/.test(str[i]))
-                    tag += str[i++];
-                const attrs = parseAttrs();
-                let children = [];
-                let childText = "";
-                if (str[i] === "/") {
-                    i = skipTo(str, i, ">");
-                } // self-closing
-                else {
-                    i++;
-                    const r = parseNodes(tag);
-                    children = r.nodes;
-                    childText = r.text;
-                } // consume '>', recurse
-                nodes.push({ tag, attrs, children, text: decodeEntities(childText) });
-            }
-            else {
-                text += str[i++]; // direct character data of the current element
-            }
-        }
-        return { nodes, text };
+    // The elements that are open, each with its children and direct character data
+    // so far. Not by recursion, so that the depth of a file has no limit.
+    const root = { tag: "", attrs: {}, children: [], text: "" };
+    const open = [root];
+    const close = () => {
+        const node = open.pop();
+        node.text = decodeEntities(node.text);
     };
-    const roots = parseNodes().nodes;
+    while (i < n) {
+        const parent = open[open.length - 1];
+        if (str[i] !== "<") {
+            parent.text += str[i++];
+            continue;
+        }
+        // Comment / declaration / CDATA — skip wholesale.
+        if (str.startsWith("<!--", i)) {
+            i = skipTo(str, i, "-->");
+            continue;
+        }
+        if (str.startsWith("<![CDATA[", i)) {
+            const end = skipTo(str, i, "]]>");
+            // Drawing programs wrap a stylesheet in CDATA.
+            if (parent.tag === "style")
+                parent.text += str.slice(i + 9, end).replace(/\]\]>$/, "");
+            i = end;
+            continue;
+        }
+        if (str[i + 1] === "?") {
+            i = skipTo(str, i, "?>");
+            continue;
+        }
+        if (str[i + 1] === "!") {
+            i = skipTo(str, i, ">");
+            continue;
+        } // <!DOCTYPE ...>
+        if (str[i + 1] === "/") { // close tag
+            i = skipTo(str, i, ">");
+            if (parent === root)
+                break;
+            close();
+            continue;
+        }
+        // Opening tag.
+        i++; // consume '<'
+        let tag = "";
+        while (i < n && !/[\s/>]/.test(str[i]))
+            tag += str[i++];
+        const node = { tag, attrs: parseAttrs(), children: [], text: "" };
+        parent.children.push(node);
+        if (str[i] === "/")
+            i = skipTo(str, i, ">"); // self-closing
+        else {
+            i++;
+            open.push(node);
+        } // consume '>'
+    }
+    while (open.length > 1)
+        close();
+    const roots = root.children;
     // Return the first real element (usually <svg>); fall back to a wrapper.
     const svg = roots.find((r) => r.tag === "svg") || roots[0];
     return svg || { tag: "svg", attrs: {}, children: [] };
@@ -205,18 +208,51 @@ const DRAWABLE = new Set(["path", "rect", "circle", "ellipse", "line", "polyline
 const NON_RENDERING_CONTAINERS = new Set([
     "defs", "clipPath", "linearGradient", "radialGradient", "symbol", "mask", "pattern",
 ]);
+/** Longer values than this say nothing that a shorter one does not. */
+const MAX_VALUE_LENGTH = 1000;
+// A value that every shape in a group, and every copy of an element, reads
+// again: without needless spaces and digits, and not longer than any real one.
+function shorten(value) {
+    if (value.length <= 200)
+        return value;
+    value = value.trim();
+    if (value.startsWith("url("))
+        return value; // the name of an element, see `nameIn`
+    return value.replace(/\s+/g, " ").replace(/[\d.]{40,}/g, (n) => {
+        const x = String(Number(n));
+        return /^[\d.]+$/.test(x) ? x : n;
+    }).slice(0, MAX_VALUE_LENGTH);
+}
+/** The attributes that are read once for an element, or may be long. */
+const READ_ONCE = new Set(["d", "points", "style", "class", "id", "href", "xlink:href", "transform", "gradientTransform", "stroke-dasharray"]);
+/** `read`, once for each element. */
+function perNode(read) {
+    const known = new WeakMap();
+    return (node) => {
+        let entry = known.get(node);
+        if (!entry)
+            known.set(node, (entry = { value: read(node) }));
+        return entry.value;
+    };
+}
+/** `root` and everything in it, in the order of the document. */
+function* allNodes(root) {
+    const next = [root];
+    while (next.length) {
+        const node = next.pop();
+        yield node;
+        for (let k = (node.children?.length ?? 0) - 1; k >= 0; k--)
+            next.push(node.children[k]);
+    }
+}
 // Walk the whole tree once (regardless of tag) recording every id'd node, so
 // url(#id)/clip-path references can resolve regardless of document order
 // (SVG allows a reference to appear before its <defs> definition).
 function collectDefs(root) {
     const defs = new Map();
-    const visit = (node) => {
+    for (const node of allNodes(root))
         if (node.attrs?.id)
             defs.set(node.attrs.id, node);
-        for (const child of node.children || [])
-            visit(child);
-    };
-    visit(root);
     return defs;
 }
 // Parse a CSS style string ("fill:#f00;stroke:none") into a plain object.
@@ -278,6 +314,8 @@ function splitImportant(style) {
 }
 /** Selectors with more parts than this are not read. */
 const MAX_SELECTOR_PARTS = 16;
+/** How many rules the elements of a file are tried against, all together. */
+const MAX_RULE_TRIES = 2_000_000;
 /** How many ancestors, and class names on them, the rules of a file can look at, all together. */
 const MAX_ANCESTOR_STEPS = 5_000_000;
 function parseCompound(text) {
@@ -325,13 +363,9 @@ function parseSelector(text) {
 // in cascade order: by specificity, then by position.
 function collectCssRules(root) {
     let css = "";
-    const visit = (node) => {
+    for (const node of allNodes(root))
         if (node.tag === "style")
             css += (node.text ?? "") + "\n";
-        for (const child of node.children || [])
-            visit(child);
-    };
-    visit(root);
     const rules = [];
     if (!css.trim())
         return rules;
@@ -363,6 +397,11 @@ function collectCssRules(root) {
         if (prelude.startsWith("@") || body.includes("{"))
             continue;
         const { decls, important } = splitImportant(parseStyleString(body));
+        // Every element that the rule matches reads these again.
+        for (const values of [decls, important])
+            for (const k in values)
+                if (k !== "stroke-dasharray")
+                    values[k] = shorten(values[k]);
         for (const selector of prelude.split(",")) {
             const parsed = parseSelector(selector);
             if (parsed)
@@ -374,13 +413,42 @@ function collectCssRules(root) {
 function makeStyleReader(rules, root) {
     const parents = new Map();
     if (rules.some((r) => r.above.length > 0)) {
-        const visit = (node) => { for (const child of node.children || []) {
-            parents.set(child, node);
-            visit(child);
-        } };
-        visit(root);
+        for (const node of allNodes(root))
+            for (const child of node.children || [])
+                parents.set(child, node);
     }
-    let steps = 0, warned = false;
+    let steps = 0, tries = 0, warned = false;
+    const tooLong = (what) => {
+        if (!warned)
+            logMessage("WARNING", `[ecmanim] SVGMobject: the ${what} of the file's <style> take too long; the rest of them are ignored.`);
+        warned = true;
+    };
+    // Every rule under one thing that its element must have: the id, else a
+    // class, else the tag, else nothing ("*"). By place in the cascade.
+    const index = new Map();
+    rules.forEach((r, at) => {
+        const key = r.id !== null ? `#${r.id}` : r.classes.length ? `.${r.classes[0]}` : r.tag ?? "*";
+        const list = index.get(key);
+        if (list)
+            list.push(at);
+        else
+            index.set(key, [at]);
+    });
+    // The rules an element can match, in the order of the cascade.
+    const rulesFor = (node) => {
+        if (rules.length === 0)
+            return [];
+        const keys = new Set([`#${node.attrs?.id}`, ...[...classesOf(node)].map((name) => `.${name}`), node.tag, "*"]);
+        const lists = [...keys].map((key) => index.get(key)).filter((list) => list !== undefined);
+        for (const list of lists)
+            tries += list.length;
+        if (tries > MAX_RULE_TRIES) {
+            tooLong("rules");
+            return [];
+        }
+        const places = lists.length === 1 ? lists[0] : lists.flat().sort((a, b) => a - b);
+        return places.map((at) => rules[at]);
+    };
     const classSets = new Map();
     const classesOf = (node) => {
         let classes = classSets.get(node);
@@ -408,9 +476,7 @@ function makeStyleReader(rules, root) {
         let open = above.map((_, k) => k === above.length - 1);
         for (let at = parents.get(node); at; at = parents.get(at)) {
             if (++steps > MAX_ANCESTOR_STEPS) {
-                if (!warned)
-                    console.warn("[ecmanim] SVGMobject: the nested selectors of the file's <style> take too long; the rest of them are ignored.");
-                warned = true;
+                tooLong("nested selectors");
                 return false;
             }
             const next = above.map((c, k) => open[k] && !c.child); // still looked for further up
@@ -427,7 +493,11 @@ function makeStyleReader(rules, root) {
         }
         return false;
     };
+    const read = new Map(); // a <use> comes back to the same elements
     return (node) => {
+        const known = read.get(node);
+        if (known)
+            return known;
         const attrs = node.attrs || {};
         const props = {};
         const layer = (from) => {
@@ -436,7 +506,7 @@ function makeStyleReader(rules, root) {
                     props[k] = from[k];
         };
         layer(attrs);
-        const matching = rules.filter((r) => isMatch(r, node) && isInside(r, node));
+        const matching = rulesFor(node).filter((r) => isMatch(r, node) && isInside(r, node));
         for (const r of matching)
             layer(r.decls);
         const inline = splitImportant(attrs.style ? parseStyleString(attrs.style) : {});
@@ -450,6 +520,10 @@ function makeStyleReader(rules, root) {
             if (v === "inherit" || (k === "color" && v === "currentcolor"))
                 delete props[k];
         }
+        for (const k in props)
+            if (k !== "stroke-dasharray")
+                props[k] = shorten(props[k]);
+        read.set(node, props);
         return props;
     };
 }
@@ -481,7 +555,7 @@ function parseDashList(value) {
 function parseColorToken(tok, currentColor) {
     if (tok == null)
         return { color: null, isNone: false };
-    const t = String(tok).trim().toLowerCase();
+    const t = String(tok).slice(0, MAX_VALUE_LENGTH).trim().toLowerCase(); // only a url() is longer
     if (t === "none" || t === "transparent")
         return { color: null, isNone: true };
     if (t === "currentcolor")
@@ -640,6 +714,18 @@ function elementSubpaths(tag, attrs) {
 // ---------------------------------------------------------------------------
 // 3.5 Gradient (<linearGradient> fill) and <clipPath> resolution.
 // ---------------------------------------------------------------------------
+/** The outlines of a drawable element, in its own coordinates, and whether each is closed. */
+function readOutline(node) {
+    const attrs = node.attrs || {};
+    if (node.tag === "path")
+        return parsePath(attrs.d || "");
+    const subpaths = elementSubpaths(node.tag, attrs);
+    return { subpaths, closed: subpaths.map(() => node.tag !== "line" && node.tag !== "polyline") };
+}
+// For elements that are drawn more than once.
+const outlineOf = perNode(readOutline);
+const transformOf = perNode((node) => parseTransform(node.attrs.transform));
+const gradientTransformOf = perNode((node) => parseTransform(node.attrs.gradientTransform));
 // Gradient x1/y1/x2/y2 (and clipPath content) commonly use bare fractions or
 // percentages of the referencing element's bounding box -- unlike num()'s
 // plain parseFloat, "50%" here must become 0.5, not 50.
@@ -670,6 +756,13 @@ function parseStopColor(stop, styleOf) {
  * has all stops of its gradient, in every frame. A shape over it has one color.
  */
 const MAX_FILE_GRADIENT_STOPS = 200_000;
+// Every shape in a group reads the value of the group, which may be long.
+function nameIn(value, pattern, known) {
+    let name = known.get(value);
+    if (name === undefined)
+        known.set(value, (name = pattern.exec(value.trim())?.[1] ?? null));
+    return name;
+}
 // Resolve a `fill: url(#id)` reference to a <linearGradient>'s stop colors
 // and a direction vector (world/VMobject sheen-direction convention). Scope:
 // <linearGradient> only (no <radialGradient> -- no renderer anywhere has
@@ -679,10 +772,10 @@ const MAX_FILE_GRADIENT_STOPS = 200_000;
 // full coordinate remap, is enough to make most authored gradients render
 // with plausible orientation rather than not at all).
 function resolveGradientFill(fillTok, defs, m, styleOf, read) {
-    const match = /^url\(#([^)]+)\)$/.exec(fillTok.trim());
-    if (!match)
+    const name = nameIn(fillTok, /^url\(#([^)]+)\)$/, read.names[0]);
+    if (name === null)
         return null;
-    const node = defs.get(match[1]);
+    const node = defs.get(name);
     if (!node || node.tag !== "linearGradient")
         return null;
     let colors = read.linear.get(node);
@@ -706,14 +799,14 @@ function resolveGradientFill(fillTok, defs, m, styleOf, read) {
 // color and no matrix. Outside the circle the last color goes on (`spreadMethod="pad"`), also
 // when the file asks for another one, and `fr` is not read.
 function resolveRadialFill(fillTok, defs, subpaths, userSpace, styleOf, known) {
-    const match = /^url\(\s*["']?#([^)"']+)(?:["']\s*)?\)/.exec(fillTok.trim());
-    const node = match ? defs.get(match[1].trimEnd()) : undefined;
+    const name = nameIn(fillTok, /^url\(\s*["']?#([^)"']+)(?:["']\s*)?\)/, known.names[1]);
+    const node = name === null ? undefined : defs.get(name.trimEnd());
     if (!node || node.tag !== "radialGradient")
         return null;
     let gradient = known.radial.get(node);
     if (!gradient)
         known.radial.set(node, (gradient = readRadialGradient(node, defs, styleOf, known)));
-    const { attrs, colors, offsets } = gradient;
+    const { attrs, transform, colors, offsets } = gradient;
     if (colors.length === 0)
         return { colors, offsets, focus: [] }; // no fill
     const inUserSpace = attrs.gradientUnits === "userSpaceOnUse";
@@ -725,7 +818,7 @@ function resolveRadialFill(fillTok, defs, subpaths, userSpace, styleOf, known) {
     if (!(r > 0))
         return { colors: colors.slice(-1), offsets: [], focus: [] }; // flat, in the last color
     const fx = read(attrs.fx, size.width, cx), fy = read(attrs.fy, size.height, cy);
-    let matrix = compose(attrs.gradientTransform ? parseTransform(attrs.gradientTransform) : IDENTITY.slice(), [r, 0, 0, r, cx, cy]);
+    let matrix = compose(transform, [r, 0, 0, r, cx, cy]);
     if (!inUserSpace) {
         const [minX, minY, maxX, maxY] = boundsOf(subpaths);
         if (!(maxX > minX && maxY > minY))
@@ -740,10 +833,13 @@ const RADIAL_ATTRS = ["gradientUnits", "gradientTransform", "cx", "cy", "r", "fx
 /** The attributes, colors and offsets of a <radialGradient>, with what it takes from the ones its `href` names. */
 function readRadialGradient(from, defs, styleOf, known) {
     const attrs = {};
+    let transform = IDENTITY;
     let read = { colors: [], offsets: [] };
     let node = from;
     for (const seen = new Set(); node && seen.size < MAX_GRADIENT_LINKS && !seen.has(node) && /^(radial|linear)Gradient$/.test(node.tag);) {
         seen.add(node);
+        if (!("gradientTransform" in attrs) && node.attrs.gradientTransform !== undefined)
+            transform = gradientTransformOf(node);
         for (const k of RADIAL_ATTRS)
             if (!(k in attrs) && node.attrs[k] !== undefined)
                 attrs[k] = node.attrs[k];
@@ -755,7 +851,7 @@ function readRadialGradient(from, defs, styleOf, known) {
         const href = node.attrs.href ?? node.attrs["xlink:href"] ?? "";
         node = href.trim().startsWith("#") ? defs.get(href.trim().slice(1)) : undefined;
     }
-    return { attrs, ...read };
+    return { attrs, transform, ...read };
 }
 function readStops(node, styleOf) {
     const stops = (node.children || []).filter((c) => c.tag === "stop");
@@ -784,8 +880,9 @@ function boundsOf(subpaths) {
 }
 // The element a <use> points at: `href`, or the older `xlink:href`, to an id
 // in the same document.
+const hrefOf = perNode((node) => (node.attrs.href ?? node.attrs["xlink:href"] ?? "").trim());
 function useTarget(node, defs) {
-    const href = (node.attrs.href ?? node.attrs["xlink:href"] ?? "").trim();
+    const href = hrefOf(node);
     return href.startsWith("#") ? defs.get(href.slice(1)) ?? null : null;
 }
 /**
@@ -818,59 +915,136 @@ function viewBoxTransform([bx, by, bw, bh], view, preserve = "") {
     };
     return [sx, 0, 0, sy, (view.width - bw * sx) * at("x") - bx * sx, (view.height - bh * sy) * at("Y") - by * sy];
 }
-// Build a clip VMobject from a <clipPath>'s drawable children (rect/circle
-// scope, matching elementSubpaths' own coverage) and intersect `mob` with
-// it. clipPathUnits defaults to userSpaceOnUse, so the clip content shares
-// the SAME accumulated transform `m` as whatever references it.
-function applyClipPath(mob, clipPathAttr, defs, m) {
-    const match = /^url\(#([^)]+)\)$/.exec(clipPathAttr.trim());
-    if (!match)
-        return mob;
-    const node = defs.get(match[1]);
-    if (!node || node.tag !== "clipPath")
-        return mob;
-    const clipMob = new VMobject();
-    for (let child of node.children || []) {
-        let childM = m;
-        if (child.attrs?.transform)
-            childM = compose(m, parseTransform(child.attrs.transform));
-        if (child.tag === "use") {
-            // A <use> in a <clipPath> may only point at a shape.
-            const target = useTarget(child, defs);
-            if (!target)
-                continue;
-            childM = compose(childM, [1, 0, 0, 1, num(child.attrs.x), num(child.attrs.y)]);
-            if (target.attrs?.transform)
-                childM = compose(childM, parseTransform(target.attrs.transform));
-            child = target;
-        }
-        if (!DRAWABLE.has(child.tag))
+/**
+ * The most work for the clip paths of a file, and how many pairs of sides are
+ * looked at: see `payForClip`. A file with many shapes and points may have more,
+ * by `drawnCharacters`: a plot with a clip needs about 9 for a point, which
+ * takes 10 or more to write.
+ */
+const MAX_CLIP_WORK = 400_000;
+const CLIP_WORK_PER_CHARACTER = 1;
+const MAX_CLIP_PAIRS = 20_000_000;
+const CLIP_PAIRS_PER_CHARACTER = 40;
+/**
+ * How many characters of a file are for what it draws: its shapes and copies,
+ * and the numbers of their outlines, each with a usual length. Comments, text
+ * and spaces do not count. Not more than the `characters` that it has.
+ */
+function drawnCharacters(tree, characters) {
+    let n = 0;
+    for (const node of allNodes(tree)) {
+        if (!DRAWABLE.has(node.tag) && node.tag !== "use")
             continue;
-        for (const sp of elementSubpaths(child.tag, child.attrs || {})) {
-            if (!sp || sp.length < 1)
+        n += 100;
+        const outline = node.attrs?.d ?? node.attrs?.points ?? "";
+        let inNumber = false;
+        for (let i = 0; i < outline.length; i++) {
+            const c = outline.charCodeAt(i), digit = (c > 47 && c < 58) || c === 46;
+            if (digit && !inNumber)
+                n += 8;
+            inNumber = digit;
+        }
+    }
+    return Math.min(n, characters);
+}
+/** The clip paths of one file: its budget, and the last outline of each. */
+class Clips {
+    budget;
+    outlines = new Map();
+    names = new Map();
+    warned = false;
+    defs;
+    constructor(defs, characters) {
+        this.defs = defs;
+        this.budget = {
+            work: Math.max(MAX_CLIP_WORK, CLIP_WORK_PER_CHARACTER * characters),
+            pairs: Math.max(MAX_CLIP_PAIRS, CLIP_PAIRS_PER_CHARACTER * characters),
+        };
+    }
+    leftOut(mob) {
+        if (!this.warned)
+            logMessage("WARNING", "[ecmanim] SVGMobject: a clip-path of the file cannot be computed or is too much work; it is left out.");
+        this.warned = true;
+        return mob;
+    }
+    // The drawable children (rect/circle scope, matching elementSubpaths' own
+    // coverage) as one outline. Null when there is no budget for it.
+    outline(node, m) {
+        const transform = m.join();
+        const last = this.outlines.get(node);
+        if (last?.transform === transform)
+            return last;
+        const clipMob = new VMobject();
+        for (let child of node.children || []) {
+            if (--this.budget.work < 0)
+                return null;
+            let childM = m;
+            if (child.attrs?.transform)
+                childM = compose(m, transformOf(child));
+            if (child.tag === "use") {
+                // A <use> in a <clipPath> may only point at a shape.
+                const target = useTarget(child, this.defs);
+                if (!target)
+                    continue;
+                childM = compose(childM, [1, 0, 0, 1, num(child.attrs.x), num(child.attrs.y)]);
+                if (target.attrs?.transform)
+                    childM = compose(childM, transformOf(target));
+                child = target;
+            }
+            if (!DRAWABLE.has(child.tag))
                 continue;
-            clipMob.subpathStarts.push(clipMob.points.length);
-            for (const p of sp) {
-                const [x, y] = applyAffine(childM, p[0], p[1]);
-                clipMob.points.push([x, y, 0]);
+            for (const sp of outlineOf(child).subpaths) {
+                if (!sp || sp.length < 1)
+                    continue;
+                // Six sides for each curve; made again when the transform is another one.
+                if ((this.budget.work -= (last ? 6 : 1) * (sp.length / 3)) < 0)
+                    return null;
+                clipMob.subpathStarts.push(clipMob.points.length);
+                for (const p of sp) {
+                    const [x, y] = applyAffine(childM, p[0], p[1]);
+                    clipMob.points.push([x, y, 0]);
+                }
             }
         }
+        const made = { transform, mob: clipMob, sides: sidesOf(clipMob), finite: isFinitePoints(clipMob) };
+        this.outlines.set(node, made);
+        return made;
     }
-    if (clipMob.points.length === 0)
-        return mob;
-    // Numbers out of range, for which there is no intersection.
-    if (![mob, clipMob].every((m) => m.points.every((p) => Number.isFinite(p[0]) && Number.isFinite(p[1]))))
-        return mob;
-    try {
-        return new Intersection(mob, clipMob);
-    }
-    catch (e) {
-        if (/^Boolean ops require/.test(e?.message))
-            throw e;
-        console.warn("[ecmanim] SVGMobject: a clip-path that cannot be computed is left out.");
-        return mob;
+    // `mob` inside the clip that `clipPathAttr` names. clipPathUnits defaults to
+    // userSpaceOnUse, so the clip content shares the SAME accumulated transform
+    // `m` as whatever references it.
+    apply(mob, clipPathAttr, m) {
+        const name = nameIn(clipPathAttr, /^url\(#([^)]+)\)$/, this.names);
+        const node = name === null ? undefined : this.defs.get(name);
+        if (!node || node.tag !== "clipPath")
+            return mob;
+        const clip = this.outline(node, m);
+        this.budget.pairs -= 10 * mob.points.length;
+        if (!clip || this.budget.pairs < 0)
+            return this.leftOut(mob);
+        if (clip.mob.points.length === 0)
+            return mob;
+        // Numbers out of range, for which there is no intersection.
+        if (!clip.finite || !isFinitePoints(mob))
+            return mob;
+        const sides = sidesOf(mob);
+        const a = boxOf(sides), b = boxOf(clip.sides);
+        if (a[0] > b[2] || b[0] > a[2] || a[1] > b[3] || b[1] > a[3])
+            return new VMobject(); // nothing is left
+        if (!payForClip(sides, clip.sides, this.budget))
+            return this.leftOut(mob);
+        try {
+            // Polygons: their cost stays within the reader's limits for a file from elsewhere.
+            return new Intersection(mob, clip.mob, { curves: false });
+        }
+        catch (e) {
+            if (/^Boolean ops require/.test(e?.message))
+                throw e;
+            return this.leftOut(mob);
+        }
     }
 }
+const isFinitePoints = (mob) => mob.points.every((p) => Number.isFinite(p[0]) && Number.isFinite(p[1]));
 // ---------------------------------------------------------------------------
 // 4. SVGMobject: walk the tree with accumulated transform + inherited style,
 //    build a VMobject per drawable element, flip Y once, then size & place.
@@ -894,6 +1068,10 @@ export class SVGMobject extends VGroup {
         super();
         this.config = config;
         const tree = parseXML(String(svgString));
+        for (const { attrs } of allNodes(tree))
+            for (const k in attrs)
+                if (!READ_ONCE.has(k))
+                    attrs[k] = shorten(attrs[k]);
         const defs = collectDefs(tree);
         const styleOf = makeStyleReader(collectCssRules(tree), tree);
         const specDefaults = config.fidelity === "svg";
@@ -910,7 +1088,8 @@ export class SVGMobject extends VGroup {
         const mobs = [];
         // How much the transforms in the file enlarge a shape.
         const fileScale = new Map();
-        // Depth-first walk accumulating transform (parent->child), style, and the
+        // Draw one element and make its children the next ones (see `levels`),
+        // accumulating transform (parent->child), style, and the
         // nearest id (an element's own id wins over an inherited <g id>).
         // `instance` is set inside a <use>: the ids of the copied elements name the
         // originals, so everything in the copy is recorded under the <use>'s id.
@@ -927,22 +1106,20 @@ export class SVGMobject extends VGroup {
             // Accumulate this node's own transform (present on <g> and any element).
             let m = transform;
             if (attrs.transform)
-                m = compose(m, parseTransform(attrs.transform));
+                m = compose(m, transformOf(node));
             // Merge inherited style with this node's props (child overrides).
             const style = { ...parentStyle, ...styleOf(node) };
             if (node.tag === "use") {
                 const target = useTarget(node, defs);
-                open.add(node);
+                enter({ node, children: [], next: 0, m, style, id: effectiveId, instance });
                 if (target)
                     instantiate(node, target, m, style, effectiveId);
-                open.delete(node);
                 return;
             }
             if (DRAWABLE.has(node.tag)) {
-                const path = node.tag === "path" ? parsePath(attrs.d || "") : null;
-                const subpaths = path?.subpaths ?? elementSubpaths(node.tag, attrs);
+                const { subpaths, closed } = instance ? outlineOf(node) : readOutline(node);
                 let mob = new VMobject();
-                mob._closed = path?.closed ?? subpaths.map(() => node.tag !== "line" && node.tag !== "polyline");
+                mob._closed = closed.slice();
                 for (const sp of subpaths) {
                     if (!sp || sp.length < 1)
                         continue;
@@ -999,7 +1176,7 @@ export class SVGMobject extends VGroup {
                         mob.fillRule = fillRule;
                     if (attrs["clip-path"]) {
                         const whole = mob;
-                        mob = applyClipPath(mob, attrs["clip-path"], defs, m);
+                        mob = clips.apply(mob, attrs["clip-path"], m);
                         if (dash && mob !== whole) {
                             // The same dashes on an outline of another length.
                             const change = outlineLength(whole.getSubpaths()) / outlineLength(mob.getSubpaths());
@@ -1035,7 +1212,7 @@ export class SVGMobject extends VGroup {
                         mobs.push(mob);
                         if (config.scaleStroke)
                             fileScale.set(mob, Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])));
-                        // Record on the FINAL mob (applyClipPath may have replaced it).
+                        // Record on the FINAL mob (a clip may have replaced it).
                         if (effectiveId) {
                             const list = this.ids.get(effectiveId) ?? [];
                             list.push(mob);
@@ -1044,10 +1221,7 @@ export class SVGMobject extends VGroup {
                     }
                 }
             }
-            open.add(node);
-            for (const child of node.children || [])
-                walk(child, m, style, effectiveId, instance);
-            open.delete(node);
+            enter({ node, children: node.children || [], next: 0, m, style, id: effectiveId, instance });
         };
         // `stroke-dasharray` and `stroke-dashoffset` of a shape, measured in the
         // units of its own coordinates (or of its `pathLength`).
@@ -1055,7 +1229,7 @@ export class SVGMobject extends VGroup {
         let dashes = 0, dashEntries = 0, tooManyDashes = false;
         const tooMany = () => {
             if (!tooManyDashes) {
-                console.warn(`[ecmanim] SVGMobject: more than ${MAX_DASHES} dashes on a line or ${MAX_FILE_DASHES} in the file; those lines are drawn solid.`);
+                logMessage("WARNING", `[ecmanim] SVGMobject: more than ${MAX_DASHES} dashes on a line or ${MAX_FILE_DASHES} in the file; those lines are drawn solid.`);
             }
             tooManyDashes = true;
             return null;
@@ -1093,7 +1267,8 @@ export class SVGMobject extends VGroup {
             }
             return tooMany();
         };
-        const gradients = { linear: new Map(), radial: new Map(), stops: new Map() };
+        const clips = new Clips(defs, drawnCharacters(tree, String(svgString).length));
+        const gradients = { linear: new Map(), radial: new Map(), stops: new Map(), names: [new Map(), new Map()] };
         let gradientStops = 0, tooManyStops = false;
         // A shape that is over the limit is not counted, so it does not cost the others their gradients.
         const countStops = (stops) => {
@@ -1102,12 +1277,17 @@ export class SVGMobject extends VGroup {
                 return true;
             }
             if (!tooManyStops)
-                console.warn(`[ecmanim] SVGMobject: the shapes use more than ${MAX_FILE_GRADIENT_STOPS} gradient stops; the rest have the first color of their gradient.`);
+                logMessage("WARNING", `[ecmanim] SVGMobject: the shapes use more than ${MAX_FILE_GRADIENT_STOPS} gradient stops; the rest have the first color of their gradient.`);
             tooManyStops = true;
             return false;
         };
         // The elements being drawn right now, from the root down through any <use>.
         const open = new Set();
+        const levels = [];
+        const enter = (level) => {
+            open.add(level.node);
+            levels.push(level);
+        };
         // What the <use>s have copied so far. False once that is over a limit:
         // nothing more is copied then, and the warning is given once.
         let copiedElements = 0, copiedPoints = 0, full = false;
@@ -1119,7 +1299,7 @@ export class SVGMobject extends VGroup {
             if (copiedElements <= MAX_USE_ELEMENTS && copiedPoints <= MAX_USE_POINTS)
                 return true;
             full = true;
-            console.warn(`[ecmanim] SVGMobject: the <use> elements copy more than ${MAX_USE_ELEMENTS} elements or ${MAX_USE_POINTS} points; the rest are not drawn.`);
+            logMessage("WARNING", `[ecmanim] SVGMobject: the <use> elements copy more than ${MAX_USE_ELEMENTS} elements or ${MAX_USE_POINTS} points; the rest are not drawn.`);
             return false;
         };
         // Draw a <use>'s target in its place: moved by the <use>'s x and y, and
@@ -1138,7 +1318,7 @@ export class SVGMobject extends VGroup {
                 return;
             const t = target.attrs || {};
             if (t.transform)
-                at = compose(at, parseTransform(t.transform));
+                at = compose(at, transformOf(target));
             const box = parseViewBox(t.viewBox);
             if (box) {
                 // Without a size, a symbol fills the space the document's shapes are drawn in.
@@ -1147,14 +1327,21 @@ export class SVGMobject extends VGroup {
                 at = compose(at, viewBoxTransform(box, { width, height }, t.preserveAspectRatio));
             }
             const inner = { ...style, ...styleOf(target) };
-            open.add(target);
-            for (const child of target.children || [])
-                walk(child, at, inner, id, true);
-            open.delete(target);
+            enter({ node: target, children: target.children || [], next: 0, m: at, style: inner, id, instance: true });
         };
         // Root style seeds the SVG defaults (fill black, no stroke) plus any style
         // declared on the <svg> element itself.
         walk(tree, IDENTITY.slice(), styleOf(tree), null);
+        // Its children, theirs and so on: not by recursion, so that the depth has no limit.
+        for (let level = levels.at(-1); level; level = levels.at(-1)) {
+            if (level.next < level.children.length) {
+                walk(level.children[level.next++], level.m, level.style, level.id, level.instance);
+            }
+            else {
+                open.delete(level.node);
+                levels.pop();
+            }
+        }
         // Not add(...mobs): a large file has more shapes than a call takes
         // arguments. They are new and distinct, so add()'s checks have nothing to find.
         for (const mob of mobs)

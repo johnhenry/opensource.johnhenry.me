@@ -2,6 +2,7 @@
 // buffers (triangles for fills, segments for strokes, a list for text). The
 // CPU CanvasRenderer rasterizes these; the WebGL ThreeRenderer uploads them.
 // Positions are world [x,y,z]; the camera projection happens downstream.
+import { drawing, partsDrawn } from "../core/drawn_parts.js";
 import { bezier } from "../core/math/bezier.js";
 // Flatten a VMobject's subpaths into world-space polygon loops.
 export function flattenMobject(mob) {
@@ -37,6 +38,9 @@ const avg = (pts) => {
 // `skip`: mobjects whose own geometry the caller draws some other way (their
 // submobjects are still visited). Omitted, every mobject is collected.
 export function collectBuffers(mobjects, skip) {
+    return drawing(mobjects, () => buffersOf(mobjects, skip));
+}
+function buffersOf(mobjects, skip) {
     const opaque = { positions: [], colors: [] };
     const tBuckets = new Map(); // alpha(rounded) -> {alpha, positions, colors}
     const lines = { positions: [], colors: [] };
@@ -123,7 +127,7 @@ export function collectBuffers(mobjects, skip) {
                 }
             }
         }
-        for (const s of m.submobjects)
+        for (const s of partsDrawn(m))
             walk(s);
     };
     for (const m of mobjects)

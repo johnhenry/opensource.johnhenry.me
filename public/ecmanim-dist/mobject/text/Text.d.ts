@@ -8,6 +8,8 @@ import type { CopyOptions } from "../Mobject.ts";
 export interface TextConfig extends MobjectConfig {
     fontSize?: number;
     font?: any;
+    /** `Text` only: warn once when `font` is a name that was not given to `registerFont`. Default false. */
+    warnMissingFont?: boolean;
     weight?: string;
     slant?: string;
     align?: string;
@@ -40,6 +42,8 @@ export interface TextConfig extends MobjectConfig {
     t2w?: Record<string, string>;
     t2s?: Record<string, string>;
     t2g?: Record<string, ColorLike[]>;
+    /** Font for each occurrence of a substring: a name given to `registerFont`, or a parsed font. Vector text only. */
+    t2f?: Record<string, any>;
     gradient?: ColorLike[];
     point?: number[];
     at?: number[];
@@ -121,6 +125,7 @@ export declare class Text extends VGroup {
      *  (line start on the first baseline) in the mobject's coordinates, `probe`
      *  first/last glyph points to detect later rotation or edits. */
     _layoutRecord?: {
+        advances?: number[];
         box: {
             min: number[];
             max: number[];
@@ -153,6 +158,8 @@ export declare class Text extends VGroup {
      */
     get fontSize(): number;
     set fontSize(size: number);
+    /** The font names that `font` can take: those given to `registerFont`. Fonts of the system are not listed. */
+    static fontList(): string[];
     /** The string this text was built from (manim's `text` / `get_text()`). */
     getText(): string;
     constructor(text?: string, config?: TextConfig);
@@ -163,6 +170,14 @@ export declare class Text extends VGroup {
     get font(): string;
     set font(v: string);
     currentFontHeight(): number;
+    /** The runs of the markup, moved to where wrapping left their text, and those of `t2f`. */
+    private _runsOf;
+    /** Colour, weight and slant of the runs, on the glyphs. An inner run comes after the one around it. */
+    private _applyRuns;
+    /** The lines of `<u>` and `<s>`, as mobjects after the glyphs. They are not in `chars`. */
+    private _drawTextLines;
+    /** The parts of a line of text that are laid out alike, from left to right. */
+    private _piecesOf;
     private _buildGlyphs;
     private _matchRanges;
     private _glyphsForRange;
@@ -200,20 +215,48 @@ export declare class Text extends VGroup {
     setColorByTextToColorMap(map: Record<string, ColorLike>): this;
     setColorByT2g(t2g?: Record<string, ColorLike[]>): this;
     private _applyT2w;
+    private _embolden;
     private _applyT2s;
     setColorByGradientText(colors: ColorLike[]): this;
     private _gradientAcross;
     setColor(color: ColorLike): this;
     copy(options?: CopyOptions): this;
 }
+/** What one pair of tags, or one entry of `t2f`, does to the characters [start, end), counted without line breaks. */
+interface TextRun {
+    start: number;
+    end: number;
+    bold?: boolean;
+    italic?: boolean;
+    color?: string;
+    gradient?: [string, string];
+    /** A name given to `registerFont`, or a parsed font. */
+    font?: any;
+    /** Times the size around it, a size of its own in points, or times that of the whole text (a name such as "large"). */
+    size?: {
+        times: number;
+    } | {
+        points: number;
+    } | {
+        named: number;
+    };
+    /** How far the text is moved up, in ems of the text around it. */
+    rise?: number;
+    underline?: boolean;
+    strike?: boolean;
+}
 export declare class MarkupText extends Text {
+    /**
+     * Text with tags, as Manim CE's `MarkupText`: `<b>`, `<i>`, `<u>`, `<s>`, `<sub>`, `<sup>`, `<big>`, `<small>`,
+     * `<tt>`, `<color col="...">`, `<gradient from="..." to="...">` and `<span foreground="..." font_size="...">`.
+     * Write `&lt;` for `<` and `&amp;` for `&`. The maps of `config`, such as `t2c`, come on top of the tags.
+     */
     constructor(markup?: string, config?: TextConfig);
+    /** The text without its tags, and what each pair of tags does. In the order in which they open: the inner one counts. */
     static _parse(markup: string): {
         plain: string;
-        t2c: Record<string, string>;
-        t2w: Record<string, string>;
-        t2s: Record<string, string>;
-        t2g: Record<string, string[]>;
+        runs: TextRun[];
     };
 }
+export {};
 //# sourceMappingURL=Text.d.ts.map
