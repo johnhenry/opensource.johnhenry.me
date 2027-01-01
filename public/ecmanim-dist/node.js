@@ -18,7 +18,7 @@ import { computeRenderConfigHash, computeParamsHash } from "./scene/Scene.js";
 import { makeScene, runConstruct } from "./scene/orchestrate.js";
 import { adoptSceneCamera, fillFromConfig, resolveRenderSettings } from "./core/render_settings.js";
 import { frameEncoding, resolveOutputFormat, isJsEncoderFormat } from "./core/render_format.js";
-import { config as manimConfig } from "./_config.js";
+import { config as manimConfig, renderConfig } from "./_config.js";
 import { createFfmpegEncoder, joinPartials, tempPathFor } from "./renderer/ffmpeg.js";
 import { stayAwake } from "./renderer/stay_awake.js";
 import { addSoundAndSections } from "./renderer/finish_video.js";
@@ -32,6 +32,9 @@ import { problemsAtFrame, storyboardFrames } from "./measure/motion.js";
 import { compareProblems, comparedProblemsAtFrame, storyboardPairs } from "./measure/before_after.js";
 import { isThreeDCamera, visibleFrame } from "./measure/spaces.js";
 import { codeFromFile, codeFromUrl } from "./mobject/text/code_file.js";
+import { logMessage } from "./core/log.js";
+import { withLogFile } from "./renderer/log_file.js";
+import { showProgress } from "./renderer/progress_bar.js";
 // Once ecmanim/node has been imported, Text/VText/VectorDecimalNumber lazily
 // auto-resolve a default system font the first time none is registered yet
 // (issue #16) -- so a caller who measures/constructs Text ahead of a
@@ -462,6 +465,12 @@ async function prepareRender(sceneOrConstruct, given = {}, picture) {
  */
 export async function render(sceneOrConstruct, given = {}) {
     const options = fillFromConfig(given);
+    void renderConfig().verbosity; // a value that is none stops here, not in the middle of the render
+    if (options.dryRun ?? renderConfig().dry_run)
+        return renderInner(sceneOrConstruct, options); // writes no log file either
+    return withLogFile(options.output ?? "media/scene.mp4", () => renderAndTimeline(sceneOrConstruct, options));
+}
+async function renderAndTimeline(sceneOrConstruct, options) {
     if (!options.timeline)
         return renderInner(sceneOrConstruct, options);
     const { TimelineRecorder } = await import("./timeline/recorder.js");
@@ -494,8 +503,7 @@ async function writeTimelineDoc(recorder, size, output, options) {
         : outPath.replace(/\.[^./\\]+$/, "") + ".timeline.json";
     mkdirSync(dirname(timelinePath), { recursive: true });
     writeFileSync(timelinePath, JSON.stringify(doc, null, 2) + "\n");
-    if (options.verbose !== false)
-        console.log(`✓ Timeline -> ${timelinePath}`);
+    logMessage("INFO", `✓ Timeline -> ${timelinePath}`, options.verbose !== false);
     return timelinePath;
 }
 /**
@@ -535,10 +543,12 @@ async function renderInner(sceneOrConstruct, options = {}, onPrepared) {
     // render() always writes this scene's frames to a file, so a clock rewind
     // (scene.restoreState(), #159) is refused for its whole run.
     prep.scene.writingFrames = true;
+    const hideProgress = showProgress(prep.scene);
     try {
         return await renderPrepared(sceneOrConstruct, options, prep, maxFilesCached, onPrepared);
     }
     finally {
+        hideProgress();
         prep.scene.writingFrames = false;
     }
 }
@@ -546,7 +556,9 @@ async function renderPrepared(sceneOrConstruct, options, prep, maxFilesCached, o
     const { verbose, resolvedParams, pixelWidth, pixelHeight, fps, background, transparent, saveLastFrame, disableCaching, saveSections, fromNum, uptoNum, format, output, createCanvas, canvas, ctx, camera, renderer, cacheConfigHash, encoderSettings, encoding, scene } = prep;
     onPrepared?.(scene, { pixelWidth, pixelHeight, fps, output });
     const outPath = resolve(output);
-    mkdirSync(dirname(outPath), { recursive: true });
+    const dryRun = options.dryRun ?? renderConfig().dry_run;
+    if (!dryRun)
+        mkdirSync(dirname(outPath), { recursive: true });
     // Range filtering (from/upto animation number). When active we mark segments
     // outside the range as skipped so their frames are not emitted, but time still
     // advances so downstream mobject state is correct.
@@ -556,6 +568,15 @@ async function renderPrepared(sceneOrConstruct, options, prep, maxFilesCached, o
             const above = uptoNum != null && rec.index > uptoNum;
             return (below || above) ? { skip: true } : undefined;
         };
+    }
+    if (dryRun) {
+        let frames = 0;
+        scene.frameHandler = async (mobjects) => { renderer.renderScene(mobjects); frames++; };
+        await stayAwake(scene, () => runConstruct(sceneOrConstruct, scene, resolvedParams));
+        if (frames === 0)
+            await scene.emitFrame();
+        logMessage("INFO", `✓ Drew ${frames} frames @ ${fps}fps, wrote nothing (dry run)`, verbose);
+        return { output: outPath, frames, fps, pixelWidth, pixelHeight, sounds: scene.sounds?.length ?? 0, sections: scene.sections, dryRun: true };
     }
     // --- renderStill: capture exactly one frame (by index) as PNG and return. ---
     const still = options.stillFrame ?? (options.stillTime != null ? Math.round(options.stillTime * fps) : null);
@@ -577,8 +598,7 @@ async function renderPrepared(sceneOrConstruct, options, prep, maxFilesCached, o
             captured = canvas.toBuffer("image/png");
         }
         writeFileSync(pngPath, captured);
-        if (verbose)
-            console.log(`✓ Saved still frame ${target} -> ${pngPath}`);
+        logMessage("INFO", `✓ Saved still frame ${target} -> ${pngPath}`, verbose);
         return { output: pngPath, frame: target, fps, pixelWidth, pixelHeight, sounds: 0, still: true };
     }
     // --- svg: emit resolution-independent vector output. With saveLastFrame a
@@ -586,7 +606,7 @@ async function renderPrepared(sceneOrConstruct, options, prep, maxFilesCached, o
     //     (same camera projection as canvas). See docs/renderers.md. ---
     if (format === "svg") {
         const { SVGRenderer } = await import("./renderer/SVGRenderer.js");
-        const svg = new SVGRenderer(camera, { background: transparent ? null : background });
+        const svg = new SVGRenderer(camera, { background: transparent && backgroundAlpha(background) === 0 ? null : background });
         if (saveLastFrame) {
             const svgPath = outPath.replace(/\.[^.]+$/, "") + ".svg";
             let last = "";
@@ -595,20 +615,20 @@ async function renderPrepared(sceneOrConstruct, options, prep, maxFilesCached, o
             if (!last)
                 last = svg.renderToString(scene.mobjects);
             writeFileSync(svgPath, last);
-            if (verbose)
-                console.log(`✓ Saved SVG -> ${svgPath}`);
+            logMessage("INFO", `✓ Saved SVG -> ${svgPath}`, verbose);
             return { output: svgPath, frames: 1, fps, pixelWidth, pixelHeight, sounds: scene.sounds?.length ?? 0, sections: scene.sections, lastFrame: true };
         }
+        // Read here, for a sequence of files only: an mp4 does not need the value of the config.
+        const zeroPad = options.zeroPad ?? renderConfig().zero_pad;
         const frameDir = outPath.replace(/\.[^.]+$/, "") + "_svg";
         mkdirSync(frameDir, { recursive: true });
         let frameIndex = 0, emitted = 0;
         scene.frameHandler = async (mobjects) => {
             emitted++;
-            writeFileSync(`${frameDir}/frame_${String(frameIndex++).padStart(6, "0")}.svg`, svg.renderToString(mobjects));
+            writeFileSync(`${frameDir}/frame_${String(frameIndex++).padStart(zeroPad, "0")}.svg`, svg.renderToString(mobjects));
         };
         await stayAwake(scene, () => runConstruct(sceneOrConstruct, scene, resolvedParams));
-        if (verbose)
-            console.log(`✓ Wrote ${emitted} SVG frames -> ${frameDir}`);
+        logMessage("INFO", `✓ Wrote ${emitted} SVG frames -> ${frameDir}`, verbose);
         return { output: frameDir, frames: emitted, fps, pixelWidth, pixelHeight, sounds: scene.sounds?.length ?? 0, sections: scene.sections };
     }
     // --- saveLastFrame: render everything, keep only the final drawn frame, write
@@ -626,12 +646,12 @@ async function renderPrepared(sceneOrConstruct, options, prep, maxFilesCached, o
             lastBuf = canvas.toBuffer("image/png");
         }
         writeFileSync(pngPath, lastBuf);
-        if (verbose)
-            console.log(`✓ Saved last frame -> ${pngPath}`);
+        logMessage("INFO", `✓ Saved last frame -> ${pngPath}`, verbose);
         return { output: pngPath, frames: 1, fps, pixelWidth, pixelHeight, sounds: scene.sounds?.length ?? 0, sections: scene.sections, lastFrame: true };
     }
     // --- png-sequence: write numbered PNGs to a directory. ---
     if (format === "png-sequence") {
+        const zeroPad = options.zeroPad ?? renderConfig().zero_pad;
         const frameDir = outPath.replace(/\.[^.]+$/, "") + "_frames";
         mkdirSync(frameDir, { recursive: true });
         let frameIndex = 0;
@@ -639,13 +659,12 @@ async function renderPrepared(sceneOrConstruct, options, prep, maxFilesCached, o
         scene.frameHandler = async (mobjects) => {
             renderer.renderScene(mobjects);
             emitted++;
-            writeFileSync(`${frameDir}/frame_${String(frameIndex++).padStart(6, "0")}.png`, canvas.toBuffer("image/png"));
+            writeFileSync(`${frameDir}/frame_${String(frameIndex++).padStart(zeroPad, "0")}.png`, canvas.toBuffer("image/png"));
         };
         await stayAwake(scene, () => runConstruct(sceneOrConstruct, scene, resolvedParams));
         if (emitted === 0)
             await scene.emitFrame();
-        if (verbose)
-            console.log(`✓ Rendered ${emitted} frames @ ${fps}fps -> ${frameDir}`);
+        logMessage("INFO", `✓ Rendered ${emitted} frames @ ${fps}fps -> ${frameDir}`, verbose);
         return { output: frameDir, frames: emitted, fps, pixelWidth, pixelHeight, sounds: scene.sounds?.length ?? 0, sections: scene.sections };
     }
     // --- First-party JS encoders (apng | zip | gif with encoder:"js"): frames are
@@ -680,8 +699,7 @@ async function renderPrepared(sceneOrConstruct, options, prep, maxFilesCached, o
             catch { /* never created */ }
             throw err;
         }
-        if (verbose)
-            console.log(`✓ Rendered ${jsEmitted} frames @ ${fps}fps -> ${outPath} (JS ${format} encoder)`);
+        logMessage("INFO", `✓ Rendered ${jsEmitted} frames @ ${fps}fps -> ${outPath} (JS ${format} encoder)`, verbose);
         return { output: outPath, frames: jsEmitted, fps, pixelWidth, pixelHeight, sounds: 0, sections: scene.sections };
     }
     // --- Caching path: render each play()/wait segment to its own partial movie
@@ -716,6 +734,7 @@ async function renderPrepared(sceneOrConstruct, options, prep, maxFilesCached, o
             const reuse = existsSync(partialPath);
             if (reuse)
                 reusedPartials++;
+            logMessage("DEBUG", `segment ${rec.index} (${rec.kind}): ${reuse ? "from the cache" : "drawn"}, ${partialPath}`);
             return reuse ? { skip: true } : undefined;
         };
         scene.frameHandler = createRgbaFrameHandler(renderer, ctx, pixelWidth, pixelHeight, async (frame) => {
@@ -751,13 +770,11 @@ async function renderPrepared(sceneOrConstruct, options, prep, maxFilesCached, o
         // max_files_cached (#146): off unless set. Never removes this render's own partials.
         if (maxFilesCached !== null) {
             const pruned = prunePartialCache(cacheDir, maxFilesCached, concatList);
-            if (verbose && pruned.removed.length)
-                console.log(`Pruned ${pruned.removed.length} cached partial(s) (max_files_cached = ${maxFilesCached})`);
+            if (pruned.removed.length)
+                logMessage("INFO", `Pruned ${pruned.removed.length} cached partial(s) (max_files_cached = ${maxFilesCached})`, verbose);
         }
         await addSoundAndSections(scene, outPath, { format, saveSections, watermark: options.watermark, flattened: encoding.flatten, verbose });
-        if (verbose) {
-            console.log(`✓ Rendered ${emitted} frames @ ${fps}fps -> ${outPath} (${reusedPartials} partial(s) reused)`);
-        }
+        logMessage("INFO", `✓ Rendered ${emitted} frames @ ${fps}fps -> ${outPath} (${reusedPartials} partial(s) reused)`, verbose);
         return { output: outPath, frames: emitted, fps, pixelWidth, pixelHeight, sounds: scene.sounds?.length ?? 0, sections: scene.sections, reusedPartials, cached: true };
     }
     // --- Single-stream path (caching disabled or range filtering active). ---
@@ -777,9 +794,7 @@ async function renderPrepared(sceneOrConstruct, options, prep, maxFilesCached, o
         throw err;
     }
     await addSoundAndSections(scene, outPath, { format, saveSections, watermark: options.watermark, flattened: encoding.flatten, verbose });
-    if (verbose) {
-        console.log(`✓ Rendered ${emitted} frames @ ${fps}fps -> ${outPath}`);
-    }
+    logMessage("INFO", `✓ Rendered ${emitted} frames @ ${fps}fps -> ${outPath}`, verbose);
     return { output: outPath, frames: emitted, fps, pixelWidth, pixelHeight, sounds: scene.sounds?.length ?? 0, sections: scene.sections };
 }
 /** Delete the partial-movie-file cache directory next to an output path. */

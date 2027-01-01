@@ -3,6 +3,7 @@
 // and StandingWave mirror manim-physics' analytic wave mobjects.
 import { VMobject } from "../mobject/VMobject.js";
 import { Color } from "../core/color.js";
+import { rangeArg } from "../core/number_arg.js";
 export class WaveCurve extends VMobject {
     amplitude;
     wavelength;
@@ -15,7 +16,8 @@ export class WaveCurve extends VMobject {
     _baseline;
     constructor(config = {}) {
         super();
-        const [xMin, xMax, xStep] = config.xRange ?? [-5, 5, 0.1];
+        const [xMin, xMax, xStep = 0.1] = config.xRange ?? [-5, 5];
+        rangeArg(`${this.constructor.name}: xRange`, [xMin, xMax, xStep]);
         this.xMin = xMin;
         this.xMax = xMax;
         this.xStep = xStep;

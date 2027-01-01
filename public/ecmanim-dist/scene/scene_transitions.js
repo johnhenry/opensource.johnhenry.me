@@ -8,6 +8,7 @@
 // "become" the next one. Timing/easing rides the existing transition
 // machinery in src/animation/transitions.ts (crossFade/slide + overlap
 // windows), so scene transitions and in-scene transitions stay consistent.
+import { withdraw } from "../animation/hand_over.js";
 import { Group } from "../mobject/Mobject.js";
 import { Transform, FadeOut } from "../animation/Animation.js";
 import { crossFade, slide } from "../animation/transitions.js";
@@ -64,8 +65,8 @@ async function runTransition(scene, incoming, build) {
     const outGroup = new Group(...outgoingMobs.filter((m) => !inMobs.includes(m)));
     const inGroup = new Group(...inMobs);
     await scene.play(build(outGroup, inGroup));
-    for (const m of outGroup.submobjects)
-        scene.remove(m);
+    // A part of the old content that the new content uses again stays (#535).
+    withdraw(scene, outGroup.submobjects, new Set(inGroup.getFamily()));
 }
 /**
  * Slide the current content out while the incoming content slides in from

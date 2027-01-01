@@ -9,10 +9,9 @@ export interface BraceConfig {
     direction?: number[];
     buff?: number;
     /**
-     * `"stroke"`: a curly line of constant width. `"filled"`: Manim CE's brace, a
-     * filled outline with thick shoulders and thin ends (`strokeWidth` 0 and
-     * `fillOpacity` 1 unless given). Default `"stroke"`; `ArcBrace` and
-     * `LineBrace` default to `"filled"`.
+     * `"filled"` (the default): Manim CE's brace, a filled outline with thick
+     * shoulders and thin ends (`strokeWidth` 0 and `fillOpacity` 1 unless given).
+     * `"stroke"`: a curly line of constant width.
      */
     glyph?: "stroke" | "filled";
     /** How tight the curls are, for the `"filled"` glyph (default 2, as in CE): lower is rounder. The `"stroke"` glyph ignores it. */
@@ -49,7 +48,7 @@ export interface BraceLabelConfig {
     buff?: number;
     labelBuff?: number;
     labelConstructor?: (text: string) => Mobject;
-    /** Options for the {@link Brace} itself, e.g. `{ glyph: "filled" }` (CE's `brace_config`). */
+    /** Options for the {@link Brace} itself, e.g. `{ sharpness: 1 }` (CE's `brace_config`). */
     braceConfig?: BraceConfig;
     [key: string]: any;
 }

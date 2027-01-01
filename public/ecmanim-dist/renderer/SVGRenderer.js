@@ -8,7 +8,9 @@
 // painter's order, and stroke widths are scaled by `camera.strokeScale()`.
 //
 // Isomorphic: no node-only imports. Importable in Node and the browser.
+import { drawing, partsDrawn } from "../core/drawn_parts.js";
 import { partialBezier } from "../core/math/bezier.js";
+import { logMessage } from "../core/log.js";
 import { Color } from "../core/color.js";
 import { radialGradientMatrix } from "../mobject/VMobject.js";
 import { closesCorners, comesBack, dashInPixels, drawnMiterLimit, newDashBudget } from "../core/stroke_dash.js";
@@ -117,7 +119,8 @@ export class SVGRenderer {
         return (Object.is(r, -0) ? 0 : r).toString();
     }
     // Render the current scene state to a complete standalone SVG document.
-    renderToString(mobjects) {
+    renderToString(mobjects) { return drawing(mobjects, () => this._renderToString(mobjects)); }
+    _renderToString(mobjects) {
         // Sync the viewport to an animatable camera frame (no-op when unset).
         this.camera.preRender?.();
         const { camera } = this;
@@ -146,7 +149,7 @@ export class SVGRenderer {
                 const type = m.constructor?.name ?? "ShaderMobject";
                 if (!this._warnedShaderTypes.has(type)) {
                     this._warnedShaderTypes.add(type);
-                    console.warn(`[ecmanim] SVGRenderer: ${type} is not supported and will not render ` +
+                    logMessage("WARNING", `[ecmanim] SVGRenderer: ${type} is not supported and will not render ` +
                         "(a ShaderMobject needs a GPU backend; see docs/renderers.md).");
                 }
             }
@@ -154,8 +157,7 @@ export class SVGRenderer {
                 const depth = camera3d ? camera3d.projectionDepth(centroid(m.points)) : 0;
                 flat.push({ mob: m, z, depth, seq: seq++ });
             }
-            const subs = m.submobjects ?? [];
-            for (const s of subs)
+            for (const s of partsDrawn(m))
                 collect(s, z);
         };
         for (const m of mobjects)
@@ -169,7 +171,7 @@ export class SVGRenderer {
                 const key = mob._presetOwner ?? mob;
                 if (!this._warnedParticles.has(key)) {
                     this._warnedParticles.add(key);
-                    console.warn(`[ecmanim] SVGRenderer: ${key === mob ? "ParticleSystem" : key.constructor?.name ?? "particle preset"} ` +
+                    logMessage("WARNING", `[ecmanim] SVGRenderer: ${key === mob ? "ParticleSystem" : key.constructor?.name ?? "particle preset"} ` +
                         "is not supported and will not render (particles, blend modes and soft/star materials are Canvas-2D only; " +
                         "see docs/particles.md). Use the Canvas-2D backend.");
                 }

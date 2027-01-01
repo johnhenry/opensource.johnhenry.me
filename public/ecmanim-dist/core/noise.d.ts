@@ -1,3 +1,10 @@
+interface SceneRun {
+    id: number;
+    /** This run's position in each generator it draws from as a later run. */
+    states: WeakMap<object, number>;
+}
+/** @internal The scene run that is going on, if any. */
+export declare function currentSceneRun(): SceneRun | undefined;
 /**
  * @internal Run `fn` as one scene run (src/scene/orchestrate.ts and the other
  * places that call construct()). Inside a run already, `fn` is part of it.
@@ -39,4 +46,5 @@ export interface FbmOptions {
 export declare function fbm(noise: (x: number, y: number) => number, options?: FbmOptions): (x: number, y: number) => number;
 /** 3D counterpart of {@link fbm}. */
 export declare function fbm3(noise: (x: number, y: number, z: number) => number, options?: FbmOptions): (x: number, y: number, z: number) => number;
+export {};
 //# sourceMappingURL=noise.d.ts.map

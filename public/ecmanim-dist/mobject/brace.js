@@ -1,8 +1,8 @@
 // Brace mobjects: a curly-brace VMobject spanning a mobject's extent in a given
 // direction, with helpers for attaching a text/tex label at the brace tip.
 // Ported (shape-approximated) from ManimCommunity's manim/mobject/svg/brace.py.
-// Two shapes (`glyph`): "stroke", a stroked centerline built from bezier points
-// (two half-spans meeting at a central tip), and "filled", CE's own outline.
+// Two shapes (`glyph`): "filled", CE's own outline, and "stroke", a stroked
+// centerline built from bezier points (two half-spans meeting at a central tip).
 import { VMobject, VGroup } from "./VMobject.js";
 import { Mobject, Group } from "./Mobject.js";
 import { Text } from "./text/Text.js";
@@ -113,7 +113,7 @@ export class Brace extends VMobject {
     _tip;
     _span;
     constructor(mobject, config = {}) {
-        const glyph = config.glyph ?? "stroke";
+        const glyph = config.glyph ?? "filled";
         if (glyph !== "stroke" && glyph !== "filled") {
             throw new Error(`Brace: glyph must be "stroke" or "filled" (got ${JSON.stringify(glyph)})`);
         }
@@ -327,7 +327,7 @@ export class ArcBrace extends Brace {
         const angle = arc ? arc.angle : 2;
         const s = Math.max(1, radius);
         super([[0, startAngle * s, 0], [0, (startAngle + angle) * s, 0]], {
-            ...config, direction: config.direction ?? V.RIGHT, glyph: config.glyph ?? "filled",
+            ...config, direction: config.direction ?? V.RIGHT,
         });
         this._tipIndex ??= STROKE_TIP_INDEX;
         const dx = Math.log(Math.max(radius, 0.3));
@@ -354,7 +354,7 @@ export class LineBrace extends Brace {
     constructor(line, config = {}) {
         const angle = line.getAngle(), center = line.getCenter();
         const flat = line.points.map((p) => V.add(center, V.rotateVector(V.sub(p, center), -angle)));
-        super(flat, { ...config, direction: config.direction ?? V.UP, glyph: config.glyph ?? "filled" });
+        super(flat, { ...config, direction: config.direction ?? V.UP });
         this._tipIndex ??= STROKE_TIP_INDEX;
         this.rotate(angle, { aboutPoint: center });
     }

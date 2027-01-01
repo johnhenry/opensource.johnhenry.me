@@ -4,6 +4,7 @@
 // Node-only.
 /// <reference types="node" />
 import { isMainThread } from "node:worker_threads";
+import { logMessage } from "../core/log.js";
 /** Seconds without a new frame before the note. The variable is for the tests. */
 const limit = () => Number(process.env.ECMANIM_WAIT_NOTE_SECONDS) || 30;
 /**
@@ -36,7 +37,7 @@ export async function stayAwake(scene, run, known) {
             return;
         noted = true;
         const last = scene.playRecords.length - 1;
-        console.warn(`[ecmanim] no new frame for ${Math.round(waited)} s: the scene is waiting for something ` +
+        logMessage("WARNING", `[ecmanim] no new frame for ${Math.round(waited)} s: the scene is waiting for something ` +
             (last < 0 ? "before its first animation" : `after animation ${last} (play() and wait() calls, counted from 0)`) +
             (isMainThread ? ". The render goes on when it comes." : ", in a worker but not in the main thread."));
         timer.unref();

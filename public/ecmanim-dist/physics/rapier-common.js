@@ -4,6 +4,7 @@
 // carrier-updater that steps an engine each frame — live here to avoid drift.
 import { Mobject } from "../mobject/Mobject.js";
 import { fixedStepper } from "./rigid.js";
+import { logMessage } from "../core/log.js";
 // Round mobject types collide better as a ball; everything else as a cuboid.
 // A bounding box alone can't distinguish a sphere from a cube, so we peek at the
 // constructor name for the common round primitives and default to cuboid.
@@ -61,7 +62,7 @@ export function warnNonFiniteRapierOutput(body, engineName) {
     if (warnedNonFinite.has(body))
         return;
     warnedNonFinite.add(body);
-    console.warn(`[ecmanim physics] ${engineName} produced a non-finite (NaN/Infinity) position or rotation for a body -- ` +
+    logMessage("WARNING", `[ecmanim physics] ${engineName} produced a non-finite (NaN/Infinity) position or rotation for a body -- ` +
         "skipping this step's update for it to avoid corrupting its mobject's point data. This body will no longer move.");
 }
 //# sourceMappingURL=rapier-common.js.map

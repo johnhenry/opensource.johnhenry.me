@@ -18,6 +18,7 @@ export declare class Homotopy extends Animation {
     setup(): void;
     protected applyToMember(_m: any, _index: number): void;
     interpolateMobject(alpha: number): void;
+    usesSubmobjectStagger(): boolean;
     finish(): this;
 }
 /**

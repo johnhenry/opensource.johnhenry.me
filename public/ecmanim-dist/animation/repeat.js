@@ -7,7 +7,7 @@
 // Animation, an AnimationGroup, or a built Timeline identically.
 import { numberOptions } from "../core/number_arg.js";
 import { Animation } from "./Animation.js";
-import { activeSwap } from "./hand_over.js";
+import { activeSwap, looseAtStart } from "./hand_over.js";
 // NOTE: a `rateFunc` in the constructor's config is NOT used to drive playback
 // -- interpolate() dispatches directly to the wrapped animation's own timing
 // per cycle, to avoid double-easing confusion (the wrapped animation already
@@ -114,7 +114,8 @@ export class Repeat extends Animation {
         return super.setRateFunc(rateFunc);
     }
     getMobjectsToRemove() {
-        return this.animation.getMobjectsToRemove();
+        // Played backwards at the end, everything is there that was there at the start (#536).
+        return this._endsAtStart() ? looseAtStart(this.animation) : this.animation.getMobjectsToRemove();
     }
 }
 //# sourceMappingURL=repeat.js.map

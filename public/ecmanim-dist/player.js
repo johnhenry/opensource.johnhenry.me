@@ -12,6 +12,7 @@
 // raw pixel buffers when browser globals are missing, and playback becomes a
 // no-op. `any` is used freely for the host canvas APIs.
 import { Camera, CanvasRenderer } from "./renderer/CanvasRenderer.js";
+import { drawing } from "./core/drawn_parts.js";
 import { makeScene, runConstruct } from "./scene/orchestrate.js";
 import { qualityOrMedium } from "./core/quality.js";
 /** The canvas's size on one axis when the host set it explicitly, else undefined (so the quality preset applies). */
@@ -244,7 +245,9 @@ export class Player {
         if (!this._liveRenderer || !this._lastMobjects)
             return;
         // `extra` (a Studio diagnostic overlay) is drawn on top, through the same camera, and is not kept.
-        this._liveRenderer.renderScene(extra.length ? [...this._lastMobjects, ...extra] : this._lastMobjects);
+        // Inside drawing(), so that the longer list leaves out what the scene does.
+        const live = this._lastMobjects, renderer = this._liveRenderer;
+        drawing(live, () => renderer.renderScene(extra.length ? [...live, ...extra] : live));
     }
     /** The live mobjects of the last recorded frame (what `rerenderCurrentFrame()` draws), or null before a recording. */
     get liveMobjects() {

@@ -53,6 +53,13 @@ export declare function _registerGroupFactory(fn: (mobs: Mobject[]) => Mobject):
 /** @internal A plain Group around `mobs` (manim's `Group(*mobjects)`). */
 export declare function _groupOf(mobs: Mobject[]): Mobject;
 /**
+ * The eased progress of one member of the family in this frame: its own while a
+ * `lagRatio` spreads the animation over the members, else `alpha`, that of the
+ * whole animation.
+ * @internal
+ */
+export declare function alphaOf(anim: Animation, member: any, alpha: number): number;
+/**
  * The eased value an animation ends at: `rateFunc(1)`. Exactly 0 or 1 when a
  * rate function only misses it by rounding, so that the end is exact.
  * @internal
@@ -77,12 +84,21 @@ export declare class Animation {
     reverseRateFunc?: boolean;
     constructor(mobject: Mobject | null, config?: AnimationConfig);
     private _applyTimeSpan;
+    /**
+     * CE `get_sub_alpha()`: the eased progress of submobject `index` when the
+     * whole animation is at `alpha` of its time. With lag L and n submobjects the
+     * run time is divided into (n-1)*L + 1 parts, and submobject i has the one
+     * that starts at i*L. The time is shared out first, then the rate function
+     * goes over each part, so each submobject is eased by itself.
+     */
     getSubAlpha(alpha: number, index: number, numSubmobjects: number): number;
     begin(): this;
     setup(): void;
     finish(): this;
     interpolate(alpha: number): void;
     usesSubmobjectStagger(): boolean;
+    /** The members in the order of their turns. */
+    protected staggerOrder(members: any[]): any[];
     interpolateSubmobject(_submob: any, _subAlpha: number, _index: number): void;
     interpolateMobject(_alpha: number): void;
     getMobjectsToIntroduce(): Mobject[];
@@ -100,6 +116,9 @@ export declare class Animation {
      * `scene.play(animation, { rateFunc })` does the same.
      */
     setRateFunc(rateFunc: RateFunc | string): this;
+    private _reverse;
+    /** @internal `base` played backwards, for `reverseRateFunc`. */
+    protected _backwards(base: RateFunc): RateFunc;
     /** CE `is_remover()`: whether the mobject leaves the scene when the animation ends. */
     isRemover(): boolean;
     /** CE `is_introducer()`: whether the mobject is added to the scene when the animation starts. */
@@ -124,6 +143,17 @@ export declare class Animation {
     /** @internal */
     _copyWith(memo: Map<any, any>): this;
 }
+/** @internal For hand_over.ts. `change` is called when parts come in or go; `away` are those that the target does not draw. */
+export interface Becomes {
+    target: any;
+    aligned?: boolean;
+    change?: (away: Set<any>) => void;
+}
+/** @internal A part that has faded out as the target does not draw it, and the opacities of the target there. */
+export type Faded = {
+    part: Mobject;
+    look: Record<string, unknown>;
+};
 export declare class Transform extends Animation {
     target: any;
     replace: boolean;
@@ -138,8 +168,13 @@ export declare class Transform extends Animation {
     constructor(mobject: Mobject, target: Mobject, config?: AnimationConfig & {
         replace?: boolean;
     });
+    /** @internal What the mobject turns into, before `begin()`. */
+    _becomes(): Becomes;
+    /** @internal */
+    _takeFaded(): Faded[];
     setup(): void;
     interpolateMobject(alpha: number): void;
+    usesSubmobjectStagger(): boolean;
 }
 export declare class ReplacementTransform extends Transform {
     introduced: any;
@@ -171,9 +206,6 @@ export declare class Create extends Animation {
     protected drawMember(m: any, index: number, a: number): void;
     usesSubmobjectStagger(): boolean;
     interpolateSubmobject(submob: any, subAlpha: number, index: number): void;
-    /** Draw order for the staggered timeline (Write(reverse) flips it). */
-    protected staggerOrder(members: any[]): any[];
-    interpolate(alpha: number): void;
     interpolateMobject(alpha: number): void;
     finish(): this;
 }
@@ -193,6 +225,7 @@ export declare class Write extends Create {
     protected drawMember(m: any, index: number, a: number): void;
     finish(): this;
 }
+/** Create, backwards. With a `lagRatio` (default 1) the first member goes first, as in CE. */
 export declare class Uncreate extends Create {
     constructor(mobject: Mobject, config?: AnimationConfig);
     finish(): this;
@@ -238,7 +271,6 @@ export declare class FadeIn extends Animation {
     protected fadeMember(m: any, i: number, a: number): void;
     usesSubmobjectStagger(): boolean;
     interpolateSubmobject(submob: any, subAlpha: number, index: number): void;
-    interpolate(alpha: number): void;
     interpolateMobject(alpha: number): void;
     finish(): this;
 }
@@ -265,6 +297,7 @@ export declare class FadeOut extends Animation {
     setup(): void;
     getMobjectsToIntroduce(): Mobject[];
     getMobjectsToRemove(): Mobject[];
+    usesSubmobjectStagger(): boolean;
     interpolateMobject(alpha: number): void;
     finish(): this;
 }
@@ -272,12 +305,23 @@ export declare class ApplyMethod extends Animation {
     method: string | ((...args: any[]) => any);
     args: any[];
     targetCopy: any;
+    /** From `pathFunc` or `pathArc`; only there when one was given. */
+    pathFunc?: PathFunc;
     constructor(mobject: Mobject, method: string | ((...args: any[]) => any), ...args: any[]);
+    /** Only there when a part comes in or goes, so that other cache keys stay as they are. */
+    private _changes?;
+    private _make;
+    /** @internal */
+    _becomes(): Becomes;
+    /** @internal */
+    _takeFaded(): Faded[];
     setup(): void;
     interpolateMobject(alpha: number): void;
+    usesSubmobjectStagger(): boolean;
 }
 export declare const Shift: (mob: Mobject, vec: number[], config?: AnimationConfig) => ApplyMethod;
 export declare const MoveTo: (mob: Mobject, pt: number[], config?: AnimationConfig) => ApplyMethod;
+/** `config` goes to `scale()` too, for its `aboutPoint` and `scaleStroke`. */
 export declare const ScaleAnim: (mob: Mobject, f: number, config?: AnimationConfig) => ApplyMethod;
 export declare class FadeToColor extends ApplyMethod {
     constructor(mobject: Mobject, color: any, config?: AnimationConfig);

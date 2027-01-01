@@ -3,6 +3,8 @@
 // the APNG and ZIP-sequence encoders. Isomorphic: no node:* imports.
 import { zlibSync } from "fflate";
 import { crc32Update } from "./crc32.js";
+import { checkDims, checkFrame } from "./frame.js";
+export { checkDims, checkFrame };
 export const PNG_SIGNATURE = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
 export function ascii(s) {
     const out = new Uint8Array(s.length);
@@ -41,18 +43,6 @@ export function compressRgba(rgba, width, height, level) {
         raw.set(rgba.subarray(y * stride, (y + 1) * stride), y * (stride + 1) + 1);
     }
     return zlibSync(raw, { level: level });
-}
-export function checkFrame(rgba, width, height) {
-    const want = width * height * 4;
-    if (rgba.length !== want) {
-        throw new Error(`addFrame(): expected ${want} bytes (${width}x${height} RGBA), got ${rgba.length}`);
-    }
-}
-export function checkDims(width, height) {
-    for (const [k, v] of [["width", width], ["height", height]]) {
-        if (!Number.isInteger(v) || v < 1 || v > 0x7fffffff)
-            throw new Error(`${k} must be a positive integer, got ${v}`);
-    }
 }
 export function concat(parts) {
     let n = 0;

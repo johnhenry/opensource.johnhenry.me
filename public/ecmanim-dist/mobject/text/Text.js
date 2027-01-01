@@ -10,12 +10,13 @@
 // legacy raster canvas behaviour (`_isText` + a bounding box the renderer's
 // drawText special-cases). This keeps the browser demos and font-less Node
 // working. The raster class is still exported as RasterText and is what
-// DecimalNumber builds on.
+// RasterDecimalNumber builds on.
 import { Mobject } from "../Mobject.js";
-import { VGroup } from "../VMobject.js";
+import { VMobject, VGroup } from "../VMobject.js";
 import { Color } from "../../core/color.js";
 import * as V from "../../core/math/vector.js";
-import { getDefaultFont, getRegisteredFont } from "../vectorized_text.js";
+import { fontList, getDefaultFont, getRegisteredFont } from "../vectorized_text.js";
+import { warnOnce } from "../../core/warn_once.js";
 import { buildGlyphRun, isTextShapingBackendActive, measureGlyphRunWidth, UNITS_PER_WORLD } from "../text_shaping.js";
 // Rough per-character width factor for layout estimation without a context.
 export const CHAR_ASPECT = 0.55;
@@ -237,6 +238,10 @@ export class Text extends VGroup {
         if (this._isText)
             this._rasterFontSize = size;
     }
+    /** The font names that `font` can take: those given to `registerFont`. Fonts of the system are not listed. */
+    static fontList() {
+        return fontList();
+    }
     /** The string this text was built from (manim's `text` / `get_text()`). */
     getText() {
         return this.text;
@@ -261,9 +266,11 @@ export class Text extends VGroup {
         this.opacity = config.opacity ?? 1;
         // A string `font` that names a registered family (registerFont, #137) uses
         // that font's outlines; any other string keeps the default font, as before.
-        const font = config.font && typeof config.font !== "string"
-            ? config.font
-            : (typeof config.font === "string" ? getRegisteredFont(config.font) : undefined) ?? getDefaultFont();
+        const named = typeof config.font === "string" ? getRegisteredFont(config.font) : undefined;
+        const font = config.font && typeof config.font !== "string" ? config.font : named ?? getDefaultFont();
+        if (config.warnMissingFont && typeof config.font === "string" && !named) {
+            warnMissing(config.font, font ? "the default font is used" : "the canvas looks for it");
+        }
         if (config.width != null) {
             // Real glyph-advance measurement when a vector font is available (so
             // wrap decisions match what will actually render), else the same
@@ -279,6 +286,8 @@ export class Text extends VGroup {
                 : (line) => estimateTextSize(line, this.fontSize).width;
             this.text = wrapPlainText(this.text, config.width, measure);
         }
+        // Before the glyphs are laid out: some of these change how wide the text is.
+        const runs = this._runsOf(config, String(text));
         if (!font) {
             // FALLBACK: build as raster text (renderer draws it via drawText).
             this._buildAsRaster(config);
@@ -290,7 +299,7 @@ export class Text extends VGroup {
         // Vector mode.
         this._font = font;
         this._shapingBackend = isTextShapingBackendActive();
-        this._buildGlyphs(font);
+        const pieces = this._buildGlyphs(font, runs);
         this.setStyle({
             fillColor: this.fillColor,
             fillOpacity: this.fillOpacity,
@@ -299,6 +308,7 @@ export class Text extends VGroup {
             strokeOpacity: this.strokeOpacity,
         });
         // Apply per-substring styling.
+        this._applyRuns(runs);
         if (config.t2s)
             this._applyT2s(config.t2s);
         if (config.t2w)
@@ -309,11 +319,15 @@ export class Text extends VGroup {
             this.setColorByT2g(config.t2g);
         if (config.gradient)
             this.setColorByGradientText(config.gradient);
+        this._drawTextLines(pieces);
         // Re-baseline the layout record on the final geometry: per-substring
         // styling (faux italic shear) and placement below are construction-time
         // edits, not later edits a measurement should call provisional.
         const preMin = this._layoutRecord ? [...this.getBoundingBox().min] : null;
         const at = config.point ?? config.at;
+        // A line under the text moves the middle, but not the baseline.
+        if (this.submobjects.length > this.chars.submobjects.length)
+            this.baselineOffset -= this.getCenter()[1];
         if (at)
             this.moveTo(at);
         else
@@ -363,8 +377,138 @@ export class Text extends VGroup {
     currentFontHeight() {
         return (this.getHeight() / Math.max(1, this.numLines ?? 1)) / this.lineSpacing;
     }
+    // --- styled pieces (MarkupText, t2f) --------------------------------------
+    /** The runs of the markup, moved to where wrapping left their text, and those of `t2f`. */
+    _runsOf(config, given) {
+        const plain = this.text.replace(/\n/g, ""), before = given.replace(/\n/g, "");
+        let runs = config._runs ?? [];
+        if (runs.length && plain !== before) {
+            // Wrapping changes only the spaces, so the characters between them can be counted.
+            const places = [];
+            for (let i = 0; i < plain.length; i++)
+                if (plain[i] !== " ")
+                    places.push(i);
+            const count = new Array(before.length + 1).fill(0);
+            for (let i = 0; i < before.length; i++)
+                count[i + 1] = count[i] + (before[i] !== " " ? 1 : 0);
+            runs = runs.map((run) => ({ ...run, start: places[count[run.start]] ?? plain.length, end: (places[count[run.end] - 1] ?? -1) + 1 }))
+                .filter((run) => run.end > run.start);
+        }
+        const out = [...runs];
+        for (const [substr, font] of Object.entries(config.t2f ?? {})) {
+            for (let at = plain.indexOf(substr); substr && at >= 0; at = plain.indexOf(substr, at + substr.length)) {
+                out.push({ start: at, end: at + substr.length, font });
+            }
+        }
+        return out.map((run) => {
+            if (typeof run.font !== "string")
+                return run;
+            const { font: name, ...rest } = run, found = getRegisteredFont(name);
+            if (!found && config.warnMissingFont)
+                warnMissing(name, "the font around it is used");
+            return found ? { ...rest, font: found } : rest;
+        });
+    }
+    /** Colour, weight and slant of the runs, on the glyphs. An inner run comes after the one around it. */
+    _applyRuns(runs) {
+        const slanted = new Set();
+        for (const run of runs) {
+            const glyphs = this._glyphsForRange(run.start, run.end);
+            if (run.italic)
+                for (const g of glyphs)
+                    if (!slanted.has(g)) {
+                        slanted.add(g);
+                        slant(g);
+                    }
+            if (run.bold)
+                for (const g of glyphs)
+                    this._embolden(g);
+            if (run.color)
+                for (const g of glyphs)
+                    g_set(g, Color.parse(run.color));
+            if (run.gradient)
+                this._gradientAcross(glyphs, run.gradient);
+        }
+    }
+    /** The lines of `<u>` and `<s>`, as mobjects after the glyphs. They are not in `chars`. */
+    _drawTextLines(pieces) {
+        if (!this._layoutRecord)
+            return;
+        const [ox, oy] = this._layoutRecord.origin;
+        const lines = [];
+        for (const kind of ["underline", "strike"]) {
+            for (const p of pieces) {
+                if (!p[kind] || !(p.x1 > p.x0))
+                    continue;
+                const post = p.font.tables?.post, os2 = p.font.tables?.os2, em = p.em / (p.font.unitsPerEm || 1000);
+                const [at, thick] = kind === "underline" ? [post?.underlinePosition, post?.underlineThickness] : [os2?.yStrikeoutPosition, os2?.yStrikeoutSize];
+                const height = thick > 0 ? thick * em : p.em * 0.05;
+                const top = oy + p.y + (thick > 0 && at ? at * em : p.em * (kind === "underline" ? -0.1 : 0.3));
+                const lean = p.italic ? top * SLANT : 0;
+                const end = ox + p.x1 + lean;
+                let first = true;
+                for (let i = 0; i < this._charSource.length; i++) {
+                    const at = this._charSource[i], glyph = this.chars.submobjects[i], before = lines[lines.length - 1];
+                    if (at < p.start || at >= p.end)
+                        continue;
+                    // One line for what looks the same, so that there is no seam; a new one where the colour of the text changes.
+                    const same = !!before && before.top === top && before.height === height && before.glyph.fillColor.toHex(true) === glyph.fillColor.toHex(true);
+                    if (first ? !(same && Math.abs(before.x1 - (ox + p.x0 + lean)) < 1e-9) : !same) {
+                        const x0 = ox + p.x0 + lean + (first ? 0 : measureGlyphRunWidth(this._plainText.slice(p.start, at), { font: p.font, px: UNITS_PER_WORLD, scaleToWorld: p.em / UNITS_PER_WORLD }));
+                        if (!first)
+                            before.x1 = x0;
+                        lines.push({ x0, x1: end, top, height, glyph });
+                    }
+                    else
+                        before.x1 = end;
+                    first = false;
+                }
+            }
+        }
+        for (const { x0, x1, top, height, glyph } of lines) {
+            const line = new VMobject();
+            line.setPointsAsCorners([[x0, top, 0], [x1, top, 0], [x1, top - height, 0], [x0, top - height, 0], [x0, top, 0]]);
+            line.setStyle({ fillColor: glyph.fillColor, fillOpacity: glyph.fillOpacity, strokeColor: glyph.fillColor, strokeWidth: 0, strokeOpacity: 0 });
+            line._textLine = true;
+            this.add(line);
+        }
+    }
+    /** The parts of a line of text that are laid out alike, from left to right. */
+    _piecesOf(line, offset, y, font, runs) {
+        const cuts = new Set([offset, offset + line.length]);
+        for (const run of runs)
+            if (lays(run))
+                for (const cut of [run.start, run.end])
+                    if (cut > offset && cut < offset + line.length)
+                        cuts.add(cut);
+        const at = [...cuts].sort((a, b) => a - b);
+        const em = this.fontSize * 1.4;
+        return at.slice(0, -1).map((start, i) => {
+            const piece = { start, end: at[i + 1], x0: 0, x1: 0, y, em, font };
+            for (const run of runs) {
+                if (run.start > start || run.end <= start)
+                    continue;
+                if (run.rise)
+                    piece.y += run.rise * piece.em;
+                if (run.size) {
+                    const size = "times" in run.size ? piece.em * run.size.times : "named" in run.size ? em * run.size.named : fontSizePt(run.size.points) * 1.4;
+                    if (size < 1e9)
+                        piece.em = size; // sizes inside sizes can grow past every number
+                }
+                if (run.font)
+                    piece.font = run.font;
+                if (run.underline)
+                    piece.underline = true;
+                if (run.strike)
+                    piece.strike = true;
+                if (run.italic)
+                    piece.italic = true;
+            }
+            return piece;
+        });
+    }
     // --- vector construction ------------------------------------------------
-    _buildGlyphs(font) {
+    _buildGlyphs(font, runs = []) {
         const px = UNITS_PER_WORLD;
         const scaleToWorld = (this.fontSize / px) * 1.4;
         this.chars = new VGroup();
@@ -373,6 +517,9 @@ export class Text extends VGroup {
         this._plainText = lines.join("");
         // Vertical advance per line (world units).
         const lineHeight = this.fontSize * this.lineSpacing;
+        // Without a run that moves or resizes text, or draws a line, each line is one piece.
+        const styled = runs.some(lays);
+        const all = [], advances = [];
         let sourceIndex = 0; // index into _plainText
         for (let li = 0; li < lines.length; li++) {
             const line = lines[li];
@@ -381,7 +528,23 @@ export class Text extends VGroup {
             // glyph plus any combining marks share a single VMobject and a single
             // _charSource slot, so `chars`/index-based selection operate on
             // clusters, matching how a user perceives "one character."
-            const { entries } = buildGlyphRun(line, { font, px, scaleToWorld, ligatures: !this.disableLigatures });
+            const pieces = styled ? this._piecesOf(line, sourceIndex, y, font, runs) : [];
+            const entries = styled ? [] : buildGlyphRun(line, { font, px, scaleToWorld, ligatures: !this.disableLigatures }).entries;
+            let pen = 0;
+            for (const piece of pieces) {
+                const scale = piece.em / px;
+                const run = buildGlyphRun(this._plainText.slice(piece.start, piece.end), { font: piece.font, px, scaleToWorld: scale, ligatures: !this.disableLigatures });
+                piece.x0 = pen;
+                for (const entry of run.entries) {
+                    if (pen !== 0 || piece.y !== y)
+                        entry.mob.shift([pen, piece.y - y, 0]);
+                    entries.push(entry);
+                }
+                pen = piece.x1 = pen + run.endX * scale;
+                all.push(piece);
+            }
+            if (styled)
+                advances.push(pen);
             for (const entry of entries) {
                 const mob = entry.mob;
                 mob.fillColor = Color.parse(this.fillColor);
@@ -433,6 +596,7 @@ export class Text extends VGroup {
                 probe: all.length ? [[...all[0]], [...all[all.length - 1]]] : [],
                 lineHeight,
                 scaleToWorld,
+                ...(styled ? { advances } : {}),
             };
             // Glyphs were laid out with the first line's BASELINE at y=0, so after
             // centering the baseline sits at -c.y relative to the mobject center.
@@ -440,6 +604,7 @@ export class Text extends VGroup {
             // on a true shared baseline instead of by bounding-box centers.
             this.baselineOffset = -c[1];
         }
+        return all;
     }
     // --- substring selection ------------------------------------------------
     // Indices in _plainText where `substr` occurs (all non-overlapping matches).
@@ -603,27 +768,26 @@ export class Text extends VGroup {
             const bold = /bold|[6-9]00/i.test(weight);
             for (const part of this.getPartsByText(substr)) {
                 for (const g of part.submobjects) {
-                    const m = g;
-                    if (bold) {
-                        m.strokeColor = Color.parse(m.fillColor);
-                        m.strokeWidth = Math.max(m.strokeWidth, this.fontSize * 2.2);
-                        m.strokeOpacity = m.fillOpacity;
-                    }
+                    if (bold)
+                        this._embolden(g);
                 }
             }
         }
         return this;
     }
+    _embolden(m) {
+        m.strokeColor = Color.parse(m.fillColor);
+        m.strokeWidth = Math.max(m.strokeWidth, this.fontSize * 2.2);
+        m.strokeOpacity = m.fillOpacity;
+    }
     // Slant per substring. Emulated by a horizontal shear about the baseline.
     _applyT2s(t2s) {
-        for (const [substr, slant] of Object.entries(t2s)) {
-            if (!/italic|oblique/i.test(slant))
+        for (const [substr, how] of Object.entries(t2s)) {
+            if (!/italic|oblique/i.test(how))
                 continue;
             for (const part of this.getPartsByText(substr)) {
                 for (const g of part.submobjects) {
-                    const m = g;
-                    for (const p of m.points)
-                        p[0] += p[1] * 0.2; // shear x by 0.2*y
+                    slant(g);
                 }
             }
         }
@@ -673,7 +837,8 @@ export class Text extends VGroup {
         // Rebuild the chars VGroup to reference the copied submobjects (order-preserved).
         const nc = new VGroup();
         for (const s of c.submobjects)
-            nc.add(s);
+            if (!s._textLine)
+                nc.add(s);
         c.chars = nc;
         c._charSource = [...this._charSource];
         c._plainText = this._plainText;
@@ -683,94 +848,130 @@ export class Text extends VGroup {
         return c;
     }
 }
+/** Italics are emulated: x moves by this much of y. */
+const SLANT = 0.2;
+function slant(m) {
+    for (const p of m.points)
+        p[0] += p[1] * SLANT;
+}
+function warnMissing(name, instead) {
+    const known = fontList();
+    warnOnce(`font ${name.trim().toLowerCase()}`, `Text: the font ${JSON.stringify(name)} is not registered, so ${instead}. Registered: ${known.length ? known.join(", ") : "none"}. See registerFont().`);
+}
 // Helper: set all colour channels on a glyph.
 function g_set(m, c) {
     m.fillColor = Color.parse(c);
     m.strokeColor = Color.parse(c);
     m.color = Color.parse(c);
 }
-export class MarkupText extends Text {
-    constructor(markup = "", config = {}) {
-        const { plain, t2c, t2w, t2s, t2g } = MarkupText._parse(String(markup));
-        // Merge parsed maps under any explicitly-provided config maps (config wins).
-        const merged = {
-            ...config,
-            t2c: { ...t2c, ...(config.t2c ?? {}) },
-            t2w: { ...t2w, ...(config.t2w ?? {}) },
-            t2s: { ...t2s, ...(config.t2s ?? {}) },
-            t2g: { ...t2g, ...(config.t2g ?? {}) },
-        };
-        super(plain, merged);
+/** Whether the run changes where glyphs are, or needs to know it. */
+const lays = (r) => !!(r.font || r.size || r.rise || r.underline || r.strike);
+/** Pango's steps between named sizes. */
+const STEP = 1.2;
+const NAMED_SIZES = { "xx-small": -3, "x-small": -2, small: -1, medium: 0, large: 1, "x-large": 2, "xx-large": 3 };
+/** `font_size` of a span, or null for one that is not understood. */
+function markupSize(value) {
+    const v = value.trim().toLowerCase();
+    if (Object.hasOwn(NAMED_SIZES, v))
+        return { named: STEP ** NAMED_SIZES[v] };
+    if (v === "larger")
+        return { times: STEP };
+    if (v === "smaller")
+        return { times: 1 / STEP };
+    const number = /^(\d+(?:\.\d+)?|\.\d+)(pt|%)?$/.exec(v);
+    // The limit is that of Pango, a 32-bit number of 1024ths of a point.
+    if (!number || !(Number(number[1]) > 0) || Number(number[1]) >= 2 ** (number[2] ? 21 : 31))
+        return null;
+    if (number[2] === "%")
+        return { times: Number(number[1]) / 100 };
+    return { points: number[2] === "pt" ? Number(number[1]) : Number(number[1]) / 1024 };
+}
+const ENTITIES = { lt: "<", gt: ">", amp: "&", quot: '"', apos: "'", nbsp: "\u00a0" };
+/** Replace `&lt;`, `&#60;`, `&#x3c;` and the like. What is not an entity stays as it is. */
+function unescapeMarkup(text) {
+    return text.replace(/&(?:#(\d{1,7})|#x([0-9a-f]{1,6})|([a-z]+));/gi, (all, dec, hex, name) => {
+        if (name)
+            return Object.hasOwn(ENTITIES, name) ? ENTITIES[name] : all;
+        const code = dec ? Number(dec) : parseInt(hex, 16);
+        return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : all;
+    });
+}
+/** The style of one opening tag. A tag that is not known gives an empty one: it is left out of the text, as before. */
+function markupStyle(name, attributes) {
+    const a = {};
+    // Each word is read once, also one without a value.
+    for (const m of attributes.matchAll(/([\w-]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g)) {
+        const value = m[2] ?? m[3] ?? m[4];
+        if (value !== undefined)
+            a[m[1].toLowerCase()] = unescapeMarkup(value);
     }
-    // Very small tag-stack parser. Returns the tag-stripped text plus text-to-*
-    // maps keyed by the exact substring each run covers.
-    static _parse(markup) {
-        const t2c = {};
-        const t2w = {};
-        const t2s = {};
-        const t2g = {};
-        let plain = "";
-        const stack = [];
-        const top = () => stack[stack.length - 1] ?? { bold: false, italic: false };
-        const open = [];
-        const tagRe = /<(\/?)([a-zA-Z]+)((?:\s+[^>]*)?)>/g;
-        let last = 0;
-        let m;
-        const pushText = (txt) => {
-            plain += txt;
-        };
-        while ((m = tagRe.exec(markup)) !== null) {
-            pushText(markup.slice(last, m.index));
-            last = tagRe.lastIndex;
-            const closing = m[1] === "/";
-            const name = m[2].toLowerCase();
-            const attrs = m[3] ?? "";
-            if (!closing) {
-                const parent = top();
-                const run = { bold: parent.bold, italic: parent.italic, color: parent.color };
-                if (name === "b")
-                    run.bold = true;
-                else if (name === "i")
-                    run.italic = true;
-                else if (name === "span") {
-                    const fg = /(?:foreground|color)\s*=\s*"([^"]*)"/i.exec(attrs);
-                    if (fg)
-                        run.color = fg[1];
-                    if (/font_weight\s*=\s*"(?:bold|[6-9]00)"/i.test(attrs))
-                        run.bold = true;
-                    if (/font_style\s*=\s*"(?:italic|oblique)"/i.test(attrs))
-                        run.italic = true;
-                }
-                else if (name === "gradient") {
-                    const from = /from\s*=\s*"?([#\w]+)"?/i.exec(attrs);
-                    const to = /to\s*=\s*"?([#\w]+)"?/i.exec(attrs);
-                    run.gradientFrom = from ? from[1] : undefined;
-                    run.gradientTo = to ? to[1] : undefined;
-                }
-                stack.push(run);
-                open.push({ run, start: plain.length });
-            }
-            else {
-                const o = open.pop();
-                stack.pop();
-                if (o) {
-                    const substr = plain.slice(o.start);
-                    const run = o.run;
-                    if (substr) {
-                        if (run.bold)
-                            t2w[substr] = "bold";
-                        if (run.italic)
-                            t2s[substr] = "italic";
-                        if (run.color)
-                            t2c[substr] = run.color;
-                        if (run.gradientFrom && run.gradientTo)
-                            t2g[substr] = [run.gradientFrom, run.gradientTo];
-                    }
-                }
-            }
+    switch (name) {
+        case "b": return { bold: true };
+        case "i": return { italic: true };
+        case "u": return { underline: true };
+        case "s": return { strike: true };
+        case "big": return { size: { times: STEP } };
+        case "small": return { size: { times: 1 / STEP } };
+        case "sub": return { size: { times: 0.7 }, rise: -0.15 };
+        case "sup": return { size: { times: 0.7 }, rise: 0.35 };
+        case "tt": return { font: "monospace" };
+        case "color": return { color: a.col ?? a.color ?? a.c };
+        case "gradient": return a.from && a.to ? { gradient: [a.from, a.to] } : {};
+        case "span": {
+            const size = a.font_size ?? a.size;
+            return {
+                color: a.foreground ?? a.color ?? a.fgcolor,
+                bold: /^(?:bold|[6-9]00)$/i.test(a.font_weight ?? a.weight ?? "") || undefined,
+                italic: /^(?:italic|oblique)$/i.test(a.font_style ?? a.style ?? "") || undefined,
+                font: a.font_family ?? a.face,
+                size: size === undefined ? undefined : markupSize(size) ?? undefined,
+                underline: (a.underline !== undefined && !/^(?:none|false)$/i.test(a.underline)) || undefined,
+                strike: /^(?:true|yes|1)$/i.test(a.strikethrough ?? "") || undefined,
+            };
         }
-        pushText(markup.slice(last));
-        return { plain, t2c, t2w, t2s, t2g };
+        default: return {};
+    }
+}
+export class MarkupText extends Text {
+    /**
+     * Text with tags, as Manim CE's `MarkupText`: `<b>`, `<i>`, `<u>`, `<s>`, `<sub>`, `<sup>`, `<big>`, `<small>`,
+     * `<tt>`, `<color col="...">`, `<gradient from="..." to="...">` and `<span foreground="..." font_size="...">`.
+     * Write `&lt;` for `<` and `&amp;` for `&`. The maps of `config`, such as `t2c`, come on top of the tags.
+     */
+    constructor(markup = "", config = {}) {
+        const { plain, runs } = MarkupText._parse(String(markup));
+        super(plain, { ...config, _runs: runs });
+    }
+    /** The text without its tags, and what each pair of tags does. In the order in which they open: the inner one counts. */
+    static _parse(markup) {
+        let plain = "", length = 0, last = 0;
+        const push = (raw) => {
+            const text = unescapeMarkup(raw);
+            plain += text;
+            length += text.replace(/\n/g, "").length;
+        };
+        const runs = [];
+        const open = new Map(); // by name, the innermost one last
+        // After the last ">" there is no tag.
+        for (const m of markup.slice(0, markup.lastIndexOf(">") + 1).matchAll(/<(\/?)([a-zA-Z]+)((?:\s+[^>]*)?)>/g)) {
+            push(markup.slice(last, m.index));
+            last = m.index + m[0].length;
+            const name = m[2].toLowerCase();
+            if (!m[1]) {
+                const run = { start: length, end: -1, ...markupStyle(name, m[3]) };
+                runs.push(run);
+                if (!open.has(name))
+                    open.set(name, []);
+                open.get(name).push(run);
+                continue;
+            }
+            // `<b><i>x</b></i>`: each tag ends where its own closing tag is.
+            const run = open.get(name)?.pop();
+            if (run)
+                run.end = length;
+        }
+        push(markup.slice(last));
+        return { plain, runs: runs.filter((r) => r.end > r.start) }; // a tag that is not closed does nothing
     }
 }
 //# sourceMappingURL=Text.js.map

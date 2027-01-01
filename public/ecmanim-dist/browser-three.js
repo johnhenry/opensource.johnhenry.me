@@ -14,7 +14,7 @@ import { mixSounds, playSound, recordSceneWithAudio, requireAudioCodec } from ".
 import { qualityOrMedium } from "./core/quality.js";
 import { nextFrame as abortableFrame } from "./abortable_frame.js";
 import { createMp4FrameEncoder } from "./webcodecs_mp4.js";
-import { drainRecorder, webmFrom } from "./recorder_drain.js";
+import { drainRecorder, streamOf, webmFrom } from "./recorder_drain.js";
 export * from "./index.js";
 export { ThreeRenderer };
 // Voiceover in the browser: live speech through the Web Speech API (spoken, not
@@ -120,14 +120,18 @@ export async function record(sceneOrConstruct, options = {}) {
             canvas, fps, bitrate: options.bitrate, render: (mobjects) => renderer.render(mobjects),
         });
     }
-    const stream = canvas.captureStream(0);
-    const track = stream.getVideoTracks()[0];
     const mime = MediaRecorder.isTypeSupported("video/webm;codecs=vp9") ? "video/webm;codecs=vp9" : "video/webm";
     const chunks = [];
-    const recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: options.bitrate ?? 8_000_000 });
-    recorder.ondataavailable = (e) => { if (e.data.size)
-        chunks.push(e.data); };
-    recorder.start();
+    let recorder, capture = () => { }, whole = false;
+    // At the first frame and not before: Firefox begins the file with a picture of the canvas as it was.
+    const begin = () => {
+        const from = streamOf(canvas);
+        ({ capture, whole } = from);
+        recorder = new MediaRecorder(from.stream, { mimeType: mime, videoBitsPerSecond: options.bitrate ?? 8_000_000 });
+        recorder.ondataavailable = (e) => { if (e.data.size)
+            chunks.push(e.data); };
+        recorder.start();
+    };
     const nextFrame = () => new Promise((r) => requestAnimationFrame(r));
     const scene = makeScene(sceneOrConstruct, { fps, camera });
     scene.acceptsEvents = options.liveInput === true;
@@ -136,17 +140,18 @@ export async function record(sceneOrConstruct, options = {}) {
     // paced to its real target time — exactly like play() below — or rAF firing
     // faster than `fps` (e.g. unthrottled headless Chrome) compresses the whole
     // clip into a fraction of its intended runTime.
-    const start = performance.now();
+    let start = 0;
     let frame = 0;
     let firstAt = 0, lastAt = 0; // when the first and the last frame were captured
     scene.writingFrames = true; // frames go to the recording: no scene.restoreState() here (#159)
     scene.frameHandler = async (mobjects) => {
         renderer.render(mobjects);
-        if (track.requestFrame)
-            track.requestFrame();
+        if (frame === 0)
+            begin();
+        capture();
         lastAt = performance.now();
         if (frame === 0)
-            firstAt = lastAt;
+            start = firstAt = lastAt; // the file begins here, however long the first frame took to draw
         frame++;
         const target = start + (frame * 1000) / fps;
         // ALWAYS yield at least one rAF per frame (do-while, not while): when a
@@ -166,7 +171,10 @@ export async function record(sceneOrConstruct, options = {}) {
     finally {
         scene.writingFrames = false;
     }
-    await drainRecorder(recorder, frame, { until: Math.max(0, lastAt - firstAt - 500 / fps) });
+    if (frame === 0)
+        begin(); // a scene without a frame
+    if (!whole)
+        await drainRecorder(recorder, frame, { until: Math.max(0, lastAt - firstAt - 500 / fps) });
     await new Promise((res) => { recorder.onstop = () => res(); recorder.stop(); });
     return await webmFrom(chunks, 1000 / fps);
 }

@@ -23,6 +23,7 @@ import { tmpdir, hostname } from "node:os";
 import { join, resolve, sep } from "node:path";
 import { randomUUID } from "node:crypto";
 import { artifactExtension } from "./protocol.js";
+import { logMessage } from "../core/log.js";
 const defaultRenderImpl = async (job, ctx) => {
     const spec = job.spec;
     const renderOpts = { ...(spec.render ?? {}), output: ctx.outputPath, verbose: false };
@@ -119,8 +120,7 @@ export class ServiceWorker {
         try {
             const scenePath = this.scenePath(job);
             const outputPath = join(workDir, `out-${job.id}.${artifactExtension(job.spec)}`);
-            if (verbose)
-                console.log(`[worker ${this.workerId}] rendering job ${job.id}: ${job.spec.scene}`);
+            logMessage("INFO", `[worker ${this.workerId}] rendering job ${job.id}: ${job.spec.scene}`, verbose);
             const renderImpl = this.opts.renderImpl ?? defaultRenderImpl;
             const stats = await renderImpl(job, {
                 scenePath,
@@ -159,12 +159,10 @@ export class ServiceWorker {
             });
             if (complete.status !== 200)
                 throw new Error(`complete failed: HTTP ${complete.status}`);
-            if (verbose)
-                console.log(`[worker ${this.workerId}] job ${job.id} done`);
+            logMessage("INFO", `[worker ${this.workerId}] job ${job.id} done`, verbose);
         }
         catch (e) {
-            if (verbose)
-                console.error(`[worker ${this.workerId}] job ${job.id} failed: ${e?.message}`);
+            logMessage("ERROR", `[worker ${this.workerId}] job ${job.id} failed: ${e?.message}`, verbose);
             await this.api(`/api/v1/worker/jobs/${job.id}/fail`, {
                 method: "POST",
                 headers: { "content-type": "application/json" },
@@ -187,8 +185,7 @@ export class ServiceWorker {
                 res = await this.api(`/api/v1/worker/claim?wait=${waitSec}`, { method: "POST" });
             }
             catch (e) {
-                if (this.opts.verbose)
-                    console.error(`[worker ${this.workerId}] claim error: ${e?.message}`);
+                logMessage("ERROR", `[worker ${this.workerId}] claim error: ${e?.message}`, !!this.opts.verbose);
                 if (this.opts.once)
                     return;
                 await new Promise((r) => setTimeout(r, 2000));

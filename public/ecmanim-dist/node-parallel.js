@@ -40,7 +40,8 @@ import { Worker, isMainThread, parentPort, workerData } from "node:worker_thread
 import { Camera, CanvasRenderer } from "./renderer/CanvasRenderer.js";
 import { Scene, computeRenderConfigHash, computeParamsHash, runAndDispose } from "./scene/Scene.js";
 import { inSceneRun } from "./core/noise.js";
-import { config as manimConfig } from "./_config.js";
+import { checkSeed, startRandom, startRandomOfFields } from "./core/random.js";
+import { config as manimConfig, renderConfig } from "./_config.js";
 import { muteWarnOnce } from "./core/warn_once.js";
 import { sceneExport } from "./scene/orchestrate.js";
 import { discoverScene, partitionSegments } from "./scene/render_frame.js";
@@ -59,14 +60,18 @@ import "./scene/known_classes.js";
 import { createRgbaFrameHandler, createPartialEncoder } from "./renderer/raw_frames.js";
 import { backgroundAlpha } from "./core/background.js";
 import { resolveEncoderSettings, encoderCacheSalt } from "./core/encoder_settings.js";
+import { logMessage } from "./core/log.js";
+import { withLogFile } from "./renderer/log_file.js";
+import { openBar } from "./renderer/progress_bar.js";
 // The options with the size, frame rate, background and font that render() would
 // use, and the resolved params (undefined when the caller didn't opt in).
 // Deterministic: workers and the concat step must derive the SAME params (and
 // thus the same cache salt) independently.
-async function resolveOptions(target, options) {
+async function resolveOptions(target, given) {
+    const options = fillFromConfig(given);
     const { resolvedParams, pixelWidth, pixelHeight, fps, background, vectorFont } = await resolveRenderSettings(target, options);
     return {
-        options: { ...fillFromConfig(options), pixelWidth, pixelHeight, fps, background, vectorFont, quality: undefined, resolution: undefined, style: undefined, aspectRatio: undefined },
+        options: { ...options, pixelWidth, pixelHeight, fps, background, vectorFont, quality: undefined, resolution: undefined, style: undefined, aspectRatio: undefined },
         params: resolvedParams,
     };
 }
@@ -89,6 +94,7 @@ function resolveRender(options, partialDir) {
 // ---------------------------------------------------------------------------
 async function loadSceneTarget(sceneModulePath, sceneExportName) {
     const url = pathToFileURL(resolve(sceneModulePath)).href;
+    startRandomOfFields(checkSeed(manimConfig.seed, "config: seed")); // what the file draws at once is the same in every worker
     const mod = await import(__rewriteRelativeImportExtension(url));
     const exp = sceneExport(mod, sceneExportName);
     if (exp == null) {
@@ -147,7 +153,7 @@ function buildScene(target, opts) {
         return {
             scene,
             run: async () => {
-                await inSceneRun(() => runAndDispose(scene, async () => { await target(scene, params); }));
+                await inSceneRun(() => (startRandom(scene.randomSeed), runAndDispose(scene, async () => { await target(scene, params); })));
                 scene.finalizeSections();
             },
         };
@@ -254,6 +260,17 @@ waited = 0) {
 // PUBLIC: renderParallel — orchestrate discovery, sharding, workers, concat.
 // ---------------------------------------------------------------------------
 export async function renderParallel(sceneModulePath, sceneExportName, options = {}) {
+    void renderConfig().verbosity;
+    if (options.dryRun ?? renderConfig().dry_run) {
+        // Nothing is written, so there is nothing for workers to hand over.
+        const { workers: _workers, outPath, ...rest } = options;
+        const { render } = await import("./node.js");
+        const drawn = await render(await loadSceneTarget(sceneModulePath, sceneExportName), { ...rest, output: outPath, dryRun: true });
+        return { outPath: drawn.output, segments: 0, workers: 1, reused: 0, sounds: drawn.sounds };
+    }
+    return withLogFile(options.outPath ?? options.output ?? "output.mp4", () => renderWithWorkers(sceneModulePath, sceneExportName, options));
+}
+async function renderWithWorkers(sceneModulePath, sceneExportName, options) {
     if (!(options.disableCaching ?? manimConfig.disable_caching))
         return renderSegments(sceneModulePath, sceneExportName, options);
     // The workers hand their segments over as files, so without the cache they
@@ -334,9 +351,7 @@ async function renderSegments(sceneModulePath, sceneExportName, given, partialDi
         || options.fromAnimationNumber != null || options.uptoAnimationNumber != null
         || options.camera instanceof Camera;
     if (workers <= 1 || onePiece || segmentCount < 2 * workers || manifest.every((s) => s.endFrame === s.startFrame)) {
-        if (verbose) {
-            console.log(`[parallel] ${segmentCount} segment(s), ${workers} worker(s) — falling back to sequential render()`);
-        }
+        logMessage("INFO", `[parallel] ${segmentCount} segment(s), ${workers} worker(s) — falling back to sequential render()`, verbose);
         const { render } = await import("./node.js");
         // Every option as it was given, so that none is lost here.
         const { outPath: _outPath, workers: _workers, ...rest } = given;
@@ -383,7 +398,13 @@ async function renderSegments(sceneModulePath, sceneExportName, given, partialDi
         .filter((j) => j.indices.length > 0);
     let totalReused = 0;
     let segmentsDone = 0;
-    options.onProgress?.({ segmentsDone: 0, segmentsTotal: segmentCount });
+    // Only the workers know the frames, so this bar counts the segments.
+    const bar = openBar();
+    const progress = () => {
+        options.onProgress?.({ segmentsDone, segmentsTotal: segmentCount });
+        bar?.show(`${jobs.length} workers, segments`, segmentsDone, segmentCount);
+    };
+    progress();
     const started = new Map(); // by threadId, which a worker that has ended no longer has
     const results = await Promise.all(jobs.map(({ indices }) => new Promise((res, rej) => {
         const w = new Worker(thisFileUrl, {
@@ -406,7 +427,7 @@ async function renderSegments(sceneModulePath, sceneExportName, given, partialDi
         w.once("message", (m) => {
             if (m && m.ok) {
                 segmentsDone += indices.length;
-                options.onProgress?.({ segmentsDone, segmentsTotal: segmentCount });
+                progress();
                 res({ encoded: m.encoded ?? 0, reused: m.reused ?? 0 });
             }
             else
@@ -420,9 +441,9 @@ async function renderSegments(sceneModulePath, sceneExportName, given, partialDi
         // Nobody needs the other workers now, and renderParallel() may remove their directory next.
         await Promise.all([...started.values()].map(stopWorker));
         for (const thread of started.keys())
-            removeTempFilesOf(thread, r.cacheDir);
+            await removeTempFilesOf(thread, r.cacheDir);
         throw err;
-    });
+    }).finally(() => bar?.end());
     for (const res of results)
         totalReused += res.reused;
     // 4. Concat the manifest's partials in play order, each followed by the
@@ -438,12 +459,10 @@ async function renderSegments(sceneModulePath, sceneExportName, given, partialDi
     // before it is concatenated; this render's own partials are always kept.
     if (maxFilesCached !== null && partialDir === undefined) {
         const pruned = prunePartialCache(r.cacheDir, maxFilesCached, concatList);
-        if (verbose && pruned.removed.length)
-            console.log(`[parallel] pruned ${pruned.removed.length} cached partial(s) (max_files_cached = ${maxFilesCached})`);
+        if (pruned.removed.length)
+            logMessage("INFO", `[parallel] pruned ${pruned.removed.length} cached partial(s) (max_files_cached = ${maxFilesCached})`, verbose);
     }
-    if (verbose) {
-        console.log(`✓ [parallel] ${segmentCount} segment(s), ${jobs.length} worker(s) -> ${r.outPath} (${totalReused} reused)`);
-    }
+    logMessage("INFO", `✓ [parallel] ${segmentCount} segment(s), ${jobs.length} worker(s) -> ${r.outPath} (${totalReused} reused)`, verbose);
     // 5. The timeline, when asked for: one drawing-free run of construct() in
     //    this thread, with the same size/fps/params as the sequential path.
     let timeline;
@@ -465,6 +484,9 @@ if (!isMainThread && workerData && workerData.__manimParallel) {
     // Re-create the main thread's registerFont() families before the scene is built (#137).
     restoreRegisteredFonts(wd.registeredFonts);
     Object.assign(manimConfig, wd.config);
+    // The main thread ran the scene and said the rest.
+    if (String(manimConfig.verbosity).toUpperCase() === "DEBUG")
+        manimConfig.verbosity = "INFO";
     // stopWorker(). The listener must not keep this worker alive.
     parentPort.on("message", () => process.exit(0));
     parentPort.unref();

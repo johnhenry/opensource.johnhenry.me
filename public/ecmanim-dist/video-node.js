@@ -36,6 +36,7 @@ import { tmpdir } from "node:os";
 import { VideoMobject } from "./mobject/video_mobject.js";
 import { probeVideo, extractFrames, runFfmpeg } from "./renderer/ffmpeg.js";
 import { isIIIFManifest, resolveIIIFVideo } from "./metadata.js";
+import { logMessage } from "./core/log.js";
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 /**
  * A VideoFrameProvider backed by a directory of PNG frames that were already
@@ -177,14 +178,12 @@ export async function loadVideo(path, options = {}) {
     // Treat the cache as valid if it holds at least `want` frames (extraction is
     // deterministic, so a full run always produces the same set).
     if (haveFramesDir.length >= want && haveFramesDir.length > 0) {
-        if (verbose)
-            console.log(`[loadVideo] frame cache hit (${haveFramesDir.length} frames) -> ${cacheDir}`);
+        logMessage("INFO", `[loadVideo] frame cache hit (${haveFramesDir.length} frames) -> ${cacheDir}`, verbose);
         files = haveFramesDir.map((f) => join(cacheDir, f));
     }
     else {
         mkdirSync(cacheDir, { recursive: true });
-        if (verbose)
-            console.log(`[loadVideo] extracting frames @ ${decodeFps}fps -> ${cacheDir}`);
+        logMessage("INFO", `[loadVideo] extracting frames @ ${decodeFps}fps -> ${cacheDir}`, verbose);
         files = await extractFrames(mediaSrc, {
             fps: decodeFps,
             scale: options.scale,

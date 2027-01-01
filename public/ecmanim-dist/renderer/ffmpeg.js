@@ -3,8 +3,8 @@
 // the same way, so these live in one leaf module to keep partial-movie files
 // byte-compatible across both cache paths. Node-only (spawns the `ffmpeg` CLI).
 /// <reference types="node" />
-import { spawn } from "node:child_process";
-import { mkdirSync, writeFileSync, existsSync, rmSync, readdirSync, renameSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
+import { mkdirSync, writeFileSync, existsSync, rmSync, readdirSync, renameSync, statSync } from "node:fs";
 import { dirname, join, extname, basename } from "node:path";
 import { threadId } from "node:worker_threads";
 import { DEFAULT_CRF, DEFAULT_ENCODER_PRESET } from "../core/encoder_settings.js";
@@ -41,13 +41,28 @@ export function tempPathFor(outPath) {
     hasTempFilesIn(dirname(outPath));
     return join(dirname(outPath), `${stem}.tmp-${tempSuffix()}${ext}`);
 }
+/**
+ * Remove the unfinished file of a render that failed. On Windows the system can hold it for a moment after its
+ * ffmpeg has ended (#528). It is only a leftover: when it stays, that must not take the place of the error of the scene.
+ * @internal
+ */
+export async function discard(path, remove = (p) => rmSync(p, { force: true })) {
+    for (let left = 40; left > 0; left--) {
+        try {
+            return remove(path);
+        }
+        catch {
+            await new Promise((r) => setTimeout(r, 50));
+        }
+    }
+}
 /** Remove the unfinished files in `dir` of a thread of this process that has ended: its ffmpeg may have made one while it was being stopped. */
-export function removeTempFilesOf(thread, dir) {
+export async function removeTempFilesOf(thread, dir) {
     if (!existsSync(dir))
         return;
     for (const f of readdirSync(dir))
         if (f.includes(`.tmp-${processMark}-t${thread}-`))
-            rmSync(join(dir, f), { force: true });
+            await discard(join(dir, f));
 }
 // The ffmpeg argument vector for a frame encode reading PNGs (default) or
 // straight-alpha RGBA from stdin. Pure. Codec/pixel-format is chosen by
@@ -113,6 +128,23 @@ export function keepAlphaArgs(file) {
 export function startFfmpeg(opts) {
     return spawn("ffmpeg", ffmpegEncodeArgs(opts), { stdio: ["pipe", "inherit", opts.verbose ? "inherit" : "ignore"] });
 }
+/**
+ * End an ffmpeg at once. On Windows the `ffmpeg` in the PATH is often a small launcher that starts the real one, as
+ * Chocolatey installs it. Ending only the launcher leaves the real ffmpeg running: it finds its input closed, and
+ * then writes the file that nobody wants, after it has been removed (#549). So there everything that it started ends too.
+ * One that has ended by itself is left alone: another program can have its number by now.
+ * @internal
+ */
+export function killFfmpeg(ff) {
+    if (ff.exitCode !== null || ff.signalCode !== null)
+        return;
+    if (process.platform === "win32" && ff.pid !== undefined) {
+        const taskkill = join(process.env.SystemRoot ?? "C:\\Windows", "System32", "taskkill.exe");
+        if (spawnSync(taskkill, ["/pid", String(ff.pid), "/T", "/F"], { stdio: "ignore", windowsHide: true }).status === 0)
+            return;
+    }
+    ff.kill("SIGKILL");
+}
 // Await the write callback so at most one frame is pending, even for large
 // RGBA buffers. The encoder owns the stream's error listener (see below).
 export function writeToStream(stream, buf) {
@@ -153,7 +185,7 @@ export function createFfmpegEncoder(opts) {
     let exited = false;
     let finished = false;
     // process.exit() in a scene, or a worker that ends early: nobody calls abort().
-    const onExit = () => { ff.kill("SIGKILL"); rmSync(tempPath, { force: true }); };
+    const onExit = () => { killFfmpeg(ff); rmSync(tempPath, { force: true }); };
     addOpenEncoder(onExit);
     // In a worker of renderParallel(), ffmpeg does not keep the thread alive between
     // two frames, so a worker whose scene waits for something that never comes can
@@ -208,9 +240,9 @@ export function createFfmpegEncoder(opts) {
             // being discarded, so use unconditional termination and wait for close.
             keepAlive(true);
             if (!exited)
-                ff.kill("SIGKILL");
+                killFfmpeg(ff);
             await closed;
-            rmSync(tempPath, { force: true });
+            await discard(tempPath);
         },
     };
 }
@@ -261,6 +293,35 @@ export function runFfmpeg(args, verbose, throwOnFail = false) {
         ff.on("error", (e) => (throwOnFail ? rej(e) : res(false)));
     });
 }
+/** The first packets of a video: how many there are, up to `count`, and how many frames the first one is decoded before it is shown. */
+async function firstPackets(file, count) {
+    const text = await new Promise((res) => {
+        let out = "";
+        const ff = spawn("ffmpeg", ["-v", "error", "-i", file, "-map", "0:v:0", "-c", "copy", "-frames:v", String(count), "-avoid_negative_ts", "disabled", "-f", "framecrc", "-"], { stdio: ["ignore", "pipe", "ignore"] });
+        ff.stdout.on("data", (d) => (out += d));
+        ff.on("error", () => res(""));
+        ff.on("close", () => res(out));
+    });
+    // stream, decoding time, time, duration, size, checksum
+    const packets = text.split("\n").filter((l) => /^\d/.test(l)).map((l) => l.split(",").map(Number));
+    const [first] = packets;
+    return { count: packets.length, delay: first && first[3] > 0 ? Math.round((first[2] - first[1]) / first[3]) : 0 };
+}
+/**
+ * x264 decodes a video of three frames or more some frames ahead, for its B-frames, and a shorter one not.
+ * When the first of the videos to join is such a short one, ffmpeg squeezes the decoding times of the others
+ * to fit, and the file says that it is some frames shorter than it is (#500). Returns how many; 0 when they fit.
+ */
+async function delayMissing(partials) {
+    if (!/\.mp4$/i.test(partials[0] ?? ""))
+        return 0;
+    const first = await firstPackets(partials[0], 3);
+    if (first.count === 0 || first.count > 2)
+        return 0;
+    // The largest file has as much of it as any.
+    const largest = partials.reduce((a, b) => (statSync(b).size > statSync(a).size ? b : a));
+    return (await firstPackets(largest, 1)).delay - first.delay;
+}
 // Concatenate partial movie files into the final output using ffmpeg's concat
 // demuxer (stream copy — no re-encode). Falls back to a re-encode concat if
 // stream-copy fails (e.g. mismatched partials). With `filter` they are always
@@ -274,8 +335,11 @@ export async function concatPartials(partials, outPath, verbose, filter) {
     const body = partials.map((p) => `file '${p.replace(/'/g, "'\\''")}'`).join("\n") + "\n";
     isTemporary(listPath);
     writeFileSync(listPath, body);
-    const args = ["-y", "-f", "concat", "-safe", "0", "-i", listPath, ...(filter ? ["-vf", filter] : ["-c", "copy"]), outPath];
-    const ok = await runFfmpeg(args, verbose, filter !== undefined);
+    const args = (how) => ["-y", "-f", "concat", "-safe", "0", "-i", listPath, ...how, outPath];
+    const delay = filter ? 0 : await delayMissing(partials);
+    // An ffmpeg without this filter joins them as they are.
+    const ok = (delay > 0 && await runFfmpeg(args(["-c", "copy", "-bsf:v", `setts=pts=PTS-STARTPTS:dts=(N-${delay})*DURATION`]), verbose)) ||
+        await runFfmpeg(args(filter ? ["-vf", filter] : ["-c", "copy"]), verbose, filter !== undefined);
     if (!ok) {
         // Re-encode fallback.
         const args2 = ["-y", "-f", "concat", "-safe", "0", "-i", listPath, outPath];

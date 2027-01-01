@@ -2,6 +2,7 @@
 // options. render() and renderParallel() both use this, so a scene looks the
 // same with and without workers.
 import { config as manimConfig, renderConfig } from "../_config.js";
+import { backgroundAlpha, backgroundRgb } from "./background.js";
 import { findQuality, qualityOrMedium } from "./quality.js";
 /**
  * `options` with what it leaves out taken from `config`: the format, the
@@ -24,11 +25,18 @@ export function fillFromConfig(options, picture = options.stillFrame != null || 
         ...options,
         format: format ?? (picture ? undefined : configured.format),
         transparent: transparent ?? (format === "mp4" ? false : configured.transparent),
+        // Only for the transparency that `config` asks for: `-t` is fully clear, as in Manim CE.
+        ...(transparent === undefined && format !== "mp4" && configured.background_opacity < 1 ? { _backgroundOpacity: configured.background_opacity } : {}),
         saveLastFrame: saveLastFrame ?? (picture || format != null ? false : configured.save_last_frame),
         fromAnimationNumber: ownRange ? from : configured.from_animation_number,
         uptoAnimationNumber: ownRange ? upto : configured.upto_animation_number,
     };
 }
+/**
+ * `options` have been through {@link fillFromConfig}. With `transparent` a
+ * background that the caller did not give keeps its colour and becomes clear,
+ * as in Manim CE (#350), unless it is not opaque already.
+ */
 export async function resolveRenderSettings(sceneOrConstruct, options) {
     // F8: resolve schema-validated params + calculateMetadata (Remotion-style). A
     // scene may expose a static `schema` (validates options.params) and/or a
@@ -73,7 +81,10 @@ export async function resolveRenderSettings(sceneOrConstruct, options) {
         }
     }
     const fps = options.fps ?? preset?.fps ?? sceneMeta.fps ?? manimConfig.fps ?? q.fps;
-    const background = options.background ?? stylePreset?.background ?? manimConfig.background ?? "#000000";
+    let background = options.background ?? stylePreset?.background ?? manimConfig.background ?? "#000000";
+    if (options.transparent && options.background == null && backgroundAlpha(background) === 1) {
+        background = `rgba(${backgroundRgb(background).join(", ")}, ${options._backgroundOpacity ?? 0})`;
+    }
     return { resolvedParams, pixelWidth, pixelHeight, fps, background, vectorFont: options.vectorFont ?? stylePreset?.font };
 }
 /**

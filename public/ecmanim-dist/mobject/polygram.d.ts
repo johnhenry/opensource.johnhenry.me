@@ -14,14 +14,10 @@ export declare class Polygram extends VMobject {
     /** All vertices flattened across every loop. */
     getVertices(): number[][];
     /**
-     * Round the corners of every loop with the given radius, replacing sharp
-     * corners with short arcs (approximated by straight bevels — sufficient for
-     * bounds/geometry parity without a true arc join).
-     *
-     * An array of radii, one per corner, draws true arcs: see
-     * {@link VMobject.roundCorners}, which also gives the order.
+     * Round the corners of every loop with circular arcs of the given radius, or
+     * of one radius per corner: see {@link VMobject.roundCorners}.
      */
-    roundCorners(given?: number | number[] | {
+    roundCorners(radius?: number | number[] | {
         radius: number | number[];
     }): this;
 }
@@ -46,8 +42,9 @@ export interface StarConfig extends RegularPolygramConfig {
     innerRadius?: number;
 }
 /**
- * An n-pointed star: alternating outer and inner vertices. When `innerRadius`
- * is not given it is derived from `density` (as in manim).
+ * An n-pointed star: alternating outer and inner vertices. Without
+ * `innerRadius` its edges follow those of `RegularPolygram(n, { density })`,
+ * as in Manim CE: a pentagram's outline for `new Star(5)`.
  */
 export declare class Star extends Polygram {
     constructor(n?: number, config?: StarConfig);

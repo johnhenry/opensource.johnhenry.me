@@ -113,9 +113,11 @@ export interface PolystarValues {
     outerRoundness?: number;
     innerRoundness?: number;
 }
+/** The most points of a star or polygon, as in After Effects. */
+export declare const MAX_STAR_POINTS = 10000;
 /** Polystar (sr) → closed path, following lottie-web's vertex/tangent
  *  construction (roundness = fraction of the circumscribed arc segment). */
-export declare function polystarPath(v: PolystarValues): LottiePath;
+export declare function polystarPath(v: PolystarValues, maxPoints?: number): LottiePath;
 /**
  * Map trim-path s/e/o values (s,e in percent; o in degrees, 360 = one full
  * loop) to a [start, end] window in [0, 1]. The offset rotates the window;

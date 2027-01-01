@@ -107,6 +107,10 @@ export interface SphereConfig extends SurfaceConfig {
      */
     center?: number[];
 }
+/**
+ * A sphere. As in Manim CE, u is the angle around the z axis (0 to 2 pi) and v
+ * the angle from the bottom (0) to the top (pi).
+ */
 export declare class Sphere extends Surface {
     radius: number;
     private _middle;
@@ -123,6 +127,10 @@ export interface CylinderConfig extends SurfaceConfig {
     showEnds?: boolean;
     direction?: number[];
 }
+/**
+ * A cylinder. As in Manim CE, u is the height along the axis (-height / 2 to
+ * height / 2) and v the angle around it (0 to 2 pi).
+ */
 export declare class Cylinder extends Surface {
     radius: number;
     cylHeight: number;
@@ -130,8 +138,8 @@ export declare class Cylinder extends Surface {
     axisDirection: number[];
     /** Halfway between the two ends, along the axis before it is turned. */
     private _endsMiddle;
-    /** The range of v of the whole cylinder, from the `height` given. */
-    private _fullV;
+    /** The range of u of the whole cylinder, from the `height` given. */
+    private _fullU;
     constructor(config?: CylinderConfig);
     private _readEnds;
     private _placeAlong;

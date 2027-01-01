@@ -97,6 +97,13 @@ export interface RenderOptions {
      *  `crf: 28`. An explicit `encoderPreset` or `crf` wins. Draft partials are
      *  cached apart from full-quality ones. */
     draft?: boolean;
+    /** Draw every frame, to see that the scene works, but write nothing: no
+     *  video, no partials, no timeline (config key `dry_run`). `frames` of the
+     *  result says how many there would be. Default false. */
+    dryRun?: boolean;
+    /** Digits of the frame number in `frame_000001.png`, for the formats
+     *  "png-sequence" and "svg" (config key `zero_pad`). Default 6. */
+    zeroPad?: number;
     [key: string]: any;
 }
 /** Options for {@link createFrameSeeker} / {@link renderFrameAt}: render()'s options plus which frames to keep. */

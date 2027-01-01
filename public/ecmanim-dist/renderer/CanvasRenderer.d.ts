@@ -92,6 +92,7 @@ export declare class CanvasRenderer {
     clear(): void;
     private _dashBudget;
     renderScene(mobjects: any[]): void;
+    private _renderScene;
     private _compositeFrame;
     private _drawFrameOverlays;
     /** SceneRenderer-shaped alias for renderScene(), satisfying the shared
@@ -99,7 +100,8 @@ export declare class CanvasRenderer {
      *  remains the primary, unchanged public method. */
     renderFrame(mobjects: Mobject[]): void;
     renderScene3D(mobjects: any[]): void;
-    _drawFixed(mob: any, fixedInFrame: boolean): void;
+    private _renderScene3D;
+    _drawFixed(mob: any, fixedInFrame: boolean, center?: number[]): void;
     _projectVertex(p: number[]): {
         x: number;
         y: number;

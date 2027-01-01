@@ -3,7 +3,12 @@ import type { Vec3 } from "../types.ts";
 export type PathFunc = (start: number[][], end: number[][], alpha: number) => Vec3[];
 /** Linear interpolation of each corresponding start/end point. */
 export declare function straightPath(): PathFunc;
-/** Move each point along a circular arc of `arcAngle` radians about `axis`. */
+/**
+ * Move each point along a circular arc of `arcAngle` radians about `axis`.
+ * When start and end are not at the same height along the axis, the point moves
+ * evenly from one height to the other, like on a screw. (Manim CE leaves the
+ * height as it is, and jumps at the end.)
+ */
 export declare function pathAlongArc(arcAngle: number, axis?: number[]): PathFunc;
 /** Half-circle clockwise path. */
 export declare function clockwisePath(): PathFunc;

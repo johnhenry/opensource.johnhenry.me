@@ -65,6 +65,8 @@ export declare class SingleStringMathTex extends VGroup {
 }
 /** What the `...ByTex` part selectors accept: a substring, a RegExp, or an array of either. */
 export type TexSelector = string | RegExp | ReadonlyArray<string | RegExp>;
+/** @internal The height of a formula as TeX set it. Two formulas whose `fontSize` is in this proportion have letters of one size. */
+export declare function _naturalHeight(formula: MathTex): number;
 export declare class MathTex extends VGroup {
     tex: string;
     texStrings: string[];

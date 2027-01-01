@@ -34,6 +34,7 @@ import { backgroundAlpha } from "./core/background.js";
 import { qualityOrMedium } from "./core/quality.js";
 import { runFfmpeg, remuxCopy } from "./renderer/ffmpeg.js";
 import { connectCDP, probeCDP } from "./renderer/cdp.js";
+import { logMessage } from "./core/log.js";
 const DEFAULT_CDP_URL = "http://localhost:9222";
 // Minimal MIME table for the ephemeral static server.
 const MIME = {
@@ -216,8 +217,7 @@ const HARNESS_PATH = "/__manim_gl_harness.html";
 // the captured video to disk. See file header for the design.
 export async function renderGL(options) {
     const verbose = options.verbose ?? false;
-    const log = (...a) => { if (verbose)
-        console.log("[renderGL]", ...a); };
+    const log = (...a) => { logMessage("INFO", ["[renderGL]", ...a].join(" "), verbose); };
     const { pixelWidth, pixelHeight, fps, cdpUrl, format, output, background } = resolveGLDims(options);
     const root = resolve(options.root ?? process.cwd());
     const sceneExport = options.sceneExport ?? "default";

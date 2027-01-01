@@ -15,6 +15,7 @@
 // the same CanvasRenderer that render() uses, so a seeked frame is
 // byte-identical to the same frame reached by playing through.
 import { makeScene, runConstruct } from "./orchestrate.js";
+import { dropHidden } from "../core/drawn_parts.js";
 // Private sentinel for the early stop (never escapes recordScene).
 class RecordingDone {
 }
@@ -59,7 +60,7 @@ export function snapshotMobjects(mobjects) {
         o.submobjects.forEach((s, i) => visit(s, c.submobjects[i]));
     };
     mobjects.forEach((m, i) => visit(m, copies[i]));
-    return copies;
+    return dropHidden(mobjects, copies);
 }
 /** Binary search: index of the last time <= t (clamped to the valid range). */
 export function frameIndexAtTime(frameTimes, t) {

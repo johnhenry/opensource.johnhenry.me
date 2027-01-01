@@ -1,11 +1,14 @@
 // Additional indication animations mirroring ManimCommunity
 // manim/animation/indication.py (ShowPassingFlash & friends, ApplyWave, Blink).
 import { numberOptions } from "../core/number_arg.js";
-import { Animation, Create, FadeIn, FadeOut, Transform } from "./Animation.js";
+import { Animation, alphaOf, Create, FadeIn, FadeOut, Transform } from "./Animation.js";
 import { AnimationGroup, Succession } from "./composition.js";
+import { copyToShow } from "./hand_over.js";
+import { targetFrom } from "../core/drawn_parts.js";
 import { setRetargetAfterHold } from "./retarget.js";
 import { Wiggle } from "./extra.js";
 import { functionFingerprint } from "../scene/fingerprint.js";
+import { fixWith } from "../renderer/fixed_with.js";
 import { strokeFingerprint } from "../scene/stroke_fingerprint.js";
 import { Circle } from "../mobject/geometry.js";
 import { SurroundingRectangle, Underline } from "../mobject/shape_matchers.js";
@@ -44,14 +47,14 @@ export class ShowPassingFlash extends Animation {
         const tw = this.timeWidth;
         // The window's upper edge sweeps from 0 to 1 + tw; its lower edge trails by
         // tw. Clamp both into [0, 1] so only the visible slice is drawn.
-        const upper = alpha * (1 + tw);
-        const lower = upper - tw;
-        const a = Math.max(0, Math.min(1, lower));
-        const b = Math.max(0, Math.min(1, upper));
         this.mobject.getFamily().forEach((m) => {
-            m.strokeStart = a;
-            m.strokeEnd = b;
+            const upper = alphaOf(this, m, alpha) * (1 + tw);
+            m.strokeStart = Math.max(0, Math.min(1, upper - tw));
+            m.strokeEnd = Math.max(0, Math.min(1, upper));
         });
+    }
+    usesSubmobjectStagger() {
+        return true;
     }
     finish() {
         // Restore the original stroke window before removal.
@@ -88,8 +91,8 @@ export class ShowPassingFlashWithThinningStrokeWidth extends ShowPassingFlash {
     interpolateMobject(alpha) {
         super.interpolateMobject(alpha);
         // Taper: full width at the sweep's midpoint, thinning toward the ends.
-        const envelope = rf.thereAndBack(alpha);
         this.mobject.getFamily().forEach((m, i) => {
+            const envelope = rf.thereAndBack(alphaOf(this, m, alpha));
             m.strokeWidth = this.startWidths[i] * (0.05 + 0.95 * envelope);
         });
     }
@@ -118,14 +121,15 @@ function rippleWave(t, ripples, waveFunc) {
     return (1 - 2 * waveFunc((t - (2 * n + 1) / phases) * ripples)) * (1 - 2 * (n % 2));
 }
 /**
- * ApplyWave: a transverse wave passes through the mobject. Each point is
- * displaced along `direction` by a sine whose phase depends on the point's
- * position along the perpendicular axis and the (there-and-back) alpha, so the
- * mobject returns to its original shape at alpha=1.
+ * ApplyWave: a transverse wave passes through the mobject, which returns to its
+ * original shape at alpha=1. As in CE, `ripples` ripples whose flanks have the
+ * shape `waveFunc` (default `smooth`), `timeWidth` mobject widths long
+ * altogether, run through it from left to right and displace it along
+ * `direction`.
  *
- * With `waveFunc` or `ripples` it is CE's wave instead: `ripples` ripples of
- * that shape, `timeWidth` mobject widths long, run through the mobject from
- * left to right. `wavelength` is not used then.
+ * With `wavelength`, and neither `waveFunc` nor `ripples`, each point is instead
+ * displaced by a sine whose phase depends on its position along the axis
+ * perpendicular to `direction` and on the there-and-back alpha.
  */
 export class ApplyWave extends Animation {
     direction;
@@ -139,15 +143,15 @@ export class ApplyWave extends Animation {
     axisSpan;
     constructor(mobject, config = {}) {
         super(mobject, {
-            runTime: config.runTime ?? 1,
             ...config,
+            runTime: config.runTime ?? 2,
         });
         numberOptions(this.constructor.name, config, "amplitude", "wavelength", "timeWidth", "ripples");
         this.direction = config.direction ?? V.UP;
         this.amplitude = config.amplitude ?? 0.2;
         this.wavelength = config.wavelength ?? 1;
         this.timeWidth = config.timeWidth ?? 1;
-        const ceWave = config.waveFunc != null || config.ripples != null;
+        const ceWave = config.waveFunc != null || config.ripples != null || config.wavelength == null;
         this.waveFunc = ceWave ? config.waveFunc ?? rf.smooth : null;
         this.ripples = ceWave ? Math.max(1, Math.round(config.ripples ?? 1)) : null;
         this.startPoints = [];
@@ -182,6 +186,9 @@ export class ApplyWave extends Animation {
         this.axisMin = min;
         this.axisSpan = max - min || 1;
     }
+    usesSubmobjectStagger() {
+        return true;
+    }
     _propagationAxis() {
         if (this.waveFunc)
             return [1, 0, 0]; // CE measures along x whatever the direction
@@ -197,8 +204,8 @@ export class ApplyWave extends Animation {
         const propAxis = this._propagationAxis();
         const waveFunc = this.waveFunc;
         if (waveFunc) {
-            const lower = alpha * (1 + this.timeWidth) - this.timeWidth;
             forEachCopied(this.mobject, this.startPoints, (m, start, i) => {
+                const lower = alphaOf(this, m, alpha) * (1 + this.timeWidth) - this.timeWidth;
                 for (let j = 0; j < m.points.length; j++) {
                     const relative = (V.dot(start[j], propAxis) - this.axisMin) / this.axisSpan;
                     const nudge = this.amplitude * rippleWave((relative - lower) / this.timeWidth, this.ripples, waveFunc);
@@ -208,10 +215,10 @@ export class ApplyWave extends Animation {
             return;
         }
         // Envelope so the wave grows in and settles back to zero (restoring shape).
-        const env = rf.thereAndBack(alpha);
-        // The wave crest position sweeps across the mobject as alpha advances.
-        const phaseShift = alpha * V.TAU * this.timeWidth;
         forEachCopied(this.mobject, this.startPoints, (m, start, i) => {
+            const a = alphaOf(this, m, alpha), env = rf.thereAndBack(a);
+            // The wave crest position sweeps across the mobject as alpha advances.
+            const phaseShift = a * V.TAU * this.timeWidth;
             for (let j = 0; j < m.points.length; j++) {
                 const p = start[j];
                 const s = (V.dot(p, propAxis) - this.axisMin) / this.axisSpan;
@@ -301,12 +308,13 @@ export class Blink extends Animation {
         return this;
     }
 }
-/** A path drawn about a fixed-in-frame (or fixed-orientation) mobject is fixed the same way. */
+/** A path drawn about a fixed-in-frame (or fixed-orientation) mobject, or a part of one, is fixed the same way. */
 function matchFixedFlags(path, mobject) {
     if (mobject._fixedInFrame)
         path._fixedInFrame = true;
     if (mobject._fixedOrientation)
         path._fixedOrientation = true;
+    fixWith(path, mobject);
     return path;
 }
 /**
@@ -360,27 +368,43 @@ export class ShowCreationThenDestruction extends ShowPassingFlash {
         super(vmobject, { timeWidth: 2, ...config });
     }
 }
-/** In a Succession the rectangle goes about the mobject as it is then; in ManimGL an updater moves it there. */
-function aroundAtItsTurn(anim, mobject, buff = 0.1) {
+/**
+ * The rectangle goes about the mobject as it is when the animation begins, also
+ * in a Succession, and moves with it from then on, as with ManimGL's updater
+ * (#163). As there it keeps its size and does not turn. It moves last in each
+ * frame, after everything that can move the mobject.
+ */
+function staysAround(anim, mobject, buff = 0.1) {
+    const { path } = anim;
+    // Its points where the mobject was at `at`. A fade puts back the points that it found, so each frame counts from these.
+    let at = mobject.getCenter(), from = null;
+    path.addUpdater(() => {
+        from ??= path.points.map((p) => [...p]);
+        const by = mobject.getCenter().map((v, i) => v - at[i]);
+        if (by.every(Number.isFinite))
+            path.points = from.map((p) => p.map((v, i) => v + by[i]));
+    }, { stage: "after-placement", hashExtra: (print) => `about:${print.mobject(mobject)}` });
     setRetargetAfterHold(anim, () => {
-        anim.path.points = new SurroundingRectangle(mobject, { buff }).points.map((p) => [...p]);
-    }, { key: [mobject] });
+        path.points = new SurroundingRectangle(mobject, { buff }).points.map((p) => [...p]);
+        at = mobject.getCenter();
+        from = null;
+    }, { key: [mobject, "moves with it"] });
 }
-/** ShowPassingFlashAround (ManimGL): {@link FlashAround} with a short flash (`timeWidth` 0.1) on a thinner path (`strokeWidth` 2). */
+/** ShowPassingFlashAround (ManimGL): {@link FlashAround} with a short flash (`timeWidth` 0.1) on a thinner path (`strokeWidth` 2). The rectangle moves with the mobject. */
 export class ShowPassingFlashAround extends FlashAround {
     constructor(mobject, config = {}) {
-        super(mobject, { timeWidth: 0.1, strokeWidth: 2, ...config });
-        aroundAtItsTurn(this, mobject, config.buff);
+        super(mobject, { timeWidth: 0.1, strokeWidth: 2, suspendMobjectUpdating: false, ...config });
+        staysAround(this, mobject, config.buff);
     }
 }
-/** ShowCreationThenDestructionAround (ManimGL): {@link ShowCreationThenDestruction} of a rectangle about the mobject (`strokeWidth` 2). */
+/** ShowCreationThenDestructionAround (ManimGL): {@link ShowCreationThenDestruction} of a rectangle about the mobject (`strokeWidth` 2), which moves with it. */
 export class ShowCreationThenDestructionAround extends FlashAround {
     constructor(mobject, config = {}) {
-        super(mobject, { timeWidth: 2, strokeWidth: 2, ...config });
-        aroundAtItsTurn(this, mobject, config.buff);
+        super(mobject, { timeWidth: 2, strokeWidth: 2, suspendMobjectUpdating: false, ...config });
+        staysAround(this, mobject, config.buff);
     }
 }
-/** ShowCreationThenFadeAround (ManimGL): {@link ShowCreationThenFadeOut} of a rectangle about the mobject, which itself is not changed. */
+/** ShowCreationThenFadeAround (ManimGL): {@link ShowCreationThenFadeOut} of a rectangle about the mobject, which moves with it. The mobject itself is not changed. */
 export class ShowCreationThenFadeAround extends ShowCreationThenFadeOut {
     /** The temporary rectangle. */
     path;
@@ -390,7 +414,9 @@ export class ShowCreationThenFadeAround extends ShowCreationThenFadeOut {
         const path = matchFixedFlags(new SurroundingRectangle(mobject, { buff, color, strokeWidth }), mobject);
         super(path, rest);
         this.path = path;
-        aroundAtItsTurn(this, mobject, buff);
+        for (const part of this.animations)
+            part.suspendMobjectUpdating = rest.suspendMobjectUpdating ?? false;
+        staysAround(this, mobject, buff);
     }
 }
 /**
@@ -423,7 +449,7 @@ export const WiggleOutThenIn = Wiggle;
 export class TurnInsideOut extends Transform {
     constructor(mobject, config = {}) {
         const target = () => {
-            const t = mobject.copy();
+            const t = targetFrom(mobject);
             for (const m of t.getFamily())
                 m.reversePoints?.();
             return t;
@@ -447,7 +473,7 @@ export class FlashyFadeIn extends AnimationGroup {
         const { strokeWidth = 2, fadeLag = 0, timeWidth = 1, rateFunc: rate = rf.smooth, ...rest } = config;
         if (!(fadeLag >= 0 && fadeLag < 1))
             throw new RangeError(`FlashyFadeIn: fadeLag must be at least 0 and less than 1 (got ${fadeLag})`);
-        const outline = vmobject.copy();
+        const outline = copyToShow(vmobject);
         for (const m of outline.getFamily()) {
             m.fillOpacity = 0;
             if (m.setStroke) {

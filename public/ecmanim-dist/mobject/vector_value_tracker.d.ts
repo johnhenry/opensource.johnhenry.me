@@ -50,8 +50,12 @@ export declare class VectorDecimalNumber extends VGroup {
     set fontSize(size: number);
     /** The number as displayed, sign, commas and unit included (ManimGL's `get_tex()`). */
     getTex(): string;
+    /** @internal The em of the font at `fontSize` 1, in scene units: that of `Text`. */
+    protected get _emPerFontSize(): number;
     /** Mirror DecimalNumber._format. */
     _format(value: number): string;
+    /** The sign as it is drawn: a real minus, "−", where the font has one. `getTex()` keeps the "-" of TeX. */
+    private _drawn;
     protected _layout(text: string): void;
     private _noteStyle;
     setOpacity(o: number): this;

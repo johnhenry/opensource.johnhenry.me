@@ -26,6 +26,7 @@ export declare class ShowPassingFlash extends Animation {
     _hashExtra(): string;
     setup(): void;
     interpolateMobject(alpha: number): void;
+    usesSubmobjectStagger(): boolean;
     finish(): this;
 }
 /**
@@ -46,24 +47,26 @@ export declare class ShowPassingFlashWithThinningStrokeWidth extends ShowPassing
 export interface ApplyWaveConfig extends AnimationConfig {
     direction?: Vec3 | number[];
     amplitude?: number;
+    /** Selects the sine wave, of this wavelength, unless `waveFunc` or `ripples` is given too. */
     wavelength?: number;
     timeWidth?: number;
     /** The shape of one flank of a wave, a function from [0, 1] to [0, 1] (CE
-     *  `wave_func`). Giving this or `ripples` selects CE's wave. Default `smooth`. */
+     *  `wave_func`). Default `smooth`. */
     waveFunc?: (t: number) => number;
     /** How many ripples the wave has, alternately along and against `direction`
-     *  (CE `ripples`). Giving this or `waveFunc` selects CE's wave. Default 1. */
+     *  (CE `ripples`). Default 1. */
     ripples?: number;
 }
 /**
- * ApplyWave: a transverse wave passes through the mobject. Each point is
- * displaced along `direction` by a sine whose phase depends on the point's
- * position along the perpendicular axis and the (there-and-back) alpha, so the
- * mobject returns to its original shape at alpha=1.
+ * ApplyWave: a transverse wave passes through the mobject, which returns to its
+ * original shape at alpha=1. As in CE, `ripples` ripples whose flanks have the
+ * shape `waveFunc` (default `smooth`), `timeWidth` mobject widths long
+ * altogether, run through it from left to right and displace it along
+ * `direction`.
  *
- * With `waveFunc` or `ripples` it is CE's wave instead: `ripples` ripples of
- * that shape, `timeWidth` mobject widths long, run through the mobject from
- * left to right. `wavelength` is not used then.
+ * With `wavelength`, and neither `waveFunc` nor `ripples`, each point is instead
+ * displaced by a sine whose phase depends on its position along the axis
+ * perpendicular to `direction` and on the there-and-back alpha.
  */
 export declare class ApplyWave extends Animation {
     direction: number[];
@@ -79,6 +82,7 @@ export declare class ApplyWave extends Animation {
     /** Partial-movie cache-key salt: every option. */
     _hashExtra(): string;
     setup(): void;
+    usesSubmobjectStagger(): boolean;
     private _propagationAxis;
     interpolateMobject(alpha: number): void;
     finish(): this;
@@ -158,11 +162,11 @@ export declare class ShowCreationThenFadeOut extends Succession {
 export declare class ShowCreationThenDestruction extends ShowPassingFlash {
     constructor(vmobject: Mobject, config?: PassingFlashConfig);
 }
-/** ShowPassingFlashAround (ManimGL): {@link FlashAround} with a short flash (`timeWidth` 0.1) on a thinner path (`strokeWidth` 2). */
+/** ShowPassingFlashAround (ManimGL): {@link FlashAround} with a short flash (`timeWidth` 0.1) on a thinner path (`strokeWidth` 2). The rectangle moves with the mobject. */
 export declare class ShowPassingFlashAround extends FlashAround {
     constructor(mobject: Mobject, config?: FlashAroundConfig);
 }
-/** ShowCreationThenDestructionAround (ManimGL): {@link ShowCreationThenDestruction} of a rectangle about the mobject (`strokeWidth` 2). */
+/** ShowCreationThenDestructionAround (ManimGL): {@link ShowCreationThenDestruction} of a rectangle about the mobject (`strokeWidth` 2), which moves with it. */
 export declare class ShowCreationThenDestructionAround extends FlashAround {
     constructor(mobject: Mobject, config?: FlashAroundConfig);
 }
@@ -175,7 +179,7 @@ export interface AroundConfig extends AnimationConfig {
     /** Path stroke width (default 2; {@link CircleIndicate} 3). */
     strokeWidth?: number;
 }
-/** ShowCreationThenFadeAround (ManimGL): {@link ShowCreationThenFadeOut} of a rectangle about the mobject, which itself is not changed. */
+/** ShowCreationThenFadeAround (ManimGL): {@link ShowCreationThenFadeOut} of a rectangle about the mobject, which moves with it. The mobject itself is not changed. */
 export declare class ShowCreationThenFadeAround extends ShowCreationThenFadeOut {
     /** The temporary rectangle. */
     path: any;

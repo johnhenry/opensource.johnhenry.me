@@ -8,6 +8,19 @@
 const QUIET_MS = 1000;
 /** The same, before the first frame is written: the encoder may still be starting. */
 const FIRST_FRAME_MS = 10_000;
+/**
+ * The picture of a canvas as a stream that gets a frame only when `capture()`
+ * is called, after drawing. That is a method of the track, as in the standard;
+ * in Firefox it is one of the stream, and without it Firefox writes the canvas
+ * once a second (#444). `whole` says that the recorder writes every frame when
+ * it is stopped, as in Firefox. There, waiting for the last one makes the file
+ * longer: it is only written once the next one comes, after a second.
+ */
+export function streamOf(canvas) {
+    const stream = canvas.captureStream(0), track = stream.getVideoTracks()[0];
+    const from = [track, stream].find((x) => typeof x.requestFrame === "function");
+    return { stream, track, capture: () => from?.requestFrame(), whole: from === stream };
+}
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // Matroska element ids, with their length marker.
 const SEGMENT = 0x18538067, CLUSTER = 0x1f43b675, SIMPLE_BLOCK = 0xa3, BLOCK_GROUP = 0xa0, BLOCK = 0xa1;

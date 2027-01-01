@@ -13,6 +13,7 @@
 //     deprecate("oldName", "Use newName() instead.");
 //     return newName(...args);
 //   }
+import { logMessage } from "./log.js";
 const warned = new Set();
 /**
  * Emit a one-time `console.warn` for a deprecated API. Repeated calls with the
@@ -26,7 +27,7 @@ export function deprecate(id, message) {
     if (warned.has(id))
         return;
     warned.add(id);
-    console.warn(`[ecmanim] "${id}" is deprecated. ${message}`);
+    logMessage("WARNING", `[ecmanim] "${id}" is deprecated. ${message}`);
 }
 /** @internal Test-only: forget which ids have warned. Not part of the public API. */
 export function _resetDeprecations() {

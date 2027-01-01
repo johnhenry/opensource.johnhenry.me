@@ -1,7 +1,14 @@
+import type { ChildProcess } from "node:child_process";
 export declare const gifFilter: (fps: number) => string;
 export declare function tempPathFor(outPath: string): string;
+/**
+ * Remove the unfinished file of a render that failed. On Windows the system can hold it for a moment after its
+ * ffmpeg has ended (#528). It is only a leftover: when it stays, that must not take the place of the error of the scene.
+ * @internal
+ */
+export declare function discard(path: string, remove?: (path: string) => void): Promise<void>;
 /** Remove the unfinished files in `dir` of a thread of this process that has ended: its ffmpeg may have made one while it was being stopped. */
-export declare function removeTempFilesOf(thread: number, dir: string): void;
+export declare function removeTempFilesOf(thread: number, dir: string): Promise<void>;
 export declare function ffmpegEncodeArgs({ fps, pixelWidth, pixelHeight, outPath, format, inputFormat, encoderSettings }: any): string[];
 /**
  * ffmpeg arguments to encode a finished video again with its alpha: `input` goes
@@ -15,6 +22,14 @@ export declare function keepAlphaArgs(file: string): {
     filter?: string;
 };
 export declare function startFfmpeg(opts: any): import("node:child_process").ChildProcessByStdio<import("node:stream").Writable, null, null>;
+/**
+ * End an ffmpeg at once. On Windows the `ffmpeg` in the PATH is often a small launcher that starts the real one, as
+ * Chocolatey installs it. Ending only the launcher leaves the real ffmpeg running: it finds its input closed, and
+ * then writes the file that nobody wants, after it has been removed (#549). So there everything that it started ends too.
+ * One that has ended by itself is left alone: another program can have its number by now.
+ * @internal
+ */
+export declare function killFfmpeg(ff: Pick<ChildProcess, "pid" | "exitCode" | "signalCode" | "kill">): void;
 export declare function writeToStream(stream: any, buf: any): Promise<void>;
 export declare function createFfmpegEncoder(opts: any): {
     write(frame: Uint8Array): Promise<void>;

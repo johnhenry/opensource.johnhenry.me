@@ -1,8 +1,8 @@
 // Paragraph: multiple lines of Text arranged vertically with a shared
 // alignment. Mirrors manim.mobject.text.text_mobject.Paragraph. Each argument
 // line becomes a Text; `.lines` is a VGroup of those line mobjects, and
-// `.chars` is a VGroup mirroring the same lines (the per-glyph subdivision that
-// raster Text does not expose, so `.chars` groups by line here).
+// `.chars` has the same lines: `.chars.get(1).get(0)` is the first glyph of the
+// second line (vector text; raster text has no glyphs).
 import { VGroup } from "../VMobject.js";
 import { Text } from "./Text.js";
 import * as V from "../../core/math/vector.js";
@@ -38,6 +38,27 @@ export class Paragraph extends VGroup {
         this._applyAlignment();
         this.add(...lineMobs);
         this.center();
+    }
+    /**
+     * Align every line to the left, the centre or the right of the paragraph (CE
+     * `set_all_lines_alignments`). Lines keep their height; the paragraph has to be level.
+     */
+    setAllLinesAlignments(alignment) {
+        this.lines.submobjects.forEach((_, i) => this.setLineAlignment(alignment, i));
+        this.alignment = alignment;
+        return this;
+    }
+    /** Align one line, counted from 0, or from -1 for the last (CE `set_line_alignment`). */
+    setLineAlignment(alignment, lineNo) {
+        if (alignment !== "left" && alignment !== "center" && alignment !== "right") {
+            throw new RangeError(`Paragraph: the alignment must be "left", "center" or "right", got ${JSON.stringify(alignment)}`);
+        }
+        const line = Number.isInteger(lineNo) ? this.lines.submobjects.at(lineNo) : undefined;
+        if (!line)
+            throw new RangeError(`Paragraph: there is no line ${lineNo}, there are ${this.lines.submobjects.length}`);
+        const at = (m) => (alignment === "left" ? m.getLeft() : alignment === "right" ? m.getRight() : m.getCenter())[0];
+        line.shift([at(this) - at(line), 0, 0]);
+        return this;
     }
     _applyAlignment() {
         const mobs = this.lines.submobjects;

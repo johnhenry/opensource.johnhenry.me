@@ -65,19 +65,22 @@ export interface WaitOptions {
 /**
  * How play()/wait() turn a length in seconds into a number of frames.
  *
+ * - `"grid"` (the default): every segment ends on frame `round(t * fps)` for
+ *   the scene time `t` it ends at, so the video never is more than half a
+ *   frame away from `scene.time`, where sounds and voiceovers are placed. A
+ *   segment too short to reach the next frame draws none.
  * - `"segment"`: every segment rounds its own length (at least one frame), so
  *   the rounding errors of a scene add up and the video drifts from
- *   `scene.time`, where sounds and voiceovers are placed.
- * - `"grid"`: every segment ends on frame `round(t * fps)` for the scene time
- *   `t` it ends at, so the video never is more than half a frame away from
- *   `scene.time`. A segment too short to reach the next frame draws none.
+ *   `scene.time`.
  */
 export type FrameRounding = "segment" | "grid";
 /** Configuration accepted by the Scene constructor. */
 export interface SceneConfig {
     fps?: number;
-    /** See {@link FrameRounding}. Default: the config key `frame_rounding`, else `"segment"`. */
+    /** See {@link FrameRounding}. Default: the config key `frame_rounding`, else `"grid"`. */
     frameRounding?: FrameRounding;
+    /** Seed of the random numbers of this scene, see `random()`. Default: the config key `seed`, else none. */
+    seed?: number | null;
     camera?: Camera | null;
     frameHandler?: FrameHandler;
     /** Schema-validated scene params (Remotion-style) — see scene_params.ts. */
@@ -137,6 +140,8 @@ export interface SceneSegmentStart {
     time: number;
     /** Segment length in seconds (max runTime for a play, duration for a wait). */
     runTime: number;
+    /** Its number of frames. A wait() with a stop condition can end before the last one. */
+    frames: number;
     /** The animations of a play() segment (empty for a wait). */
     animations: any[];
     /** The trailing play() config object, if one was passed ({} otherwise). */
@@ -241,6 +246,8 @@ export declare class Scene {
     frameCount: number;
     /** How play()/wait() lengths become frame counts; see {@link FrameRounding}. Set it before the first play(). */
     frameRounding: FrameRounding;
+    /** Seed of the random numbers in `construct()` (manim's `random_seed`), or null. */
+    randomSeed: number | null;
     sounds: SceneSound[];
     /** waitUntil() duration overrides by event name (see SceneConfig.timeEvents). */
     timeEvents: Record<string, number>;
@@ -378,9 +385,8 @@ export declare class Scene {
      */
     _emit(type: SceneEventType, data?: Record<string, unknown>): boolean;
     /**
-     * Emit a structured log event through the optional `onLog` hook. A no-op when
-     * `onLog` is unset (default), so this is safe to sprinkle through the engine
-     * without any behavior or performance cost in the common case.
+     * Emit a structured log event through the optional `onLog` hook. With the
+     * config `verbosity: "DEBUG"` it is also printed. Neither is so by default.
      */
     log(level: string, msg: string, data?: any): void;
     /**
@@ -434,7 +440,8 @@ export declare class Scene {
     nextFrame(): Promise<void>;
     /** Motion-Canvas-style logger handle (their `useLogger()`): levels route
      *  through the scene's onLog hook (no-op unless wired) AND the console
-     *  for warn/error, so ports keep their shape. */
+     *  for warn/error, so ports keep their shape. The config `verbosity: "DEBUG"`
+     *  prints all of them, and `log_to_file` writes those from info up. */
     get logger(): {
         debug: (m: any) => void;
         info: (m: any) => void;
@@ -448,7 +455,17 @@ export declare class Scene {
     addForegroundMobjects(...mobs: (Mobject | Mobject[])[]): this;
     removeForegroundMobject(...mobs: (Mobject | Mobject[])[]): this;
     private _foreground;
-    private _restackForeground;
+    /** @internal */
+    _restackForeground(): void;
+    /**
+     * Take mobjects out of the scene with all their members, wherever they are in
+     * it. When only a part of a group goes, the other members take the place of
+     * the group in the scene, and the group object keeps all its members (as in
+     * Manim CE); `add()` of the group puts it back whole. A shape with members of
+     * its own, such as a square with a label added to it, stays. The part is not
+     * drawn any more, but stays in its `submobjects`: it moves with the shape and
+     * is back in it when it is added again.
+     */
     remove(...mobs: (Mobject | Mobject[])[]): this;
     /** Move the given mobjects to the end of the draw list, in the order given, so they draw on top (manim's `bring_to_front`). */
     bringToFront(...mobs: (Mobject | Mobject[])[]): this;
@@ -559,7 +576,9 @@ export declare class Scene {
     updateMobjects(dt: number): void;
     hasUpdaters(): boolean;
     /**
-     * Play one or more animations in parallel for max(runTime). A plain object as
+     * Play one or more animations in parallel for max(runTime). As in CE, a mobject
+     * that they animate and that is not in the scene is added first, and stays,
+     * unless the animation removes it (`FadeOut`). A plain object as
      * the last argument sets options for this play: `runTime`, `rateFunc` (a
      * function or a registered name), `lagRatio`, and the anchors `at`, `offset`
      * and `until`.
@@ -571,11 +590,12 @@ export declare class Scene {
      * animation that plays backwards (`Uncreate`, `Unwrite`) still does.
      *
      * `lagRatio` spreads one animation over the submobjects of its mobject; it does
-     * not make the animations given here start one after the other. The ones that
-     * use it are `Create`, `Uncreate`, `Write`, `Unwrite`, `FadeIn` and
-     * `FadeInFromPoint`; `.animate`, `Transform` and `FadeOut` ignore it for now
-     * (with a warning), where CE does not. A group works out its timing when it is built, so it
-     * keeps its own `lagRatio`, as in CE.
+     * not make the animations given here start one after the other. As in CE it
+     * works for `.animate`, `Transform` and what is like it (`FadeIn`, `FadeOut`,
+     * `Rotate`, `Indicate`, the `Grow...` ones), `Create`, `Write`,
+     * `DrawBorderThenFill` and their opposites, `Homotopy`, `ApplyWave` and
+     * `ShowPassingFlash`. An animation that does not use it warns. A group works
+     * out its timing when it is built, so it keeps its own `lagRatio`, as in CE.
      */
     play(...animations: any[]): Promise<this>;
     private _play;

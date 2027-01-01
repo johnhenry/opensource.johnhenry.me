@@ -10,6 +10,7 @@ import { Mobject } from "../mobject/Mobject.js";
 import { VGroup } from "../mobject/VMobject.js";
 import { Line, Dot } from "../mobject/geometry.js";
 import * as V from "../core/math/vector.js";
+import { logMessage } from "../core/log.js";
 // Bodies that already warned about a non-finite velocity, so a corrupted
 // body doesn't spam a warning every single frame thereafter.
 const warnedNonFinite = new WeakSet();
@@ -77,7 +78,7 @@ export class SimpleEngine {
             if (!nextVelocity.every(Number.isFinite)) {
                 if (!warnedNonFinite.has(b)) {
                     warnedNonFinite.add(b);
-                    console.warn("[ecmanim physics] SimpleEngine produced a non-finite (NaN/Infinity) velocity for a body -- " +
+                    logMessage("WARNING", "[ecmanim physics] SimpleEngine produced a non-finite (NaN/Infinity) velocity for a body -- " +
                         "resetting its velocity to zero and skipping this step's update to avoid corrupting its mobject's point data.");
                 }
                 b.velocity = [0, 0, 0];

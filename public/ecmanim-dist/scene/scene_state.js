@@ -6,6 +6,7 @@
 // member by member (transplantFamilyState in Mobject.ts). Nothing is swapped
 // for a copy, so references the scene code holds, including references to
 // children of a group, stay valid, and updaters stay attached.
+import { restOf } from "../animation/hand_over.js";
 import { Mobject, preserveMobjectIds, transplantFamilyState } from "../mobject/Mobject.js";
 /** The mobjects animations hold: their own, targets, and those of animations inside them. */
 export function mobjectsOf(animations) {
@@ -44,6 +45,7 @@ export class SceneState {
     /** @internal Fields of the scene itself, such as a running camera rotation. */ _scene;
     /** @internal */ _order;
     /** @internal */ _foreground;
+    /** @internal What was taken out of its shape or group. */ _rest;
     /** @internal */ _entries;
     /** @internal */ _children;
     /** @internal */ _camera;
@@ -58,6 +60,7 @@ export class SceneState {
         this._scene = scene._stateFields?.() ?? {};
         this._order = [...scene.mobjects];
         this._foreground = [...foreground];
+        this._rest = restOf(scene).note();
         this._lengths = {
             playRecords: scene.playRecords.length,
             timeEventRecords: scene.timeEventRecords.length,

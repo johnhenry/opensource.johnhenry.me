@@ -2,6 +2,7 @@
 // bare function); `use()` runs it against the shared registry so it can add
 // mobjects, animations, rate functions, colors, renderers, or scene types. This
 // works identically in Node and the unbundled browser (no filesystem discovery).
+import { logMessage } from "../core/log.js";
 export class Registry {
     mobjects = new Map();
     animations = new Map();
@@ -66,7 +67,7 @@ export class Registry {
         }
         catch (err) {
             const message = `Plugin ${label} failed to install: ${err?.message ?? err}`;
-            console.error(`[ecmanim plugins] ${message}`);
+            logMessage("ERROR", `[ecmanim plugins] ${message}`);
             throw new Error(message, { cause: err });
         }
         this.plugins.push(p);

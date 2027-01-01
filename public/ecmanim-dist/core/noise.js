@@ -22,7 +22,8 @@ const runStorage = (() => {
 // Fallback (no AsyncLocalStorage): one shared run while any run is active.
 let sharedRunDepth = 0;
 let sharedRun;
-function currentSceneRun() {
+/** @internal The scene run that is going on, if any. */
+export function currentSceneRun() {
     return runStorage ? runStorage.getStore() : sharedRun;
 }
 /**

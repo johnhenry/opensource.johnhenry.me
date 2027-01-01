@@ -1,5 +1,6 @@
 // Base class for every object in a scene. Holds a transform-able point cloud
 // plus a tree of submobjects. VMobject extends this with bezier drawing.
+import { copied, joined, ownParts, savedFrom, showAsSaved, targetFrom } from "../core/drawn_parts.js";
 import * as V from "../core/math/vector.js";
 import { Color, colorGradient } from "../core/color.js";
 import { makeAnimateBuilder } from "../animation/composition.js";
@@ -8,6 +9,7 @@ import { always, fAlways, _updaterBuilder } from "./updater_utils.js";
 import { copyMemberwiseStyle } from "./copy_style.js";
 import { lerpEffects } from "../core/effects.js";
 import { work } from "../core/work.js";
+import { random } from "../core/random.js";
 import { byName, isNamed, isNumeric, notANumber } from "../core/number_arg.js";
 let _idCounter = 0;
 /**
@@ -224,6 +226,7 @@ function ownField(m, key, value) {
 export class Mobject {
     id;
     points;
+    /** The parts of it. Change them with `add()`, `insert()`, `addToBack()` and `remove()`. After a change of the list by hand, `scene.add(part)` draws a part that was taken out of the scene. */
     submobjects;
     name;
     /**
@@ -292,8 +295,10 @@ export class Mobject {
             }
         });
         for (const m of list) {
-            if (m && !this.submobjects.includes(m))
-                this.submobjects.push(m);
+            if (!m || this.submobjects.includes(m))
+                continue;
+            this.submobjects.push(m);
+            joined(this, m);
         }
         return this;
     }
@@ -357,7 +362,12 @@ export class Mobject {
             return;
         throw notANumber(what, v);
     }
-    /** Scale about the centre, or about `aboutPoint`. The factor can be given by name, as `scale(scale_factor=2)` in CE: `scale({ scaleFactor: 2 })`. */
+    /**
+     * Scale about the centre, or about `aboutPoint`. The factor can be given by
+     * name, as `scale(scale_factor=2)` in CE: `scale({ scaleFactor: 2 })`. The
+     * radii of a `DotCloud` in the group are scaled too, unless `scaleRadii` is
+     * false. One factor per axis leaves them.
+     */
     scale(factor, opts = {}) {
         if (isNamed(factor) && factor.scaleFactor !== undefined)
             return this.scale(factor.scaleFactor, { ...factor, ...opts });
@@ -378,7 +388,11 @@ export class Mobject {
                 center[2] + (p[2] - center[2]) * (f[2] ?? 1),
             ]);
         }
-        return this.applyToPoints((p) => V.add(center, V.scale(V.sub(p, center), factor)));
+        this.applyToPoints((p) => V.add(center, V.scale(V.sub(p, center), factor)));
+        if (opts.scaleRadii !== false)
+            for (const m of new Set(this.getFamily()))
+                m._scaleRadii?.(Math.abs(factor));
+        return this;
     }
     stretch(factor, dim, { aboutPoint } = {}) {
         this._checkNumber(factor, "stretch(): the factor");
@@ -433,13 +447,18 @@ export class Mobject {
         let min = [Infinity, Infinity, Infinity];
         let max = [-Infinity, -Infinity, -Infinity];
         let any = false;
-        for (const p of this.allPoints()) {
-            any = true;
-            for (let i = 0; i < 3; i++) {
-                if (p[i] < min[i])
-                    min[i] = p[i];
-                if (p[i] > max[i])
-                    max[i] = p[i];
+        for (const m of this.getFamily()) {
+            const dots = m._isDotCloud ? m : null;
+            for (let j = 0; j < m.points.length; j++) {
+                const p = m.points[j];
+                const r = dots ? dots.radiusAt(j) : 0; // the points of a DotCloud are the centres of its dots
+                any = true;
+                for (let i = 0; i < 3; i++) {
+                    if (p[i] - r < min[i])
+                        min[i] = p[i] - r;
+                    if (p[i] + r > max[i])
+                        max[i] = p[i] + r;
+                }
             }
         }
         if (!any)
@@ -852,6 +871,7 @@ export class Mobject {
         // the primitive behind always_redraw and transform-less morphs.
         copyMemberwiseStyle(this, src);
         this.submobjects = src.submobjects;
+        ownParts(this);
         return this;
     }
     /**
@@ -877,19 +897,44 @@ export class Mobject {
     isFixedInFrame() {
         return !!this._fixedInFrame;
     }
+    /**
+     * Keep this mobject (and its family) turned to the viewer: its centre moves
+     * with the 3D camera, but it is not turned or drawn in perspective, like a
+     * label at a point. Sets the same flag as
+     * `ThreeDScene.addFixedOrientationMobjects()`, on every family member, and
+     * is read in the same places as that of {@link Mobject.fixInFrame}. It does
+     * not add the mobject to a scene.
+     */
+    fixOrientation() {
+        for (const m of this.getFamily())
+            m._fixedOrientation = true;
+        return this;
+    }
+    /** Undo `fixOrientation()` for this mobject and its family. */
+    unfixOrientation() {
+        for (const m of this.getFamily())
+            m._fixedOrientation = false;
+        return this;
+    }
+    /** Whether `fixOrientation()` (or `addFixedOrientationMobjects`) flagged this mobject itself. */
+    isFixedOrientation() {
+        return !!this._fixedOrientation;
+    }
     // Store a deep copy of the current state; restore() reverts to it.
     saveState() {
-        this.savedState = this.copy();
+        this.savedState = savedFrom(this);
         return this;
     }
     restore() {
         if (!this.savedState)
             throw new Error("Trying to restore without having saved.");
-        return this.become(this.savedState);
+        const saved = this.savedState;
+        showAsSaved(this, () => this.become(saved));
+        return this;
     }
     // Create and store a copy to be mutated as an animation target.
     generateTarget(useDeepcopy = true) {
-        this.target = useDeepcopy ? this.copy() : this;
+        this.target = useDeepcopy ? targetFrom(this) : this;
         return this.target;
     }
     // --- alignment ----------------------------------------------------------
@@ -1059,10 +1104,13 @@ export class Mobject {
     addToBack(...mobs) {
         const flat = mobs.flat().filter((m) => m && !this.submobjects.includes(m));
         this.submobjects = [...flat, ...this.submobjects];
+        for (const m of flat)
+            joined(this, m);
         return this;
     }
     insert(index, mob) {
         this.submobjects.splice(index, 0, mob);
+        joined(this, mob);
         return this;
     }
     sort(fn) {
@@ -1073,9 +1121,10 @@ export class Mobject {
         this.submobjects.sort((a, b) => key(a) - key(b));
         return this;
     }
+    /** Put the submobjects in a random order. It follows the seed of the scene, see `random()`. */
     shuffle() {
         for (let i = this.submobjects.length - 1; i > 0; i--) {
-            const j = Math.floor(Math.random() * (i + 1));
+            const j = Math.floor(random() * (i + 1));
             [this.submobjects[i], this.submobjects[j]] = [this.submobjects[j], this.submobjects[i]];
         }
         return this;
@@ -1100,14 +1149,14 @@ export class Mobject {
             this.center();
         return this;
     }
-    arrangeInGrid({ rows, cols, buff = 0.25, rowHeights, colWidths, flowOrder = "rd", cellAlignment = V.ORIGIN, rowAlignments, colAlignments, } = {}) {
+    arrangeInGrid({ rows, cols, buff = 0.25, rowHeights, colWidths, flowOrder = "rd", cellAlignment = V.ORIGIN, rowAlignments, colAlignments, uniformCells = false, } = {}) {
         const mobs = this.submobjects;
         const n = mobs.length;
         if (n === 0)
             return this;
         // Resolve rows/cols.
-        let r = rows ?? rowAlignments?.length;
-        let c = cols ?? colAlignments?.length;
+        let r = rows ?? rowAlignments?.length ?? (uniformCells ? undefined : rowHeights?.length);
+        let c = cols ?? colAlignments?.length ?? (uniformCells ? undefined : colWidths?.length);
         if (r === undefined && c === undefined) {
             c = Math.ceil(Math.sqrt(n));
             r = Math.ceil(n / c);
@@ -1121,6 +1170,47 @@ export class Mobject {
         const [bx, by] = Array.isArray(buff) ? buff : [buff, buff];
         const alignX = gridAlignments(colAlignments, c, { l: -1, c: 0, r: 1 }, "colAlignments", cellAlignment[0]);
         const alignY = gridAlignments(rowAlignments, r, { u: 1, c: 0, d: -1 }, "rowAlignments", cellAlignment[1]);
+        // The grid position of the k-th member.
+        const cellOf = (k) => {
+            // "d" / "u" first: down (or up) the columns; otherwise along the rows.
+            const byColumn = flowOrder[0] === "d" || flowOrder[0] === "u";
+            let row = byColumn ? k % r : Math.floor(k / c);
+            let col = byColumn ? Math.floor(k / r) : k % c;
+            if (flowOrder.includes("l"))
+                col = c - 1 - col;
+            if (flowOrder.includes("u"))
+                row = r - 1 - row;
+            return [row, col];
+        };
+        if (!uniformCells) {
+            if (r * c < n)
+                throw new RangeError(`arrangeInGrid: ${r} rows and ${c} columns are too few for ${n} submobjects.`);
+            // CE: each column is as wide as its widest member, each row as tall as its tallest.
+            const sizes = (given, count, axis, name) => {
+                if (given && given.length !== count)
+                    throw new RangeError(`arrangeInGrid: ${name} has ${given.length} entries for ${count} cells.`);
+                const out = new Array(count).fill(0);
+                mobs.forEach((m, k) => {
+                    const i = cellOf(k)[axis === 0 ? 1 : 0];
+                    out[i] = Math.max(out[i], axis === 0 ? m.getWidth() : m.getHeight());
+                });
+                return out.map((v, i) => given?.[i] ?? v);
+            };
+            const widths = sizes(colWidths, c, 0, "colWidths");
+            const heights = sizes(rowHeights, r, 1, "rowHeights");
+            const centres = (list, gap) => {
+                let at = 0;
+                return list.map((size) => { const mid = at + size / 2; at += size + gap; return mid; });
+            };
+            const xs = centres(widths, bx), ys = centres(heights, by);
+            mobs.forEach((m, k) => {
+                const [row, col] = cellOf(k);
+                const ax = alignX[col], ay = alignY[row];
+                m.moveTo([xs[col] + (ax * widths[col]) / 2, -ys[row] + (ay * heights[row]) / 2, 0], ax || ay ? [ax, ay, 0] : undefined);
+            });
+            this.center();
+            return this;
+        }
         // Cell sizes: use max width/height of submobjects (or provided arrays).
         let cellW = 0;
         let cellH = 0;
@@ -1144,22 +1234,7 @@ export class Mobject {
             acc += rowHeights ? (rowHeights[i] ?? cellH) + by : stepY;
         }
         for (let k = 0; k < n; k++) {
-            let row;
-            let col;
-            if (flowOrder[0] === "d" || flowOrder[0] === "u") {
-                // column-major
-                col = Math.floor(k / r);
-                row = k % r;
-            }
-            else {
-                // row-major (default "rd")
-                row = Math.floor(k / c);
-                col = k % c;
-            }
-            if (flowOrder.includes("l"))
-                col = c - 1 - col;
-            if (flowOrder.includes("u"))
-                row = r - 1 - row;
+            const [row, col] = cellOf(k);
             const ax = alignX[col] ?? 0;
             const ay = alignY[row] ?? 0;
             if (ax === 0 && ay === 0) {
@@ -1641,6 +1716,7 @@ export class Mobject {
             _copyDepth--;
             _copyKeepUpdaters = outerKeep;
         }
+        copied(this, c);
         // Object.assign copies the effects ARRAY by reference -- deep-clone so a
         // later mutation on the copy (e.g. animating a blur radius) can't
         // retroactively change the original.

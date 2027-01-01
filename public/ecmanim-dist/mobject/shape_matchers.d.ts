@@ -24,7 +24,12 @@ export interface BackgroundRectangleConfig extends VMobjectConfig {
     /** Space around the target, default 0: one number, or `[x, y]`. */
     buff?: number | [number, number];
 }
-/** A filled rectangle placed behind `mobject`, or behind several given as an array (default translucent black). */
+/**
+ * A filled rectangle placed behind `mobject`, or behind several given as an
+ * array. The default colour is `config.background` when it is built, at 75%
+ * opacity: black unless you set another background there. A background given
+ * only to one `render()` call is not seen; pass `color` then.
+ */
 export declare class BackgroundRectangle extends SurroundingRectangle {
     originalFillOpacity: number;
     constructor(mobject: Mobject | Mobject[], config?: BackgroundRectangleConfig);

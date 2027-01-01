@@ -10,6 +10,23 @@ export interface LottieConfig {
     speed?: number;
     /** Loop playback in attachTo (default true). */
     loop?: boolean;
+    /**
+     * How much of a file is drawn, so that one that asks for too much does not
+     * stop the program. What is over a limit is left out, with a note in
+     * `warnings`. Give the ones to change, as whole numbers from 1.
+     */
+    limits?: {
+        /** Layers, those of a precomp counted wherever it is used (default 10,000). */
+        layers?: number;
+        /** Points of a star or polygon (default 10,000). */
+        starPoints?: number;
+        /** Points of the shapes of one frame, before the repeaters; again for each trim and group transform (default 2,000,000). */
+        points?: number;
+        /** Shapes that the repeaters make in one frame (default 20,000). */
+        repeatedShapes?: number;
+        /** Points in the shapes that the repeaters make in one frame (default 2,000,000). */
+        repeatedPoints?: number;
+    };
 }
 /** Load a Lottie animation (object or JSON string) into a LottieMobject.
  *  Pure of I/O — read the file yourself and pass the contents. */
@@ -40,7 +57,9 @@ export declare class LottieMobject extends Group {
     private _worldMat;
     private _clock;
     private _layers;
+    private _limits;
     private _repeated;
+    private _points;
     private _currentFrame;
     constructor(anim: LottieAnimation, config?: LottieConfig);
     /** Pose the whole animation at frame `f` — a pure function of the JSON.
@@ -64,6 +83,7 @@ export declare class LottieMobject extends Group {
     attachTo(scene: {
         add(...mobs: Mobject[]): unknown;
     }): this;
+    private _warned;
     private _warn;
     private _buildComp;
     private _updateComp;
@@ -72,6 +92,11 @@ export declare class LottieMobject extends Group {
      *  Returned leaves are in the LOCAL space of this list (the group's own
      *  `tr` is already applied). */
     private _buildShapeItems;
+    private _tooManyPoints;
+    /** Count other work, in points. False when there is too much of it. */
+    private _spend;
+    /** Count the points of `leaves` once more, for work on all of them. False when there are too many. */
+    private _count;
     private _applyStyle;
     private _applyTrim;
     private _applyRepeater;

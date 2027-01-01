@@ -1,3 +1,17 @@
+/**
+ * The picture of a canvas as a stream that gets a frame only when `capture()`
+ * is called, after drawing. That is a method of the track, as in the standard;
+ * in Firefox it is one of the stream, and without it Firefox writes the canvas
+ * once a second (#444). `whole` says that the recorder writes every frame when
+ * it is stopped, as in Firefox. There, waiting for the last one makes the file
+ * longer: it is only written once the next one comes, after a second.
+ */
+export declare function streamOf(canvas: any): {
+    stream: MediaStream;
+    track: MediaStreamTrack;
+    capture: () => void;
+    whole: boolean;
+};
 /** Reads a WebM file that arrives in pieces: the frames of its video track, and how far it goes. */
 export declare class WebMFrameCounter {
     /** Frames of the video track (of every track when the file does not say which one it is). */

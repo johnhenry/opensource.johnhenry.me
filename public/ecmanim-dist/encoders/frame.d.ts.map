@@ -1,0 +1,1 @@
+{"version":3,"file":"frame.d.ts","sourceRoot":"","sources":["../../src/encoders/frame.ts"],"names":[],"mappings":"AAGA,sEAAsE;AACtE,MAAM,MAAM,SAAS,GAAG,UAAU,GAAG,iBAAiB,CAAC;AAEvD,wBAAgB,UAAU,CAAC,IAAI,EAAE,SAAS,EAAE,KAAK,EAAE,MAAM,EAAE,MAAM,EAAE,MAAM,GAAG,IAAI,CAK/E;AAED,wBAAgB,SAAS,CAAC,KAAK,EAAE,MAAM,EAAE,MAAM,EAAE,MAAM,GAAG,IAAI,CAI7D"}

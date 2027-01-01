@@ -11,6 +11,7 @@ import * as V from "../core/math/vector.js";
 import { Arrow } from "./geometry.js";
 import { Vector } from "./vectors.js";
 import { Color, BLUE_E, GREEN, YELLOW, RED } from "../core/color.js";
+import { rangeArg } from "../core/number_arg.js";
 import { FRAME_WIDTH, FRAME_HEIGHT } from "../core/constants.js";
 import { Animation, Create } from "../animation/Animation.js";
 import { AnimationGroup } from "../animation/composition.js";
@@ -136,6 +137,8 @@ export class ArrowVectorField extends VectorField {
             this.xRange = [this.xRange[0], this.xRange[1], this.step];
         if (this.yRange[2] == null)
             this.yRange = [this.yRange[0], this.yRange[1], this.step];
+        rangeArg("ArrowVectorField: xRange", this.xRange);
+        rangeArg("ArrowVectorField: yRange", this.yRange);
         this.lengthFunc = config.lengthFunc ?? defaultLengthFunc;
         this._buildArrows(config);
     }
@@ -347,6 +350,8 @@ export class StreamLines extends VectorField {
             this.xRange = [this.xRange[0], this.xRange[1], this.step];
         if (this.yRange[2] == null)
             this.yRange = [this.yRange[0], this.yRange[1], this.step];
+        rangeArg("StreamLines: xRange", this.xRange);
+        rangeArg("StreamLines: yRange", this.yRange);
         this.strokeWidth = config.strokeWidth ?? 1;
         this.maxAnchorsPerLine = config.maxAnchorsPerLine ?? 100;
         this.dt = config.dt ?? 0.05;

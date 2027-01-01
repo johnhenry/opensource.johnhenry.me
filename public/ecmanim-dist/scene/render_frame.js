@@ -14,6 +14,7 @@
 // on its own. The node-only orchestration lives in ../node-parallel.ts.
 import { Scene } from "./Scene.js";
 import { inSceneRun } from "../core/noise.js";
+import { startRandom } from "../core/random.js";
 /**
  * Run construct() purely to harvest the segment manifest. Every segment is
  * skipped (so no PNG is ever encoded) and the frameHandler is a no-op, but time
@@ -73,7 +74,7 @@ export async function discoverScene(makeScene, opts) {
     const run = async () => {
         if (plainConstruct) {
             // One scene run, as in runConstruct() (see "Scene runs" in core/noise.ts).
-            await inSceneRun(() => plainConstruct(scene, params));
+            await inSceneRun(() => (startRandom(scene.randomSeed), plainConstruct(scene, params)));
             scene.finalizeSections();
         }
         else {
