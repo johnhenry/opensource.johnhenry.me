@@ -7,7 +7,7 @@ sidebar:
 
 ## Install
 
-**Node ≥ 24.** Types are stripped natively, so there is no build step. Install `@johnhenry/laya` plus the backend for your machine:
+**Node ≥ 26.** There is no build step. On Node 24, npm installs the older `laya` 0.3 without a word. Install `@johnhenry/laya` plus the backend for your machine:
 
 ```bash
 npm install @johnhenry/laya @johnhenry/backend-mlx      # Apple Silicon: native MLX
@@ -15,7 +15,7 @@ npm install @johnhenry/laya @johnhenry/backend-webgpu   # anywhere with a GPU: W
 npm install @johnhenry/laya                             # CPU reference only
 ```
 
-Both GPU backends are optional peer dependencies (`laya` 0.3.3 accepts `backend-mlx` 0.2 through 0.5 and `backend-webgpu` 0.2 through 0.6). `laya` loads them with a dynamic `import()` only when they are selected.
+Both GPU backends are optional peer dependencies (`laya` 0.4 accepts `backend-mlx` 0.2 through 0.6 and `backend-webgpu` 0.2 through 0.7). `laya` loads them with a dynamic `import()` only when they are selected.
 
 On darwin/arm64, `@johnhenry/backend-mlx` pulls in two things:
 

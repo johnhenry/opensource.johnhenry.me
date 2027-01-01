@@ -5,7 +5,7 @@ sidebar:
   order: 8
 ---
 
-The `laya` command runs under Node 24 or later and Bun 1.2 or later.
+The `laya` command runs under Node 26 or later and Bun 1.2 or later.
 
 ## Get a GPU backend
 

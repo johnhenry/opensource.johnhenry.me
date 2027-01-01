@@ -139,9 +139,6 @@ const { lossHistory } = await run.fit(pipeline);
   `collate.xy({ dtype: "f64" })` too, or the trainer throws.
 - `chunk(n)` and `batch(n)` throw a `RangeError` for a size that is not a
   positive integer, when the dataset is read.
-- On Node.js 24, npm warns (`EBADENGINE`) that `@johnhenry/iteration` asks for
-  Node.js 26. The package works there. With npm's `engine-strict`, or Yarn 1,
-  the install stops: use Node.js 26.
 - `shuffle()` stacked on `epochs()` shuffles the *concatenated* stream; use
   `epochs(n, { reshuffle: { seed } })` for per-epoch reshuffling.
 - The facade is curated and test-enforced: no `count*`, no raw
@@ -159,8 +156,3 @@ after arithmetic** — `@johnhenry/math` outward-rounds every non-exact op by
 ~1 ULP per side to preserve containment, so even 1×3 comes back a hair
 wider than exact. That same property makes `Interval` useful as a rounding
 -error oracle for f32 GPU results.
-
-On Node.js 24, npm warns that `@johnhenry/math` asks for Node.js 26, as it does
-for [`adapter-math`](/math/math-plus-bridges/#adapter-math-math-values-and-symbolic-on-tensors).
-[`math-plus-signal`](/math/math-plus-signal/) gets math through this package, so
-the same holds for it.

@@ -56,6 +56,7 @@ It is a family of 14 packages on npm under `@johnhenry/*`, not a single port. Mo
 - **General dtypes** (`tensor-backend` 0.4): the contract names 13. `backend-mlx` 0.5 implements the integer ones, and `f64` on the CPU device; `backend-webgpu` 0.6 adds `u32`.
 - **Faster quantized WebGPU** (`backend-webgpu` 0.5): q8 and q4 are no longer slower than fp16.
 - **Preset state builders** (`laya-presets` 0.2): `triageState`, `guardState`, `moderationState`, `routerState`.
+- **Node 26** (`laya` 0.4, 1 January 2027): every package needs Node 26 or later. Nothing else changed.
 - **Live demos** on [GitHub Pages](https://johnhenry.github.io/laya-js/), rebuilt on every push to `main`.
 - **Provenance**: every package is published from GitHub Actions through npm trusted publishing, with a provenance attestation.
 
@@ -109,7 +110,7 @@ A full `predict()` at 93 tokens takes 42.1 ms (P50) in JS on MLX and 41.5 ms in 
 laya-js is not part of the [Math](/math/) family, but the two now depend on each other in both directions:
 
 - **laya-js uses math-plus.** Every checkpoint is read through `openSafetensors` from `@johnhenry/math-plus-safetensors`, the only safetensors implementation in either repo. `@johnhenry/tensor-backend` uses the same dtype names and `HostTensor` layout as `@johnhenry/math-plus-tensor-core`, so `toMathPlusArgs` hands results to `Tensor.fromTypedArray` without a copy. `@johnhenry/backend-cpu` is a re-export of `@johnhenry/math-plus-tensor-cpu`.
-- **math-plus uses laya-js.** `@johnhenry/math-plus-tensor-webgpu` 0.3 is a facade over `@johnhenry/backend-webgpu` (one WebGPU runtime for both families), and the experimental `@johnhenry/math-plus-tensor-mlx` is built on `@johnhenry/backend-mlx`. Both depend on `@johnhenry/tensor-backend`.
+- **math-plus uses laya-js.** `@johnhenry/math-plus-tensor-webgpu` is a facade over `@johnhenry/backend-webgpu` (one WebGPU runtime for both families), and the experimental `@johnhenry/math-plus-tensor-mlx` is built on `@johnhenry/backend-mlx`. Both depend on `@johnhenry/tensor-backend`.
 
 ## Licensing
 

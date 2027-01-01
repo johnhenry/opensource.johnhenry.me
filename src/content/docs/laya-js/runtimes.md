@@ -9,8 +9,8 @@ The same packages run on four runtimes. What differs is how the native MLX libra
 
 | Runtime | MLX | WebGPU | CPU |
 |---|---|---|---|
-| Node ≥ 24, macOS arm64 | f32, f16 (bf16 storage), via `koffi` | f32, f16 (Dawn → Metal) | f32 |
-| Node ≥ 24, Linux / Windows | — | f32, f16 where Dawn finds an adapter | f32 |
+| Node ≥ 26, macOS arm64 | f32, f16 (bf16 storage), via `koffi` | f32, f16 (Dawn → Metal) | f32 |
+| Node ≥ 26, Linux / Windows | — | f32, f16 where Dawn finds an adapter | f32 |
 | Bun ≥ 1.2 | as Node, via `bun:ffi` | as Node (same Dawn addon) | f32 |
 | Deno 2 | as Node, via `Deno.dlopen`; `laya` parity tested | f32, f16 (built-in wgpu); the backend is tested, `laya` is not | f32 |
 | Chrome / Edge ≥ 113 | — | f32; f16 from 120 (`shader-f16`) | f32 |
@@ -20,7 +20,7 @@ The same packages run on four runtimes. What differs is how the native MLX libra
 
 ## Node
 
-Node ≥ 24 strips TypeScript types natively, and the published packages ship built JavaScript, so there is no build step either way.
+Node ≥ 26 strips TypeScript types natively, and the published packages ship built JavaScript, so there is no build step either way.
 
 - **MLX** goes through [`koffi`](https://koffi.dev), a prebuilt N-API addon that comes as an optional dependency. The MLX 0.32.2 libraries come from the optional dependency `@johnhenry/backend-mlx-darwin-arm64` (64 MB), installed on darwin/arm64 only. On any other platform `backend-mlx` still installs, but `createMlxBackend` throws, and `auto` moves on.
 - **WebGPU** goes through [Dawn](https://github.com/dawn-gpu/node-webgpu), the `webgpu` npm package.
