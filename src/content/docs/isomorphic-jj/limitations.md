@@ -14,20 +14,41 @@ expect from jj, or from the library's own types and help text.
   [Migration](/isomorphic-jj/migration-from-isomorphic-git/#existing-repositories).
 - `git.fetch()` does not record remote-tracking bookmarks. `git.push()` warns about
   conflicted commits, but does not refuse them.
-- `edit()` of a commit that `git.import()` brought in replaces its message and author.
-- Two processes that write to one repository at the same moment are not kept apart.
-  There is no lock between them.
+- After a commit made with Git, the methods that make commits throw `GIT_HEAD_MOVED`, unless
+  you pass `followHead: true`. See
+  [After a commit made with Git](/isomorphic-jj/bookmarks-and-remotes/#after-a-commit-made-with-git).
+
+## Several processes
+
+From 2.4.0 on, a lock keeps processes and instances apart that work on one repository. Each
+method waits until no other one is at work, and throws `LOCKED` after `lockTimeout`
+(60 seconds). The lock has limits:
+
+- Two methods that you call one after the other are not one step. Another process can come
+  in between.
+- Git and the `jj` CLI do not know the lock. Do not run them on the repository at the same
+  moment.
+- A process that does nothing for 30 seconds in the middle of a method, because it is
+  suspended or busy, counts as gone.
+- Where the lock cannot be written, in a read-only repository or on a full disk, methods that
+  change something throw `STORAGE_WRITE_FAILED`. Those that only read go on, and do not
+  record what is new on disk.
+- After a command with `sudo`, `.jj/repo/lock` can belong to root. Give it back with `chown`.
+- `git.fetch()`, `git.push()` and `git.clone()` do not hold the lock while they use the network.
+- A call from elsewhere while a merge driver of yours runs is not kept apart from the merge.
+  `await` the merge before you change something else.
 
 ## History and queries
 
 - `file()` matches changes that contain a path, not changes that modified it.
-- `log()` returns abandoned changes. `offset` is ignored.
-- `split()` does not divide files between the two changes.
-- `empty()` matches every change, also one with files.
+- `log()` returns abandoned changes, marked `abandoned: true`.
+- `split()` without `paths` leaves all files in the first part. It has no interactive mode.
 - `undo()` reverts one operation; call it once for each. It takes no options, and throws
   `INVALID_ARGUMENT` for `count` or `steps`. For what it cannot revert, it throws `CANNOT_UNDO`
   ([list](/isomorphic-jj/history/#the-operation-log-undo-anything)).
-- `operations.revert()` reverts only bookmark and tag moves.
+- `operations.revert()` throws `CANNOT_REVERT` when a later operation changed the same thing
+  again, and for operations that changed only files on disk, workspaces, sparse patterns or
+  Git remotes. jj keeps both versions in some of these cases.
 - `bookmark.set()` throws `BOOKMARK_EXISTS` for an existing name; use
   `bookmark.move({ name, to })`. `tag.set()` does move an existing tag.
 - `status()` lists only what is not yet in the change's snapshot. For everything
@@ -35,10 +56,10 @@ expect from jj, or from the library's own types and help text.
 
 ## Arguments
 
-- `show()` reads `change`, not `changeId`.
 - `abandon({ changeId: undefined })` abandons the working copy, as `abandon()` does. See
   [Editing history](/isomorphic-jj/history/#editing-history).
-- `restore()` keeps files that the source does not have.
+- `restore()` keeps files that the source does not have, unlike jj. Pass `removeExtra: true` to
+  remove them. A directory in its `paths` restores nothing.
 
 ## Commands that always throw
 
