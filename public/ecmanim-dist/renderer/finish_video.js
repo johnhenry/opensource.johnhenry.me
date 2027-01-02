@@ -3,13 +3,13 @@
 // joined the segments of its workers.
 /// <reference types="node" />
 import { spawn } from "node:child_process";
-import { mkdirSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { backgroundAlpha } from "../core/background.js";
 import { filterNumber } from "../core/ffmpeg_args.js";
 import { applyWatermark } from "../core/watermark.js";
 import { partialExtension } from "../core/render_format.js";
-import { keepAlphaArgs, runFfmpeg } from "./ffmpeg.js";
+import { giveName, keepAlphaArgs, runFfmpeg } from "./ffmpeg.js";
 import { isTemporary } from "./leftovers.js";
 import { logMessage } from "../core/log.js";
 /** Whether the frames of a scene can have alpha, so that a second encode has to keep it. */
@@ -115,6 +115,6 @@ async function muxAudio(videoPath, sounds, format, verbose) {
         ff.on("close", (code) => (code === 0 ? res() : rej(new Error("ffmpeg audio mux exited " + code))));
         ff.on("error", rej);
     });
-    renameSync(tmp, videoPath);
+    await giveName(tmp, videoPath);
 }
 //# sourceMappingURL=finish_video.js.map

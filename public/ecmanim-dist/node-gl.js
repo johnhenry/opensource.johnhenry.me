@@ -31,6 +31,7 @@ import { writeFileSync, mkdirSync, existsSync, rmSync, statSync } from "node:fs"
 import { resolve, join, dirname, extname } from "node:path";
 import { tmpdir } from "node:os";
 import { backgroundAlpha } from "./core/background.js";
+import { videoNumbers } from "./core/number_arg.js";
 import { qualityOrMedium } from "./core/quality.js";
 import { runFfmpeg, remuxCopy } from "./renderer/ffmpeg.js";
 import { connectCDP, probeCDP } from "./renderer/cdp.js";
@@ -68,6 +69,7 @@ export function resolveGLDims(opts) {
     const pixelWidth = opts.pixelWidth ?? q.pixelWidth;
     const pixelHeight = opts.pixelHeight ?? q.pixelHeight;
     const fps = opts.fps ?? q.fps;
+    videoNumbers({ fps, pixelWidth, pixelHeight });
     const cdpUrl = opts.cdpUrl ?? process.env.MANIM_CDP_URL ?? DEFAULT_CDP_URL;
     const output = opts.output ?? "output.mp4";
     let format = opts.format;

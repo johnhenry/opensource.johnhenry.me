@@ -14,4 +14,11 @@ import { Mobject } from "./Mobject.ts";
  * equally far is it the middle, which can be in the gap.
  */
 export declare function outermostPoint(mobject: Mobject, direction: number[]): number[];
+/**
+ * How far a line from `middle` in `direction` (a unit vector) goes until it is outside of `mobject`, all parts of it.
+ * A shape counts by its outline. A text, a formula, a picture and any other group count by their box, so that the
+ * line ends next to a word and not between its letters. A group in which one shape is around the rest counts by that
+ * shape.
+ */
+export declare function wayOut(mobject: Mobject, middle: number[], direction: number[]): number;
 //# sourceMappingURL=outermost_point.d.ts.map

@@ -51,7 +51,7 @@ function expandable(text) {
  */
 export async function applyWatermark(videoPath, config, options = {}) {
     const { spawn } = await import("node:child_process");
-    const { renameSync, existsSync, mkdtempSync, rmSync, writeFileSync } = await import("node:fs");
+    const { existsSync, mkdtempSync, rmSync, writeFileSync } = await import("node:fs");
     const { resolve: absolute, join } = await import("node:path");
     videoPath = absolute(videoPath); // a name that starts with "-" is not an option
     const position = config.position ?? "bottom-right";
@@ -105,6 +105,6 @@ export async function applyWatermark(videoPath, config, options = {}) {
             rmSync(cwd, { recursive: true, force: true });
     }
     if (existsSync(tmp))
-        renameSync(tmp, videoPath);
+        await (await import("../renderer/ffmpeg.js")).giveName(tmp, videoPath);
 }
 //# sourceMappingURL=watermark.js.map

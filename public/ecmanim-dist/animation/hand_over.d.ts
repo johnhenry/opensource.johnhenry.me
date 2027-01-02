@@ -37,13 +37,47 @@ export declare function noteList(scene: any): void;
 /** What of `m` the scene draws, when it draws `m`. */
 export declare const shownFamily: (scene: any, m: Mobject) => Mobject[];
 /** Everything the scene draws. */
-export declare const shown: (scene: any) => Set<Mobject>;
+export declare function shown(scene: any): Set<Mobject>;
+/**
+ * What the scene draws, kept while many mobjects come in one after the other, so that it is not looked up for each of
+ * them. It is made anew when the scene or what it remembers has changed in another way than by {@link Drawn.came}.
+ * It does not see it when `submobjects` is changed by hand. So it lives only as long as nobody else can do that, or is
+ * checked at the end: see {@link together}.
+ */
+declare class Drawn {
+    private readonly scene;
+    private set;
+    private list;
+    private length;
+    private version;
+    constructor(scene: any);
+    get all(): Set<Mobject>;
+    /** Whether it has `m`, without looking anything up. */
+    claims(m: Mobject): boolean;
+    private get isCurrent();
+    /** `family` was not drawn, and is the last in the scene now. */
+    came(family: Mobject[]): void;
+    private stamp;
+}
+/**
+ * Run `fn`, in which the animations of one `play()` begin or end. What they bring in is looked up in one {@link Drawn}.
+ * An animation can change `submobjects` by itself when it begins, so at the end everything that came is looked up once
+ * more in what is really drawn.
+ */
+export declare function together(scene: any, fn: () => void): void;
 /** The scene as text for the cache key: which parts are not drawn. Empty in most scenes. */
 export declare function hiddenText(scene: any): string;
 /** Take mobjects out where they are in the scene themselves. Where they are part of a group they stay, unlike with `scene.remove()`. */
 export declare function offTop(scene: any, mobjects: Mobject[]): void;
-/** Every way into the scene is this one, {@link bringTo} or {@link putInPlace}. A mobject without a place comes in on top. */
-export declare function comeIn(scene: any, m: Mobject, there?: Set<Mobject>): void;
+/** What is asked to come in while `run` is at work. A group that it takes apart leaves members in the scene that are not among them. */
+export declare function cameIn(scene: any, run: () => unknown): Promise<Set<Mobject>>;
+/**
+ * Every way into the scene is this one, {@link bringTo} or {@link putInPlace}. A mobject without a place comes in on top.
+ * What of it is drawn somewhere else goes with it: 7 of the rule.
+ */
+export declare function comeIn(scene: any, m: Mobject, there?: Set<Mobject>, drawn?: Drawn): void;
+/** Several mobjects come in. The parts of a group all leave it, also when it falls apart with the first of them. */
+export declare function comeInAll(scene: any, mobjects: Mobject[]): void;
 /** Bring mobjects in at the front or at the back, or without anything else. What is there already moves. */
 export declare function bringTo(scene: any, place: "front" | "back" | "alone", mobjects: Mobject[]): void;
 /** Put `next` where the scene draws `old` first. Returns whether it draws it. */
@@ -54,9 +88,10 @@ export declare function putInPlace(scene: any, old: Mobject, next: Mobject): boo
  * of a group goes, the others take the place of the group in the scene, and the
  * group itself keeps all its members: CE's `restructure_mobjects()`. A shape with
  * members of its own stays and keeps the part, which is not drawn any more: 1 and 2 of
- * the rule in core/drawn_parts.ts. CE takes the shape out as well. What is in `keep` stays, unless it was asked for by name.
+ * the rule in core/drawn_parts.ts. CE takes the shape out as well. What is in `keep` stays, unless it was asked for by name,
+ * and so does what is in `except`.
  */
-export declare function withdraw(scene: any, mobjects: Mobject[], keep?: Set<Mobject>): void;
+export declare function withdraw(scene: any, mobjects: Mobject[], keep?: Set<Mobject>, except?: Mobject): void;
 /** Do something to what is in the scene. Returns what takes exactly that back, also when the scene has changed since; a second time it does nothing. */
 export declare function noted(scene: any, fn: () => void): () => void;
 /** What an animation leaves in the scene that does not belong there when it has been played back to its start: the pieces of a matching transform. */
@@ -105,4 +140,5 @@ export declare class Turn {
     /** What it took out, as far as nothing has put it, or a part of it, in again. */
     removed(): Mobject[];
 }
+export {};
 //# sourceMappingURL=hand_over.d.ts.map

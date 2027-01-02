@@ -44,6 +44,7 @@ const SHORT_BOOL = {
     a: "write_all",
     v: "verbose",
     h: "help",
+    p: "open", // Manim's --preview
 };
 // Manim's letters for the quality, as in -ql.
 const QUALITY_LETTER = {
@@ -53,6 +54,8 @@ const QUALITY_LETTER = {
     p: "production",
     k: "fourk",
 };
+/** The exit code for a wrong command line: 2 for `inspect`, whose 1 means that it found problems, and for `mcp`. */
+const USAGE = ["inspect", "mcp"].includes(process.argv[2]) ? 2 : 1;
 /** `--name=value` in two; the value is undefined without a "=". */
 function splitFlag(a) {
     const at = a.indexOf("=");
@@ -60,7 +63,7 @@ function splitFlag(a) {
         return [a.slice(2), undefined];
     if (at === a.length - 1) {
         console.error(`${a} needs a value`);
-        process.exit(1);
+        process.exit(USAGE);
     }
     return [a.slice(2, at), a.slice(at + 1)];
 }
@@ -71,8 +74,10 @@ function onOff(name, value) {
     if (value === "false")
         return undefined;
     console.error(`--${name} takes true or false, not ${value}`);
-    process.exit(1);
+    process.exit(USAGE);
 }
+/** Every option that was given, by the name that it has in `args`, and as it was written. */
+const given = new Map();
 function parseArgs(argv) {
     const args = { _: [] };
     for (let i = 0; i < argv.length; i++) {
@@ -83,7 +88,8 @@ function parseArgs(argv) {
         }
         if (a.startsWith("--")) {
             const [name, value] = splitFlag(a);
-            const key = TWO_WORDS.get(name.replaceAll("-", "_")) ?? name;
+            const key = TWO_WORDS.get(name.replaceAll("-", "_")) ?? (name === "preview" ? "open" : name);
+            given.set(key, `--${name}`);
             const next = argv[i + 1];
             // Value-taking long flags: anything whose next token isn't another flag. -3 is a number.
             if (BOOL_LONG.has(key))
@@ -103,6 +109,7 @@ function parseArgs(argv) {
             const chars = a.slice(1).split("");
             for (let c = 0; c < chars.length; c++) {
                 const ch = chars[c];
+                given.set(SHORT_VALUE[ch] ?? SHORT_BOOL[ch] ?? ch, `-${ch}`);
                 if (SHORT_VALUE[ch]) {
                     const rest = chars.slice(c + 1).join("").replace(/^=/, "");
                     // The value can follow at once: -ql, -n2,5. In -qs low, -s is a flag of its own.
@@ -138,8 +145,65 @@ const BOOL_LONG = new Set([
 // The long flags of two words. Both spellings work: --dry_run and --dry-run.
 const TWO_WORDS = new Map([
     "clear-cache", "disable_caching", "dry_run", "encoder_preset", "flush_cache", "from_upto", "log_dir", "log_to_file", "max_files_cached",
-    "media_dir", "progress_bar", "save_last_frame", "save_sections", "write_all", "zero_pad",
+    "media_dir", "params_file", "progress_bar", "save_last_frame", "save_sections", "webhook_secret", "write_all", "zero_pad",
 ].map((key) => [key.replace("-", "_"), key]));
+// The options of `inspect` that are on or off.
+const SWITCHES = ["every-frame", "no-marks", "json"];
+// The options of each command. Those after the "|" need a value, and nothing else checks that they have one.
+const OPTIONS = Object.fromEntries(Object.entries({
+    render: `open dry_run save_last_frame transparent write_all disable_caching flush_cache clear-cache save_sections timeline draft verbose
+    log_to_file zero_pad resolution fps from_upto max_files_cached seed workers crf threads verbosity progress_bar log_dir
+    | output media_dir quality format encoder scene config bg renderer encoder_preset`,
+    serve: "port | project host data",
+    worker: "| project coordinator",
+    submit: "wait resolution fps priority | coordinator export params params_file webhook webhook_secret download quality format bg",
+    jobs: "watch | coordinator status",
+    plan: "sources fps | scene promise output",
+    cfg: "write force | config quality format bg",
+    cache: "| config",
+    init: "force",
+    plugins: "", checkhealth: "", "validate-timeline": "",
+}));
+/** What a name of Manim CE, or a likely one, is here. */
+const OTHER_NAMES = {
+    frame_rate: "fps", background_color: "bg", background: "bg", out: "output", save_as_gif: "format gif", i: "format gif",
+    save_pngs: "format png", g: "format png", config_file: "config",
+    low_quality: "quality low", medium_quality: "quality medium", high_quality: "quality high", fourk_quality: "quality fourk", production_quality: "quality production",
+};
+/** How many letters differ. */
+function distance(a, b) {
+    let row = Array.from({ length: b.length + 1 }, (_, j) => j);
+    for (let i = 1; i <= a.length; i++)
+        row = row.reduce((next, up, j) => [...next, j ? Math.min(up + 1, next[j - 1] + 1, row[j - 1] + +(a[i - 1] !== b[j - 1])) : i], []);
+    return row[b.length];
+}
+/** The option of a command that `name` was probably meant to be. */
+function closest(name, known) {
+    const key = name.replaceAll("-", "_"), other = Object.hasOwn(OTHER_NAMES, key) && OTHER_NAMES[key];
+    if (other && known.includes(other.split(" ")[0]))
+        return ` (here it is --${other})`;
+    if (["write_to_movie", "w"].includes(key) && known.includes("save_last_frame"))
+        return " (a video is written anyway)";
+    // Never the opposite of what was meant.
+    const off = key.startsWith("no_") && known.find((one) => one.replaceAll("-", "_") === key.slice(3));
+    if (off)
+        return BOOL_LONG.has(off) || SWITCHES.includes(off) ? ` (here it is --${off}=false)` : "";
+    const [best] = known.map((one) => ({ one, d: distance(key, one.replaceAll("-", "_")) })).sort((a, b) => a.d - b.d);
+    return name.length > 1 && best && best.d <= Math.ceil(name.length / 3) ? ` (did you mean --${best.one}?)` : "";
+}
+/** Ends the command when it does not have an option that was given, or when one has no value (#543). */
+function checkOptions(command, args) {
+    const [other, values] = OPTIONS[command].split("|").map((part) => part.split(/\s+/).filter(Boolean)), known = [...other, ...(values ?? [])];
+    for (const [key, written] of given) {
+        if (!known.includes(key))
+            console.error(`${command}: there is no option ${written}${closest(written.replace(/^-+/, ""), known)}`);
+        else if (values?.includes(key) && (typeof args[key] !== "string" || !args[key]))
+            console.error(`${command}: ${written} needs a value`);
+        else
+            continue;
+        process.exit(1);
+    }
+}
 // ---------------------------------------------------------------------------
 // help text
 // ---------------------------------------------------------------------------
@@ -163,7 +227,7 @@ Usage:
 Render options:
   -o, --output <path>        Output file (default: media/<Scene>.<ext>)
       --media_dir <dir>      Directory for the videos when -o is not given (default: media)
-      --open                 Open the result in the default program when it is done
+  -p, --open                 Open the result in the default program when it is done (also: --preview, as in Manim)
       --dry_run              Draw every frame and write nothing, to see that the scene works
       --zero_pad <n>         Digits of the frame number in a png or svg sequence (default: 6)
   -q, --quality <preset>     low | medium | high | fourk | production  (default: medium);
@@ -204,7 +268,7 @@ Render service:
           Auth via ECMANIM_API_TOKEN / ECMANIM_WORKER_TOKEN env vars.
   worker  --coordinator <url> --project <dir>   Start a pull-model render worker
   submit  <scene> [--coordinator <url>] [--export <name>] [--params <json>]
-          [--params-file <path>] [--webhook <url>] [--priority <n>]
+          [--params-file <path>] [--webhook <url> [--webhook-secret <s>]] [--priority <n>]
           [--wait] [--download <path>] [-q --quality, -f --format, --fps ...]
   jobs    [--coordinator <url>] [--status <state>] [--watch]
 
@@ -263,15 +327,34 @@ function nodePath(rel) {
         : rel;
     return new URL(resolved, import.meta.url).href;
 }
-function parseResolution(s) {
-    const m = /^(\d+)\s*[xX,]\s*(\d+)$/.exec(String(s).trim());
-    return m ? [Number(m[1]), Number(m[2])] : undefined;
+/** Ends the command: the value of `--key` cannot be used. */
+function wrongValue(command, args, key, needed) {
+    console.error(`${command}: --${key} needs ${needed}${typeof args[key] === "string" ? `, got ${JSON.stringify(args[key])}` : ""}`);
+    process.exit(1);
 }
-function parseFromUpto(s) {
-    const parts = String(s).split(",").map((x) => x.trim());
-    const from = parts[0] !== "" && parts[0] !== undefined ? Number(parts[0]) : null;
-    const upto = parts[1] !== "" && parts[1] !== undefined ? Number(parts[1]) : null;
-    return { from: Number.isFinite(from) ? from : null, upto: Number.isFinite(upto) ? upto : null };
+/** The number given with `--key`; undefined when the flag is not there. Any other value ends the command. */
+function numberFlag(command, args, key, needed, ok) {
+    if (!(key in args))
+        return undefined;
+    const n = typeof args[key] === "string" && args[key].trim() !== "" ? Number(args[key]) : NaN;
+    return Number.isFinite(n) && ok(n) ? n : wrongValue(command, args, key, needed);
+}
+const fpsFlag = (command, args) => numberFlag(command, args, "fps", "a number above 0", (n) => n > 0);
+function resolutionFlag(command, args) {
+    if (!("resolution" in args))
+        return undefined;
+    const m = /^(\d+)\s*[xX,]\s*(\d+)$/.exec(String(args.resolution).trim());
+    const size = m && [Number(m[1]), Number(m[2])];
+    return size && size[0] > 0 && size[1] > 0 ? size : wrongValue(command, args, "resolution", "a size in pixels, such as 1920x1080");
+}
+function fromUptoFlag(command, args) {
+    if (!("from_upto" in args))
+        return undefined;
+    const m = typeof args.from_upto === "string" && args.from_upto.trim() !== "" && /^\s*(\d*)\s*(?:,\s*(\d*|-1)\s*)?$/.exec(args.from_upto);
+    if (!m)
+        return wrongValue(command, args, "from_upto", "the numbers of the first and the last play(), such as 2,5 or 2, for all from 2");
+    // An end of -1 is the last one, as in the config file and in Manim CE.
+    return { from: m[1] ? Number(m[1]) : null, upto: m[2] && m[2] !== "-1" ? Number(m[2]) : null };
 }
 // ---------------------------------------------------------------------------
 // subcommands
@@ -326,17 +409,7 @@ async function cmdCache(args) {
         console.error("Usage: ecmanim cache <list|clear> [dir] [-c <config>]");
         process.exit(1);
     }
-    // It deletes files, so an option that it does not have must not be passed over: `--output_dir out` is not `media`.
-    const unknown = Object.keys(args).filter((key) => key !== "_" && key !== "config");
-    if (unknown.length) {
-        console.error(`cache: unknown option ${unknown.map((key) => (key.length > 1 ? "--" : "-") + key).join(", ")}. Usage: ecmanim cache <list|clear> [dir] [-c <config>]`);
-        process.exit(1);
-    }
-    if ("config" in args) {
-        if (typeof args.config !== "string" || !args.config) {
-            console.error("cache: -c needs a config file");
-            process.exit(1);
-        }
+    if (args.config) {
         if (!statSync(resolve(args.config), { throwIfNoEntry: false })?.isFile()) {
             console.error(`No such config file: ${args.config}`);
             process.exit(1);
@@ -529,6 +602,7 @@ async function cmdPlan(args) {
         console.error(`Scene file not found: ${file}`);
         process.exit(1);
     }
+    const fps = fpsFlag("plan", args) ?? 30;
     const { isSceneLike } = await import(__rewriteRelativeImportExtension(nodePath("../src/scene/orchestrate.ts")));
     const { toPlanIR } = await import(__rewriteRelativeImportExtension(nodePath("../src/authoring.ts")));
     const print = resultOnStdout();
@@ -545,7 +619,7 @@ async function cmdPlan(args) {
         console.error(`warning: no scene named ${sceneName} in ${file}` + (found.length ? ` (found: ${found.join(", ")})` : "") +
             `; planning ${mod.default ? "the default export" : found[0]} instead`);
     }
-    const plan = await toPlanIR(target, { fps: args.fps ? Number(args.fps) : 30, promise: args.promise, name: sceneName, sources: !!args.sources });
+    const plan = await toPlanIR(target, { fps, promise: args.promise, name: sceneName, sources: !!args.sources });
     const json = JSON.stringify(plan, null, 2);
     if (args.output) {
         const { writeFileSync } = await import("node:fs");
@@ -565,14 +639,23 @@ async function cmdInspect() {
     const flag = {};
     for (let i = 0; i < argv.length; i++) {
         const a = argv[i];
+        if (a === "--") {
+            pos.push(...argv.slice(i + 1));
+            break;
+        }
         const VALUE = ["times", "from", "to", "fps", "min-text-px", "fail-on", "output", "scene", "storyboard", "before", "before-scene"];
         const [name, value] = a === "-t" ? ["times", undefined] : a.startsWith("--") ? splitFlag(a) : ["", undefined];
         if (VALUE.includes(name)) {
-            flag[name] = value ?? argv[++i] ?? "";
+            // Another option is not the value of this one.
+            flag[name] = value ?? (/^--?[a-z]/i.test(argv[i + 1] ?? "-x") ? "" : argv[++i]);
         }
-        else if (a.startsWith("--")) {
+        else if (SWITCHES.includes(name)) {
             if (onOff(name, value))
                 flag[name] = true;
+        }
+        else if (/^-./.test(a)) {
+            console.error(`inspect: there is no option ${a}${closest(a.replace(/^-+|=.*/g, ""), [...VALUE, ...SWITCHES])}`);
+            return 2;
         }
         else
             pos.push(a);
@@ -581,6 +664,10 @@ async function cmdInspect() {
     const file = pos[0];
     if (!file || !existsSync(resolve(file)))
         return fail(`Scene file not found: ${file}`);
+    // The others have a message of their own.
+    for (const k of ["times", "from", "to", "fps", "min-text-px", "fail-on", "output", "scene"])
+        if (flag[k] === "")
+            return fail(`inspect: ${k === "times" ? "-t" : `--${k}`} needs a value`);
     const num = (k, d) => {
         if (flag[k] === undefined)
             return d;
@@ -786,6 +873,9 @@ async function cmdRender(args) {
         console.error(`Scene file not found: ${file}`);
         process.exit(1);
     }
+    // Before anything is loaded or written.
+    const fps = fpsFlag("render", args), resolution = resolutionFlag("render", args), range = fromUptoFlag("render", args);
+    const workers = numberFlag("render", args, "workers", "a whole number from 0", (n) => Number.isInteger(n) && n >= 0) ?? 0;
     const nodeMod = await import(__rewriteRelativeImportExtension(nodePath("../src/node.ts")));
     const { render, flushCache } = nodeMod;
     const { isSceneLike } = await import(__rewriteRelativeImportExtension(nodePath("../src/scene/orchestrate.ts")));
@@ -831,11 +921,13 @@ async function cmdRender(args) {
         process.exit(1);
     }
     // render <file> [scene]: -qp low was "-q low" once, and is -q production now.
-    if (args._.length > 3)
-        logMessage("WARNING", `warning: not used: ${args._.slice(3).join(" ")}`);
+    // After "--" there can be options of the scene's own, which it reads from process.argv.
+    const words = args._.slice(2), own = words.findIndex((word) => word.startsWith("-"));
+    const [positionalScene, ...unused] = own < 0 ? words : words.slice(0, own);
+    if (unused.length)
+        logMessage("WARNING", `warning: not used: ${unused.join(" ")}`);
     const mod = await import(__rewriteRelativeImportExtension(pathToFileURL(resolve(file)).href));
     // Which scene(s) to render.
-    const positionalScene = args._[2]; // `render file Scene`
     const sceneName = args.scene ?? positionalScene;
     const isScene = isSceneLike;
     // Build the list of targets.
@@ -872,9 +964,7 @@ async function cmdRender(args) {
     // Resolve common options.
     // What the command line leaves out comes from the config file.
     const { fillFromConfig } = await import(__rewriteRelativeImportExtension(nodePath("../src/core/render_settings.ts")));
-    const range = args.from_upto ? parseFromUpto(args.from_upto) : undefined;
     let ownOutput = targets.length === 1 && args.output ? args.output : undefined;
-    const resolution = args.resolution ? parseResolution(args.resolution) : undefined;
     for (const key of ["media_dir", "zero_pad"]) {
         if (args[key] === true) {
             console.error(`render: --${key} needs a value`);
@@ -905,10 +995,10 @@ async function cmdRender(args) {
         // frame rate (calculateMetadata) do not apply on the command line.
         size = args.quality ? { quality: args.quality } : {
             ...(resolution ? {} : { pixelWidth: configured.pixelWidth, pixelHeight: configured.pixelHeight }),
-            ...(args.fps ? {} : { fps: configured.fps }),
+            ...(fps !== undefined ? {} : { fps: configured.fps }),
         };
-        if (args.fps)
-            size.fps = Number(args.fps);
+        if (fps !== undefined)
+            size.fps = fps;
     }
     catch (e) {
         console.error(`render: ${e.message}`);
@@ -966,7 +1056,6 @@ async function cmdRender(args) {
         logMessage("INFO", "Note: the WebGL renderer runs in the browser (see examples/browser-three). " +
             "The Node CLI renders with the canvas renderer.");
     }
-    const workers = args.workers ? Number(args.workers) : 0;
     /** Say when the file has another name than the one given with -o. */
     const noteName = (written) => {
         if (ownOutput === undefined || resolve(written) === resolve(ownOutput))
@@ -1108,12 +1197,13 @@ async function cmdServe(args) {
         console.error("serve: --project <dir> is required");
         process.exit(1);
     }
+    const port = numberFlag("serve", args, "port", "a whole number from 0 to 65535", (n) => Number.isInteger(n) && n >= 0 && n <= 65535);
     const { startCoordinator } = await import(__rewriteRelativeImportExtension(nodePath("../src/service/coordinator.ts")));
     const c = await startCoordinator({
         projectDir: String(args.project),
         ...(args.data ? { dataDir: String(args.data) } : {}),
         ...(args.host ? { host: String(args.host) } : {}),
-        ...(args.port ? { port: Number(args.port) } : {}),
+        ...(port !== undefined ? { port } : {}),
         verbose: true,
     });
     console.log(`ecmanim render service: ${c.url}`);
@@ -1144,11 +1234,18 @@ async function cmdSubmit(args) {
         console.error("submit: scene path (relative to the deployed project) is required");
         process.exit(1);
     }
+    const fps = fpsFlag("submit", args), resolution = resolutionFlag("submit", args);
+    const priority = numberFlag("submit", args, "priority", "a number", () => true);
+    if (args.webhook_secret && !args.webhook) {
+        console.error("submit: --webhook-secret needs --webhook <url>");
+        process.exit(1);
+    }
+    const secret = args.webhook_secret ?? process.env.ECMANIM_WEBHOOK_SECRET;
     const base = coordinatorUrl(args);
     let params;
-    if (args.params_file ?? args["params-file"]) {
+    if (args.params_file) {
         const { readFileSync } = await import("node:fs");
-        params = JSON.parse(readFileSync(String(args.params_file ?? args["params-file"]), "utf8"));
+        params = JSON.parse(readFileSync(String(args.params_file), "utf8"));
     }
     else if (args.params) {
         params = JSON.parse(String(args.params));
@@ -1158,10 +1255,10 @@ async function cmdSubmit(args) {
         renderOpts.quality = args.quality;
     if (args.format)
         renderOpts.format = args.format;
-    if (args.fps)
-        renderOpts.fps = Number(args.fps);
-    if (args.resolution)
-        renderOpts.resolution = parseResolution(args.resolution);
+    if (fps !== undefined)
+        renderOpts.fps = fps;
+    if (resolution)
+        renderOpts.resolution = resolution;
     if (args.bg)
         renderOpts.background = args.bg;
     const body = {
@@ -1169,8 +1266,8 @@ async function cmdSubmit(args) {
         ...(args.export ? { exportName: String(args.export) } : {}),
         ...(params !== undefined ? { params } : {}),
         ...(Object.keys(renderOpts).length ? { render: renderOpts } : {}),
-        ...(args.webhook ? { webhook: { url: String(args.webhook), ...(args.webhook_secret ? { secret: String(args.webhook_secret) } : {}) } } : {}),
-        ...(args.priority ? { priority: Number(args.priority) } : {}),
+        ...(args.webhook ? { webhook: { url: String(args.webhook), ...(secret ? { secret: String(secret) } : {}) } } : {}),
+        ...(priority !== undefined ? { priority } : {}),
     };
     const res = await fetch(`${base}/api/v1/jobs`, {
         method: "POST",
@@ -1258,6 +1355,8 @@ async function main() {
         console.log(HELP);
         process.exit(!cmd && !args.help ? 1 : 0);
     }
+    if (Object.hasOwn(OPTIONS, cmd))
+        checkOptions(cmd, args);
     switch (cmd) {
         case "render": {
             // A scene may wait for something that does not keep Node running (#346).

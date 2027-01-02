@@ -110,7 +110,7 @@ export const SYNCED = [
   {
     section: 'ecmanim',
     repo: 'johnhenry/ecmanim',
-    tag: '@johnhenry/ecmanim@0.30.0',
+    tag: '@johnhenry/ecmanim@0.31.0',
     // The landing page carries the live demo and logo patches; it stays here.
     strict: true,
     files: [{ from: 'llms.txt', to: 'llms.txt' }],

@@ -89,8 +89,8 @@ under `jj.git`. `jj.git.root()` returns `{ root, gitDir }`.
 
 **Push what exists as a Git ref.** Local bookmarks become `refs/heads/*`
 via `git.export()`; run it before pushing a bookmark you just created.
-`git.import()` goes the other way, importing Git refs as bookmarks — that's
-the sync story between the two worlds.
+`git.import()` goes the other way: it makes a bookmark for every local branch, and none
+for a remote one such as `origin/main`.
 
 `git.export()` records the working copy first, so a bookmark on `@` also gets every
 new file in the directory that `.gitignore` does not name. When a branch got other
@@ -102,6 +102,30 @@ with `bookmark.move()` or `git.import()`. Or take the branch to the bookmark wit
 **A rewritten change needs a forced push.** Editing or rewording a change makes a new
 Git commit for it and for every change above it. If they were pushed, the next push is
 rejected as non-fast-forward until you pass `force: true`.
+
+### Bring in work from a remote
+
+`git.fetch()` makes no bookmark for `origin/main`, and `git.import()` reads only local
+branches. So point a local branch at what you fetched, import it, and put your change on
+top of it. `git` is isomorphic-git here, and `dir` the directory of the repository:
+
+```javascript
+await jj.git.fetch({ remote: 'origin', refs: ['main'] });
+await git.branch({
+  fs, dir, ref: 'upstream', object: 'refs/remotes/origin/main', force: true,
+});
+await jj.git.import();                                     // `upstream` is a bookmark now
+await jj.rebase({ changeId: '@', newParent: 'upstream' }); // conflicts do not stop it
+```
+
+- `rebase()` moves one change and those above it. With several changes of your own, name the
+  lowest one.
+- For a merge commit, call `jj.new({ message, parents: ['@', 'upstream'] })` in place of
+  `rebase()`.
+- `merge({ source: 'upstream' })` throws `MERGE_ERROR`, "No common ancestor found": an imported
+  commit has no parents in `log()`. Its history in Git is complete.
+- After `git.import()`, `main` is a bookmark too. Move it to your change with
+  `bookmark.move({ name: 'main', to: '@' })` before you export and push.
 
 ### After a commit made with Git
 

@@ -11,6 +11,16 @@ export declare function numberArg<T>(v: T, what: string): T;
 export declare function rangeArg(what: string, range: readonly number[], step?: number): void;
 /** Checks the options `keys` of `config` that are given (not null or absent). */
 export declare function numberOptions(name: string, config: any, ...keys: string[]): void;
+/**
+ * Checks the numbers of a video that are given: `fps` above 0, and the size and `zeroPad` as whole numbers. ffmpeg would
+ * end at once with a wrong one, and all that a render could say then is "write EPIPE" (#546).
+ */
+export declare function videoNumbers(given: {
+    fps?: unknown;
+    pixelWidth?: unknown;
+    pixelHeight?: unknown;
+    zeroPad?: unknown;
+}): void;
 /** An options object in the place of a number: `rotate({ angle: PI })`, as `rotate(angle=PI)` in Manim CE. */
 export declare function isNamed<T>(v: T): v is Exclude<Extract<T, object>, readonly any[]>;
 /**

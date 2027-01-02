@@ -7,6 +7,12 @@ export declare function tempPathFor(outPath: string): string;
  * @internal
  */
 export declare function discard(path: string, remove?: (path: string) => void): Promise<void>;
+/**
+ * Give a finished file its name. Windows refuses that while another program has one of the two files open, such as a
+ * virus scanner that looks at the new one. So there it is tried for about a second before the error counts.
+ * @internal
+ */
+export declare function giveName(tempPath: string, path: string, rename?: (from: string, to: string) => void, platform?: string): Promise<void>;
 /** Remove the unfinished files in `dir` of a thread of this process that has ended: its ffmpeg may have made one while it was being stopped. */
 export declare function removeTempFilesOf(thread: number, dir: string): Promise<void>;
 export declare function ffmpegEncodeArgs({ fps, pixelWidth, pixelHeight, outPath, format, inputFormat, encoderSettings }: any): string[];

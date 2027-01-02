@@ -34,6 +34,21 @@ export function numberOptions(name, config, ...keys) {
             throw notANumber(`${name}: ${k}`, v);
     }
 }
+/**
+ * Checks the numbers of a video that are given: `fps` above 0, and the size and `zeroPad` as whole numbers. ffmpeg would
+ * end at once with a wrong one, and all that a render could say then is "write EPIPE" (#546).
+ */
+export function videoNumbers(given) {
+    const check = (key, allowed, ok) => {
+        const v = given[key];
+        if (v != null && !(isNumeric(v) && ok(Number(v))))
+            throw new RangeError(`${key} must be ${allowed}, got ${shown(v)}`);
+    };
+    check("fps", "a number above 0", (n) => n > 0);
+    for (const key of ["pixelWidth", "pixelHeight"])
+        check(key, "a whole number of pixels from 1", (n) => Number.isInteger(n) && n > 0);
+    check("zeroPad", "a whole number from 0 to 20", (n) => Number.isInteger(n) && n >= 0 && n <= 20);
+}
 /** An options object in the place of a number: `rotate({ angle: PI })`, as `rotate(angle=PI)` in Manim CE. */
 export function isNamed(v) {
     return typeof v === "object" && v !== null && !Array.isArray(v) && !Array.isArray(v.submobjects);

@@ -77,8 +77,8 @@ below), parentheses, quote-aware arguments, `&`/`|`/`~` with actual precedence.
 - `descendants(x)` does not include `x` itself; real jj includes it.
 - **Ranges** take any revset on their sides, from 2.3.0 on: `main..@` has `@` and all below it,
   without `main` and all below `main`. `main..` has every change that is not `main` or below
-  it. `main::@` has both and all changes on a way between them, `main::` has `main` and all
-  above it, and `::main` has `main` and all below it. Put a side with `&`, `|` or `~` in
+  it, also the abandoned ones. `main::@` has both and all changes on a way between them, `main::`
+  has `main` and all above it, and `::main` has `main` and all below it. Put a side with `&`, `|` or `~` in
   parentheses: `(a | b)..@`.
 - `~x` has all changes but `x`, from 2.3.0 on. Quotes name a bookmark or tag with special
   characters: `"a & b"-`.
@@ -146,6 +146,9 @@ lines keeps its own version.
 first part, without patterns, and the second part gets the rest. Without `paths`, the first
 part has everything and the second does nothing. The first part keeps the change ID.
 Bookmarks, the working copy and the changes above go onto the second part, as in jj.
+
+`rebase()` moves the whole change. It ignores `paths`, without an error: to move some of the
+files only, `split()` the change first, and rebase one of the two.
 
 **An edit reaches the changes above.** Descendants keep their change IDs and parent
 links, get the same edit, and get new Git commits. Where a descendant edited the
@@ -266,8 +269,10 @@ the newest one first.
 ## Conflicts are data
 
 `merge({ source })` three-way-merges the source's files into the working copy.
-`source` is a change ID, a bookmark name, or a revset for one change. On collision it does **not** throw and does not block — it
-records structured conflicts and keeps going:
+`source` is a change ID, a bookmark name, or a revset for one change. It needs a common ancestor in
+`log()`, which fetched work does not have: see
+[Bring in work from a remote](/isomorphic-jj/bookmarks-and-remotes/#bring-in-work-from-a-remote).
+On collision it does **not** throw and does not block — it records structured conflicts and keeps going:
 
 ```javascript
 const preview = await jj.merge({ source, dryRun: true });  // what would conflict?

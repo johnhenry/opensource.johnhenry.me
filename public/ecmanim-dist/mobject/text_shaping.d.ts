@@ -52,6 +52,13 @@ export declare function isTextShapingBackendActive(): TextShapingBackend;
  * load resolves falls back to "opentype" for that call, not an error.
  */
 export declare function setTextShapingBackend(backend: TextShapingBackend): Promise<void>;
+/** @internal How much the memo of laid-out lines holds, for the tests. */
+export declare function textMemoSize(): {
+    lines: number;
+    points: number;
+};
+/** @internal */
+export declare function clearTextMemo(): void;
 /**
  * Build one VMobject per grapheme cluster in `line`, laid out left-to-right
  * starting at pen position (0,0) in opentype px space. Callers position the

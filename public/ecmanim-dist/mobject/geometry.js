@@ -424,6 +424,8 @@ export class Arrow extends Line {
     _hasTip;
     _origStart;
     _origEnd;
+    _fullStroke;
+    _fittedStroke;
     constructor(start = V.LEFT, end = V.RIGHT, config = {}) {
         // Arrow applies its own buff (default MED_SMALL_BUFF) below; keep Line from trimming too.
         super(start && typeof start === "object" && !Array.isArray(start) ? { ...start, buff: 0 } : start, end, { ...config, buff: 0 });
@@ -439,7 +441,7 @@ export class Arrow extends Line {
         this._origStart = V.clone(this.getStart());
         this._origEnd = V.clone(this.getEnd());
         this._applyBuff();
-        this._scaleForShortArrows();
+        this._fitStroke();
         this.buildTip();
     }
     /**
@@ -476,14 +478,15 @@ export class Arrow extends Line {
         this.setPointsAsCorners([ns, ne]);
     }
     // Shrink tip length / stroke width for very short arrows (manim behavior).
-    _scaleForShortArrows() {
+    // Again after a change of length: back to the full width, when nobody set another one in between.
+    _fitStroke() {
         // manim: get_length() of the (buff-trimmed) shaft, before the tip is added.
         const length = V.distance(this.getStart(), this.getEnd());
         if (length <= 0)
             return;
-        const maxStroke = length * this.maxStrokeWidthToLengthRatio;
-        if (this.strokeWidth > maxStroke)
-            this.strokeWidth = maxStroke;
+        if (this.strokeWidth !== this._fittedStroke)
+            this._fullStroke = this.strokeWidth;
+        this._fittedStroke = this.strokeWidth = Math.min(this._fullStroke, length * this.maxStrokeWidthToLengthRatio);
     }
     /**
      * Build the tip at the end of the arrow and stop the shaft at its base (CE

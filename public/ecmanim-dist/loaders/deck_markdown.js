@@ -23,6 +23,7 @@
 // out of scope for a generic loader; ports of the real corpus decks are
 // hand-adapted onto this dialect (or onto the Scene API directly), not fed
 // through this loader as a literal converter.
+import { measureText } from "../measure/text_metrics.js";
 import { Text } from "../mobject/text/Text.js";
 import { Code, lines } from "../mobject/text/code.js";
 import { MathTex } from "../mobject/mathtex.js";
@@ -170,19 +171,23 @@ export function deckFromMarkdown(md, config = {}) {
             const buildAndReveal = async () => {
                 const built = [];
                 let y = 3;
+                /** Put `t` in the next row. A text that wraps takes more room: what comes after it goes down by that. */
+                const put = (t, step) => {
+                    const more = (measureText(t).lineCount - 1) * t.fontSize * t.lineSpacing;
+                    t.moveTo([0, y - more / 2, 0]);
+                    y -= step + more;
+                };
                 if (slide.heading) {
                     const h = new Text(slide.heading, { fontSize: 0.7, color: headingColor, width: SAFE_WIDTH });
-                    h.moveTo([0, y, 0]);
+                    put(h, 1.1);
                     built.push(h);
                     await scene.play(new FadeIn(h));
-                    y -= 1.1;
                 }
                 if (slide.body) {
                     const b = new Text(slide.body, { fontSize: 0.4, color: bodyColor, width: SAFE_WIDTH });
-                    b.moveTo([0, y, 0]);
+                    put(b, 0.8);
                     built.push(b);
                     await scene.play(new FadeIn(b), { runTime: fragmentRunTime });
-                    y -= 0.8;
                 }
                 // Bullets: one play() per item -- each a natural step boundary.
                 // Regression (found by the 06-rendered-narration port's frame-check):
@@ -195,10 +200,9 @@ export function deckFromMarkdown(md, config = {}) {
                 // happened to work for short strings.
                 for (const bullet of slide.bullets) {
                     const t = new Text(`•  ${bullet}`, { fontSize: 0.4, color: bodyColor, width: SAFE_WIDTH });
-                    t.moveTo([0, y, 0]);
+                    put(t, 0.6);
                     built.push(t);
                     await scene.play(new FadeIn(t, { shift: DOWN.map((v) => v * 0.3) }), { runTime: fragmentRunTime });
-                    y -= 0.6;
                 }
                 if (slide.math) {
                     const m = new MathTex(slide.math, { color: headingColor });

@@ -10,10 +10,10 @@
 // choosing --host AND setting tokens.
 import http from "node:http";
 import { createHash, timingSafeEqual } from "node:crypto";
-import { existsSync, realpathSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, realpathSync, statSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
 import { validateJobSpec, artifactExtension } from "./protocol.js";
-import { SqliteJobStore } from "./queue.js";
+import { ownerOnly, SqliteJobStore } from "./queue.js";
 import { FsStorage } from "./storage.js";
 import { WebhookScheduler } from "./webhooks.js";
 import { logMessage } from "../core/log.js";
@@ -80,7 +80,12 @@ export async function startCoordinator(options) {
     if (!statSync(projectDir).isDirectory())
         throw new Error(`--project is not a directory: ${projectDir}`);
     const dataDir = resolve(options.dataDir ?? join(projectDir, ".ecmanim-service"));
-    // FsStorage construction also creates dataDir, so queue.db's directory exists.
+    if (!options.store) {
+        // For its owner only. A folder that was named with `dataDir` and is there already keeps its mode; queue.db in it does not.
+        mkdirSync(dataDir, { recursive: true, mode: 0o700 });
+        if (!options.dataDir)
+            ownerOnly(dataDir, 0o700);
+    }
     const storage = options.storage ?? new FsStorage(join(dataDir, "artifacts"));
     const store = options.store ?? new SqliteJobStore(join(dataDir, "queue.db"));
     const apiToken = options.apiToken ?? process.env.ECMANIM_API_TOKEN;
