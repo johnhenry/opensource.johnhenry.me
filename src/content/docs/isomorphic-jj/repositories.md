@@ -175,17 +175,49 @@ CLI's layout.
 
 ## Sparse patterns
 
-Sparse patterns limit which paths the repo tracks. Files outside them stay on
-disk and in the Git commits, but `file.list()` and the change's snapshot do not
-show them while the patterns are set.
+Sparse patterns limit the working copy to the files that match.
+
+:::caution[This deletes files from disk]
+From 2.4.0 on, `sparse.set()` and `sparse.remove()` delete the files that get outside the
+patterns from disk, as jj does. Up to 2.3.0 they stayed. Before you set patterns, make sure
+that no other program needs these files.
+:::
 
 ```javascript
 await jj.sparse.set({ patterns: ['src/**'] });      // replace all patterns
 await jj.sparse.add({ patterns: ['README.md'] });
 await jj.sparse.remove({ patterns: ['README.md'] });
 await jj.sparse.list();                             // ['src/**']
-await jj.sparse.clear();                            // [] (reset() also restores the default)
+await jj.sparse.reset();                            // [] = all files; clear() is the same
 ```
+
+A pattern is a path, a directory with a slash at the end (`src/`), or has `*` and `**`.
+`'src'` without the slash matches only a file of that name, so it deletes everything in `src`.
+
+**No content is lost.** The working copy is recorded in the change first, with your edits and
+with new files that are not ignored. A file is deleted only when a change has exactly its
+content. `sparse.reset()`, wider patterns and `undo()` write the files again. `undo()`,
+`redo()` and `operations.restore()` also delete files when they bring narrower patterns back.
+
+These files stay on disk:
+
+- ignored files, and with `autoSnapshot: false` every file that you did not track. An edit to a
+  tracked file is recorded, and the file is deleted;
+- a file that another program changed while the method ran. The result names it in `notRestored`;
+- every `.gitignore`, unlike in jj.
+
+While patterns are set:
+
+- The change and its Git commits keep the files outside. `file.list()` does not show them.
+- `write()`, `remove()`, `move()`, `restore()`, `merge()` and the methods that resolve a conflict
+  throw `FILE_NOT_IN_SPARSE` for a file outside. `error.context.files` has the names.
+- To read such a file, give the ID of the change: `read({ path, changeId })`. `'@'` or no
+  `changeId` throws `FILE_NOT_IN_SPARSE`.
+- What you put on disk outside the patterns is not recorded, and no method deletes it. If it is
+  in the place of a file of the change when the patterns get wider, it stays there:
+  `notRestored` and `status().notRecorded` name it.
+- **Do not run `git add -A` or `git commit -a`.** Git does not know the patterns, and records the
+  files outside as deleted.
 
 ## Events and background operations
 
