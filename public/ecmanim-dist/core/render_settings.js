@@ -3,6 +3,7 @@
 // same with and without workers.
 import { config as manimConfig, renderConfig } from "../_config.js";
 import { backgroundAlpha, backgroundRgb } from "./background.js";
+import { notANumber, videoNumbers } from "./number_arg.js";
 import { findQuality, qualityOrMedium } from "./quality.js";
 /**
  * `options` with what it leaves out taken from `config`: the format, the
@@ -81,6 +82,11 @@ export async function resolveRenderSettings(sceneOrConstruct, options) {
         }
     }
     const fps = options.fps ?? preset?.fps ?? sceneMeta.fps ?? manimConfig.fps ?? q.fps;
+    videoNumbers({ fps, pixelWidth, pixelHeight, zeroPad: options.zeroPad });
+    // NaN is in no range and outside none, so the whole scene would be rendered.
+    for (const key of ["fromAnimationNumber", "uptoAnimationNumber"])
+        if (options[key] != null && Number.isNaN(Number(options[key])))
+            throw notANumber(key, options[key]);
     let background = options.background ?? stylePreset?.background ?? manimConfig.background ?? "#000000";
     if (options.transparent && options.background == null && backgroundAlpha(background) === 1) {
         background = `rgba(${backgroundRgb(background).join(", ")}, ${options._backgroundOpacity ?? 0})`;

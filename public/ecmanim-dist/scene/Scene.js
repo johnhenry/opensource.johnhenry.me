@@ -17,7 +17,7 @@ import { running } from "../animation/rate_functions.js";
 import { warnOnce } from "../core/warn_once.js";
 import { logMessage } from "../core/log.js";
 import { familyWithPoints } from "../animation/Animation.js";
-import { addAnimated, bringTo, comeIn, enterScene, hiddenText, leaveScene, noted, noteList, putInPlace, restOf, setList, shown, shownFamily, withdraw } from "../animation/hand_over.js";
+import { addAnimated, bringTo, comeIn, comeInAll, enterScene, hiddenText, leaveScene, noted, noteList, putInPlace, restOf, setList, shown, shownFamily, together, withdraw } from "../animation/hand_over.js";
 import { SceneState, mobjectsOf } from "./scene_state.js";
 import { dropHidden } from "../core/drawn_parts.js";
 import { config as manimConfig } from "../_config.js";
@@ -620,10 +620,7 @@ export class Scene {
         return t;
     }
     add(...mobs) {
-        for (const m of mobs.flat()) {
-            if (m)
-                comeIn(this, m);
-        }
+        comeInAll(this, mobs.flat().filter(Boolean));
         this._restackForeground();
         return this;
     }
@@ -722,9 +719,7 @@ export class Scene {
     replace(oldMobject, newMobject) {
         if (!putInPlace(this, oldMobject, newMobject))
             throw new Error("replace(): the mobject to replace is not in the scene");
-        const fg = this._foreground.indexOf(oldMobject);
-        if (fg >= 0)
-            this._foreground[fg] = newMobject;
+        this._foreground = [...new Set(this._foreground.map((m) => (m === oldMobject ? newMobject : m)))];
         return this;
     }
     /** The scene's mobjects that are not also inside another scene mobject's family (manim's `get_top_level_mobjects`). */
@@ -1005,33 +1000,35 @@ export class Scene {
         addAnimated(this, anims);
         for (const a of anims)
             a._enterScene?.(this);
-        for (const a of anims) {
-            if (runTimeOverride != null)
-                a.runTime = runTimeOverride;
-            if (rateFunc) {
-                if (typeof a.setRateFunc === "function")
-                    a.setRateFunc(rateFunc);
-                else
-                    a.rateFunc = rateFunc;
-            }
-            if (lagRatio !== undefined) {
-                a.lagRatio = lagRatio;
-                warnIfNotStaggered(a);
-            }
-            // A timeSpan window is never cut short (ManimGL: run time = max(run_time, time_span[1])).
-            if (a.timeSpan) {
-                if (config.until != null && a.timeSpan[1] > (runTimeOverride ?? 0) + ANCHOR_TOLERANCE) {
-                    throw new Error(`play(): until ${JSON.stringify(config.until)} leaves ${(runTimeOverride ?? 0).toFixed(4)}s, less than an animation's timeSpan end (${a.timeSpan[1]}s)`);
+        together(this, () => {
+            for (const a of anims) {
+                if (runTimeOverride != null)
+                    a.runTime = runTimeOverride;
+                if (rateFunc) {
+                    if (typeof a.setRateFunc === "function")
+                        a.setRateFunc(rateFunc);
+                    else
+                        a.rateFunc = rateFunc;
                 }
-                a.runTime = Math.max(a.runTime, a.timeSpan[1]);
+                if (lagRatio !== undefined) {
+                    a.lagRatio = lagRatio;
+                    warnIfNotStaggered(a);
+                }
+                // A timeSpan window is never cut short (ManimGL: run time = max(run_time, time_span[1])).
+                if (a.timeSpan) {
+                    if (config.until != null && a.timeSpan[1] > (runTimeOverride ?? 0) + ANCHOR_TOLERANCE) {
+                        throw new Error(`play(): until ${JSON.stringify(config.until)} leaves ${(runTimeOverride ?? 0).toFixed(4)}s, less than an animation's timeSpan end (${a.timeSpan[1]}s)`);
+                    }
+                    a.runTime = Math.max(a.runTime, a.timeSpan[1]);
+                }
+                // Suspend the target's updaters while the animation runs so an updater and
+                // the animation don't fight over the same mobject (manim's default).
+                if (a.suspendMobjectUpdating !== false)
+                    a.mobject?.suspendUpdating?.();
+                a.begin();
+                enterScene(this, a);
             }
-            // Suspend the target's updaters while the animation runs so an updater and
-            // the animation don't fight over the same mobject (manim's default).
-            if (a.suspendMobjectUpdating !== false)
-                a.mobject?.suspendUpdating?.();
-            a.begin();
-            enterScene(this, a);
-        }
+        });
         // Notify a backend that a play() segment is starting (for caching / ranges).
         const startFrame = this.frameCount;
         const totalTime = Math.max(...anims.map((a) => a.runTime));
@@ -1082,13 +1079,15 @@ export class Scene {
             playRecord.uncached = true;
         this.playRecords.push(playRecord);
         this._notifySegmentEnd(playRecord);
-        for (const a of anims) {
-            a.finish();
-            // Resume updaters that were suspended for the duration of the animation.
-            if (a.suspendMobjectUpdating !== false)
-                a.mobject?.resumeUpdating?.();
-            leaveScene(this, a);
-        }
+        together(this, () => {
+            for (const a of anims) {
+                a.finish();
+                // Resume updaters that were suspended for the duration of the animation.
+                if (a.suspendMobjectUpdating !== false)
+                    a.mobject?.resumeUpdating?.();
+                leaveScene(this, a);
+            }
+        });
         this._settle();
         return this;
     }
@@ -1192,7 +1191,9 @@ export class Scene {
         });
         for (let f = 0; f < nFrames; f++) {
             if (!frozen) {
-                this.updateMobjects(dt);
+                // When the frame can be repeated nothing has an updater: there is no need to look again for each frame.
+                if (!repeat || f === 0)
+                    this.updateMobjects(dt);
                 this._tickTasks(dt);
             }
             this.time += dt;

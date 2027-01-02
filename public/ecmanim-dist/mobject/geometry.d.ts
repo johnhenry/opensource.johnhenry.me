@@ -213,6 +213,8 @@ export declare class Arrow extends Line {
     tip: VMobject;
     _origStart: number[];
     _origEnd: number[];
+    private _fullStroke?;
+    private _fittedStroke?;
     constructor(start?: number[] | LineConfig, end?: number[], config?: ArrowConfig);
     /**
      * CE `put_start_and_end_on` on an arrow: it runs exactly from `start` to
@@ -223,7 +225,7 @@ export declare class Arrow extends Line {
     addTip(options?: AddTipOptions): this;
     _defaultTipLength(): number;
     private _applyBuff;
-    private _scaleForShortArrows;
+    _fitStroke(): void;
     /**
      * Build the tip at the end of the arrow and stop the shaft at its base (CE
      * `add_tip`). Replaces the tip the arrow has, if any.

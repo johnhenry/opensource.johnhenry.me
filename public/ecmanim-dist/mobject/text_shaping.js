@@ -15,6 +15,7 @@
 // backend (text_shaping_hb.ts) does full real shaping instead.
 import { VMobject } from "./VMobject.js";
 import { parsePathToSubpaths, subpathsToVMobject } from "./svg_path.js";
+import { work } from "../core/work.js";
 export const UNITS_PER_WORLD = 100; // opentype path uses px; scaled to world after.
 /**
  * SVG path data for an opentype.js glyph path, rounded to 3 decimals (what `path.toPathData(3)` is for).
@@ -87,6 +88,32 @@ function graphemeClusters(line) {
     // (still better than a raw UTF-16 code-unit split, just not cluster-aware).
     return Array.from(line);
 }
+const MEMO_LINES = 512, MEMO_POINTS = 200_000;
+let _lines = new WeakMap(), _lineCount = 0, _pointCount = 0;
+/** @internal How much the memo of laid-out lines holds, for the tests. */
+export function textMemoSize() {
+    return { lines: _lineCount, points: _pointCount };
+}
+/** @internal */
+export function clearTextMemo() {
+    _lines = new WeakMap();
+    _lineCount = _pointCount = 0;
+}
+function remember(font, key, record) {
+    if (!font || typeof font !== "object")
+        return; // an empty text needs no font, and can be given anything
+    const points = record.clusters.reduce((sum, c) => c.subpaths.reduce((n, subpath) => n + subpath.length, sum), 0);
+    if (points > MEMO_POINTS / 4)
+        return;
+    if (_lineCount >= MEMO_LINES || _pointCount + points > MEMO_POINTS)
+        clearTextMemo();
+    let own = _lines.get(font);
+    if (!own)
+        _lines.set(font, (own = new Map()));
+    own.set(key, record);
+    _lineCount++;
+    _pointCount += points;
+}
 /**
  * Build one VMobject per grapheme cluster in `line`, laid out left-to-right
  * starting at pen position (0,0) in opentype px space. Callers position the
@@ -105,8 +132,23 @@ export function buildGlyphRun(line, opts) {
     const px = opts.px ?? UNITS_PER_WORLD;
     const kerning = opts.kerning ?? true;
     const scaleFactor = px / font.unitsPerEm;
+    const shape = (subpaths) => {
+        const mob = new VMobject();
+        if (subpaths.length)
+            subpathsToVMobject(mob, subpaths, { scale: scaleToWorld, translate: [0, 0, 0], flipY: true });
+        return mob;
+    };
+    const key = `${px}|${kerning}|${line}`, known = _lines.get(font)?.get(key);
+    if (known) {
+        let sourceStart = 0;
+        const entries = known.clusters.map(({ subpaths, length }) => {
+            sourceStart += length;
+            return { mob: shape(subpaths), sourceStart: sourceStart - length, clusterLength: length };
+        });
+        return { entries, endX: known.endX };
+    }
     const clusters = graphemeClusters(line);
-    const entries = [];
+    const entries = [], record = { clusters: [], endX: 0 };
     let x = 0;
     let sourceStart = 0;
     let prevGlyph = null;
@@ -119,22 +161,23 @@ export function buildGlyphRun(line, opts) {
             if (kern)
                 x += kern * scaleFactor;
         }
-        const mob = new VMobject();
         const allSubs = [];
         for (const glyph of glyphs) {
             const gp = glyph.getPath(x, 0, px);
             const d = glyphPathData(gp);
+            if (work)
+                work.outlinesRead++;
             if (d && d.length)
                 allSubs.push(...parsePathToSubpaths(d));
         }
-        if (allSubs.length) {
-            subpathsToVMobject(mob, allSubs, { scale: scaleToWorld, translate: [0, 0, 0], flipY: true });
-        }
-        entries.push({ mob, sourceStart, clusterLength: cluster.length });
+        entries.push({ mob: shape(allSubs), sourceStart, clusterLength: cluster.length });
+        record.clusters.push({ subpaths: allSubs, length: cluster.length });
         prevGlyph = firstGlyph;
         sourceStart += cluster.length;
         x += (firstGlyph?.advanceWidth ?? font.unitsPerEm * 0.5) * scaleFactor;
     }
+    record.endX = x;
+    remember(font, key, record);
     return { entries, endX: x };
 }
 /**

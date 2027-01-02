@@ -49,6 +49,7 @@ export declare class ASSMobject extends Group {
     private _lineLeftX;
     private _renderRuns;
     private _renderDrawing;
+    private _pen;
     private _applyOrgTransform;
     private _buildRunText;
     private _resolveFont;

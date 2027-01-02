@@ -48,6 +48,7 @@ import { discoverScene, partitionSegments } from "./scene/render_frame.js";
 // Shared ffmpeg helpers — the single source of truth for both the sequential
 // (node.ts) and parallel cache paths, keeping partial files byte-compatible.
 import { frameEncoding, isJsEncoderFormat, resolveOutputFormat } from "./core/render_format.js";
+import { notANumber } from "./core/number_arg.js";
 import { adoptSceneCamera, fillFromConfig, resolveRenderSettings } from "./core/render_settings.js";
 import { snapshotCamera } from "./scene/seek.js";
 import { joinPartials, removeTempFilesOf } from "./renderer/ffmpeg.js";
@@ -313,6 +314,8 @@ function cloneable(config) {
 async function renderSegments(sceneModulePath, sceneExportName, given, partialDir) {
     const target = await loadSceneTarget(sceneModulePath, sceneExportName);
     const { options, params } = await resolveOptions(target, given);
+    if (options.workers != null && Number.isNaN(Number(options.workers)))
+        throw notANumber("workers", options.workers);
     const verbose = options.verbose ?? false;
     const r = resolveRender(options, partialDir);
     const maxFilesCached = resolveMaxFilesCached(options.maxFilesCached !== undefined ? options.maxFilesCached : manimConfig.max_files_cached);

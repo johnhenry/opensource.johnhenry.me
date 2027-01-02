@@ -41,16 +41,27 @@
 // 5. A group comes in when one of its members does: adding a group is adding
 //    each member. A part of it that is out is back, a shape in it is as in 4.
 // 6. Going back in time restores all of this exactly.
+// 7. What is drawn is drawn once (#540). A part that is drawn in a group and that
+//    an animation brings in, as `FadeIn(part)` or `Create(part)`, stays in its
+//    place. It goes on top, out of the group, with `scene.add(part)`, with
+//    others in one `FadeIn(a, b)`, or as a member of something new that comes in.
+//    What takes the place of something else leaves the place that it had.
+//    Only what came back by 3 stays where it is when it is added again.
 //
 // Whoever draws or measures a list of mobjects does it inside drawing(), and
 // goes down with partsDrawn() where it would take `submobjects`. Which scene a
 // list belongs to is known by the list itself, as a mobject can be in two.
+import { work } from "./work.js";
 /** What one scene remembers. It does not keep a mobject alive. */
 export class Rest {
     /** Whether a part was ever out. When not, there is nothing to look for. */
     any = false;
+    /** Another number whenever something that is remembered changes. */
+    version = 0;
     facts = { hidden: new WeakMap(), split: new WeakMap(), back: new WeakMap() };
     parts = new WeakSet();
+    /** The sets that only this holds. To copy a set for each of its many parts takes long. */
+    ours = new WeakSet();
     notes = [];
     // Weak: a shape that lost a part holds on to this, and would keep everything else that was in the scene (#554).
     scene;
@@ -64,18 +75,25 @@ export class Rest {
         const before = this.get(kind, key);
         if (before === value)
             return;
-        this.notes = this.notes.filter((ref) => {
-            const note = ref.deref();
-            if (note && !note[kind].has(key))
-                note[kind].set(key, before);
-            return note;
-        });
+        this.version++;
+        this.noteBefore(kind, key, before);
         if (value === undefined)
             this.facts[kind].delete(key);
         else
             this.facts[kind].set(key, value);
     }
-    /** The parts that are out of `shape`. */
+    noteBefore(kind, key, before) {
+        this.notes = this.notes.filter((ref) => {
+            const note = ref.deref();
+            if (note && !note[kind].has(key)) {
+                note[kind].set(key, before);
+                if (before instanceof Set)
+                    this.ours.delete(before);
+            }
+            return note;
+        });
+    }
+    /** The parts that are out of `shape`, for now: a set that can change. */
     out(shape) { return this.get("hidden", shape); }
     /** Whether `part` was ever out of a shape. */
     wasOut(part) { return this.parts.has(part); }
@@ -84,7 +102,7 @@ export class Rest {
         const out = this.out(shape);
         if (out?.has(part))
             return;
-        this.set("hidden", shape, new Set([...out ?? [], part]));
+        this.change(shape, out, (set) => set.add(part));
         this.any = true;
         this.parts.add(part);
         const all = hiders.get(shape);
@@ -102,8 +120,17 @@ export class Rest {
         const out = this.out(shape);
         if (!out?.has(part))
             return;
-        const left = [...out].filter((x) => x !== part);
-        this.set("hidden", shape, left.length ? new Set(left) : undefined);
+        this.change(shape, out, (set) => set.delete(part));
+    }
+    change(shape, out, fn) {
+        if (out)
+            this.noteBefore("hidden", shape, out);
+        const own = !!out && this.ours.has(out), set = own ? out : new Set(out);
+        this.ours.add(set);
+        this.version++;
+        fn(set);
+        if (!own || !set.size)
+            this.set("hidden", shape, set.size ? set : undefined);
     }
     /** From now on note what changes, as long as the note is kept. */
     note() {
@@ -114,7 +141,12 @@ export class Rest {
     /** End a note. Returns what has changed. */
     close(note) {
         this.notes = this.notes.filter((ref) => ref.deref() !== note);
-        return Object.keys(note).flatMap((kind) => [...note[kind]].map(([key, before]) => ({ kind, key, before, after: this.get(kind, key) })));
+        return Object.keys(note).flatMap((kind) => [...note[kind]].map(([key, before]) => {
+            const after = this.get(kind, key);
+            if (after instanceof Set)
+                this.ours.delete(after);
+            return { kind, key, before, after };
+        }));
     }
     /** Everything as it was when the note began. The note goes on. */
     recall(note) {
@@ -180,6 +212,26 @@ export function savedAs(part, rest) {
 /** `m` comes into a scene, where it is whole: 4 of the rule. */
 export function forgetSaved(m) { for (const x of m.getFamily?.() ?? [])
     savedWithout.delete(x); }
+/** The first of what a scene draws, in the order in which it is drawn, that `test` is true for. Much faster than to make a list of it all. */
+export function findDrawn(rest, test) {
+    const walk = (list, out) => {
+        for (let i = 0; i < list.length; i++) {
+            const m = list[i];
+            if (out?.has(m))
+                continue;
+            if (work)
+                work.mobjectsSearched++;
+            if (test(m))
+                return m;
+            if (!m.submobjects?.length)
+                continue;
+            const found = walk(m.submobjects, rest.any ? rest.out(m) : undefined);
+            if (found)
+                return found;
+        }
+    };
+    return walk(rest.list, undefined);
+}
 /** Everything that a scene draws now. */
 const drawnIn = (rest) => new Set(rest.list.flatMap((top) => familyDrawn(top, rest)));
 /** Whether `m` shows nothing but its members. */

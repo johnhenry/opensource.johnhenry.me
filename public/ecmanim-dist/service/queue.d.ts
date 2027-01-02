@@ -67,6 +67,8 @@ export declare class MemoryJobStore implements JobStore {
     markDeliveryFailed(id: string, error: string, nextAttemptAt: number | null): void;
     close(): void;
 }
+/** Take away what others may do with a file or a folder. Only a warning when that fails, as with one that belongs to another user: the service can work with it all the same. */
+export declare function ownerOnly(path: string, mode: number): void;
 export declare class SqliteJobStore implements JobStore {
     private db;
     constructor(path: string);

@@ -4,6 +4,8 @@ export interface WorkCounters {
     pointsComputed: number;
     bytesHashed: number;
     drawCalls: number;
+    outlinesRead: number;
+    mobjectsSearched: number;
     framesRasterized: number;
 }
 /** The live counters, or null when nothing is counting. Read it as `if (work) work.x += n`. */

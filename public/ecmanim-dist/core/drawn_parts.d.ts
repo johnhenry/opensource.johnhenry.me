@@ -1,5 +1,5 @@
 type Facts = {
-    /** By shape: the parts that are out of it. The sets are never changed, only replaced. */
+    /** By shape: the parts that are out of it. A set that is kept somewhere else is never changed, only replaced. */
     hidden: ReadonlySet<any>;
     /** The groups that were split. */
     split: true;
@@ -21,8 +21,12 @@ export interface Change<K extends Kind = Kind> {
 export declare class Rest {
     /** Whether a part was ever out. When not, there is nothing to look for. */
     any: boolean;
+    /** Another number whenever something that is remembered changes. */
+    version: number;
     private readonly facts;
     private readonly parts;
+    /** The sets that only this holds. To copy a set for each of its many parts takes long. */
+    private readonly ours;
     private notes;
     private readonly scene;
     constructor(scene: {
@@ -34,12 +38,14 @@ export declare class Rest {
     get gone(): boolean;
     get<K extends Kind>(kind: K, key: object): Facts[K] | undefined;
     set<K extends Kind>(kind: K, key: object, value: Facts[K] | undefined): void;
-    /** The parts that are out of `shape`. */
+    private noteBefore;
+    /** The parts that are out of `shape`, for now: a set that can change. */
     out(shape: object): ReadonlySet<any> | undefined;
     /** Whether `part` was ever out of a shape. */
     wasOut(part: object): boolean;
     hide(shape: object, part: any): void;
     show(shape: object, part: any): void;
+    private change;
     /** From now on note what changes, as long as the note is kept. */
     note(): Note;
     /** End a note. Returns what has changed. */
@@ -65,6 +71,8 @@ export declare function copied(m: any, copy: any): void;
 export declare function savedAs(part: object, rest: Rest): "shown" | "out" | undefined;
 /** `m` comes into a scene, where it is whole: 4 of the rule. */
 export declare function forgetSaved(m: any): void;
+/** The first of what a scene draws, in the order in which it is drawn, that `test` is true for. Much faster than to make a list of it all. */
+export declare function findDrawn(rest: Rest, test: (m: any) => boolean): any;
 /** A copy of `m` that knows what is shown of `m` now: see 4 of the rule. A part that is drawn somewhere else is seen, so it is not out. */
 export declare function savedFrom<T extends {
     copy(): any;

@@ -9,7 +9,7 @@ var __rewriteRelativeImportExtension = (this && this.__rewriteRelativeImportExte
     return path;
 };
 /// <reference types="node" />
-import { mkdirSync, writeFileSync, renameSync, existsSync, rmSync, readdirSync } from "node:fs";
+import { mkdirSync, writeFileSync, existsSync, rmSync, readdirSync } from "node:fs";
 import { dirname, resolve, join } from "node:path";
 import { Camera, CanvasRenderer } from "./renderer/CanvasRenderer.js";
 import { autoRegisterFonts, loadVectorFont, loadVectorFontSync, fontOptionCacheSalt, registeredFontsCacheSalt, resolveFontPath } from "./renderer/fonts-node.js";
@@ -19,7 +19,7 @@ import { makeScene, runConstruct } from "./scene/orchestrate.js";
 import { adoptSceneCamera, fillFromConfig, resolveRenderSettings } from "./core/render_settings.js";
 import { frameEncoding, resolveOutputFormat, isJsEncoderFormat } from "./core/render_format.js";
 import { config as manimConfig, renderConfig } from "./_config.js";
-import { createFfmpegEncoder, joinPartials, tempPathFor } from "./renderer/ffmpeg.js";
+import { createFfmpegEncoder, giveName, joinPartials, tempPathFor } from "./renderer/ffmpeg.js";
 import { stayAwake } from "./renderer/stay_awake.js";
 import { addSoundAndSections } from "./renderer/finish_video.js";
 import { createRgbaFrameHandler, createPartialEncoder } from "./renderer/raw_frames.js";
@@ -690,7 +690,7 @@ async function renderPrepared(sceneOrConstruct, options, prep, maxFilesCached, o
         const tmp = tempPathFor(outPath);
         try {
             writeFileSync(tmp, enc.finish());
-            renameSync(tmp, outPath);
+            await giveName(tmp, outPath);
         }
         catch (err) {
             try {
