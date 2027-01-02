@@ -170,6 +170,19 @@ full list and what degrades when each is missing.
 Most minor versions since 0.20 change how some existing scenes look, so render
 and compare before you upgrade. The changes that reach the most scenes:
 
+- **0.31.0**: some scenes look different, and some wrong options that were ignored are errors.
+
+  | | Before | Now | Way back |
+  | --- | --- | --- | --- |
+  | A part of a group that comes in again with `FadeIn(part)`, `scene.add(part)` and the like | drawn twice | drawn once | none; for a second one on top, add `part.copy()` |
+  | A plain group of which a part comes in with `scene.add(part)` or `FadeIn(a, b)` | stays one mobject of the scene | taken apart, and its own updaters stop | `scene.add(group)` afterwards, or put the updater on the members |
+  | Lines of `Graph` and `DiGraph` | above the vertices and labels | below them, and `Create` draws them first | `graph.getEdgeMobjects().forEach((edge) => edge.setZIndex(1))` |
+  | Arrows of `DiGraph` | end 0.25 from the middle of a vertex | end at its outline, or at that of a larger label | none; `edge_config: { buff: 0.1 }` leaves a gap |
+  | A `layout` of a graph that is not known | the spring layout | an error | `layout: "spring"` |
+  | Options of the commands that are not known, have no value, or have a number that cannot be used | ignored | an error | correct or remove them; options for your scene go after `--` |
+
+  More on [parts of a group](/ecmanim/guides/manim-helpers/#parts-of-a-group-in-a-scene) and on
+  the [options of the commands](/ecmanim/guides/cli/).
 - **0.30.0**: needs Node 26. On Node 24, npm installs an older version without a word.
 - **0.29.0**: takes over the defaults of Manim CE, so many scenes look different and some
   take another time. The middle of the ranges of `Axes` is at the center. `DecimalNumber`
@@ -543,7 +556,7 @@ The rectangles, coordinate spaces and failure results that ecmanim shares with
 | Matrix | Matrix, IntegerMatrix, DecimalMatrix | ✅ same | brackets, entries, `get_rows/get_columns` |
 | Table | Table, MathTable, MobjectTable | ✅ same | row/col labels, lines, highlights |
 | Brace | Brace, BraceLabel, BraceBetweenPoints, BraceText, ArcBrace | ✅ same, + LineBrace | filled as in manim; a stroked line with `glyph: "stroke"` |
-| Graphs | Graph, DiGraph | ✅ same | vertices/edges + layouts |
+| Graphs | Graph, DiGraph | ✅ same | all layouts of manim, `changeLayout`, and `Graph.from` for the data of d3 and networkx ([guide](/ecmanim/guides/manim-helpers/#graph-layouts)) |
 | Text (raster) | Text | ✅ `Text` / `RasterText` | fast Canvas text, typewriter reveal for Write/Create, `.chars`, `t2c` |
 | Text (vector) | Text (Pango glyph paths) | ✅ `VText` | **real glyph outlines as Béziers** (opentype.js) — Write traces, Transform morphs |
 | Markup | MarkupText | ✅ `MarkupText` | inline color/style spans |
@@ -553,7 +566,7 @@ The rectangles, coordinate spaces and failure results that ecmanim shares with
 | Axes helpers | area, Riemann rects, secant/tangent, labels | ✅ same | `get_area`, Riemann rectangles, secant/tangent lines, axis labels |
 | Planes | PolarPlane, ComplexPlane, LogBase | ✅ same | polar/complex planes, log-scaled axes |
 | Function plots | ParametricFunction, FunctionGraph, ImplicitFunction | ✅ same | functions.ts |
-| Charts | BarChart, SampleSpace | ✅ same | probability.ts |
+| Charts | BarChart, SampleSpace | ✅ same | names and values of bars ([BarChart](/ecmanim/guides/manim-helpers/#barchart)); braces and labels ([SampleSpace](/ecmanim/guides/manim-helpers/#samplespace)) |
 | Vector fields | VectorField, ArrowVectorField, StreamLines | ✅ same | vector_field.ts |
 | 3D | ThreeDScene, ThreeDAxes, move_camera | ✅ same | projection camera (φ/θ + perspective), `moveCamera`, ambient rotation, gamma/light, fixed-in-frame |
 | 3D solids | Sphere, Torus, Cylinder, Cone, Cube, Box, Prism | ✅ same | + caps, Dot3D, Line3D, Arrow3D, ThreeDVMobject, SurfaceMesh, Disk3D, Square3D |
