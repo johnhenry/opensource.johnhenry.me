@@ -33,7 +33,7 @@ npm run examples        # all twelve
   It reads the new content at the change itself, with
   `read({ path, changeId })`.
 - [`03-history-editing.mjs`](https://github.com/johnhenry/isomorphic-jj/blob/main/examples/03-history-editing.mjs)
-  — `split()`, `squash({ into })`, `abandon()`/`unabandon()`
+  — `split({ paths })`, `squash({ into })`, `abandon()`/`unabandon()`
   round-trip with content intact, `duplicate()`.
 
 ## Merging and conflicts
@@ -78,13 +78,13 @@ npm run examples        # all twelve
 ## Time travel and files
 
 - [`10-undo-and-oplog.mjs`](https://github.com/johnhenry/isomorphic-jj/blob/main/examples/10-undo-and-oplog.mjs)
-  — `undo()`/`redo()`, `operations.revert()` inverting a bookmark move
-  without touching later work, `operations.at()` for a read-only view of
-  the repo at a past operation, and `obslog()` for one change's evolution.
+  — `undo()`/`redo()`, `operations.revert()` taking back a bookmark move,
+  `operations.at()` for a read-only view of the repo at a past operation, and
+  `obslog()` for the operations of one change.
 - [`11-file-operations.mjs`](https://github.com/johnhenry/isomorphic-jj/blob/main/examples/11-file-operations.mjs)
   — the `file.*` namespace: historical `show({ changeId })`, `annotate()`
   (line attribution goes to the latest change whose snapshot carries the
-  line), `search()` including v0.44's `nameOnly`, `move`/`remove`.
+  file), `search()` including v0.44's `nameOnly`, `move`/`remove`.
 - [`12-browser.mjs`](https://github.com/johnhenry/isomorphic-jj/blob/main/examples/12-browser.mjs)
   — the browser recipe (capability detection, persistent storage,
   LightningFS, CORS proxy, what's Node-only) as a commented reference;
@@ -108,7 +108,7 @@ example — it runs in CI; prose doesn't.
 | 08 | [`08-git-interop.mjs`](https://github.com/johnhenry/isomorphic-jj/blob/main/examples/08-git-interop.mjs) | Real `git.clone()`/`git.push()`/`git.fetch()` against a local fixture served by `git http-backend` — zero network. Needs the `git` CLI (skips cleanly without it) |
 | 09 | [`09-config.mjs`](https://github.com/johnhenry/isomorphic-jj/blob/main/examples/09-config.mjs) | Config layers: persisted `config.set()`, programmatic `load({ override, workspace })`, deep-merge, reset |
 | 10 | [`10-undo-and-oplog.mjs`](https://github.com/johnhenry/isomorphic-jj/blob/main/examples/10-undo-and-oplog.mjs) | The operation log: `undo()`/`redo()`, `operations.revert()` for non-commit ops, `operations.at()` time travel, `obslog()` |
-| 11 | [`11-file-operations.mjs`](https://github.com/johnhenry/isomorphic-jj/blob/main/examples/11-file-operations.mjs) | The `file.*` namespace: historical `show()`, `annotate()` (blame), `search()` incl. v0.44 `nameOnly`, `move`/`remove` |
+| 11 | [`11-file-operations.mjs`](https://github.com/johnhenry/isomorphic-jj/blob/main/examples/11-file-operations.mjs) | The `file.*` namespace: historical `show()`, `annotate()` (by file, not by line), `search()` incl. v0.44 `nameOnly`, `move`/`remove` |
 | 12 | [`12-browser.mjs`](https://github.com/johnhenry/isomorphic-jj/blob/main/examples/12-browser.mjs) | Browser usage (IndexedDB fs, persistence, CORS proxy) as a commented reference; verifies the `/browser` entry under Node |
 
 Run the whole suite with `npm run examples` (the same loop CI runs), or one

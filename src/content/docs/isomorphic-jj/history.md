@@ -39,8 +39,10 @@ changes, or none, throws an error. From 2.1.1 on, these names work inside a revs
 ```javascript
 await jj.log();                          // default revset: all()
 await jj.log({ revset: 'mine()', limit: 10 });
+await jj.log({ limit: 10, offset: 10 }); // the next ten (2.5.0)
 await jj.log({ count: true });           // a number instead of the entries
-await jj.show({ change: changeId });     // one change; the argument is `change`
+await jj.show({ change: changeId });     // one change, with its children and bookmarks
+await jj.show();                         // the working copy (2.5.0)
 ```
 
 Each entry: `{ changeId, commitId, parents, description, author, … }`. `show()`
@@ -73,6 +75,13 @@ below), parentheses, quote-aware arguments, `&`/`|`/`~` with actual precedence.
 - `descendants()`, `range()`, `common_ancestor()`, and `diverge_point()` take
   revsets as arguments: `descendants(@-)`, `range(@-..@)`.
 - `descendants(x)` does not include `x` itself; real jj includes it.
+- **Ranges** take any revset on their sides, from 2.3.0 on: `main..@` has `@` and all below it,
+  without `main` and all below `main`. `main..` has every change that is not `main` or below
+  it. `main::@` has both and all changes on a way between them, `main::` has `main` and all
+  above it, and `::main` has `main` and all below it. Put a side with `&`, `|` or `~` in
+  parentheses: `(a | b)..@`.
+- `~x` has all changes but `x`, from 2.3.0 on. Quotes name a bookmark or tag with special
+  characters: `"a & b"-`.
 - `connected(x)` gives the changes of `x` and those between them, from 2.1.0 on. The
   older `connected(a, b)` is deprecated: it answers yes or no, so `log()` cannot use it.
 
@@ -83,12 +92,12 @@ below), parentheses, quote-aware arguments, `&`/`|`/`~` with actual precedence.
   change carrying the file, not just the ones that touched it. Real jj's
   `files()` matches modifications. Intersect with other filters when you
   need precision.
-- **`empty()` matches every change**, also one with files. Use `diff()` to see
-  whether a change does anything.
 - **`git_refs()` / `git_head()` still evaluate here but are deprecated** —
   real jj removed them in v0.43. Use `bookmarks()`/`tags()`/`@`.
-- `a..b` works between two names or IDs, but not with `@`: write `range(main..@)`.
-  Anything else not in the table above (real jj's `a::b`, templates) isn't supported.
+- Before 2.4.0, `empty()` matched every change. Before 2.3.0, `a..b` did not work with `@`,
+  and there was no `::`.
+- Anything not on this page, such as real jj's `mutable()` or `files()`, throws
+  `INVALID_REVSET`.
 
 ## diff()
 
@@ -108,12 +117,13 @@ count; compare `fromContent` and `toContent` yourself.
 await jj.edit({ changeId });        // make any change the working copy
 await jj.amend({ message });        // rewrite it; descendants auto-rebase
 await jj.squash({ into: id });      // default: @ into its parent
-await jj.split({ changeId, description1, description2 }); // adds an empty child
+await jj.split({ changeId, description1, description2, paths: ['src'] }); // src stays, the rest goes on top
 await jj.rebase({ changeId, newParent });
 await jj.abandon({ changeId });     // defaults to @; takes its work out of the changes above
 await jj.abandon({ changeId, restoreDescendants: true });  // leaves their files as they are
 await jj.unabandon({ changeId });
 await jj.duplicate({ changeId });   // same content, fresh change ID
+await jj.duplicate({ changes: [a, b], destination: 'main' });  // copies on top of main (2.4.0)
 await jj.parallelize({ changes: [a, b, c] });  // stack → siblings
 await jj.absorb();                  // route @'s edits into the ancestors that own those lines
 ```
@@ -130,12 +140,17 @@ same goes for the other methods that work on `@` when no change is named, such a
 A file that the abandoned
 change added goes from the changes above it, and from the disk if the checked-out
 change is one of them; `undo()` brings it back. A change above that edited the same
-lines keeps its own version. `split()` does not divide files yet; path arguments such as
-`paths1` are not read, and the files stay with the first change.
+lines keeps its own version.
+
+`split()` divides the files from 2.3.0 on. `paths` names the files and directories for the
+first part, without patterns, and the second part gets the rest. Without `paths`, the first
+part has everything and the second does nothing. The first part keeps the change ID.
+Bookmarks, the working copy and the changes above go onto the second part, as in jj.
 
 **An edit reaches the changes above.** Descendants keep their change IDs and parent
 links, get the same edit, and get new Git commits. Where a descendant edited the
-same lines, its own version stays. If you had pushed any of these changes, the
+same lines, its own version stays, and the result names it in `keptVersions`:
+`[{ changeId, path }]`. If you had pushed any of these changes, the
 remote rejects the next push until you use `force: true`.
 
 `squash()` and `rebase()` put edits to different lines of a file together. When both
@@ -147,6 +162,7 @@ sides edited the same lines, they record a conflict and return it in `conflicts`
 await jj.prev();                       // edit the parent of @
 await jj.next();                       // edit the first child of @
 await jj.restore({ from: changeId, paths: ['src/auth.js'] }); // copy files into @
+await jj.restore({ from: changeId, removeExtra: true });      // the same files as there (2.3.0)
 await jj.revert({ revision: changeId });    // new change that undoes one (was backout())
 await jj.sign({ revision: changeId, backend: 'ssh', key: 'KEY_ID' });
 await jj.unsign({ revision: changeId });
@@ -154,7 +170,9 @@ await jj.stats();                      // counts of changes, authors, files, boo
 ```
 
 `restore()` brings back the files that the source has. It keeps files that the source does
-not have; remove those with `remove()`. Without `to` it changes the working copy. With `to`,
+not have, unlike jj. With `removeExtra: true`, from 2.3.0 on, it removes them; ignored files
+stay, and `undo()` brings the removed ones back. `paths` takes names of files: a directory
+in it restores nothing, and there is no error. Without `to` it changes the working copy. With `to`,
 from 2.1.1 on, it changes that change, and the ones above it follow.
 
 `sign()` records signature metadata so `signed()` can find the change. It does
@@ -198,9 +216,10 @@ reflog archaeology. `undo()` brings back files changed with `write()` and
 patterns and Git remotes. From 2.2.0 on, `undo()`, `redo()` and `operations.restore()` also
 bring back which files are executable, except for operations that an older version recorded.
 
-An edit made directly on disk is not taken back, by `undo()` or by
-`operations.restore()`, even after `snapshot()` recorded it. Make changes with
-`write()` and `remove()`, so that the content before is recorded.
+An edit made directly on disk is not an operation of its own. `undo()` of the `snapshot()` or
+`describe()` that recorded it leaves it on disk, and so does `operations.restore()` to the
+last operation before it. It goes when you go back one operation further. To take back each
+edit by itself, make it with `write()` and `remove()`.
 
 `undo()` throws `CANNOT_UNDO` and changes nothing:
 
@@ -216,24 +235,33 @@ the repository.
 
 ```javascript
 await jj.undo();                                  // roll back the last operation; call it again for more
-await jj.redo();                                  // progressively re-apply (jj v0.33)
+await jj.redo();                                  // take back the last undo(); call it again for more
 await jj.operations.list({ limit: 20 });
 await jj.operations.show({ operation: opId });
 await jj.operations.diff({ from: opA, to: opB }); // repo-state diff between ops
 await jj.operations.restore({ operation: opId }); // jump the repo back wholesale
 await jj.operations.revert({ operation: opId });  // apply the INVERSE of one op
 const past = await jj.operations.at({ operation: opId });
-await past.log({ revset: 'all()' });              // read-only time travel
+await past.log({ revset: 'all()', limit: 5 });    // the changes as they were then
 await jj.operations.abandon({ operation: opId }); // drop one op from the log
 ```
 
 Division of labor: `undo()` reverts the last operation, and changes that the
-operation created disappear from `log()`; `redo()` shows them again. For
-surgically reversing one bookmark or tag move without disturbing later work, use
-`operations.revert()`. For other operations, such as `describe()`, it reports
-success and changes nothing. Change-level evolution — how one change
-was rewritten
-over time — is `obslog({ changeId })`.
+operation created disappear from `log()`; `redo()` shows them again. When another
+operation came after the `undo()`, `redo()` throws `NOTHING_TO_REDO` and changes nothing.
+`commit()` is one operation, so one `undo()` takes it back.
+
+`operations.revert()` takes back one operation and keeps what came after it. From 2.3.0 on
+that works for changes too, such as a `describe()`, `squash()` or `abandon()`, and not only
+for bookmarks and tags. It throws `CANNOT_REVERT` and changes nothing when a later operation
+changed the same thing again, for `undo()` and `redo()`, and for operations that changed only
+files on disk, workspaces, sparse patterns or Git remotes.
+
+`operations.at().log()` takes the options of `log()` and shows the past state from 2.5.0 on.
+Before, it gave the changes as they are now.
+
+`obslog({ changeId })` lists the operations in which a change was the working copy or a head,
+the newest one first.
 
 ## Conflicts are data
 
@@ -254,6 +282,15 @@ await jj.conflicts.resolve({ conflictId, resolution: 'merged content' });
 await jj.conflicts.resolveAll({ strategy: 'ours', filter: { path: '*.json' } });
 await jj.conflicts.markResolved({ conflictId });  // you fixed the file yourself
 ```
+
+After a `merge()`, `'ours'` is the working copy and `'theirs'` the source, and `'union'` puts the text of both
+together. When one side deleted the file, picking that side deletes it, and `'union'` throws
+`INVALID_STRATEGY`. `resolution` is the content of the file, except for the words `'ours'`,
+`'theirs'` and `'union'`, which pick the side like `strategy`. For a file with just that word,
+pass bytes. All this is so from 2.4.0 on. A side that does not have the file is missing in `sides`.
+
+A conflict of type `path`, between a file and a directory, has no markers, and `markers()`
+throws `INVALID_CONFLICT_TYPE`. Resolve it with `'ours'` or `'theirs'`.
 
 Note `merge({ source })` is a *content* merge — it doesn't create a
 two-parent change. For a true merge node in the graph, do what jj does

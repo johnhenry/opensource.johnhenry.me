@@ -21,11 +21,15 @@ const jj = await createJJ({
   corsProxy,   // optional: proxy URL for clone, fetch, and push (browsers)
   author,      // optional: { name, email }, if init() does not set a user
   onProgress,  // optional: default progress callback for clone, fetch, and push
+  lockTimeout, // optional: default 60000 — ms to wait for another process, then LOCKED
+  followHead,  // optional: default false — go on from commits made with Git, as jj does
 });
 ```
 
 A user given to `init()` wins over `author`, and an `onProgress` passed to one
-call wins over the one here.
+call wins over the one here. `lockTimeout` and `followHead` need 2.4.0 or later; see
+[Several processes](/isomorphic-jj/limitations/#several-processes) and
+[After a commit made with Git](/isomorphic-jj/bookmarks-and-remotes/#after-a-commit-made-with-git).
 
 The instance is stateful and scoped to `dir`; create one per repository.
 Everything hangs off namespaces: `file.*`, `bookmark.*`, `tag.*`, `git.*`,
@@ -46,7 +50,8 @@ change on top of the commit that is checked out, and no branch moves. See
 [Existing repositories](/isomorphic-jj/migration-from-isomorphic-git/#existing-repositories).
 
 Both throw `ALREADY_INITIALIZED` when there is a `.jj` already. `createJJ()`
-alone opens a repository.
+alone opens a repository. An `init()` that failed or was stopped halfway can be called
+again: it starts over.
 
 Storage-only mode is not a toy — the full change graph, oplog, revsets, and
 conflicts work. What it lacks is Git objects, so no interop, no push/fetch,
@@ -85,6 +90,7 @@ repo/
     │   ├── op_log/
     │   │   └── oplog.jsonl    # operation log (one JSON op per line)
     │   ├── op_store/          # also: op_heads/, index/, submodule_store/
+    │   ├── lock               # keeps processes apart (2.4.0)
     │   └── conflicts/         # conflict descriptors (data, not markers)
     ├── store/
     │   └── tags.json          # tags; a { tags, tracked } envelope
@@ -123,8 +129,8 @@ runs against no backend at all.
 ## The working-copy model
 
 The working copy is a change (`@`), and since v1.6 the library behaves like
-jj proper: before `status()`, `describe()`, `diff()`, `read()`,
-`file.list()`, and `file.search()` it **snapshots the working directory** —
+jj proper: before `status()`, `describe()`, `new()`, `diff()`, `read()`,
+`file.list()`, `file.search()` and most other methods it **snapshots the working directory** —
 walking the disk (skipping `.git`, `.jj`, `node_modules`, and what `.gitignore`
 names) and reconciling tracked state. Files your editor created, modified, or deleted out-of-band
 are picked up; a deleted file is gracefully untracked. `status()` lists what
@@ -237,7 +243,11 @@ jj.addEventListener('change:creating', gate);   // new({ message })
 jj.addEventListener('change:updating', gate);   // describe({ message })
 ```
 
-There are no `pre-commit`, `post-commit`, or `merge:conflict` events.
+`change:updating` is sent for a new description, by `describe()`, `amend()` and
+`commit()`. It does not stop `new()`, `metaedit()` or `squash()`.
+
+There are no `pre-commit`, `post-commit`, or `merge:conflict` events. The option `hooks` of
+`createJJ()` never did anything, and prints a warning from 2.6.0 on.
 
 Node-only, `background.*` adds a work queue, file watching, and debounced
 auto-snapshots (`background.start()`, `background.watch(dir, cb)`,
@@ -247,7 +257,7 @@ auto-snapshots (`background.start()`, `background.watch(dir, cb)`,
 ## Errors
 
 Everything throws `JJError` — `{ code, message, context, suggestion }`.
-Match on `code` (`NOT_FOUND`, `ALREADY_EXISTS`, `INVALID_ARGUMENT`,
+Match on `code` (`CHANGE_NOT_FOUND`, `BOOKMARK_EXISTS`, `INVALID_ARGUMENT`, `LOCKED`,
 `NETWORK_NOT_AVAILABLE`, `UNSUPPORTED_OPERATION`, …); the `suggestion`
 field usually tells you the fix outright.
 
