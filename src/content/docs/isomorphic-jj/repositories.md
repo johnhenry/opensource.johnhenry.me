@@ -21,11 +21,15 @@ const jj = await createJJ({
   corsProxy,   // optional: proxy URL for clone, fetch, and push (browsers)
   author,      // optional: { name, email }, if init() does not set a user
   onProgress,  // optional: default progress callback for clone, fetch, and push
+  lockTimeout, // optional: default 60000 — ms to wait for another process, then LOCKED
+  followHead,  // optional: default false — go on from commits made with Git, as jj does
 });
 ```
 
 A user given to `init()` wins over `author`, and an `onProgress` passed to one
-call wins over the one here.
+call wins over the one here. `lockTimeout` and `followHead` need 2.4.0 or later; see
+[Several processes](/isomorphic-jj/limitations/#several-processes) and
+[After a commit made with Git](/isomorphic-jj/bookmarks-and-remotes/#after-a-commit-made-with-git).
 
 The instance is stateful and scoped to `dir`; create one per repository.
 Everything hangs off namespaces: `file.*`, `bookmark.*`, `tag.*`, `git.*`,
@@ -46,7 +50,8 @@ change on top of the commit that is checked out, and no branch moves. See
 [Existing repositories](/isomorphic-jj/migration-from-isomorphic-git/#existing-repositories).
 
 Both throw `ALREADY_INITIALIZED` when there is a `.jj` already. `createJJ()`
-alone opens a repository.
+alone opens a repository. An `init()` that failed or was stopped halfway can be called
+again: it starts over.
 
 Storage-only mode is not a toy — the full change graph, oplog, revsets, and
 conflicts work. What it lacks is Git objects, so no interop, no push/fetch,
@@ -85,6 +90,7 @@ repo/
     │   ├── op_log/
     │   │   └── oplog.jsonl    # operation log (one JSON op per line)
     │   ├── op_store/          # also: op_heads/, index/, submodule_store/
+    │   ├── lock               # keeps processes apart (2.4.0)
     │   └── conflicts/         # conflict descriptors (data, not markers)
     ├── store/
     │   └── tags.json          # tags; a { tags, tracked } envelope
@@ -123,8 +129,8 @@ runs against no backend at all.
 ## The working-copy model
 
 The working copy is a change (`@`), and since v1.6 the library behaves like
-jj proper: before `status()`, `describe()`, `diff()`, `read()`,
-`file.list()`, and `file.search()` it **snapshots the working directory** —
+jj proper: before `status()`, `describe()`, `new()`, `diff()`, `read()`,
+`file.list()`, `file.search()` and most other methods it **snapshots the working directory** —
 walking the disk (skipping `.git`, `.jj`, `node_modules`, and what `.gitignore`
 names) and reconciling tracked state. Files your editor created, modified, or deleted out-of-band
 are picked up; a deleted file is gracefully untracked. `status()` lists what
@@ -175,17 +181,49 @@ CLI's layout.
 
 ## Sparse patterns
 
-Sparse patterns limit which paths the repo tracks. Files outside them stay on
-disk and in the Git commits, but `file.list()` and the change's snapshot do not
-show them while the patterns are set.
+Sparse patterns limit the working copy to the files that match.
+
+:::caution[This deletes files from disk]
+From 2.4.0 on, `sparse.set()` and `sparse.remove()` delete the files that get outside the
+patterns from disk, as jj does. Up to 2.3.0 they stayed. Before you set patterns, make sure
+that no other program needs these files.
+:::
 
 ```javascript
 await jj.sparse.set({ patterns: ['src/**'] });      // replace all patterns
 await jj.sparse.add({ patterns: ['README.md'] });
 await jj.sparse.remove({ patterns: ['README.md'] });
 await jj.sparse.list();                             // ['src/**']
-await jj.sparse.clear();                            // [] (reset() also restores the default)
+await jj.sparse.reset();                            // [] = all files; clear() is the same
 ```
+
+A pattern is a path, a directory with a slash at the end (`src/`), or has `*` and `**`.
+`'src'` without the slash matches only a file of that name, so it deletes everything in `src`.
+
+**No content is lost.** The working copy is recorded in the change first, with your edits and
+with new files that are not ignored. A file is deleted only when a change has exactly its
+content. `sparse.reset()`, wider patterns and `undo()` write the files again. `undo()`,
+`redo()` and `operations.restore()` also delete files when they bring narrower patterns back.
+
+These files stay on disk:
+
+- ignored files, and with `autoSnapshot: false` every file that you did not track. An edit to a
+  tracked file is recorded, and the file is deleted;
+- a file that another program changed while the method ran. The result names it in `notRestored`;
+- every `.gitignore`, unlike in jj.
+
+While patterns are set:
+
+- The change and its Git commits keep the files outside. `file.list()` does not show them.
+- `write()`, `remove()`, `move()`, `restore()`, `merge()` and the methods that resolve a conflict
+  throw `FILE_NOT_IN_SPARSE` for a file outside. `error.context.files` has the names.
+- To read such a file, give the ID of the change: `read({ path, changeId })`. `'@'` or no
+  `changeId` throws `FILE_NOT_IN_SPARSE`.
+- What you put on disk outside the patterns is not recorded, and no method deletes it. If it is
+  in the place of a file of the change when the patterns get wider, it stays there:
+  `notRestored` and `status().notRecorded` name it.
+- **Do not run `git add -A` or `git commit -a`.** Git does not know the patterns, and records the
+  files outside as deleted.
 
 ## Events and background operations
 
@@ -205,7 +243,11 @@ jj.addEventListener('change:creating', gate);   // new({ message })
 jj.addEventListener('change:updating', gate);   // describe({ message })
 ```
 
-There are no `pre-commit`, `post-commit`, or `merge:conflict` events.
+`change:updating` is sent for a new description, by `describe()`, `amend()` and
+`commit()`. It does not stop `new()`, `metaedit()` or `squash()`.
+
+There are no `pre-commit`, `post-commit`, or `merge:conflict` events. The option `hooks` of
+`createJJ()` never did anything, and prints a warning from 2.6.0 on.
 
 Node-only, `background.*` adds a work queue, file watching, and debounced
 auto-snapshots (`background.start()`, `background.watch(dir, cb)`,
@@ -215,7 +257,7 @@ auto-snapshots (`background.start()`, `background.watch(dir, cb)`,
 ## Errors
 
 Everything throws `JJError` — `{ code, message, context, suggestion }`.
-Match on `code` (`NOT_FOUND`, `ALREADY_EXISTS`, `INVALID_ARGUMENT`,
+Match on `code` (`CHANGE_NOT_FOUND`, `BOOKMARK_EXISTS`, `INVALID_ARGUMENT`, `LOCKED`,
 `NETWORK_NOT_AVAILABLE`, `UNSUPPORTED_OPERATION`, …); the `suggestion`
 field usually tells you the fix outright.
 

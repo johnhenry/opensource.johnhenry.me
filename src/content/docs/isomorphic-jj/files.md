@@ -31,7 +31,8 @@ await jj.file.annotate({ path: 'src/a.js' });
 ```
 
 `annotate()` follows first parents and attributes every line to the nearest
-change whose snapshot carries the file. It is not a line-by-line blame.
+change whose snapshot carries the file. It is not a line-by-line blame: with the default
+change, that is always the working copy.
 
 ## Write, move, remove
 
@@ -48,15 +49,18 @@ change on the next `snapshot()`, `describe()`, or `new()`.
 
 **Ignored files:** `write()` of a name in `.gitignore` that the change does not
 track writes to disk only. With `track: true` the file is in the change too, and in
-its commit. `move()` to an ignored name takes the file out of the change, unless you
-pass `track: true`.
+its commit. `move()` to an ignored name takes the file out of the change, with a warning,
+unless you pass `track: true`. An ignored file that you move to a name that is not ignored
+gets into the change; a warning says so.
 
 **Links and special paths:** a path behind a linked directory, outside the
 repository, or in `.git` or `.jj` throws `INVALID_PATH`, and so does writing through
-a link that leads out of the repository.
+a link that leads out of the repository. Writing a file where there is a directory, or below a
+file, throws `INVALID_PATH` too.
 
 Otherwise there is nothing to track or untrack: `file.track()` and `file.untrack()` throw
-`UNSUPPORTED_OPERATION`. To limit which paths are tracked, use
-[sparse patterns](/isomorphic-jj/repositories/#sparse-patterns).
+`UNSUPPORTED_OPERATION`. To limit the working copy to some paths, use
+[sparse patterns](/isomorphic-jj/repositories/#sparse-patterns). These delete the other files
+from disk.
 
 Next: [Bookmarks & remotes](/isomorphic-jj/bookmarks-and-remotes/).

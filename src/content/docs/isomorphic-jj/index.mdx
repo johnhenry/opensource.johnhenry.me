@@ -203,6 +203,74 @@ file, for example one with a password, could get into a commit too:
 [changelog](https://github.com/johnhenry/isomorphic-jj/blob/main/CHANGELOG.md)
 has the full list.
 
+### From 2.5 to 2.6
+
+- **The option `hooks` of `createJJ()` is deprecated** and prints a warning. `preCommit` and
+  `postCommit` never ran. Listen to the events `change:updating`, where
+  `event.preventDefault()` stops the change, and `change:updated`. The next major version takes
+  `hooks` out of the types.
+- An `init()`, `squash()` or `abandon()` that is killed halfway leaves nothing half done. Call
+  `init()` again after one that was stopped: it starts over.
+
+### From 2.4 to 2.5
+
+- **`operations.at().log()` gives the changes as they were then.** It gave them as they are now.
+  Call `show({ change })` for a change as it is now. It takes the options of `log()` too.
+- **The types changed, so a type check can fail.** What the methods return is the same. The
+  types now say what that is: timestamps are strings and not `Date`s (write
+  `new Date(change.timestamp)`), a `Bookmark` has `changeId` and not `target`, and
+  `Status.conflicts` are objects and not paths. The
+  [changelog](https://github.com/johnhenry/isomorphic-jj/blob/main/CHANGELOG.md) lists all of them.
+- **Calls at the same moment on one instance run one after the other**, for example with
+  `Promise.all()`. A call that waits for another one that waits for it throws `LOCKED` after
+  `lockTimeout`. Before, such calls could lose a change.
+- `show()` without arguments shows the working copy, and `log({ offset })` works.
+- **Use 2.5.1 or later when several processes work on a repository.** If changes are missing
+  from `log()` after an `undo()` and `redo()` in 2.5.0 or earlier, call
+  `operations.restore()` with the operation before the first `undo()`.
+
+### From 2.3 to 2.4
+
+- **Sparse patterns delete files from disk.** `sparse.set()` and `sparse.remove()` delete the
+  files that get outside the patterns, and so do `undo()`, `redo()` and `operations.restore()` of
+  such a change. Before, they stayed on disk. No content is lost:
+  [what is kept](/isomorphic-jj/repositories/#sparse-patterns).
+- **Two processes wait for each other.** A method can now throw `LOCKED`, after
+  `createJJ({ lockTimeout })`, or `STORAGE_WRITE_FAILED`, where the lock cannot be written.
+  See [Several processes](/isomorphic-jj/limitations/#several-processes).
+- **Resolving a conflict to the side that deleted the file deletes it.** It left an empty file.
+- **`conflicts.resolve({ resolution: 'ours' })` picks that side**, and so do `'theirs'` and
+  `'union'`. Before, the word became the content of the file. Pass the content as bytes if you
+  want that.
+- **`'union'` throws `INVALID_STRATEGY`** when one side deleted the file. In
+  `conflicts.resolveAll()`, such a conflict stays open, with a warning.
+- **`empty()` in a revset finds the changes that do nothing.** It matched every change. Look at
+  calls that use `empty()` or `~empty()`, above all before an `abandon()`.
+- **`duplicate()` throws `INVALID_ARGUMENT`** for an option that it does not know.
+
+### From 2.2 to 2.3
+
+- **`redo()` after new work throws `NOTHING_TO_REDO`.** It put back an older state over the
+  newer work. Call it right after `undo()`, or use `operations.restore()`.
+- **`commit()` is one step for `undo()`.** If you call `undo()` twice after `commit()`, call it
+  once. The second call undoes the operation before it.
+- **`operations.revert()` takes back changes too**, such as a `describe()`, `squash()` or
+  `rebase()`. It reported success and did nothing. What it cannot take back throws
+  `CANNOT_REVERT`.
+- **`split()` moves bookmarks, the working copy and the changes above to the second part.** They
+  stayed on the first one. `split({ paths })` divides the files now.
+- **`new()` and `split()` throw `INVALID_ARGUMENT`** for an option that they do not know, such as
+  `new({ id })`. `new()` does so when nothing says where the new change goes.
+- **The revset `x..`** has every change that is not `x` or below it. For only those above `x`,
+  write `(x::) ~ x`.
+- **Files outside the sparse patterns** cannot be changed: `write()`, `remove()`, `merge()` and
+  others throw `FILE_NOT_IN_SPARSE`. Call `sparse.add()` with the files in
+  `error.context.files` first.
+- **A file in the place of a directory**, or the other way round, throws `INVALID_PATH`. Before, it
+  was `ENOTDIR`, `EISDIR`, `EPERM` or `FILE_SYSTEM_ERROR`.
+- `git.import()` takes the message, the author and the dates of a commit. Changes used to get
+  "Imported from Git ref ..." and your own name.
+
 ### From 2.1 to 2.2
 
 - **Unknown option names throw `INVALID_ARGUMENT`**, and nothing changes. Before,

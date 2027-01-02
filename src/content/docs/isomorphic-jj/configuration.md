@@ -19,7 +19,7 @@ layers. Later layers win:
 
 ```javascript
 await jj.config.set({ name: 'user.name', value: 'Alice' });  // persists to .jj/config.json
-await jj.config.get({ name: 'user.email' });                 // merged view; null if unset
+await jj.config.get({ name: 'user.email' });                 // merged view; undefined if unset
 await jj.config.list();                                      // whole merged object
 await jj.config.load({ override, workspace });               // reload + apply layers
 ```

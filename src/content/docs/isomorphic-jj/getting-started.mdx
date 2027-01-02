@@ -137,14 +137,16 @@ Browser-specific truths:
   `detectCapabilities()` reports what the worker has. Call
   `requestPersistentStorage()` from the page: workers cannot ask for it.
 - **Node-only surface**: `background.*` (file watching, auto-snapshot
-  timers), and `file.chmod()` — no POSIX modes in IndexedDB.
+  timers), `readStream()`, `writeStream()`, and `file.chmod()` — no POSIX modes
+  in IndexedDB.
 - `createBrowserFS()` also takes `wipe: true` (start empty) and `fs` (bring your
   own filesystem). `serviceWorker.register(url)`, `.unregister()`, and
   `.isRegistered()` are thin wrappers over the Service Worker API.
 
 ## The CLI
 
-The package ships `isojj`, a thin wrapper over the same API:
+The package ships `isojj`, a thin wrapper over the same API. In a project where you
+installed it as above:
 
 ```sh
 npx isojj init --userName Alice --userEmail alice@example.com

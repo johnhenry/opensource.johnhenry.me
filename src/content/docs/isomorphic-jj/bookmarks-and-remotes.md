@@ -116,8 +116,13 @@ const change = (await jj.log({ revset: 'all()' })).find((c) => c.commitId === co
 await jj.new({ parents: [change.changeId] });
 ```
 
-Do not `edit()` an imported commit that you want to keep: the next command that
-records something replaces its message and author.
+With `createJJ({ followHead: true })`, from 2.4.0 on, you need none of that: the next command
+imports the commit and puts a new change on top of it, as jj does. It does so after
+`git switch` and `git reset` too. Nothing on disk changes. The next major version will turn
+this on.
+
+`edit()` of an imported commit changes that commit, as `git commit --amend` does. From 2.3.0
+on it keeps the message, the author and the dates.
 
 **Read `rejectedRefs`.** Per-ref push failures (non-fast-forward included)
 land there rather than throwing. An "OK" push with an empty `pushedRefs`
@@ -153,6 +158,11 @@ await jj.git.push({
   onAuth: () => ({ username: 'token', password: process.env.GH_TOKEN }),
 });
 ```
+
+In Node, clone, fetch and push fail after 30 seconds without a connection, or when the server
+sends nothing for five minutes. To change the second limit, pass
+`http: { request: (args) => http.request({ ...args, fetchOptions: { timeout: 60000 } }) }` to
+`createJJ()`, in milliseconds.
 
 `onAuth` works on `clone`/`fetch`/`push`. A failed `fetch()` throws `AUTH_FAILED`,
 `NETWORK_ERROR`, or `FETCH_FAILED`; a failed `push()` throws the same or

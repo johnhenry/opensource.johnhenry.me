@@ -110,8 +110,8 @@ code just no longer imports it (except to pass the module into
 - **Team impact?** None visible. From Git's side it's normal commits.
 - **Escape hatch?** Delete `.jj/`; the commits live in `.git/`.
 - **Performance?** Git ops are isomorphic-git speed by construction; jj
-  metadata is JSON — fast in Node, fine in browsers, cap big
-  queries with `limit` (there is no `offset`).
+  metadata is JSON — fast in Node, fine in browsers, page through big
+  queries with `limit` and `offset`.
 - **Learning curve?** One page of concepts: working copy is a change,
   `describe` then `new`, bookmarks are for pushing, undo covers most operations
   ([not all](/isomorphic-jj/limitations/#history-and-queries)). The
