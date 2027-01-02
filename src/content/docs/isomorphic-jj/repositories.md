@@ -27,7 +27,8 @@ const jj = await createJJ({
 ```
 
 A user given to `init()` wins over `author`, and an `onProgress` passed to one
-call wins over the one here. `lockTimeout` and `followHead` need 2.4.0 or later; see
+call wins over the one here. `lockTimeout` counts all of the waiting, from 2.6.1 on also the time
+that looking at the lock takes. `lockTimeout` and `followHead` need 2.4.0 or later; see
 [Several processes](/isomorphic-jj/limitations/#several-processes) and
 [After a commit made with Git](/isomorphic-jj/bookmarks-and-remotes/#after-a-commit-made-with-git).
 

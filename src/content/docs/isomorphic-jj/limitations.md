@@ -12,7 +12,10 @@ expect from jj, or from the library's own types and help text.
 
 - In an existing Git repository, only the checked-out commit becomes a change. See
   [Migration](/isomorphic-jj/migration-from-isomorphic-git/#existing-repositories).
-- `git.fetch()` does not record remote-tracking bookmarks. `git.push()` warns about
+- `git.fetch()` does not record remote-tracking bookmarks, and `origin/main` is not a revset. An
+  imported commit has no parents in `log()`, so `merge()` finds no common ancestor with it. See
+  [Bring in work from a remote](/isomorphic-jj/bookmarks-and-remotes/#bring-in-work-from-a-remote).
+- `git.push()` warns about
   conflicted commits, but does not refuse them.
 - After a commit made with Git, the methods that make commits throw `GIT_HEAD_MOVED`, unless
   you pass `followHead: true`. See
@@ -22,7 +25,8 @@ expect from jj, or from the library's own types and help text.
 
 From 2.4.0 on, a lock keeps processes and instances apart that work on one repository. Each
 method waits until no other one is at work, and throws `LOCKED` after `lockTimeout`
-(60 seconds). The lock has limits:
+(60 seconds). From 2.6.1 on, the one that waits longest goes first, once it has waited for five
+seconds. Before, chance decided. All processes need 2.6.1 or later for that. The lock has limits:
 
 - Two methods that you call one after the other are not one step. Another process can come
   in between.
@@ -40,6 +44,9 @@ method waits until no other one is at work, and throws `LOCKED` after `lockTimeo
 
 ## History and queries
 
+- `rebase()` ignores `paths`, without an error, and moves the whole change.
+- `file.annotate()` gives the same change for all lines of a file, and not the one that modified
+  each line.
 - `file()` matches changes that contain a path, not changes that modified it.
 - `log()` returns abandoned changes, marked `abandoned: true`.
 - `split()` without `paths` leaves all files in the first part. It has no interactive mode.

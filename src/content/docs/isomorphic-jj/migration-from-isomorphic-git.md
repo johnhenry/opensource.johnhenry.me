@@ -63,6 +63,7 @@ you, the old commits are still in `.git/` until Git prunes them. Find the old ti
 | Commit | write file → `git.add(...)` → `git.commit({ ..., author })` | `jj.write(...)` → `jj.describe({ message })` |
 | Branch + switch | `git.branch(...)` + `git.checkout(...)` | `jj.new()` — name it later (or never) with `jj.bookmark.set()` |
 | Merge | `git.merge(...)` inside try/catch; conflicts block | `jj.merge({ source })` — conflicts recorded as data, nothing blocks |
+| Pull | `git.pull(...)` | `jj.git.fetch()`, a local branch, `jj.git.import()` and `jj.rebase()` ([how](/isomorphic-jj/bookmarks-and-remotes/#bring-in-work-from-a-remote)) |
 | Undo | `git.reset({ hard: true })` + reflog spelunking | `jj.undo()` |
 | History query | `git.log({ depth })` | `jj.log({ revset: 'author(alice) & last(10)' })` |
 | Fetch/push | `git.fetch/push({ fs, http, dir, ... })` | `jj.git.fetch/push({ remote, refs })` — `fs`/`dir`/`http` remembered |
@@ -99,9 +100,10 @@ repository first (see [above](#existing-repositories)).
 is call-site-local; nothing about the repository format changes.
 
 **Phase 3 — retire direct calls.** Route remaining fetch/push through
-`jj.git.*`. isomorphic-git remains installed as the peer dependency; your
-code just no longer imports it (except to pass the module into
-`createJJ()`).
+`jj.git.*`. Call `jj.git.export()` before a push: it makes your bookmarks Git
+branches. isomorphic-git remains installed as the peer dependency. Your code
+imports it only to pass the module into `createJJ()`, and for the one call that
+[brings in work from a remote](/isomorphic-jj/bookmarks-and-remotes/#bring-in-work-from-a-remote).
 
 ## FAQ, condensed
 
